@@ -311,7 +311,10 @@ impl Door<'_> {
             ("POST", ["act"]) => self.act(body),
             ("POST", ["refresh"]) => {
                 self.hub.refresh();
-                ("200 OK", json!({"ok": true, "message": "Reading everything again"}))
+                (
+                    "200 OK",
+                    json!({"ok": true, "message": "Reading everything again"}),
+                )
             }
             _ => refuse("404 Not Found", "There is nothing at that address"),
         }
