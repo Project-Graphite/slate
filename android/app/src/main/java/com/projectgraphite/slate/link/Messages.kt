@@ -20,6 +20,7 @@ data class GpuStats(
     val temp: Int? = null,
     val watts: Int? = null,
     val fan: Int? = null,
+    val mhz: Int? = null,
     val used: Double? = null,
     val total: Double? = null,
 )
@@ -30,6 +31,8 @@ data class Disk(val name: String, val read: Long = 0, val write: Long = 0, val b
 @Serializable
 data class Stats(
     val cpu: Double? = null,
+    val cpuMhz: Int? = null,
+    val cpuTemp: Int? = null,
     val used: Double? = null,
     val total: Double? = null,
     val gpu: GpuStats? = null,

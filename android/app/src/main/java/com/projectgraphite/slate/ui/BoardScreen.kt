@@ -4,9 +4,15 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.Text
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -41,7 +47,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -49,6 +54,8 @@ import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.Power
 import com.projectgraphite.slate.board.Board
 import com.projectgraphite.slate.board.Kind
+import com.projectgraphite.slate.board.LongText
+import com.projectgraphite.slate.board.Results
 import com.projectgraphite.slate.board.Pace
 import com.projectgraphite.slate.board.Page
 import com.projectgraphite.slate.board.Preferences
@@ -64,7 +71,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
-val GAP = 10.dp
+val GAP @Composable get() = LocalGap.current
 private val onTablet = setOf(Kind.CLOCK, Kind.WORLD_CLOCK, Kind.CALENDAR, Kind.AGENDA, Kind.TIMER, Kind.NOTE, Kind.BATTERIES)
 val drift = listOf(0 to 0, 2 to 0, 2 to 2, 0 to 2, -2 to 2, -2 to 0, -2 to -2, 0 to -2)
 
@@ -82,8 +89,8 @@ private fun BoardScreen(board: Board, state: LinkState, power: Power, dimmed: Bo
     val scope = rememberCoroutineScope()
     val pager = rememberPagerState { board.pages.size }
     var editing by rememberSaveable { mutableStateOf(false) }
-    var sheet by remember { mutableStateOf<Sheet?>(null) }
-    val aod = dimmed && board.preferences.aod && sheet == null && !editing
+    val sheets = remember { Sheets() }
+    val aod = dimmed && board.preferences.aod && sheets.stack.isEmpty() && !editing
     val slow = dimmed || when (board.preferences.pace) {
         Pace.AUTO -> !power.plugged
         Pace.FAST -> false
@@ -107,25 +114,39 @@ private fun BoardScreen(board: Board, state: LinkState, power: Power, dimmed: Bo
     val shift = drift[(rememberTick(60_000) / 60_000 % drift.size).toInt()]
 
     if (aod) return AlwaysOnDisplay(board.preferences, state is LinkState.Connected, power, shift)
-    CompositionLocalProvider(LocalOpenSheet provides { sheet = it }) {
-        Column(Modifier.fillMaxSize().offset(shift.first.dp, shift.second.dp).padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 4.dp)) {
+    val turns = when (board.preferences.longText) {
+        LongText.SCROLL -> if (slow) 1 else Int.MAX_VALUE
+        LongText.ONCE -> 1
+        LongText.CUT -> 0
+    }
+    CompositionLocalProvider(LocalSheets provides sheets, LocalGoTo provides goTo) {
+        Column(Modifier.fillMaxSize().offset(shift.first.dp, shift.second.dp).padding(start = 14.dp, end = 14.dp, top = 14.dp)) {
             Box(Modifier.weight(1f)) {
                 val page = board.pages[pager.currentPage.coerceAtMost(board.pages.lastIndex)]
                 if (editing) PageEditor(page)
-                else HorizontalPager(pager, Modifier.fillMaxSize(), pageSpacing = 28.dp, beyondViewportPageCount = 1, key = { board.pages.getOrNull(it)?.id ?: it }) { index ->
-                    board.pages.getOrNull(index)?.let { PageView(it, board.preferences, power, state is LinkState.Away, goTo) }
+                else HorizontalPager(
+                    pager,
+                    Modifier.fillMaxSize(),
+                    pageSpacing = 28.dp,
+                    beyondViewportPageCount = 1,
+                    userScrollEnabled = board.preferences.swipes,
+                    key = { board.pages.getOrNull(it)?.id ?: it },
+                ) { index ->
+                    CompositionLocalProvider(LocalTurns provides if (index == pager.settledPage && sheets.stack.isEmpty()) turns else 0) {
+                        board.pages.getOrNull(index)?.let { PageView(it, board.preferences, power, state is LinkState.Away) }
+                    }
                 }
             }
             if (editing) EditBar(board, pager.currentPage, goTo) { editing = false }
-            else BottomBar(board, pager.targetPage, state, power, goTo, onRest) { editing = true }
+            else DockBar(board, pager.targetPage, goTo) { DockTools(board, state, power, goTo, onRest) { editing = true } }
         }
-        sheet?.let { SheetContent(it, board, pager.currentPage, goTo) { sheet = null } }
-        Notice(Modifier.fillMaxSize())
+        CompositionLocalProvider(LocalTurns provides turns) { SheetStack() }
+        Notice(board.preferences)
     }
 }
 
 @Composable
-private fun PageView(page: Page, preferences: Preferences, power: Power, away: Boolean, goTo: (String) -> Unit) = BoxWithConstraints(Modifier.fillMaxSize()) {
+private fun PageView(page: Page, preferences: Preferences, power: Power, away: Boolean) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val arrangement = remember(page, maxWidth > maxHeight) { page.arrange(maxHeight > maxWidth) }
     val cellWidth = (maxWidth + GAP) / arrangement.columns
     val cellHeight = maxOf((maxHeight + GAP) / arrangement.rows, 76.dp.takeIf { maxHeight > maxWidth } ?: 0.dp)
@@ -133,69 +154,66 @@ private fun PageView(page: Page, preferences: Preferences, power: Power, away: B
         Box(Modifier.fillMaxWidth().height(cellHeight * arrangement.rows - GAP)) {
             arrangement.tiles.forEach { (tile, x, y, w, h) ->
                 key(tile.id) {
-                    Box(Modifier.cell(x, y, w, h, cellWidth, cellHeight).alpha(if (away && tile.kind !in onTablet) 0.4f else 1f)) { Widget(tile, preferences, power, goTo) }
+                    Box(Modifier.cell(x, y, w, h, cellWidth, cellHeight).alpha(if (away && tile.kind !in onTablet) 0.4f else 1f)) { Widget(tile, preferences, power) }
                 }
             }
         }
     }
 }
 
+@Composable
 fun Modifier.cell(x: Int, y: Int, w: Int, h: Int, cellWidth: Dp, cellHeight: Dp) =
     offset(cellWidth * x, cellHeight * y).size(cellWidth * w - GAP, cellHeight * h - GAP)
 
 @Composable
-private fun BottomBar(board: Board, current: Int, state: LinkState, power: Power, goTo: (String) -> Unit, onRest: () -> Unit, onEdit: () -> Unit) {
+private fun DockTools(board: Board, state: LinkState, power: Power, goTo: (String) -> Unit, onRest: () -> Unit, onEdit: () -> Unit) {
     val slate = LocalSlate.current
     val palette = LocalPalette.current
-    val open = LocalOpenSheet.current
+    val sheets = LocalSheets.current
     val batteries by slate.link.topics.batteries.value.collectAsStateWithLifecycle()
-    Row(Modifier.fillMaxWidth().height(52.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-        PageTabs(board, current, goTo, Modifier.weight(1f))
-        allBatteries(batteries, power).filter { it.isLow(board.preferences.lowBattery) }.take(2).forEach {
+    allBatteries(batteries, power).filter { it.isLow(board.preferences.lowBattery) }.take(2).forEach { battery ->
+        Bubble("${battery.level}%", batteryIcon(battery.kind), named = true, tint = palette.danger) {
+            board.pages.firstOrNull { page -> page.tiles.any { it.kind == Kind.BATTERIES } }?.let { goTo(it.id) }
+        }
+    }
+    when (state) {
+        is LinkState.Away -> Bubble("${state.pc} is away", "refresh", named = true, tint = palette.danger, onClick = slate.link::retry)
+        is LinkState.Connecting -> Bubble("Connecting", "wifi", named = true, tint = palette.muted) { sheets.open(PcSheet()) }
+        else -> Unit
+    }
+    Bubble("Always-on display", "moon", onClick = onRest)
+    Bubble("Edit this page", "edit", onClick = onEdit)
+    Bubble("Settings", "settings") { sheets.open(SettingsSheet()) }
+}
+
+@Composable
+private fun Notice(preferences: Preferences) {
+    val slate = LocalSlate.current
+    val palette = LocalPalette.current
+    val sheets = LocalSheets.current
+    val notices by slate.notices.collectAsStateWithLifecycle()
+    var shown by remember { mutableStateOf(notices.lastOrNull()) }
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(notices) {
+        val latest = notices.lastOrNull().takeIf { it != shown } ?: return@LaunchedEffect
+        if (latest.worked == true && preferences.results in listOf(Results.PC, Results.PROBLEMS)) return@LaunchedEffect
+        shown = latest
+        visible = true
+        delay(preferences.resultSeconds * 1_000L)
+        visible = false
+    }
+    Box(Modifier.fillMaxSize().padding(bottom = 78.dp), Alignment.BottomCenter) {
+        AnimatedVisibility(visible, enter = slideInVertically(spring(stiffness = Spring.StiffnessMedium)) { it / 2 } + fadeIn(tween(150)), exit = slideOutVertically(tween(150)) { it / 2 } + fadeOut(tween(150))) {
+            val notice = shown ?: return@AnimatedVisibility
             Row(
-                Modifier.clip(ControlShape).clickable { board.pages.firstOrNull { page -> page.tiles.any { tile -> tile.kind == Kind.BATTERIES } }?.let { page -> goTo(page.id) } }.padding(10.dp),
-                Arrangement.spacedBy(6.dp),
+                Modifier.widthIn(max = 640.dp).clip(CircleShape).background(if (notice.worked == false) palette.danger else palette.accent)
+                    .clickable { sheets.open(DoneSheet()) }.padding(horizontal = 20.dp, vertical = 12.dp),
+                Arrangement.spacedBy(10.dp),
                 Alignment.CenterVertically,
             ) {
-                Glyph(batteryIcon(it.kind), tint = palette.danger, size = 18.dp, description = "${it.name} battery is low")
-                Line("${it.level}%", style = Type.label, color = palette.danger)
+                Glyph(noticeIcon(notice.worked), tint = palette.onInk, size = 20.dp)
+                Text(notice.text, color = palette.onInk, style = Type.strong, maxLines = 2)
             }
-        }
-        when (state) {
-            is LinkState.Away -> TextButton("${state.pc} is away. Try again", onClick = slate.link::retry)
-            is LinkState.Connecting -> Line("Connecting to ${state.pc}", style = Type.label, color = palette.muted)
-            else -> Unit
-        }
-        GlyphButton("moon", "Always-on display", onClick = onRest)
-        GlyphButton("edit", "Edit this page", onClick = onEdit)
-        GlyphButton("settings", "Settings") { open(Sheet.Settings) }
-    }
-}
-
-@Composable
-fun PageTabs(board: Board, current: Int, goTo: (String) -> Unit, modifier: Modifier) = Row(modifier.horizontalScroll(rememberScrollState())) {
-    val palette = LocalPalette.current
-    board.pages.forEachIndexed { index, page ->
-        Box(Modifier.height(48.dp).clip(ControlShape).clickable(role = Role.Tab) { goTo(page.id) }.padding(horizontal = 14.dp), Alignment.Center) {
-            Line(page.name, style = Type.label, color = if (index == current) palette.ink else palette.muted)
-        }
-    }
-}
-
-@Composable
-private fun Notice(modifier: Modifier) {
-    val slate = LocalSlate.current
-    val palette = LocalPalette.current
-    val notice by slate.notice.collectAsStateWithLifecycle()
-    var last by remember { mutableStateOf("") }
-    LaunchedEffect(notice) {
-        last = notice ?: return@LaunchedEffect
-        delay(3_500)
-        slate.notify(null)
-    }
-    Box(modifier.padding(bottom = 72.dp), Alignment.BottomCenter) {
-        AnimatedVisibility(notice != null, enter = fadeIn(tween(150)), exit = fadeOut(tween(150))) {
-            Box(Modifier.clip(ControlShape).background(palette.ink).padding(horizontal = 20.dp, vertical = 12.dp)) { Line(notice ?: last, style = Type.strong, color = palette.onInk) }
         }
     }
 }

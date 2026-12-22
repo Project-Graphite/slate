@@ -32,7 +32,10 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.projectgraphite.slate.LocalSlate
+import com.projectgraphite.slate.board.DATE
+import com.projectgraphite.slate.board.SECONDS
 import com.projectgraphite.slate.board.Tile
+import com.projectgraphite.slate.board.shows
 import com.projectgraphite.slate.ui.Bar
 import com.projectgraphite.slate.ui.Card
 import com.projectgraphite.slate.ui.Figure
@@ -56,12 +59,12 @@ import java.util.Locale
 fun clockFormat(): DateTimeFormatter = DateTimeFormatter.ofPattern(if (DateFormat.is24HourFormat(LocalContext.current)) "HH:mm" else "h:mm")
 
 @Composable
-fun ClockWidget() {
-    val now = Instant.ofEpochMilli(rememberTick(60_000)).atZone(ZoneId.systemDefault())
+fun ClockWidget(tile: Tile) {
+    val now = Instant.ofEpochMilli(rememberTick(if (tile.shows(SECONDS)) 1_000 else 60_000)).atZone(ZoneId.systemDefault())
     Card {
         Column(Modifier.fillMaxSize()) {
-            Figure(clockFormat().format(now), Modifier.weight(1f).fillMaxWidth())
-            Line(DateTimeFormatter.ofPattern("EEEE d MMMM").format(now), color = LocalPalette.current.muted)
+            Figure(clockFormat().format(now), Modifier.weight(1f).fillMaxWidth(), if (tile.shows(SECONDS)) "%02d".format(Locale.ROOT, now.second) else "")
+            if (tile.shows(DATE)) Line(DateTimeFormatter.ofPattern("EEEE d MMMM").format(now), color = LocalPalette.current.muted)
         }
     }
 }
