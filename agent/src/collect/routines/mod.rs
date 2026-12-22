@@ -312,9 +312,9 @@ fn commands_health(actions: &Actions) -> Health {
 }
 
 pub fn rule_values(topics: &[&str]) -> Vec<&'static str> {
-    rules::KINDS
+    kinds::KINDS
         .iter()
-        .filter(|kind| topics.contains(&kind.topic))
+        .filter(|kind| kind.topics.iter().any(|topic| topics.contains(topic)))
         .map(|kind| kind.title)
         .collect()
 }

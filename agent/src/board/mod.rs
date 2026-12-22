@@ -113,8 +113,12 @@ fn has(server: &Server) -> HashSet<String> {
                     .collect()
             })
         })
-        .unwrap_or_else(|| abilities::list(server.config.allows("stagehand"))
-            .into_iter().map(str::to_owned).collect())
+        .unwrap_or_else(|| {
+            abilities::list(server.config.allows("stagehand"))
+                .into_iter()
+                .map(str::to_owned)
+                .collect()
+        })
 }
 
 fn installed() -> Option<Vec<App>> {
