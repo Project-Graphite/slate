@@ -327,7 +327,7 @@ impl Docker {
     }
 }
 
-fn reply(pipe: &mut impl BufRead) -> io::Result<(u16, Vec<u8>)> {
+pub fn reply(pipe: &mut impl BufRead) -> io::Result<(u16, Vec<u8>)> {
     fn line(pipe: &mut impl BufRead) -> io::Result<String> {
         let mut line = String::new();
         if pipe.read_line(&mut line)? == 0 {
