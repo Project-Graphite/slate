@@ -1,9 +1,12 @@
 package com.projectgraphite.slate.widgets
 
+import com.projectgraphite.slate.board.AGENT_SHOWN
 import com.projectgraphite.slate.link.AgentSession
 import com.projectgraphite.slate.link.Agents
 import com.projectgraphite.slate.link.Lattice
 import com.projectgraphite.slate.link.LatticeSession
+import com.projectgraphite.slate.link.OwnSession
+import com.projectgraphite.slate.link.OwnSessions
 
 enum class Standing(val title: String) { NEEDS("Needs you"), WORKING("Working"), FINISHED("Finished"), EARLIER("Earlier") }
 
@@ -60,9 +63,36 @@ private fun LatticeSession.row() = AgentRow(
     live = state != null,
 )
 
-fun agentRows(agents: Agents?, lattice: Lattice?, agent: String, recentHours: Int, now: Long): Map<Standing, List<AgentRow>> {
+private fun OwnSession.row() = AgentRow(
+    id,
+    title ?: project ?: agentName(provider),
+    doing,
+    provider,
+    project,
+    when (state) {
+        "waiting" -> Standing.NEEDS
+        "working" -> Standing.WORKING
+        else -> Standing.EARLIER
+    },
+    when (state) {
+        "waiting" -> "Waiting for you"
+        "working" -> "Working"
+        else -> "Idle"
+    },
+    at,
+)
+
+fun OwnSessions.beside(agents: Agents, lattice: Lattice?): List<OwnSession> {
+    val shown = (agents.sessions + agents.hidden).map { it.id.substringAfterLast(':') } + lattice?.sessions.orEmpty().filter { it.state != null }.map { it.id.substringAfterLast(':') }
+    return sessions.filter { it.id.substringAfterLast(':') !in shown }
+}
+
+fun agentRows(agents: Agents?, lattice: Lattice?, agent: String, recentHours: Int, now: Long, own: OwnSessions? = null): Map<Standing, List<AgentRow>> {
     val shown = agents ?: Agents()
-    val rows = shown.sessions.map { it.row() } + lattice?.beside(shown).orEmpty().filter { session -> shown.hidden.none { it.id.substringAfterLast(':') == session.id.substringAfterLast(':') } }.map { it.row() }
+    val direct = own?.beside(shown, lattice).orEmpty()
+    val directIds = direct.map { it.id.substringAfterLast(':') }.toSet()
+    val stored = lattice?.beside(shown).orEmpty().filter { session -> session.id.substringAfterLast(':') !in directIds && shown.hidden.none { it.id.substringAfterLast(':') == session.id.substringAfterLast(':') } }
+    val rows = shown.sessions.map { it.row() } + stored.map { it.row() } + direct.map { it.row() }
     return rows
         .filter { agent == "all" || it.agent == agent }
         .filter { it.standing == Standing.NEEDS || it.standing == Standing.WORKING || now - it.at < recentHours * 3_600_000L }
@@ -75,12 +105,6 @@ fun Lattice.beside(agents: Agents): List<LatticeSession> {
     return sessions.filter { it.id.substringAfterLast(':') !in shown }
 }
 
-fun agentName(key: String) = when (key) {
-    "claude" -> "Claude Code"
-    "codex" -> "Codex"
-    "antigravity" -> "Antigravity"
-    "copilot" -> "Copilot"
-    else -> "Agent"
-}
+fun agentName(key: String) = AGENT_SHOWN.choices.firstOrNull { it.first == key && key != "all" }?.second ?: "Agent"
 
 fun folderName(path: String) = path.trimEnd('\\', '/').substringAfterLast('\\').substringAfterLast('/')

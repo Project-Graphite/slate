@@ -30,6 +30,7 @@ import com.projectgraphite.slate.board.DeckKey
 import com.projectgraphite.slate.board.Kind
 import com.projectgraphite.slate.link.ActionFailed
 import com.projectgraphite.slate.link.AgentRequest
+import com.projectgraphite.slate.link.OwnSession
 import com.projectgraphite.slate.link.RequestBlock
 import com.projectgraphite.slate.link.RequestBody
 import com.projectgraphite.slate.link.SessionDetail
@@ -211,6 +212,9 @@ class SessionSheet(private val id: String) : Sheet("Session", wide = true) {
         val hidden = agents?.hidden?.firstOrNull { it.id == id }
         val session = live ?: hidden
         val stored = lattice?.sessions?.firstOrNull { it.id.substringAfterLast(':') == id.substringAfterLast(':') }
+        val own by slate.link.topics.assistants.sessions.value.collectAsStateWithLifecycle()
+        val direct = own?.sessions?.firstOrNull { it.id == id }
+        if (session == null && stored?.state == null && direct != null) return DirectSession(direct, now)
         if (session == null && stored == null) return Text("This session is no longer listed.", color = palette.muted)
 
         val row = session?.row()
@@ -330,6 +334,26 @@ class SessionSheet(private val id: String) : Sheet("Session", wide = true) {
 }
 
 @Composable
+private fun DirectSession(session: OwnSession, now: Long) {
+    val sheets = LocalSheets.current
+    Text(session.title ?: session.project ?: agentName(session.provider), style = Type.headline)
+    Line(listOf(session.state.replaceFirstChar(Char::uppercase), ago(now - session.at)).joinToString(", "), style = Type.small, color = LocalPalette.current.muted)
+    session.doing?.let { Text(it) }
+    rememberRequests().filter { it.session == session.id }.forEach { request ->
+        TextButton(wants(request), Modifier.fillMaxWidth(), "bell", strong = true) { sheets.open(RequestSheet(request.id)) }
+    }
+    Facts(
+        "Agent" to agentName(session.provider),
+        "Folder" to session.folder,
+        "Branch" to session.branch,
+        "Model" to session.model,
+        "Tokens" to session.tokens?.let(::tokens),
+        "Inside WSL" to session.where,
+        "Turn running for" to session.since?.let { span(now - it) },
+    )
+}
+
+@Composable
 private fun Facts(vararg facts: Pair<String, String?>) = facts.forEach { (name, value) ->
     if (value != null) Column {
         Line(name, style = Type.small, color = LocalPalette.current.muted)
@@ -347,13 +371,14 @@ class AgentsSheet : Sheet("Agents", wide = true) {
         val lattice by slate.link.topics.lattice.value.collectAsStateWithLifecycle()
         val now = rememberTick(30_000)
         var filter by remember { mutableStateOf("all") }
+        val own by slate.link.topics.assistants.sessions.value.collectAsStateWithLifecycle()
         val known = agents ?: return Text("Waiting for the PC.", color = palette.muted)
-        Options(listOf("all", "claude", "codex", "antigravity"), filter, { if (it == "all") "All" else agentName(it) }) { filter = it }
-        if (!known.running) Text("Beacon is not running on the PC, so approvals, prompts and snoozing are not available.", color = palette.muted)
+        val groupsShown = agentRows(known, lattice, "all", 87_600, now, own).values.flatten().mapNotNull { it.agent }.distinct()
+        Options(listOf("all") + groupsShown, filter, { if (it == "all") "All" else agentName(it) }) { filter = it }
         rememberRequests().forEach { request ->
             TextButton("${known.sessions.firstOrNull { it.id == request.session }?.title ?: request.folder?.let(::folderName) ?: "Session"}: ${wants(request)}", Modifier.fillMaxWidth(), "bell", strong = true) { sheets.open(RequestSheet(request.id)) }
         }
-        val groups = agentRows(known, lattice, filter, 87_600, now)
+        val groups = agentRows(known, lattice, filter, 87_600, now, own)
         if (groups.isEmpty()) Text("No session to show.", color = palette.muted)
         groups.forEach { (standing, rows) ->
             Heading("${standing.title} (${rows.size})")
@@ -372,7 +397,7 @@ class AgentsSheet : Sheet("Agents", wide = true) {
                 if (known.snoozedUntil != null) TextButton("End", Modifier.weight(1f), strong = true) { slate.snooze(0) }
             }
         }
-        TextButton("New session", Modifier.fillMaxWidth(), "plus") { sheets.open(NewSessionSheet()) }
+        if (lattice?.running == true) TextButton("New session", Modifier.fillMaxWidth(), "plus") { sheets.open(NewSessionSheet()) }
         if (known.running) TextButton("Beacon settings", Modifier.fillMaxWidth(), "info") { sheets.open(BeaconSheet()) }
     }
 }

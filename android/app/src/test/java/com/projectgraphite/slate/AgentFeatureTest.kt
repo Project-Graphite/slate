@@ -5,6 +5,8 @@ import com.projectgraphite.slate.link.Agents
 import com.projectgraphite.slate.link.Lattice
 import com.projectgraphite.slate.link.LatticeSession
 import com.projectgraphite.slate.link.LimitWindow
+import com.projectgraphite.slate.link.OwnSession
+import com.projectgraphite.slate.link.OwnSessions
 import com.projectgraphite.slate.link.Plan
 import com.projectgraphite.slate.widgets.Standing
 import com.projectgraphite.slate.widgets.agentRows
@@ -34,6 +36,16 @@ class AgentFeatureTest {
         assertEquals(listOf(Standing.NEEDS, Standing.WORKING, Standing.FINISHED, Standing.EARLIER), groups.keys.toList())
         assertEquals(listOf("past"), groups.getValue(Standing.EARLIER).map { it.id })
         assertEquals(listOf("c"), agentRows(agents, null, "codex", 24, 31 * hour).values.flatten().map { it.id })
+    }
+
+    @Test
+    fun aSessionSlateReadsItselfIsNeverShownBesideBeaconOrALiveLatticeOne() {
+        val agents = Agents(sessions = listOf(AgentSession("a", state = "working", at = 9)))
+        val lattice = Lattice(running = true, sessions = listOf(LatticeSession("b", state = "Working", at = 9), LatticeSession("c", at = 9)))
+        val own = OwnSessions(listOf("a", "b", "c", "d").map { OwnSession("claude:$it", "claude", state = "waiting", at = 9) })
+        val rows = agentRows(agents, lattice, "all", 24, 10, own).values.flatten().map { it.id }
+        assertEquals(listOf("a", "b", "claude:c", "claude:d"), rows.sorted())
+        assertEquals(listOf("claude:c", "claude:d"), agentRows(agents, lattice, "claude", 24, 10, own).getValue(Standing.NEEDS).map { it.id }.sorted())
     }
 
     @Test

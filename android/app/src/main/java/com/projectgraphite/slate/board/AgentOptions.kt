@@ -18,6 +18,6 @@ val LIMIT_DETAILS = switch("details", "Extra details", on = false)
 val PERIOD = Option("period", "Period", "30" to "30 days", "7" to "7 days")
 val MODELS = switch("models", "Models")
 
-val AGENT_WIDGET_OPTIONS = listOf(AGENT_FILTER, RECENT, AGENT_ROWS)
+val AGENT_WIDGET_OPTIONS = listOf(AGENT_SHOWN, RECENT, AGENT_ROWS)
 val LIMIT_WIDGET_OPTIONS = listOf(LIMIT_PROVIDER, LIMIT_ONLY, LIMIT_LOOK, LIMIT_WINDOW, LIMIT_CARDS, LIMIT_ROTATE, FORECAST, LIMIT_DETAILS)
 val TOKEN_WIDGET_OPTIONS = listOf(AGENT_FILTER, PERIOD, MODELS)

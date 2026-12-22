@@ -23,8 +23,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
-import com.projectgraphite.slate.board.AGENT_FILTER
 import com.projectgraphite.slate.board.AGENT_ROWS
+import com.projectgraphite.slate.board.AGENT_SHOWN
 import com.projectgraphite.slate.board.RECENT
 import com.projectgraphite.slate.board.get
 import com.projectgraphite.slate.link.AgentRequest
@@ -47,7 +47,6 @@ import com.projectgraphite.slate.ui.decide
 import com.projectgraphite.slate.ui.rememberRequests
 import com.projectgraphite.slate.ui.rememberPress
 import com.projectgraphite.slate.ui.rememberTick
-import kotlinx.serialization.json.put
 
 @Composable
 fun AgentsWidget() {
@@ -56,17 +55,18 @@ fun AgentsWidget() {
     val tile = checkNotNull(LocalTile.current)
     val agents by slate.link.topics.agents.value.collectAsStateWithLifecycle()
     val lattice by slate.link.topics.lattice.value.collectAsStateWithLifecycle()
+    val own by slate.link.topics.assistants.sessions.value.collectAsStateWithLifecycle()
     val now = rememberTick(60_000)
     val asked = rememberRequests()
     val answerable by slate.link.topics.approvals.value.collectAsStateWithLifecycle()
-    val filter = tile[AGENT_FILTER]
+    val filter = tile[AGENT_SHOWN]
     Card(
         title = "Agents",
         detail = AgentsSheet(),
         corner = agents?.snoozedUntil?.let { { Line("Snoozed", style = Type.small, color = LocalPalette.current.muted) } },
     ) {
         val known = agents ?: return@Card Hint("Waiting for the PC")
-        val groups = agentRows(known, lattice, filter, tile[RECENT].toInt(), now)
+        val groups = agentRows(known, lattice, filter, tile[RECENT].toInt(), now, own)
         val requests = asked.filter { request -> filter == "all" || (request.provider ?: known.sessions.firstOrNull { it.id == request.session }?.provider) == filter }
         LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(requests, { "request-${it.id}" }) { request -> RequestCard(request, known.sessions.firstOrNull { it.id == request.session }?.title ?: request.folder?.let(::folderName)) }
@@ -77,7 +77,6 @@ fun AgentsWidget() {
             }
             if (requests.isEmpty() && groups.isEmpty()) item("quiet") { Line("No agent is doing anything", style = Type.small, color = LocalPalette.current.muted) }
             if (lattice?.running == true) item("new") { TextButton("New session", Modifier.fillMaxWidth(), "plus") { sheets.open(NewSessionSheet()) } }
-            else item("lattice") { TextButton("Open Lattice to see every session", Modifier.fillMaxWidth()) { slate.act("open") { put("app", "Lattice") } } }
         }
     }
 }
