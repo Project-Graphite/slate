@@ -22,7 +22,10 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.board.Board
 import com.projectgraphite.slate.link.readyKeys
@@ -89,6 +92,7 @@ fun DeskShare(desk: Desk, board: Board, page: String) {
 @Composable
 private fun Pictures(window: Window) {
     val link = LocalSlate.current.link
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val drawn = remember { booleanArrayOf(true) }
     DisposableEffect(window) {
         val listener = ViewTreeObserver.OnDrawListener { drawn[0] = true }
@@ -97,26 +101,28 @@ private fun Pictures(window: Window) {
     }
     LaunchedEffect(window) {
         var last: Bitmap? = null
-        while (true) {
-            delay(PICTURE_EVERY)
-            val width = window.decorView.width
-            if (!drawn[0] || width == 0) continue
-            drawn[0] = false
-            val next = Bitmap.createBitmap(PICTURE_WIDTH, PICTURE_WIDTH * window.decorView.height / width, Bitmap.Config.ARGB_8888)
-            val copied = suspendCancellableCoroutine { waiting ->
-                PixelCopy.request(window, next, { waiting.resume(it == PixelCopy.SUCCESS) }, Handler(Looper.getMainLooper()))
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                delay(PICTURE_EVERY)
+                val width = window.decorView.width
+                if (!drawn[0] || width == 0) continue
+                drawn[0] = false
+                val next = Bitmap.createBitmap(PICTURE_WIDTH, PICTURE_WIDTH * window.decorView.height / width, Bitmap.Config.ARGB_8888)
+                val copied = suspendCancellableCoroutine { waiting ->
+                    PixelCopy.request(window, next, { waiting.resume(it == PixelCopy.SUCCESS) }, Handler(Looper.getMainLooper()))
+                }
+                if (!copied || withContext(Dispatchers.Default) { last?.sameAs(next) == true }) continue
+                last = next
+                val jpeg = withContext(Dispatchers.Default) {
+                    val bytes = ByteArrayOutputStream()
+                    next.compress(Bitmap.CompressFormat.JPEG, 70, bytes)
+                    Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP)
+                }
+                link.send(buildJsonObject {
+                    put("t", "picture")
+                    put("jpeg", jpeg)
+                })
             }
-            if (!copied || withContext(Dispatchers.Default) { last?.sameAs(next) == true }) continue
-            last = next
-            val jpeg = withContext(Dispatchers.Default) {
-                val bytes = ByteArrayOutputStream()
-                next.compress(Bitmap.CompressFormat.JPEG, 70, bytes)
-                Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP)
-            }
-            link.send(buildJsonObject {
-                put("t", "picture")
-                put("jpeg", jpeg)
-            })
         }
     }
 }
