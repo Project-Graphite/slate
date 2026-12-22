@@ -28,6 +28,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import com.projectgraphite.slate.ui.Sheets
 import com.projectgraphite.slate.ui.RingSheet
 import com.projectgraphite.slate.tools.wakeAt
+import com.projectgraphite.slate.tools.remindAt
+import com.projectgraphite.slate.tools.reminderAt
 import com.projectgraphite.slate.tools.Ring
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
@@ -66,6 +68,9 @@ class Slate(context: Context, val scope: CoroutineScope) {
     init {
         scope.launch {
             store.board.map { it.tools.next() }.distinctUntilChanged().collect(context::wakeAt)
+        }
+        scope.launch {
+            store.board.map { it.reminderAt(System.currentTimeMillis()) }.distinctUntilChanged().collect(context::remindAt)
         }
         scope.launch {
             var known = emptyList<Battery>()

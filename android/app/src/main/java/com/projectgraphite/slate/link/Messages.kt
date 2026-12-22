@@ -177,6 +177,7 @@ data class Weather(
     val direction: Double? = null,
     val rain: Double? = null,
     val uv: Double? = null,
+    val pressure: Double? = null,
     val air: Air? = null,
     val places: List<SavedPlace> = emptyList(),
 )

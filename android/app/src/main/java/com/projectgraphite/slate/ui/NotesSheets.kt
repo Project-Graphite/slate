@@ -29,7 +29,7 @@ class NotesSheet(private val tile: String) : Sheet("Notes") {
         val slate = LocalSlate.current
         val sheets = LocalSheets.current
         val board by slate.store.board.collectAsStateWithLifecycle()
-        val shown = board.pages.firstNotNullOfOrNull { page -> page.tiles.firstOrNull { it.id == tile } } ?: return
+        val shown = board.tileOf(tile) ?: return
         val chosen = board.tools.notes.firstOrNull { it.id == shown.options[SHOWN_NOTE] }
         val show = { id: String? ->
             slate.store.changeTile(tile) { it.copy(options = if (id == null) it.options - SHOWN_NOTE else it.options + (SHOWN_NOTE to id)) }

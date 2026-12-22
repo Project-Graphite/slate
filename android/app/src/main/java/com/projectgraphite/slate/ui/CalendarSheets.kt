@@ -1,5 +1,6 @@
 package com.projectgraphite.slate.ui
 
+import com.projectgraphite.slate.widgets.is24Hour
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -70,7 +71,6 @@ import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
-import java.time.temporal.WeekFields
 import java.util.Locale
 
 private const val MONTHS = 2_400
@@ -116,7 +116,7 @@ class MonthSheet(private val start: LocalDate? = null, private val numbered: Boo
         val strata by slate.link.topics.calendar.value.collectAsStateWithLifecycle()
         val tablet by slate.calendar.events.collectAsStateWithLifecycle()
         val today = LocalDate.now()
-        val weeks = WeekFields.of(Locale.getDefault())
+        val weeks = LocalUnits.current.weeks()
         val pager = rememberPagerState(MONTHS / 2 + ((start ?: today).let { (it.year - today.year) * 12 + it.monthValue - today.monthValue })) { MONTHS }
         val monthAt = { page: Int -> YearMonth.from(today).plusMonths(page - MONTHS / 2L) }
         val month = monthAt(pager.currentPage)
@@ -381,7 +381,7 @@ private fun draftOf(event: Event, details: Details, calendar: Long) = Draft(
 private fun TimeSteppers(minute: Int, onChange: (Int) -> Unit) {
     val text = clockFormat().format(LocalDate.now().atStartOfDay().plusMinutes(minute.toLong()))
     val suffix = DateTimeFormatter.ofPattern("a").format(LocalDate.now().atStartOfDay().plusMinutes(minute.toLong()))
-    val shown = if (android.text.format.DateFormat.is24HourFormat(androidx.compose.ui.platform.LocalContext.current)) text else "$text $suffix"
+    val shown = if (LocalUnits.current.is24Hour(androidx.compose.ui.platform.LocalContext.current)) text else "$text $suffix"
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
         Box(Modifier.weight(1f)) { Stepper(shown, "hour") { onChange(Math.floorMod(minute + it.toInt() * 60, 1_440)) } }
         Box(Modifier.weight(1f)) { Stepper("${minute % 60} min past", "quarter hour") { onChange(Math.floorMod(minute + it.toInt() * 15, 1_440)) } }

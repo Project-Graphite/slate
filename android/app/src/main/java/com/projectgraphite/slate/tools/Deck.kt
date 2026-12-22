@@ -1,5 +1,12 @@
 package com.projectgraphite.slate.tools
 
+import java.time.LocalDate
+import com.projectgraphite.slate.ui.ComputersSheet
+import com.projectgraphite.slate.ui.AppsSheet
+import com.projectgraphite.slate.ui.FocusSheet
+import com.projectgraphite.slate.board.get
+import com.projectgraphite.slate.board.WATER_GLASS
+import com.projectgraphite.slate.board.Kind
 import com.projectgraphite.slate.Slate
 import com.projectgraphite.slate.board.KeyAction
 import com.projectgraphite.slate.link.ActionFailed
@@ -84,6 +91,13 @@ private fun Slate.use(what: String) {
     when (what) {
         "pomodoro.toggle" -> change { it.copy(pomodoro = if (it.pomodoro.running) it.pomodoro.halt(now) else it.pomodoro.start(now)) }
         "stopwatch.toggle" -> change { it.copy(stopwatch = if (it.stopwatch.running) it.stopwatch.stop(now) else it.stopwatch.start(now)) }
+        "water.add" -> {
+            val glass = store.board.value.tiles.firstOrNull { it.kind == Kind.WATER }?.get(WATER_GLASS)?.toInt() ?: WATER_GLASS.choices.first().first.toInt()
+            change { it.copy(desk = it.desk.drink(glass, LocalDate.now().toEpochDay(), now)) }
+        }
+        "focus" -> sheets.open(FocusSheet())
+        "apps" -> sheets.open(AppsSheet(null, store.board.value.preferences.colour))
+        "computers" -> sheets.open(ComputersSheet())
         else -> sheets.open(toolSheet(what))
     }
 }

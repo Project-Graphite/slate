@@ -47,9 +47,7 @@ class BoardStore(folder: File, scope: CoroutineScope) {
 
     fun change(edit: (Board) -> Board) = current.update(edit)
 
-    fun changeTile(id: String, edit: (Tile) -> Tile) = change { board ->
-        board.copy(pages = board.pages.map { page -> page.copy(tiles = page.tiles.map { if (it.id == id) edit(it) else it }) })
-    }
+    fun changeTile(id: String, edit: (Tile) -> Tile) = change { it.changeTile(id, edit) }
 
     private fun read(): Board = try {
         decodeBoard(String(file.readFully()))

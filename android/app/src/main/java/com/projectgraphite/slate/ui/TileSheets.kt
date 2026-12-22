@@ -118,7 +118,7 @@ class PageSheet(private val id: String) : Sheet("Page") {
             sheets.close()
         }
         TextButton("Add an empty page after this one", Modifier.fillMaxWidth(), "plus") { insert(Page(name = "Page ${board.pages.size + 1}")) }
-        TextButton("Duplicate this page", Modifier.fillMaxWidth(), "copy") { insert(page.copy(id = newId(), name = "${page.name} copy", tiles = page.tiles.map { it.copy(id = newId()) })) }
+        TextButton("Duplicate this page", Modifier.fillMaxWidth(), "copy") { insert(page.copy(id = newId(), name = "${page.name} copy", tiles = page.tiles.map(Tile::renewed))) }
         if (board.pages.size > 1) HoldButton("Hold to delete “${page.name}”", Modifier.fillMaxWidth(), "trash") {
             store.change { known -> known.copy(pages = known.pages.filter { it.id != id }) }
             sheets.close()
@@ -133,9 +133,15 @@ class TileSheet(private val id: String, kind: Kind) : Sheet(kind.title) {
         val store = slate.store
         val sheets = LocalSheets.current
         val board by store.board.collectAsStateWithLifecycle()
-        val tile = board.pages.firstNotNullOfOrNull { page -> page.tiles.firstOrNull { it.id == id } } ?: return
+        val tile = board.tileOf(id) ?: return
         when (tile.kind) {
-            Kind.WORLD_CLOCK -> ZonesContent(tile)
+            Kind.WORLD_CLOCK, Kind.DIAL -> ZonesContent(tile)
+            Kind.STACK -> StackContent(tile)
+            Kind.PET -> PetFrames(tile)
+            Kind.QUOTE -> {
+                Heading("Your quotes, one a line, the author after a dash")
+                TextBox(tile.text, "Stay hungry - A friend", lines = 8) { typed -> store.changeTile(id) { it.copy(text = typed) } }
+            }
             Kind.KEYS -> KeysContent(tile)
             Kind.APP_KEYS -> TextButton("Keys for each app", Modifier.fillMaxWidth(), "keyboard") { sheets.open(AppKeysSheet(id)) }
             Kind.CALENDAR, Kind.AGENDA -> CalendarSources()

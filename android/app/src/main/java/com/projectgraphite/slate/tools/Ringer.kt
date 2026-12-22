@@ -30,6 +30,16 @@ private fun Context.opening() = PendingIntent.getActivity(this, 0, Intent(this, 
 
 fun Context.mayBeExact() = Build.VERSION.SDK_INT < 31 || getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
 
+fun Context.remindAt(time: Long?) {
+    val alarms = getSystemService(AlarmManager::class.java)
+    val ring = broadcast(1, Intent(this, Ringer::class.java))
+    when {
+        time == null -> alarms.cancel(ring)
+        mayBeExact() -> alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, time, ring)
+        else -> alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, time, ring)
+    }
+}
+
 fun Context.wakeAt(time: Long?) {
     val alarms = getSystemService(AlarmManager::class.java)
     val ring = broadcast(0, Intent(this, Ringer::class.java))
@@ -74,14 +84,17 @@ class Ringer : BroadcastReceiver() {
         slate.scope.launch {
             var rings = emptyList<Ring>()
             slate.store.change { board ->
-                val (tools, due) = board.tools.due(System.currentTimeMillis(), ZoneId.systemDefault())
-                rings = due
-                board.copy(tools = tools)
+                val now = System.currentTimeMillis()
+                val (tools, due) = board.tools.due(now, ZoneId.systemDefault())
+                val (reminded, more) = board.copy(tools = tools).reminded(now, ZoneId.systemDefault())
+                rings = due + more
+                reminded
             }
             context.wakeAt(slate.store.board.value.tools.next())
+            context.remindAt(slate.store.board.value.reminderAt(System.currentTimeMillis()))
             rings.forEach {
                 context.announce(it)
-                slate.ringing(it)
+                if (it.sheet) slate.ringing(it) else slate.notify(it.text)
             }
             val forPc = rings.filter { it.tell || it.then != null }
             if (forPc.isNotEmpty()) {

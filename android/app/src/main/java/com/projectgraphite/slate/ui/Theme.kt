@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.projectgraphite.slate.board.Accent
 import com.projectgraphite.slate.board.Preferences
+import com.projectgraphite.slate.board.Units
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -45,6 +46,7 @@ private val black = Palette(Color.Black, Color(0xFF0C0C0E), Color(0xFF18181C), C
 val LocalPalette = staticCompositionLocalOf { graphite }
 val LocalCorners = staticCompositionLocalOf { 16.dp }
 val LocalGap = staticCompositionLocalOf { 10.dp }
+val LocalUnits = staticCompositionLocalOf { Units() }
 
 private fun Accent.on(palette: Palette) = when (this) {
     Accent.INK -> palette.ink
@@ -99,6 +101,7 @@ fun SlateTheme(preferences: Preferences, content: @Composable () -> Unit) {
             LocalPalette provides palette,
             LocalCorners provides preferences.corners.dp,
             LocalGap provides preferences.gap.dp,
+            LocalUnits provides preferences.units,
             LocalDensity provides Density(density.density, density.fontScale * preferences.textSize / 100),
             LocalContentColor provides palette.ink,
             LocalTextStyle provides Type.body,

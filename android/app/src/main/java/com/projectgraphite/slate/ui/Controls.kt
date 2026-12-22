@@ -57,7 +57,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -87,6 +86,7 @@ import kotlin.math.roundToInt
 val CardShape @Composable get() = RoundedCornerShape(LocalCorners.current)
 val ControlShape @Composable get() = RoundedCornerShape(LocalCorners.current * 0.75f)
 val LocalTurns = compositionLocalOf { 0 }
+val LocalShown = compositionLocalOf { true }
 val LocalTile = staticCompositionLocalOf<Tile?> { null }
 private const val HOLD_MILLIS = 650
 private val GRIP = 26.dp

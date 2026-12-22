@@ -98,5 +98,7 @@ class Topics {
         all[key]?.accept(element)
     }
 
+    internal fun reset() = all.values.forEach { it.clear() }
+
     internal fun clear() = (listOf(cores, graphics, memory, adapters, stagehand, stats, processes, media, art, sound, peaks, sonar, agents, lattice, capture, discord, discordLists, spotify, lyrics, power, front, openWindows, docker, dockerStats, github, monitors, network, privacy, clipboard, games) + families.flatMap { it.all - it.kept }).forEach { it.clear() }
 }

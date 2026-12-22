@@ -1,5 +1,12 @@
 package com.projectgraphite.slate.widgets
 
+import com.projectgraphite.slate.board.STAT_MORE
+import com.projectgraphite.slate.board.STAT_LOOK
+import com.projectgraphite.slate.board.STAT_LIMIT
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.Canvas
 import com.projectgraphite.slate.board.get
 import com.projectgraphite.slate.board.graphSpan
 import com.projectgraphite.slate.ui.ReadingSheet
@@ -106,13 +113,62 @@ private fun traffic(read: Long, write: Long) = if (read + write == 0L) "Idle" el
 fun StatWidget(tile: Tile) {
     val palette = LocalPalette.current
     val stats by LocalSlate.current.link.topics.stats.value.collectAsStateWithLifecycle()
+    val readings = listOf(tile.reading) + STAT_MORE.mapNotNull { option -> Reading.entries.firstOrNull { it.name == tile[option] } }
     val shown = stats?.shown(tile.reading)
-    Card(title = tile.reading.title, detail = ReadingSheet(tile.reading, tile[graphSpan]), corner = { if (!shown?.corner.isNullOrEmpty()) Line(shown.corner, style = Type.label) }) {
-        Column(Modifier.fillMaxSize(), Arrangement.spacedBy(8.dp)) {
-            Figure(shown?.value ?: "–", Modifier.weight(1f).fillMaxWidth(), shown?.unit.orEmpty(), 72.dp)
-            if (tile.h > 1) Line(shown?.detail.orEmpty(), style = Type.small, color = palette.muted)
-            if (tile.shows(BAR)) Bar(shown?.top?.let { (shown.level / it).toFloat() } ?: 0f, Modifier.fillMaxWidth().height(4.dp).alpha(if (shown?.top == null) 0f else 1f))
+    val limit = tile[STAT_LIMIT].toInt()
+    val tint = { reading: Shown? -> if (reading != null && reading.over(limit)) palette.danger else palette.accent }
+    Card(title = if (readings.size > 1) "Readings" else tile.reading.title, detail = ReadingSheet(tile.reading, tile[graphSpan]), corner = { if (readings.size == 1 && !shown?.corner.isNullOrEmpty()) Line(shown.corner, style = Type.label) }) {
+        if (readings.size > 1) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+            readings.forEach { reading ->
+                val each = stats?.shown(reading)
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                        Line(reading.title, Modifier.weight(1f).alignByBaseline(), Type.small, palette.muted)
+                        Line(each?.text ?: "–", Modifier.alignByBaseline(), Type.label, if (each?.over(limit) == true) palette.danger else palette.ink)
+                    }
+                    if (tile.shows(BAR) && each?.top != null) Bar(each.share, Modifier.fillMaxWidth().height(3.dp), tint(each))
+                }
+            }
         }
+        else Column(Modifier.fillMaxSize(), Arrangement.spacedBy(8.dp)) {
+            val ink = if (shown?.over(limit) == true) palette.danger else palette.ink
+            if (tile[STAT_LOOK] == "ring") Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
+                Box(Modifier.fillMaxHeight().aspectRatio(1f, matchHeightConstraintsFirst = true), Alignment.Center) {
+                    val color = tint(shown)
+                    Canvas(Modifier.fillMaxSize().padding(4.dp)) {
+                        val stroke = Stroke(size.minDimension * 0.09f, cap = StrokeCap.Round)
+                        drawArc(palette.outline, 135f, 270f, false, style = stroke)
+                        if (shown?.top != null) drawArc(color, 135f, 270f * shown.share, false, style = stroke)
+                    }
+                    Figure(shown?.value ?: "–", Modifier.fillMaxWidth(0.66f).fillMaxHeight(0.4f), shown?.unit.orEmpty(), 48.dp, ink)
+                }
+            }
+            else Figure(shown?.value ?: "–", Modifier.weight(1f).fillMaxWidth(), shown?.unit.orEmpty(), 72.dp, ink)
+            if (tile[STAT_LOOK] == "line") Sparkline(tile.reading, tint(shown), Modifier.weight(1f).fillMaxWidth())
+            if (tile.h > 1) Line(shown?.detail.orEmpty(), style = Type.small, color = palette.muted)
+            if (tile.shows(BAR) && tile[STAT_LOOK] == "number") Bar(shown?.share ?: 0f, Modifier.fillMaxWidth().height(4.dp).alpha(if (shown?.top == null) 0f else 1f), tint(shown))
+        }
+    }
+}
+
+private val Shown.share get() = top?.let { (level / it).toFloat().coerceIn(0f, 1f) } ?: 0f
+
+private fun Shown.over(limit: Int) = limit > 0 && top != null && share * 100 >= limit
+
+@Composable
+private fun Sparkline(reading: Reading, color: Color, modifier: Modifier) {
+    val history by LocalSlate.current.history.collectAsStateWithLifecycle()
+    Canvas(modifier) {
+        val points = history.mapNotNull { sample -> sample.stats.shown(reading)?.let { sample.at to it } }
+        val top = points.lastOrNull()?.second?.top ?: points.maxOfOrNull { it.second.level }?.coerceAtLeast(1.0) ?: return@Canvas
+        val now = SystemClock.elapsedRealtime()
+        val line = Path()
+        points.forEachIndexed { index, (at, shown) ->
+            val x = size.width * (1 - (now - at).toFloat() / HISTORY_MILLIS)
+            val y = size.height * (1 - (shown.level / top).toFloat().coerceIn(0f, 1f))
+            if (index == 0 || at - points[index - 1].first > 8_000) line.moveTo(x, y) else line.lineTo(x, y)
+        }
+        drawPath(line, color, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 }
 

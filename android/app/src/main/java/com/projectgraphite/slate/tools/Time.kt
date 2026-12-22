@@ -42,17 +42,21 @@ data class Pomodoro(
     val rounds: Int = 4,
     val phase: Phase = Phase.WORK,
     val round: Int = 1,
+    val sequence: String = "",
+    val step: Int = 0,
     val endsAt: Long = 0,
     val left: Long = 0,
 ) {
     val running get() = endsAt > 0
     val idle get() = endsAt == 0L && left == 0L
 
-    fun length(of: Phase = phase) = 60_000L * when (of) {
+    val plan get() = steps(sequence)
+
+    fun length() = 60_000L * (plan.getOrNull(step)?.minutes ?: when (phase) {
         Phase.WORK -> work
         Phase.BREAK -> pause
         Phase.REST -> rest
-    }
+    })
 
     fun remaining(now: Long) = if (running) (endsAt - now).coerceAtLeast(0) else if (left > 0) left else length()
 
@@ -60,12 +64,44 @@ data class Pomodoro(
 
     fun halt(now: Long) = if (running) copy(endsAt = 0, left = remaining(now)) else this
 
-    fun reset() = copy(phase = Phase.WORK, round = 1, endsAt = 0, left = 0)
+    fun reset() = copy(phase = plan.firstOrNull()?.phase ?: Phase.WORK, round = 1, step = 0, endsAt = 0, left = 0)
 
-    fun next(from: Long): Pomodoro = when (phase) {
-        Phase.WORK -> (if (round >= rounds) Phase.REST else Phase.BREAK).let { copy(phase = it, endsAt = from + length(it), left = 0) }
-        Phase.BREAK -> copy(phase = Phase.WORK, round = round + 1, endsAt = from + length(Phase.WORK), left = 0)
-        Phase.REST -> reset()
+    private fun into(to: Pomodoro, from: Long) = to.copy(endsAt = from + to.length(), left = 0)
+
+    fun next(from: Long): Pomodoro {
+        val steps = plan
+        if (steps.isNotEmpty()) {
+            val following = steps.getOrNull(step + 1) ?: return reset()
+            val done = if (following.phase == Phase.WORK) 1 else 0
+            return into(copy(phase = following.phase, step = step + 1, round = round + done), from)
+        }
+        return when (phase) {
+            Phase.WORK -> into(copy(phase = if (round >= rounds) Phase.REST else Phase.BREAK), from)
+            Phase.BREAK -> into(copy(phase = Phase.WORK, round = round + 1), from)
+            Phase.REST -> reset()
+        }
+    }
+}
+
+data class PlanStep(val phase: Phase, val minutes: Int)
+
+private val stepText = Regex("""(?i)(focus|work|short break|long break|break|long)?\s*(\d{1,3})\s*(?:m|min|minutes)?\s*(focus|work|short break|long break|break|long)?""")
+
+fun steps(sequence: String): List<PlanStep> {
+    val parts = sequence.split(',', ';').map(String::trim).filter(String::isNotEmpty)
+    return parts.mapIndexed { index, part ->
+        val found = stepText.matchEntire(part) ?: return emptyList()
+        val minutes = found.groupValues[2].toInt().takeIf { it in 1..600 } ?: return emptyList()
+        val word = found.groupValues[1].ifEmpty { found.groupValues[3] }.lowercase()
+        PlanStep(
+            when {
+                word.startsWith("long") -> Phase.REST
+                word.endsWith("break") -> Phase.BREAK
+                word.isEmpty() && index % 2 == 1 -> Phase.BREAK
+                else -> Phase.WORK
+            },
+            minutes,
+        )
     }
 }
 
@@ -144,6 +180,7 @@ data class Tools(
     val rules: List<Rule> = emptyList(),
     val comeBack: Boolean = true,
     val on: List<KeyAction> = emptyList(),
+    val desk: DeskState = DeskState(),
 ) {
     fun next(): Long? = (timers.map { it.endsAt } + pomodoro.endsAt + alarms.map { it.at }).filter { it > 0 }.minOrNull()
 
@@ -154,7 +191,7 @@ data class Tools(
     fun with(alarm: Alarm) = copy(alarms = if (alarms.any { it.id == alarm.id }) alarms.map { if (it.id == alarm.id) alarm else it } else alarms + alarm)
 }
 
-data class Ring(val title: String, val text: String, val insists: Boolean = false, val sound: Boolean = true, val tell: Boolean = false, val then: KeyAction? = null)
+data class Ring(val title: String, val text: String, val insists: Boolean = false, val sound: Boolean = true, val tell: Boolean = false, val then: KeyAction? = null, val sheet: Boolean = true)
 
 fun Tools.due(now: Long, zone: ZoneId): Pair<Tools, List<Ring>> {
     val rings = mutableListOf<Ring>()
@@ -164,8 +201,12 @@ fun Tools.due(now: Long, zone: ZoneId): Pair<Tools, List<Ring>> {
         timer.reset()
     }
     var session = pomodoro
+    var history = desk
     if (session.running && session.endsAt <= now) {
-        while (session.running && session.endsAt <= now) session = session.next(session.endsAt)
+        while (session.running && session.endsAt <= now) {
+            if (session.phase == Phase.WORK) history = history.focused((session.length() / 60_000).toInt(), Instant.ofEpochMilli(session.endsAt).atZone(zone).toLocalDate().toEpochDay())
+            session = session.next(session.endsAt)
+        }
         rings += Ring("Pomodoro", if (session.running) "${session.phase.title} now" else "All rounds are done")
     }
     val woken = alarms.map { alarm ->
@@ -173,7 +214,7 @@ fun Tools.due(now: Long, zone: ZoneId): Pair<Tools, List<Ring>> {
         rings += Ring(alarm.name.ifEmpty { "Alarm" }, String.format(Locale.ROOT, "%02d:%02d", alarm.hour, alarm.minute), insists = true)
         alarm.copy(at = if (alarm.days.isEmpty()) 0 else alarm.after(now, zone))
     }
-    return copy(timers = counted, pomodoro = session, alarms = woken) to rings
+    return copy(timers = counted, pomodoro = session, alarms = woken, desk = history) to rings
 }
 
 fun span(millis: Long): String {

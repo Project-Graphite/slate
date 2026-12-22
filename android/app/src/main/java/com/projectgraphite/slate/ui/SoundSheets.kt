@@ -272,7 +272,7 @@ class MixerSheet(private val tile: String) : Sheet("Windows sound") {
         val sheets = LocalSheets.current
         val sound by slate.link.topics.sound.value.collectAsStateWithLifecycle()
         val board by slate.store.board.collectAsStateWithLifecycle()
-        val hidden = board.pages.firstNotNullOfOrNull { page -> page.tiles.firstOrNull { it.id == tile } }?.hiddenApps.orEmpty()
+        val hidden = board.tileOf(tile)?.hiddenApps.orEmpty()
         val known = sound ?: return Line("Waiting for the PC", color = LocalPalette.current.muted)
         listOfNotNull(known.output?.let { "output" to it }, known.input?.let { "input" to it }).forEach { (side, level) ->
             Choice(if (side == "output") "Output" else "Microphone", false, Modifier.fillMaxWidth(), level.devices.firstOrNull { it.id == level.id }?.name) {
