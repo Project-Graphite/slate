@@ -32,7 +32,8 @@ To add another tablet later, choose **Pair a tablet** from the tray icon first. 
 
 | Widget | What it does |
 | --- | --- |
-| Now playing | Cover, position, shuffle, repeat and controls for any Windows media app |
+| Now playing | Cover, draggable position, controls, the player's own volume and a picker when several apps play. With [Stagehand](https://github.com/Project-Graphite/stagehand), like, queue, search, playlists, albums, artists, devices and radio for Spotify |
+| Lyrics | The words of what is playing, following the song. Tap a line to jump there |
 | Windows mixer | A fader, mute and live meter per app from every output. Tap an app to solo it, move it to another output or hide it; tap a device to change it |
 | Sonar mixer, Sonar routing | SteelSeries Sonar's channels with their apps, which drag between channels. Sheets hold chat mix, a draggable equaliser, smart volume, microphone processing, presets with search, outputs, Media and Aux, and streamer mode. Changes are saved into the selected preset |
 | Keys | Apps, hotkeys, web links, media, mutes, recording, lock, displays off, sleep and your own commands. A key lights up while what it controls is on |
@@ -60,6 +61,12 @@ Sideways swipes turn the page. Only a mixer with more faders than fit scrolls fi
 ### Batteries
 
 Slate reads Bluetooth devices that report a level to Windows, Razer wireless mice and keyboards, and the Logitech PRO X 2 LIGHTSPEED headset. A device that is asleep or off keeps its last known level.
+
+### Spotify and lyrics
+
+Spotify control beyond play, pause and skip goes through Stagehand on the same PC. A Stagehand without it still shows the next songs and likes the current one; what it cannot do is not shown.
+
+Lyrics come from [LRCLIB](https://lrclib.net). The PC asks only while a tablet shows lyrics, sends the song's title, artist, album and length, and names itself `Slate`, nothing else.
 
 ### Calendars
 

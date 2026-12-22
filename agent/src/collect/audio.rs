@@ -507,6 +507,36 @@ fn move_app(app: &str, device: &str) -> std::result::Result<Value, String> {
     .into())
 }
 
+fn belongs(session: &str, app: &str) -> bool {
+    session.eq_ignore_ascii_case(app)
+        || session
+            .to_ascii_lowercase()
+            .ends_with(&format!(" {}", app.to_ascii_lowercase()))
+}
+
+pub fn nudge(app: &str, step: i64) -> std::result::Result<String, String> {
+    prepare();
+    let mut now = None;
+    for session in all_sessions().map_err(failed)? {
+        if belongs(&session.name, app) {
+            let level = unsafe {
+                let old = percent(session.volume.GetMasterVolume().map_err(failed)?);
+                session
+                    .volume
+                    .SetMasterVolume(
+                        scalar(now.unwrap_or((i64::from(old) + step) as f64)),
+                        std::ptr::null(),
+                    )
+                    .map_err(failed)?;
+                percent(session.volume.GetMasterVolume().map_err(failed)?)
+            };
+            now = Some(f64::from(level));
+        }
+    }
+    now.map(|level| format!("{app} volume is {level}%"))
+        .ok_or_else(|| format!("{app} makes no sound now"))
+}
+
 fn each_session(app: &str, change: impl Fn(&ISimpleAudioVolume) -> Result<()>) -> Result<()> {
     for session in all_sessions()? {
         if session.name == app {
@@ -540,6 +570,12 @@ mod tests {
     fn show_the_mixer() {
         prepare();
         println!("{:#}", state().unwrap());
+    }
+
+    #[test]
+    fn a_player_is_matched_to_its_sound() {
+        assert!(belongs("Spotify", "Spotify") && belongs("Google Chrome", "Chrome"));
+        assert!(!belongs("Chromecast", "Chrome"));
     }
 
     #[test]

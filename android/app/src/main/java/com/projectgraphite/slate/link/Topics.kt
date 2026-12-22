@@ -48,6 +48,8 @@ class Topics {
     val discordLists = Topic("discordlist", DiscordLists.serializer())
     val weather = Topic("weather", Weather.serializer())
     val calendar = Topic("calendar", StrataCalendar.serializer())
+    val spotify = Topic("spotify", Spotify.serializer())
+    val lyrics = Topic("lyrics", Lyrics.serializer())
     val cores = Topic("cores", Cores.serializer())
     val graphics = Topic("graphics", Graphics.serializer())
     val memory = Topic("memory", Memory.serializer())
@@ -66,11 +68,11 @@ class Topics {
     val games = Topic("games", Games.serializer())
     val dockerStats = Topic("dockerstats", MapSerializer(String.serializer(), ContainerUse.serializer()))
 
-    private val all = listOf(cores, graphics, memory, adapters, health, startup, machine, pc, stats, drives, processes, media, art, sound, peaks, sonar, batteries, agents, lattice, plans, weather, calendar, capture, discord, discordLists, openWindows, docker, dockerStats, github, monitors, network, privacy, clipboard, games).associateBy { it.key }
+    private val all = listOf(cores, graphics, memory, adapters, health, startup, machine, pc, stats, drives, processes, media, art, sound, peaks, sonar, batteries, agents, lattice, plans, weather, calendar, capture, discord, discordLists, openWindows, docker, dockerStats, github, monitors, network, privacy, clipboard, games, spotify, lyrics).associateBy { it.key }
 
     internal fun accept(key: String, element: JsonElement) {
         all[key]?.accept(element)
     }
 
-    internal fun clear() = listOf(cores, graphics, memory, adapters, stats, processes, media, art, sound, peaks, sonar, agents, lattice, capture, discord, discordLists, openWindows, docker, dockerStats, github, monitors, network, privacy, clipboard, games).forEach { it.clear() }
+    internal fun clear() = listOf(cores, graphics, memory, adapters, stats, processes, media, art, sound, peaks, sonar, agents, lattice, capture, discord, discordLists, openWindows, docker, dockerStats, github, monitors, network, privacy, clipboard, games, spotify, lyrics).forEach { it.clear() }
 }

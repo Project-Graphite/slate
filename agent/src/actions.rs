@@ -12,6 +12,7 @@ use crate::collect::privacy::Privacy;
 use crate::collect::quotas::Quotas;
 use crate::collect::shadowplay::ShadowPlay;
 use crate::collect::sonar::Sonar;
+use crate::collect::spotify::{self, Spotify};
 use crate::collect::{
     agents, audio, calendar, lattice, process, processes, startup, stats, weather,
 };
@@ -42,6 +43,7 @@ pub struct Actions {
     pub media: Arc<Media>,
     pub batteries: Arc<batteries::Store>,
     pub sonar: Arc<Sonar>,
+    pub spotify: Arc<Spotify>,
     pub shadowplay: Arc<ShadowPlay>,
     pub windows: Arc<OpenWindows>,
     pub docker: Arc<Docker>,
@@ -74,6 +76,7 @@ impl Actions {
             media: Arc::default(),
             batteries: Arc::new(batteries::Store::open(&folder)),
             sonar: Arc::new(Sonar::new()),
+            spotify: Arc::new(spotify::stagehand()),
             shadowplay: Arc::new(ShadowPlay::new()),
             quotas: Arc::default(),
             locked: AtomicBool::new(false),
@@ -105,8 +108,9 @@ impl Actions {
             "batteries" => then_poke("batteries", self.batteries.act(message)),
             "media" => self
                 .media
-                .act(action.trim_start_matches("media."), &message["value"])
+                .act(action.trim_start_matches("media."), message)
                 .map(Value::from),
+            "spotify" => then_poke("spotify", self.spotify.act(message)),
             "audio" => then_poke("audio", audio::act(message)),
             "sonar" => then_poke("sonar", self.sonar.act(message)),
             "capture" => then_poke("capture", self.shadowplay.act(message)),
