@@ -52,9 +52,9 @@ static BUILT_IN: [Feature; 27] = [
         TIME,
         "calendar",
         "Calendar",
-        "The month, the agenda and Strata tasks",
+        "The month, the agenda, tasks and reminders",
         &["calendar"],
-        &["strata", "agenda"],
+        &["strata", "agenda", "calendar"],
     ),
     feature(
         PC,

@@ -43,10 +43,10 @@ import com.projectgraphite.slate.board.PROGRESS_ROWS
 import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.board.WORD_DATE
 import com.projectgraphite.slate.board.shows
-import com.projectgraphite.slate.calendar.Details
+import com.projectgraphite.slate.calendar.callLink
+import com.projectgraphite.slate.ui.rememberDetails
 import com.projectgraphite.slate.calendar.Event
 import com.projectgraphite.slate.calendar.countdown
-import com.projectgraphite.slate.calendar.meetingLink
 import com.projectgraphite.slate.calendar.span
 import com.projectgraphite.slate.tools.Prayer
 import com.projectgraphite.slate.tools.SEEN_PLACE
@@ -177,10 +177,11 @@ fun NextUpWidget(tile: Tile) {
     val palette = LocalPalette.current
     val now = rememberNowAt(30_000)
     val event = nextUp(rememberAgenda(), now, tile.shows(NEXT_ALL_DAY))
-    val details by produceState<Details?>(null, event?.device) { value = event?.device?.let { slate.calendar.details(it) } }
+    val details = rememberDetails(event)
+    val strata by slate.link.topics.calendar.value.collectAsStateWithLifecycle()
     Card(title = "Next up", detail = event?.let(::EventSheet) ?: MonthSheet()) {
-        if (event == null) return@Card Hint("Nothing is planned")
-        val call = details?.link ?: meetingLink(details?.location ?: event.location.orEmpty(), details?.description.orEmpty())
+        if (event == null) return@Card Hint(if (strata.unconnected) CONNECT else "Nothing is planned")
+        val call = event.callLink(details)
         val running = !event.allDay && event.starts <= now && event.ends > event.starts
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val roomy = maxHeight > 110.dp

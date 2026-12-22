@@ -144,7 +144,7 @@ private fun BoardScreen(board: Board, state: LinkState, power: Power, dimmed: Bo
             }
         }
     }
-    LaunchedEffect(watched) { slate.link.watch(mapOf(slate.link.topics.calendar.key to 300_000) + watched) }
+    LaunchedEffect(watched) { slate.link.watch(watched) }
     val turnTo: suspend (Int) -> Unit = { index ->
         val pages = slate.store.board.value.pages
         val target = if (preferences.loop && pages.size > 1) pager.currentPage - pager.currentPage % pages.size + index else index

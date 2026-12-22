@@ -55,7 +55,7 @@ The window is a Microsoft Edge app window on a page that Slate serves to this PC
 | Plan limits, Tokens | How much of each plan is used and whether it lasts until the reset, and tokens per day, agent and model |
 | Reading, Graph, Disks, Processes | CPU, GPU, VRAM, memory, network and disk activity, CPU temperature and power, fan speed, every graphics card, longer graphs, per-core load, disk health, and ending, prioritising or restarting a process |
 | Startup apps, This PC | Turn your startup apps on or off, see uptime, the last start and a waiting restart |
-| Agenda, Month | Events and tasks from Google Calendar and Strata, in one list. Add, move, edit and delete events, answer invitations, tick off and reschedule Strata tasks, and get a reminder before an event |
+| Agenda, Month | Events and tasks from Strata and calendar links, read by the PC, in one list. Add, change, move and delete Strata events and tasks, invite guests, and get a reminder before an event |
 | Trackpad, Typing | The tablet as the PC's touchpad and keyboard |
 | Power | Sleep, restart, shut down or sign out, now or later |
 | Open windows | Every window with its app and screen: bring to front, minimise, maximise, close, snap, move to another screen and keep on top |
@@ -117,12 +117,19 @@ Lyrics come from [LRCLIB](https://lrclib.net). The PC asks only while a tablet s
 
 ### Calendars
 
-- **Google Calendar** comes from the tablet itself. Tap **Show this tablet's calendars** in the Agenda widget and allow it. Slate shows the calendars that are ticked in the Google Calendar app, and **Calendars and reminders** in the month sheet chooses among them. Android asks to let Slate write to the calendar the first time you change something.
-- **Strata** comes through the PC. Choose **Connect Strata** from the tray icon. Strata's token page opens: create a token that can read and change items (`items:read` and `items:write`), copy it, and choose **Connect Strata** again. Windows Credential Manager keeps the token, and the tablet never sees it. A read-only token still shows everything.
-- **Any other calendar** (Google, Outlook, iCloud and others) comes from its private ICS link, added in the window on the PC under Connections. These are read only.
+The PC is the only source. The tablet shows what the PC reads and asks the PC to change it; it uses none of its own calendars and asks for no calendar permission.
+
+- **Strata** is added in the window on the PC, under Connections. Make an access token in Strata under Settings, Developer, with `items:read` to show calendars and tasks and `items:write` to change them. Windows Credential Manager keeps the token. An address is needed only for your own Strata server.
+- **Google Calendar** is connected inside Strata. New events are copied to the Google calendar chosen there, which **Calendars and reminders** can change.
+- **Any other calendar** (Google, Outlook, iCloud and others) comes from its private ICS link, added under Connections. These are read only, as are the calendars Strata follows.
+
+**Calendars and reminders** in the month sheet, or **This PC** in the window, chooses the calendars that show and their colours, how long before an event to be reminded and whether it makes a sound. These are kept on the PC. The PC reminds once, on Windows and on every connected tablet.
+
+Strata has no way to answer an invitation, to change one time of a repeating event, or to move an event to another calendar.
+
 - **GitHub workflows** that have `workflow_dispatch` can be added under Connections too, then started from the GitHub sheet or a key.
 
-An event that is in both is shown once.
+An event that is in two calendars is shown once.
 
 ### Stagehand
 

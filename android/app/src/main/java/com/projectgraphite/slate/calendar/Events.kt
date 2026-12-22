@@ -1,5 +1,6 @@
 package com.projectgraphite.slate.calendar
 
+import com.projectgraphite.slate.link.EventDetails
 import com.projectgraphite.slate.link.FeedEntry
 import com.projectgraphite.slate.link.StrataCalendar
 import com.projectgraphite.slate.link.StrataEntry
@@ -10,8 +11,6 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
-data class DeviceEvent(val id: Long, val begin: Long)
-
 data class Event(
     val title: String,
     val starts: ZonedDateTime,
@@ -19,7 +18,6 @@ data class Event(
     val allDay: Boolean,
     val detail: String? = null,
     val location: String? = null,
-    val device: DeviceEvent? = null,
     val colour: Int? = null,
     val strata: StrataEntry? = null,
     val feed: FeedEntry? = null,
@@ -29,12 +27,14 @@ data class Event(
     val task get() = strata?.kind == "task"
 }
 
-fun agenda(strata: StrataCalendar?, tablet: List<Event>?, zone: ZoneId = ZoneId.systemDefault()): List<Event> =
-    (tablet.orEmpty() + strata?.events.orEmpty().map { it.toEvent(zone) } + strata?.feeds.orEmpty().map { it.toEvent(zone) })
+fun agenda(strata: StrataCalendar?, zone: ZoneId = ZoneId.systemDefault()): List<Event> =
+    (strata?.events.orEmpty().map { it.toEvent(zone) } + strata?.feeds.orEmpty().map { it.toEvent(zone) })
         .distinctBy { Triple(it.title.trim().lowercase(), it.starts.toInstant(), it.allDay) }
         .sortedWith(compareBy({ it.starts.toInstant() }, { !it.allDay }))
 
-private fun StrataEntry.toEvent(zone: ZoneId): Event {
+fun colourOf(text: String?): Int? = text?.removePrefix("#")?.toIntOrNull(16)?.let { it or (0xFF shl 24) }
+
+fun StrataEntry.toEvent(zone: ZoneId): Event {
     val starts = if (allDay) LocalDate.parse(start).atStartOfDay(zone) else Instant.parse(start).atZone(zone)
     return Event(
         title = title,
@@ -46,11 +46,12 @@ private fun StrataEntry.toEvent(zone: ZoneId): Event {
             else -> kind.replaceFirstChar(Char::uppercase)
         },
         location = location,
+        colour = colourOf(colour),
         strata = this,
     )
 }
 
-private fun FeedEntry.toEvent(zone: ZoneId): Event {
+fun FeedEntry.toEvent(zone: ZoneId): Event {
     val starts = if (allDay) LocalDate.parse(start).atStartOfDay(zone) else Instant.parse(start).atZone(zone)
     return Event(
         title = title,
@@ -59,6 +60,7 @@ private fun FeedEntry.toEvent(zone: ZoneId): Event {
         allDay = allDay,
         detail = location?.ifEmpty { null } ?: calendar,
         location = location?.ifEmpty { null },
+        colour = colourOf(colour),
         feed = this,
     )
 }
@@ -70,6 +72,9 @@ fun meetingLink(vararg texts: String): String? {
     val links = texts.flatMap { text -> webLink.findAll(text).map { it.value.trimEnd('.', ',', ')') }.toList() }
     return links.firstOrNull { link -> callHosts.any(link::contains) }
 }
+
+fun Event.callLink(details: EventDetails? = null): String? = details?.meetingUrl
+    ?: meetingLink(details?.location?.ifEmpty { null } ?: location.orEmpty(), details?.description?.ifEmpty { null } ?: feed?.notes.orEmpty(), feed?.link.orEmpty())
 
 fun mapLink(place: String): String = if (webLink.matches(place)) place else "https://www.google.com/maps/search/?api=1&query=${URLEncoder.encode(place, "UTF-8")}"
 
@@ -89,9 +94,3 @@ fun countdown(event: Event, now: ZonedDateTime): String = when {
     now >= event.starts -> if (event.allDay || event.ends <= event.starts) "Now" else "Now, ${span((Duration.between(now, event.ends).seconds + 59) / 60)} left"
     else -> "In ${span((Duration.between(now, event.starts).seconds + 59) / 60)}"
 }
-
-fun due(events: List<Event>, now: Instant, lead: Int, rung: Set<String>): Event? = events.firstOrNull {
-    !it.allDay && it.starts.toInstant() > now.minusSeconds(60) && it.starts.toInstant() <= now.plusSeconds(lead * 60L) && it.ringKey !in rung
-}
-
-val Event.ringKey get() = "$title@${starts.toInstant().epochSecond}"

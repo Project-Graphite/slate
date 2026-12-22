@@ -187,6 +187,7 @@ fun CalendarWidget(tile: Tile) {
     val today = Instant.ofEpochMilli(rememberTick(60_000)).atZone(ZoneId.systemDefault()).toLocalDate()
     val weeks = LocalUnits.current.weeks()
     val first = today.withDayOfMonth(1).with(weeks.dayOfWeek(), 1)
+    val strata by LocalSlate.current.link.topics.calendar.value.collectAsStateWithLifecycle()
     val events = rememberAgenda()
     val busy = remember(events, first) { (0L..41L).map(first::plusDays).filter { day -> events.any { it.covers(day) } }.toSet() }
     val numbered = tile[weekNumbers] == "on"
@@ -212,7 +213,8 @@ fun CalendarWidget(tile: Tile) {
                         (0L..6L).forEach { day -> week.plusDays(day).let { Day(it, today, it in busy, Modifier.weight(1f).fillMaxHeight().clickable { if (roomy && picked != it) picked = it else sheets.open(MonthSheet(it, numbered)) }) } }
                     }
                 }
-                if (roomy) {
+                if (strata.unconnected) Line(CONNECT, style = Type.small, color = palette.muted)
+                else if (roomy) {
                     val chosen = events.filter { it.covers(picked) }
                     Line(if (picked == today) "Today" else DateTimeFormatter.ofPattern("EEE d MMM").format(picked), Modifier.padding(top = 6.dp), Type.label, palette.muted)
                     if (chosen.isEmpty()) Line("Nothing that day", style = Type.small, color = palette.faint)

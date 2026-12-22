@@ -55,6 +55,7 @@ use std::time::Duration;
 type Run = Box<dyn FnOnce(Arc<Hub>) + Send>;
 
 pub fn register(registry: &mut Registry) {
+    calendar::register(registry);
     sensors::register(registry);
     house::register(registry);
     studio::register(registry);
@@ -181,10 +182,6 @@ pub fn start(
     lazy(
         "quotas",
         Box::new(move |hub| hub.collect("quotas", Duration::from_secs(30), || quotas.read())),
-    );
-    lazy(
-        "calendar",
-        Box::new(|hub| hub.collect("calendar", Duration::from_secs(300), calendar::read)),
     );
     spawn("front", Box::new(|hub| front::run(&hub)));
     let sonar = actions.sonar.clone();

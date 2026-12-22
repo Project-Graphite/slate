@@ -1,11 +1,11 @@
 use crate::collect::assistants::approvals;
 use crate::collect::bridge::{updates, usb};
 use crate::collect::sensors::helper;
-use crate::collect::{calendar, discord, looks, routines, shadowplay, weather};
+use crate::collect::{discord, looks, routines, shadowplay, weather};
 use crate::config::Command;
 use crate::local::{BEACON, LATTICE};
 use crate::server::{Server, computer_name};
-use crate::{actions, apps, credentials, tray};
+use crate::{actions, apps, tray};
 use serde_json::{Value, json};
 use std::os::windows::process::CommandExt;
 use std::path::Path;
@@ -68,6 +68,11 @@ pub fn act(server: &Server, body: &Value) -> Result<Value, String> {
             return crate::collect::web::window(server, body);
         }
         "apps" => return apps::list().map_err(|error| error.message()),
+        "calendar" => {
+            return server
+                .actions
+                .run(&body["message"], &mut Default::default());
+        }
         "places" => return weather::search(text("query")?),
         request if request.starts_with("look.") => {
             let mut wanted = body.clone();
@@ -104,21 +109,6 @@ pub fn act(server: &Server, body: &Value) -> Result<Value, String> {
             server.forget(text("id")?)?;
             "The tablet is forgotten".to_owned()
         }
-        "strata.connect" => {
-            if !calendar::connect(text("token")?)? {
-                return Err(
-                    "That is not a Strata access token. It starts with strata_pat_".to_owned(),
-                );
-            }
-            server.hub.poke("calendar");
-            "Strata is connected".to_owned()
-        }
-        "strata.disconnect" => {
-            credentials::delete(credentials::STRATA).map_err(|error| error.message())?;
-            server.hub.poke("calendar");
-            "Strata is disconnected".to_owned()
-        }
-        "strata.page" => apps::open_link(&calendar::token_page())?,
         "discord.connect" => {
             let source = if discord::set_up().is_some() {
                 discord::Source::Saved
@@ -230,17 +220,6 @@ pub fn act(server: &Server, body: &Value) -> Result<Value, String> {
 fn connections(server: &Server) -> Value {
     let one = |id: &str, name: &str, about: &str, done: Result<(), String>| json!({"id": id, "name": name, "about": about, "ok": done.is_ok(), "why": done.err()});
     let running = |found: bool, why: &str| found.then_some(()).ok_or_else(|| why.to_owned());
-    let strata = if !calendar::connected() {
-        Err("No access token yet".to_owned())
-    } else if server
-        .hub
-        .last("calendar")
-        .is_some_and(|calendar| calendar["strata"] == "refused")
-    {
-        Err("Strata refused the token. Connect again with a new one".to_owned())
-    } else {
-        Ok(())
-    };
     let signed_in = discord::set_up();
     let mut voice = one(
         "discord",
@@ -265,7 +244,6 @@ fn connections(server: &Server) -> Value {
             )
         });
     json!([
-        one("strata", "Strata", "Calendar events and tasks", strata),
         voice,
         one(
             "github",

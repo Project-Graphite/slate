@@ -22,7 +22,6 @@ import kotlinx.serialization.json.decodeFromJsonElement
 import java.io.File
 import com.projectgraphite.slate.board.Results
 import com.projectgraphite.slate.calendar.Reminders
-import com.projectgraphite.slate.calendar.TabletCalendar
 import com.projectgraphite.slate.library.TabletSound
 import com.projectgraphite.slate.link.ActionFailed
 import com.projectgraphite.slate.link.Battery
@@ -69,9 +68,8 @@ class Slate(context: Context, val scope: CoroutineScope) {
     val store = BoardStore(context.filesDir, scope)
     val icons = AppIcons(context.cacheDir, link)
     val sheets = Sheets()
-    val calendar = TabletCalendar(context, scope)
     val kiosk = Kiosk(context)
-    val reminders = Reminders(context, scope, calendar, link.topics.calendar.value)
+    val reminders = Reminders(context, scope, link.reminders)
     val bridge = Bridge(context, this)
     val tabletSound = TabletSound(scope, link, ::notify)
     val pictures = Pictures(File(context.filesDir, "pictures"))

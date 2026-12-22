@@ -1,9 +1,6 @@
 package com.projectgraphite.slate.ui
 
 import com.projectgraphite.slate.widgets.is24Hour
-import android.Manifest
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -35,20 +33,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
-import com.projectgraphite.slate.calendar.Details
-import com.projectgraphite.slate.calendar.DeviceCalendar
-import com.projectgraphite.slate.calendar.Draft
 import com.projectgraphite.slate.calendar.Event
-import com.projectgraphite.slate.calendar.Guest
 import com.projectgraphite.slate.calendar.agenda
+import com.projectgraphite.slate.calendar.callLink
 import com.projectgraphite.slate.calendar.countdown
 import com.projectgraphite.slate.calendar.mapLink
-import com.projectgraphite.slate.calendar.meetingLink
+import com.projectgraphite.slate.calendar.plain
+import com.projectgraphite.slate.calendar.span
 import com.projectgraphite.slate.link.ActionFailed
-import com.projectgraphite.slate.link.FeedEntry
+import com.projectgraphite.slate.link.EventDetails
+import com.projectgraphite.slate.link.Link
 import com.projectgraphite.slate.link.StrataCalendar
 import com.projectgraphite.slate.link.StrataEntry
 import com.projectgraphite.slate.link.wire
@@ -56,42 +55,58 @@ import com.projectgraphite.slate.widgets.CalendarSources
 import com.projectgraphite.slate.widgets.clockFormat
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.serialization.builtins.ListSerializer
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.put
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 private const val MONTHS = 2_400
 private val longDay = DateTimeFormatter.ofPattern("EEEE d MMMM")
+private val repeats = listOf("" to "Never", "FREQ=DAILY" to "Daily", "FREQ=WEEKLY" to "Weekly", "FREQ=MONTHLY" to "Monthly", "FREQ=YEARLY" to "Yearly")
 
 private val StrataCalendar?.canWrite get() = this?.strata == "on" && writable
-private const val READ_ONLY = "The Strata token can only read. On the PC, disconnect Strata, make a token that can change items and connect it."
+const val READ_ONLY = "The Strata token can only read. Make one with items:write and connect it on the PC, under Connections."
+
+suspend fun Link.details(entry: StrataEntry): EventDetails = wire.decodeFromJsonElement(
+    EventDetails.serializer(),
+    act("agenda.details") {
+        put("kind", entry.kind)
+        entry.itemId?.let { put("id", it) }
+        entry.calendarId?.let { put("calendarId", it) }
+        entry.uid?.let { put("uid", it) }
+    },
+)
 
 @Composable
-private fun rememberWriter(): (suspend () -> String) -> Unit {
+fun rememberDetails(event: Event?): EventDetails? {
     val slate = LocalSlate.current
-    var waiting by remember { mutableStateOf<(suspend () -> String)?>(null) }
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
-        val work = waiting
-        if (allowed && work != null) slate.tell(work) else slate.notify("Allow Calendar for Slate in Android's settings")
+    val details by produceState<EventDetails?>(null, event?.strata) {
+        value = try {
+            event?.strata?.let { slate.link.details(it) }
+        } catch (_: ActionFailed) {
+            null
+        }
     }
-    return { work ->
-        if (slate.calendar.mayWrite()) slate.tell(work)
-        else {
-            waiting = work
-            permission.launch(Manifest.permission.WRITE_CALENDAR)
+    return details
+}
+
+@Composable
+private fun rememberChange(): (String, Int, JsonObjectBuilder.() -> Unit) -> Unit {
+    val slate = LocalSlate.current
+    val sheets = LocalSheets.current
+    val scope = rememberCoroutineScope()
+    return { action, leave, build ->
+        scope.launch {
+            if (slate.perform(action, build)) repeat(leave) { sheets.back() }
         }
     }
 }
@@ -107,6 +122,8 @@ private fun Stepper(text: String, name: String, onStep: (Long) -> Unit) = Row(Mo
 }
 
 class MonthSheet(private val start: LocalDate? = null, private val numbered: Boolean = false) : Sheet("Calendar", wide = true, scrolls = false) {
+    override val topics = listOf("calendar")
+
     @Composable
     override fun ColumnScope.Content() {
         val slate = LocalSlate.current
@@ -114,7 +131,6 @@ class MonthSheet(private val start: LocalDate? = null, private val numbered: Boo
         val palette = LocalPalette.current
         val scope = rememberCoroutineScope()
         val strata by slate.link.topics.calendar.value.collectAsStateWithLifecycle()
-        val tablet by slate.calendar.events.collectAsStateWithLifecycle()
         val today = LocalDate.now()
         val weeks = LocalUnits.current.weeks()
         val pager = rememberPagerState(MONTHS / 2 + ((start ?: today).let { (it.year - today.year) * 12 + it.monthValue - today.monthValue })) { MONTHS }
@@ -145,30 +161,21 @@ class MonthSheet(private val start: LocalDate? = null, private val numbered: Boo
                 HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth()) { page ->
                     val shown = monthAt(page)
                     val first = shown.atDay(1).with(weeks.dayOfWeek(), 1)
-                    LaunchedEffect(shown, strata, tablet) {
+                    LaunchedEffect(shown, strata) {
+                        val known = strata ?: return@LaunchedEffect
                         val last = first.plusDays(41)
-                        val held = strata?.takeIf { it.strata == "on" }
-                        val known = held?.from?.let { it <= "$first" && "$last" < held.to.orEmpty() } == true
-                        val entries = if (held == null || known) held else try {
+                        val held = first >= today.minusDays(37) && last <= today.plusDays(44) &&
+                            (known.strata != "on" || known.from?.let { it <= "$first" && "$last" < known.to.orEmpty() } == true)
+                        val found = if (held) known else try {
                             val more = slate.link.act("agenda.range") {
                                 put("from", "$first")
                                 put("to", "${last.plusDays(1)}")
                             }
-                            StrataCalendar("on", wire.decodeFromJsonElement(ListSerializer(StrataEntry.serializer()), more))
+                            wire.decodeFromJsonElement(StrataCalendar.serializer(), more)
                         } catch (_: ActionFailed) {
-                            held
+                            known
                         }
-                        val inWindow = first >= today.minusDays(37) && last <= today.plusDays(44)
-                        val withFeeds = if (inWindow) entries else try {
-                            val more = slate.link.act("calendars.range") {
-                                put("from", "$first")
-                                put("to", "${last.plusDays(1)}")
-                            }
-                            (entries ?: StrataCalendar()).copy(feeds = wire.decodeFromJsonElement(ListSerializer(FeedEntry.serializer()), more))
-                        } catch (_: ActionFailed) {
-                            entries
-                        }
-                        loaded[shown] = agenda(withFeeds, slate.calendar.between(first, last))
+                        loaded[shown] = agenda(found)
                     }
                     Column(Modifier.fillMaxSize()) {
                         (0L..5L).forEach { week ->
@@ -213,7 +220,7 @@ class MonthSheet(private val start: LocalDate? = null, private val numbered: Boo
                     }
                 }
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-                    if (tablet != null) TextButton("New event", Modifier.weight(1f), "plus") { sheets.open(EventEditor(null, Details(), selected)) }
+                    if (strata.canWrite) TextButton("New event", Modifier.weight(1f), "plus") { sheets.open(EventEditor(null, EventDetails(), selected)) }
                     if (strata.canWrite) TextButton("New task", Modifier.weight(1f), "check") { sheets.open(TaskEditor(null, selected)) }
                 }
                 TextButton("Calendars and reminders", Modifier.fillMaxWidth(), "settings") { sheets.open(CalendarSettingsSheet()) }
@@ -222,41 +229,20 @@ class MonthSheet(private val start: LocalDate? = null, private val numbered: Boo
     }
 }
 
-private data class Extra(val description: String = "", val location: String = "", val link: String? = null, val guests: List<Guest> = emptyList())
-
-private fun extra(found: JsonElement): Extra {
-    val entry = found as? JsonObject ?: return Extra()
-    val text = { key: String -> (entry[key] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty() }
-    return Extra(
-        text("description"),
-        text("location"),
-        text("meetingUrl").ifEmpty { null },
-        (entry["guests"])?.jsonArray?.map { it.jsonObject }?.map { Guest(it["name"]?.jsonPrimitive?.content.orEmpty(), it["response"]?.jsonPrimitive?.content.orEmpty().replaceFirstChar(Char::uppercase)) }.orEmpty(),
-    )
-}
-
 class EventSheet(private val event: Event) : Sheet(if (event.task) "Task" else "Event") {
+    override val topics = listOf("calendar")
+
     @Composable
     override fun ColumnScope.Content() {
         val slate = LocalSlate.current
-        val sheets = LocalSheets.current
         val palette = LocalPalette.current
         val clock = clockFormat()
         val strata by slate.link.topics.calendar.value.collectAsStateWithLifecycle()
-        val write = rememberWriter()
         val now = Instant.ofEpochMilli(rememberTick(30_000)).atZone(ZoneId.systemDefault())
-        val details by produceState<Details?>(null) { event.device?.let { value = slate.calendar.details(it) } }
-        val more by produceState(Extra()) {
-            val entry = event.strata ?: return@produceState
+        val entry = event.strata
+        val details by produceState<EventDetails?>(null) {
             try {
-                value = extra(
-                    slate.link.act("agenda.details") {
-                        put("kind", entry.kind)
-                        entry.itemId?.let { put("id", it) }
-                        entry.calendarId?.let { put("calendarId", it) }
-                        entry.uid?.let { put("uid", it) }
-                    },
-                )
+                value = entry?.let { slate.link.details(it) }
             } catch (error: ActionFailed) {
                 slate.notify(error.message.orEmpty(), false)
             }
@@ -273,88 +259,68 @@ class EventSheet(private val event: Event) : Sheet(if (event.task) "Task" else "
             },
         )
         Line(countdown(event, now), style = Type.headline)
-        details?.calendar?.let {
+        val calendar = event.feed?.calendar ?: strata?.calendars?.firstOrNull { it.id == (entry?.calendarId?.let { id -> "followed:$id" } ?: "strata") }?.name
+        calendar?.let {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                Dot(it.colour)
-                Line(if (details?.repeats == true) "${it.name}, repeats" else it.name, color = palette.muted)
+                Dot(event.colour)
+                Line(if (details?.repeatRule != null) "$it, repeats" else it, color = palette.muted)
             }
         }
-        val location = details?.location?.ifEmpty { null } ?: more.location.ifEmpty { null } ?: event.location
-        val description = details?.description?.ifEmpty { null } ?: event.feed?.notes ?: more.description
-        val call = details?.link ?: more.link ?: meetingLink(location.orEmpty(), description, event.feed?.link.orEmpty())
-        event.feed?.let { Line(it.calendar, color = palette.muted) }
+        val location = details?.location?.ifEmpty { null } ?: event.location
+        val description = plain(event.feed?.notes ?: details?.description.orEmpty())
+        val call = event.callLink(details)
         location?.let {
             Text(it)
             TextButton("Open the map on the PC", Modifier.fillMaxWidth(), "pin") { slate.act("link") { put("url", mapLink(it)) } }
         }
         call?.let { TextButton("Join the call on the PC", Modifier.fillMaxWidth(), "camera", strong = true) { slate.act("link") { put("url", it) } } }
         if (description.isNotEmpty()) Text(description, color = palette.muted)
-        val guests = details?.guests?.ifEmpty { null } ?: more.guests
-        if (guests.isNotEmpty()) {
-            Heading("Guests")
-            guests.forEach { Line("${it.name}, ${it.response.lowercase()}") }
-        }
-        val device = event.device
-        val found = details
-        val calendar = found?.calendar
-        if (device != null && found != null && calendar != null) {
-            found.answer?.let { answer ->
-                Heading("Are you going")
-                Options(listOf(1, 4, 2), answer, { if (it == 1) "Yes" else if (it == 4) "Maybe" else "No" }) { status ->
-                    write { slate.calendar.answer(device, calendar.account, status) }
-                    sheets.back()
-                }
-            }
-            if (calendar.writable) Change(found, calendar, write)
-            else Hint("This calendar can only be read")
-        }
-        val entry = event.strata
+        val page = details?.page ?: event.feed?.link?.takeIf { it != call && it.startsWith("https://") }
+        page?.let { TextButton("Open the event on the PC", Modifier.fillMaxWidth(), "monitor") { slate.act("link") { put("url", it) } } }
         val id = entry?.itemId
-        if (event.task && id != null) Task(id, strata)
-        else if (entry != null) Hint("Change this one in Strata")
-        event.feed?.let { feed ->
-            feed.link?.takeIf { it != call && it.startsWith("https://") }?.let { link -> TextButton("Open the event on the PC", Modifier.fillMaxWidth(), "monitor") { slate.act("link") { put("url", link) } } }
-            Hint("This calendar can only be read")
+        when {
+            entry == null || entry.kind == "external" -> Text("This calendar can only be read.", color = palette.muted)
+            id == null || entry.kind != "event" && entry.kind != "task" -> Text("Change this one in Strata.", color = palette.muted)
+            !strata.canWrite -> Text(READ_ONLY, color = palette.muted)
+            event.task -> Task(id)
+            else -> details?.let { Change(id, it) }
         }
     }
 
     @Composable
-    private fun Change(details: Details, calendar: DeviceCalendar, write: (suspend () -> String) -> Unit) {
-        val slate = LocalSlate.current
+    private fun Change(id: String, details: EventDetails) {
         val sheets = LocalSheets.current
-        val device = event.device ?: return
-        val move = { days: Long, minutes: Long ->
-            val starts = event.starts.plusDays(days).plusMinutes(minutes)
-            val draft = draftOf(event, details, calendar.id).copy(date = starts.toLocalDate(), minute = starts.hour * 60 + starts.minute, description = null)
-            write { slate.calendar.change(device, details.repeats, draft) }
-            sheets.back()
-        }
-        Heading(if (details.repeats) "Move this one later" else "Move later")
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-            if (!event.allDay) {
-                TextButton("15 min", Modifier.weight(1f)) { move(0, 15) }
-                TextButton("1 hour", Modifier.weight(1f)) { move(0, 60) }
+        val change = rememberChange()
+        val series = details.repeatRule != null
+        val shift = { days: Int, minutes: Int ->
+            change("strata.shift", 1) {
+                put("id", id)
+                put("days", days)
+                put("minutes", minutes)
             }
-            TextButton("1 day", Modifier.weight(1f)) { move(1, 0) }
-            TextButton("1 week", Modifier.weight(1f)) { move(7, 0) }
         }
-        TextButton(if (details.repeats) "Edit this one" else "Edit", Modifier.fillMaxWidth(), "edit") { sheets.open(EventEditor(event, details, event.starts.toLocalDate())) }
-        if (details.repeats) HoldButton("Hold to delete this one", Modifier.fillMaxWidth(), "trash") {
-            write { slate.calendar.delete(device, true, event.title) }
-            sheets.back()
+        if (!series) {
+            Heading("Move later")
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                if (!event.allDay) {
+                    TextButton("15 min", Modifier.weight(1f)) { shift(0, 15) }
+                    TextButton("1 hour", Modifier.weight(1f)) { shift(0, 60) }
+                }
+                TextButton("1 day", Modifier.weight(1f)) { shift(1, 0) }
+                TextButton("1 week", Modifier.weight(1f)) { shift(7, 0) }
+            }
         }
-        HoldButton(if (details.repeats) "Hold to delete all of them" else "Hold to delete", Modifier.fillMaxWidth(), "trash") {
-            write { slate.calendar.delete(device, false, event.title) }
-            sheets.back()
-        }
+        TextButton(if (series) "Edit every time" else "Edit", Modifier.fillMaxWidth(), "edit") { sheets.open(EventEditor(id, details, event.starts.toLocalDate())) }
+        TextButton("Guests", Modifier.fillMaxWidth(), "plus") { sheets.open(GuestSheet(id)) }
+        HoldButton(if (series) "Hold to delete every time" else "Hold to delete", Modifier.fillMaxWidth(), "trash") { change("strata.delete", 1) { put("id", id) } }
     }
 
     @Composable
-    private fun Task(id: String, strata: StrataCalendar?) {
+    private fun Task(id: String) {
         val slate = LocalSlate.current
         val sheets = LocalSheets.current
+        val change = rememberChange()
         var done by remember { mutableStateOf(false) }
-        if (!strata.canWrite) return Text(READ_ONLY, color = LocalPalette.current.muted)
         if (done) TextButton("Open it again", Modifier.fillMaxWidth(), "refresh") {
             slate.act("strata.reopen") { put("id", id) }
             done = false
@@ -368,130 +334,194 @@ class EventSheet(private val event: Event) : Sheet(if (event.task) "Task" else "
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
             listOf("Today" to 0L, "Tomorrow" to 1L, "In a week" to 7L).forEach { (name, days) ->
                 TextButton(name, Modifier.weight(1f)) {
-                    slate.act("strata.move") {
+                    change("strata.move", 1) {
                         put("id", id)
                         put("date", "${LocalDate.now().plusDays(days)}")
                         time?.let { put("time", it) }
                     }
-                    sheets.back()
                 }
             }
         }
-        TextButton("Pick a date and time", Modifier.fillMaxWidth(), "calendar") { sheets.open(TaskEditor(event, event.starts.toLocalDate())) }
+        TextButton("Change the title, day or time", Modifier.fillMaxWidth(), "edit") { sheets.open(TaskEditor(event, event.starts.toLocalDate())) }
+        HoldButton("Hold to delete", Modifier.fillMaxWidth(), "trash") { change("strata.delete", 1) { put("id", id) } }
     }
 }
 
-private fun draftOf(event: Event, details: Details, calendar: Long) = Draft(
-    event.title,
-    event.starts.toLocalDate(),
-    event.starts.hour * 60 + event.starts.minute,
-    if (event.allDay) Duration.between(event.starts.toLocalDate().atStartOfDay(), event.ends.toLocalDate().atStartOfDay()).toDays().toInt() * 1_440 else Duration.between(event.starts, event.ends).toMinutes().toInt(),
-    event.allDay,
-    details.location,
-    details.description,
-    calendar,
-)
+private class GuestSheet(private val id: String) : Sheet("Guests") {
+    @Composable
+    override fun ColumnScope.Content() {
+        val slate = LocalSlate.current
+        val scope = rememberCoroutineScope()
+        var changes by remember { mutableIntStateOf(0) }
+        var name by remember { mutableStateOf("") }
+        var mail by remember { mutableStateOf("") }
+        val details by produceState<EventDetails?>(null, changes) {
+            try {
+                value = slate.link.details(StrataEntry("", start = "", itemId = id))
+            } catch (error: ActionFailed) {
+                slate.notify(error.message.orEmpty(), false)
+            }
+        }
+        details?.guests?.forEach { guest ->
+            Line("${guest.name}, ${if (guest.response == "pending") "no answer" else guest.response}")
+            HoldButton("Hold to remove ${guest.name}", Modifier.fillMaxWidth(), "trash") {
+                scope.launch {
+                    slate.perform("strata.uninvite") {
+                        put("id", id)
+                        put("guest", guest.id)
+                    }
+                    changes++
+                }
+            }
+        }
+        Heading("Add a guest")
+        TextBox(name, "Name") { name = it }
+        TextBox(mail, "Email, to be sent an invitation", keyboard = KeyboardType.Email) { mail = it }
+        TextButton("Add guest", Modifier.fillMaxWidth(), "plus", enabled = name.isNotBlank()) {
+            scope.launch {
+                val added = slate.perform("strata.invite") {
+                    put("id", id)
+                    put("name", name.trim())
+                    put("email", mail.trim())
+                }
+                if (added) {
+                    name = ""
+                    mail = ""
+                    changes++
+                }
+            }
+        }
+        Text("Guests answer from their invitation. Strata cannot answer for you.", color = LocalPalette.current.muted)
+    }
+}
 
 @Composable
 private fun TimeSteppers(minute: Int, onChange: (Int) -> Unit) {
     val text = clockFormat().format(LocalDate.now().atStartOfDay().plusMinutes(minute.toLong()))
     val suffix = DateTimeFormatter.ofPattern("a").format(LocalDate.now().atStartOfDay().plusMinutes(minute.toLong()))
-    val shown = if (LocalUnits.current.is24Hour(androidx.compose.ui.platform.LocalContext.current)) text else "$text $suffix"
+    val shown = if (LocalUnits.current.is24Hour(LocalContext.current)) text else "$text $suffix"
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
         Box(Modifier.weight(1f)) { Stepper(shown, "hour") { onChange(Math.floorMod(minute + it.toInt() * 60, 1_440)) } }
         Box(Modifier.weight(1f)) { Stepper("${minute % 60} min past", "quarter hour") { onChange(Math.floorMod(minute + it.toInt() * 15, 1_440)) } }
     }
 }
 
-class EventEditor(private val event: Event?, private val details: Details, private val day: LocalDate) : Sheet(if (event == null) "New event" else "Edit event") {
+private fun clockText(minute: Int) = "%02d:%02d".format(Locale.ROOT, minute / 60, minute % 60)
+
+private fun minuteOf(time: String) = LocalTime.parse(time).toSecondOfDay() / 60
+
+class EventEditor(private val id: String?, private val details: EventDetails, private val day: LocalDate) : Sheet(if (id == null) "New event" else "Edit event") {
+    override val topics = listOf("calendar")
+
     @Composable
     override fun ColumnScope.Content() {
         val slate = LocalSlate.current
-        val sheets = LocalSheets.current
-        val write = rememberWriter()
-        val calendars by produceState<List<DeviceCalendar>>(emptyList()) { value = slate.calendar.calendars().filter { it.writable } }
-        var draft by remember {
-            mutableStateOf(
-                if (event != null) draftOf(event, details, details.calendar?.id ?: 0)
-                else Draft("", day, ((LocalDateTime.now().hour + 1) % 24) * 60, 60, false, "", "", 0),
-            )
+        val change = rememberChange()
+        val strata by slate.link.topics.calendar.value.collectAsStateWithLifecycle()
+        val started = details.startsOn?.let(LocalDate::parse) ?: day
+        val extraDays = details.endsOn?.let { ChronoUnit.DAYS.between(started, LocalDate.parse(it)).toInt() } ?: 0
+        val startMinute = details.startTime?.let(::minuteOf)
+        var title by remember { mutableStateOf(details.title) }
+        var date by remember { mutableStateOf(started) }
+        var allDay by remember { mutableStateOf(id != null && startMinute == null) }
+        var minute by remember { mutableIntStateOf(startMinute ?: ((LocalDateTime.now().hour + 1) % 24) * 60) }
+        var length by remember { mutableIntStateOf(if (id == null) 60 else details.endTime?.let { extraDays * 1_440 + minuteOf(it) - (startMinute ?: 0) } ?: 0) }
+        var days by remember { mutableIntStateOf(extraDays + 1) }
+        var location by remember { mutableStateOf(details.location) }
+        var notes by remember { mutableStateOf(details.description) }
+        var meeting by remember { mutableStateOf(details.meetingUrl.orEmpty()) }
+        var repeat by remember { mutableStateOf(details.repeatRule.orEmpty()) }
+        TextBox(title, "Title") { title = it }
+        Stepper(longDay.format(date), "day") { date = date.plusDays(it) }
+        Stepper(DateTimeFormatter.ofPattern("MMMM yyyy").format(date), "month") { date = date.plusMonths(it) }
+        Options(listOf(false, true), allDay, { if (it) "All day" else "At a time" }) {
+            allDay = it
+            if (!it && length == 0) length = 60
         }
-        val calendar = draft.calendar.takeIf { it != 0L } ?: (calendars.firstOrNull { it.primary } ?: calendars.firstOrNull())?.id
-        TextBox(draft.title, "Title") { draft = draft.copy(title = it) }
-        Stepper(longDay.format(draft.date), "day") { draft = draft.copy(date = draft.date.plusDays(it)) }
-        Stepper(DateTimeFormatter.ofPattern("MMMM yyyy").format(draft.date), "month") { draft = draft.copy(date = draft.date.plusMonths(it)) }
-        Options(listOf(false, true), draft.allDay, { if (it) "All day" else "At a time" }) { draft = draft.copy(allDay = it, minutes = if (it) 1_440 else 60) }
-        if (draft.allDay) Stepper(if (draft.days == 1) "1 day" else "${draft.days} days", "end") { draft = draft.copy(minutes = maxOf(1, draft.days + it.toInt()) * 1_440) }
+        if (allDay) Stepper(if (days == 1) "1 day" else "$days days", "end") { days = (days + it.toInt()).coerceIn(1, 31) }
         else {
-            TimeSteppers(draft.minute) { draft = draft.copy(minute = it) }
-            Stepper("Lasts ${com.projectgraphite.slate.calendar.span(draft.minutes.toLong())}", "end") { draft = draft.copy(minutes = maxOf(15, draft.minutes + it.toInt() * 15)) }
+            TimeSteppers(minute) { minute = it }
+            Stepper(if (length == 0) "No end time" else "Lasts ${span(length.toLong())}", "end") { length = maxOf(15, length + it.toInt() * 15) }
+            details.timeZone?.takeIf { it != ZoneId.systemDefault().id }?.let { Text("Times are in $it.", color = LocalPalette.current.muted) }
         }
-        TextBox(draft.location, "Place or link") { draft = draft.copy(location = it) }
-        TextBox(draft.description.orEmpty(), "Notes", lines = 4) { draft = draft.copy(description = it) }
-        if (event == null) {
-            Heading("Calendar")
-            calendars.forEach { Choice(it.name, it.id == calendar, Modifier.fillMaxWidth(), it.account) { draft = draft.copy(calendar = it.id) } }
-            if (calendars.isEmpty()) Hint("No calendar on this device can be changed")
+        TextBox(location, "Place") { location = it }
+        TextBox(meeting, "Call link, starting with https://", keyboard = KeyboardType.Uri) { meeting = it }
+        TextBox(notes, "Notes", lines = 4) { notes = it }
+        Heading("Repeats")
+        val choices = if (repeats.any { it.first == repeat }) repeats else repeats + (repeat to "As it is")
+        Options(choices, choices.first { it.first == repeat }, { it.second }) { repeat = it.first }
+        val targets = strata?.goesTo.orEmpty()
+        if (id == null && targets.isNotEmpty()) {
+            Heading("New events go to")
+            targets.forEach { target -> Choice(target.name, target.default, Modifier.fillMaxWidth()) { slate.act("strata.default") { put("id", target.id) } } }
         }
-        TextButton("Save", Modifier.fillMaxWidth(), "check", strong = true, enabled = draft.title.isNotBlank() && calendar != null) {
-            val saved = draft.copy(title = draft.title.trim(), calendar = calendar ?: return@TextButton, description = draft.description?.takeIf { event == null || it != details.description })
-            val device = event?.device
-            write { if (device == null) slate.calendar.create(saved) else slate.calendar.change(device, details.repeats, saved) }
-            sheets.back()
-            if (event != null) sheets.back()
+        TextButton("Save", Modifier.fillMaxWidth(), "check", strong = true, enabled = title.isNotBlank()) {
+            change("strata.event", if (id == null) 1 else 2) {
+                id?.let { put("id", it) }
+                put("title", title.trim())
+                put("date", "$date")
+                if (allDay) put("endDate", "${date.plusDays(days - 1L)}")
+                else {
+                    put("time", clockText(minute))
+                    put("endDate", "${date.plusDays((minute + length) / 1_440L)}")
+                    if (length > 0) put("endTime", clockText((minute + length) % 1_440))
+                }
+                put("location", location)
+                if (notes != details.description) put("notes", notes)
+                if (meeting != details.meetingUrl.orEmpty()) put("meetingUrl", meeting)
+                if (repeat != details.repeatRule.orEmpty()) put("repeat", repeat)
+                if (id == null) put("zone", ZoneId.systemDefault().id)
+            }
         }
     }
 }
 
-class TaskEditor(private val task: Event?, private val day: LocalDate) : Sheet(if (task == null) "New task" else "Move task") {
+class TaskEditor(private val task: Event?, private val day: LocalDate) : Sheet(if (task == null) "New task" else "Change task") {
     @Composable
     override fun ColumnScope.Content() {
         val slate = LocalSlate.current
         val sheets = LocalSheets.current
-        var title by remember { mutableStateOf("") }
+        val scope = rememberCoroutineScope()
+        val was = task?.takeIf { !it.allDay }?.let { it.starts.hour * 60 + it.starts.minute }
+        var title by remember { mutableStateOf(task?.title.orEmpty()) }
         var date by remember { mutableStateOf(day) }
-        var minute by remember { mutableStateOf(task?.takeIf { !it.allDay }?.let { it.starts.hour * 60 + it.starts.minute }) }
-        if (task == null) TextBox(title, "Title") { title = it }
-        else Text(task.title, style = Type.headline)
+        var minute by remember { mutableStateOf(was) }
+        TextBox(title, "Title") { title = it }
         Stepper(longDay.format(date), "day") { date = date.plusDays(it) }
         Stepper(DateTimeFormatter.ofPattern("MMMM yyyy").format(date), "month") { date = date.plusMonths(it) }
         Options(listOf(false, true), minute != null, { if (it) "At a time" else "Any time" }) { minute = if (it) 9 * 60 else null }
         minute?.let { TimeSteppers(it) { picked -> minute = picked } }
-        TextButton("Save", Modifier.fillMaxWidth(), "check", strong = true, enabled = task != null || title.isNotBlank()) {
+        TextButton("Save", Modifier.fillMaxWidth(), "check", strong = true, enabled = title.isNotBlank()) {
             val id = task?.strata?.itemId
-            slate.act(if (task == null) "strata.create" else "strata.move") {
-                if (id == null) put("title", title.trim()) else put("id", id)
+            val due: JsonObjectBuilder.() -> Unit = {
                 put("date", "$date")
-                minute?.let { put("time", "%02d:%02d".format(Locale.ROOT, it / 60, it % 60)) }
+                minute?.let { put("time", clockText(it)) }
             }
-            sheets.back()
-            if (task != null) sheets.back()
+            scope.launch {
+                val saved = if (id == null) slate.perform("strata.create") {
+                    put("title", title.trim())
+                    due()
+                } else {
+                    val renamed = title.trim() == task.title || slate.perform("strata.rename") {
+                        put("id", id)
+                        put("title", title.trim())
+                    }
+                    renamed && (date == day && minute == was || slate.perform("strata.move") {
+                        put("id", id)
+                        due()
+                    })
+                }
+                if (saved) repeat(if (task == null) 1 else 2) { sheets.back() }
+            }
         }
     }
 }
 
 class CalendarSettingsSheet : Sheet("Calendars and reminders") {
+    override val topics = listOf("calendar")
+
     @Composable
-    override fun ColumnScope.Content() {
-        val slate = LocalSlate.current
-        val hidden by slate.calendar.hidden.collectAsStateWithLifecycle()
-        val lead by slate.calendar.lead.collectAsStateWithLifecycle()
-        val sound by slate.calendar.sound.collectAsStateWithLifecycle()
-        val tablet by slate.calendar.events.collectAsStateWithLifecycle()
-        val calendars by produceState<List<DeviceCalendar>>(emptyList(), tablet == null) { value = slate.calendar.calendars() }
-        Heading("Remind before an event")
-        Options(listOf(-1, 0, 5, 10, 30), lead, { if (it < 0) "Off" else if (it == 0) "At start" else "$it min" }, onChoose = slate.calendar::remindBefore)
-        Heading("Reminder sound")
-        Options(listOf(true, false), sound, { if (it) "On" else "Off" }, onChoose = slate.calendar::ring)
-        if (calendars.isNotEmpty()) Heading("Shown calendars")
-        calendars.forEach {
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                Dot(it.colour)
-                Choice(it.name, it.id !in hidden, Modifier.weight(1f), it.account) { slate.calendar.show(it.id, it.id in hidden) }
-            }
-        }
-        CalendarSources()
-    }
+    override fun ColumnScope.Content() = CalendarSources()
 }
 
 @Composable
@@ -502,7 +532,7 @@ fun ReminderBanner() {
     val ringing by slate.reminders.ringing.collectAsStateWithLifecycle()
     val event = ringing ?: return
     val now = Instant.ofEpochMilli(rememberTick(15_000)).atZone(ZoneId.systemDefault())
-    val call by produceState<String?>(null, event) { value = meetingLink(event.location.orEmpty()) ?: event.device?.let { slate.calendar.details(it).link } }
+    val call = event.callLink(rememberDetails(event))
     LaunchedEffect(event) {
         delay(Duration.between(Instant.now(), event.starts.toInstant()).toMillis() + 300_000)
         slate.reminders.dismiss()

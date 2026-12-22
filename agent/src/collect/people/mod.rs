@@ -4,12 +4,12 @@ mod ics;
 mod imap;
 mod mail;
 mod mime;
-mod rest;
+pub mod rest;
 mod slack;
 mod stars;
 mod steam;
 mod trello;
-mod when;
+pub mod when;
 mod workflows;
 
 use crate::features::{Feature, WORK, feature};
@@ -159,6 +159,4 @@ pub fn register(registry: &mut Registry) {
     registry.family("workflow", &["workflows"], move |message| {
         workflows.act(message)
     });
-
-    registry.family("calendars", &[], feeds::range);
 }

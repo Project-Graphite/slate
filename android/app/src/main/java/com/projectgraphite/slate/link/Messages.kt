@@ -205,6 +205,7 @@ data class StrataEntry(
     val itemId: String? = null,
     val calendarId: String? = null,
     val uid: String? = null,
+    val colour: String? = null,
 )
 
 @Serializable
@@ -217,6 +218,8 @@ data class FeedEntry(
     val notes: String? = null,
     val link: String? = null,
     val calendar: String = "",
+    val calendarId: String = "",
+    val colour: String? = null,
 )
 
 @Serializable
@@ -228,6 +231,39 @@ data class StrataCalendar(
     val to: String? = null,
     val feeds: List<FeedEntry> = emptyList(),
     val problems: List<String> = emptyList(),
+    val calendars: List<CalendarSource> = emptyList(),
+    val goesTo: List<GoogleTarget> = emptyList(),
+    val colours: List<List<String>> = emptyList(),
+    val lead: Int = 10,
+    val sound: Boolean = true,
+)
+
+@Serializable
+data class CalendarSource(val id: String, val name: String = "", val about: String = "", val shown: Boolean = true, val colour: String? = null)
+
+@Serializable
+data class GoogleTarget(val id: String, val name: String = "", val colour: String? = null, val default: Boolean = false)
+
+@Serializable
+data class ReminderRing(val sound: Boolean = true, val entry: StrataEntry? = null, val feed: FeedEntry? = null)
+
+@Serializable
+data class Guest(val id: String = "", val name: String = "", val response: String = "")
+
+@Serializable
+data class EventDetails(
+    val title: String = "",
+    val description: String = "",
+    val location: String = "",
+    val meetingUrl: String? = null,
+    val guests: List<Guest> = emptyList(),
+    val startsOn: String? = null,
+    val startTime: String? = null,
+    val endsOn: String? = null,
+    val endTime: String? = null,
+    val timeZone: String? = null,
+    val repeatRule: String? = null,
+    val page: String? = null,
 )
 
 @Serializable
