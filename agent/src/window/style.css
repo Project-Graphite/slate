@@ -135,6 +135,8 @@ main:focus { outline: none; }
 .find { display: flex; flex-direction: column; gap: 10px; }
 .chips button[aria-pressed="true"] { border-color: var(--ink); }
 .mod + .mod { border-top: 1px solid var(--outline); }
+.mod:first-child { border-top-left-radius: var(--card); border-top-right-radius: var(--card); }
+.mod:last-child { border-bottom-left-radius: var(--card); border-bottom-right-radius: var(--card); }
 .mod > .row { gap: 12px; padding: 0 16px 0 0; }
 .mod button.name { flex: 1; min-width: 0; justify-content: flex-start; gap: 14px; min-height: 60px; padding: 10px 0 10px 16px; border: 0; background: transparent; font-weight: 400; text-align: left; white-space: normal; outline-offset: -2px; }
 .mod button.name .glyph { color: var(--muted); }

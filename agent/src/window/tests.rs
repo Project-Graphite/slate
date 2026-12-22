@@ -26,6 +26,10 @@ struct Bench {
 
 impl Bench {
     fn new(name: &str) -> Self {
+        Self::with(name, |_| ())
+    }
+
+    fn with(name: &str, register: impl FnOnce(&mut Registry)) -> Self {
         let folder =
             std::env::temp_dir().join(format!("slate-window-{name}-{}", std::process::id()));
         let config = Arc::new(Config::at(folder.clone()).unwrap());
@@ -40,7 +44,9 @@ impl Bench {
             })
             .unwrap();
         let hub = Arc::new(Hub::default());
-        let actions = Arc::new(Actions::new(Registry::new(hub.clone(), config.clone())));
+        let mut registry = Registry::new(hub.clone(), config.clone());
+        register(&mut registry);
+        let actions = Arc::new(Actions::new(registry));
         let identity = Identity::load(&folder).unwrap();
         Self {
             server: Arc::new(Server::new(hub, config, actions, identity).unwrap()),
@@ -282,7 +288,13 @@ fn apply(desk: &mut Value, op: &Value) -> Option<&'static str> {
 #[test]
 #[ignore = "serves the window with made-up data for a browser to look at"]
 fn serve_made_up_data() {
-    let bench = Bench::new("made-up");
+    let bench = Bench::with("made-up", |registry| {
+        registry
+            .config
+            .update(|settings| settings.switch("calendar", false))
+            .unwrap();
+        crate::collect::register(registry);
+    });
     bench
         .server
         .config
