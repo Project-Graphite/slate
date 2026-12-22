@@ -11,10 +11,12 @@ import com.projectgraphite.slate.tools.padAdopted
 import com.projectgraphite.slate.tools.padOffer
 import com.projectgraphite.slate.tools.attempt
 import com.projectgraphite.slate.tools.runs
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import android.os.SystemClock
 import androidx.compose.runtime.staticCompositionLocalOf
+import com.projectgraphite.slate.board.KeyAction
 import com.projectgraphite.slate.board.BoardStore
 import com.projectgraphite.slate.board.DeckKey
 import com.projectgraphite.slate.board.Tile
@@ -77,6 +79,7 @@ class Slate(context: Context, val scope: CoroutineScope) {
     val store: BoardStore = BoardStore(context.filesDir, scope) { sync.put(it) }
     val icons = AppIcons(context.cacheDir, link)
     val sheets = Sheets()
+    val reverting = mutableMapOf<KeyAction.Toggle, Job>()
     val kiosk = Kiosk(context)
     val reminders = Reminders(context, scope, link.reminders, ::hear)
     val bridge = Bridge(context, this)

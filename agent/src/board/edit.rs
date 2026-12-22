@@ -339,7 +339,11 @@ pub fn complete(action: &Value) -> bool {
         "steps" => action["steps"]
             .as_array()
             .is_some_and(|steps| steps.iter().all(|step| complete(&step["action"]))),
-        "toggle" => complete(&action["on"]) && complete(&action["off"]),
+        "toggle" => {
+            complete(&action["on"])
+                && complete(&action["off"])
+                && (action["back"].is_null() || action["back"].is_u64())
+        }
         "folder" => action["keys"]
             .as_array()
             .is_some_and(|keys| keys.iter().all(whole)),
@@ -348,7 +352,9 @@ pub fn complete(action: &Value) -> bool {
 }
 
 fn whole(key: &Value) -> bool {
-    key["label"].is_string() && complete(&key["action"])
+    key["label"].is_string()
+        && complete(&key["action"])
+        && (key["held"].is_null() || complete(&key["held"]))
 }
 
 fn moved<T>(list: &mut Vec<T>, from: usize, to: i64) {

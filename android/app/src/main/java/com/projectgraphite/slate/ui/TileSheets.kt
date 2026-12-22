@@ -310,6 +310,10 @@ class KeySheet(private val tile: String, private val known: DeckKey?, private va
                 Options(dialSlots, dialSlots.first { it.first == key.dial }, { it.second }) { draft = key.copy(dial = it.first) }
             }
             if (key.action !is KeyAction.App || key.icon != APP_ICON) IconPicker(key.icon) { draft = key.copy(icon = it) }
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                TextButton("When held: ${key.held?.words() ?: "nothing"}", Modifier.weight(1f)) { sheets.open(ActionSheet { _, _, action -> draft = draft?.copy(held = action) }) }
+                if (key.held != null) GlyphButton("trash", "Do nothing when held") { draft = key.copy(held = null) }
+            }
         }
         Options(KeyType.entries, type, { it.title }) { type = it }
         when (type) {

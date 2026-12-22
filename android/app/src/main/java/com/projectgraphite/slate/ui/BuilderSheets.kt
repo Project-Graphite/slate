@@ -83,6 +83,8 @@ fun BuildPicker(chosen: KeyAction?, onBuild: (String, String, KeyAction) -> Unit
             TextButton(chosen.on.words(), Modifier.fillMaxWidth()) { sheets.open(ActionSheet { _, _, action -> onBuild("On and off", "shuffle", chosen.copy(on = action)) }) }
             Heading("Next tap")
             TextButton(chosen.off.words(), Modifier.fillMaxWidth()) { sheets.open(ActionSheet { _, _, action -> onBuild("On and off", "shuffle", chosen.copy(off = action)) }) }
+            Heading("Switches itself back")
+            Options(listOf(0, 10, 30, 60, 300, 1_800, 3_600), chosen.back, { if (it == 0) "Never" else if (it < 60) "After $it s" else "After ${it / 60} min" }) { onBuild("On and off", "shuffle", chosen.copy(back = it)) }
         }
         is KeyAction.Hold -> {
             Heading("Held while your finger stays on the key")

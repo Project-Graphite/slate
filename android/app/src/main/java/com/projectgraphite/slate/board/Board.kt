@@ -176,7 +176,7 @@ sealed interface KeyAction {
     @Serializable @SerialName("do") data class Do(val act: String, val with: JsonObject = JsonObject(emptyMap())) : KeyAction
     @Serializable @SerialName("text") data class Text(val text: String) : KeyAction
     @Serializable @SerialName("steps") data class Steps(val steps: List<Step>) : KeyAction
-    @Serializable @SerialName("toggle") data class Toggle(val on: KeyAction, val off: KeyAction) : KeyAction
+    @Serializable @SerialName("toggle") data class Toggle(val on: KeyAction, val off: KeyAction, val back: Int = 0) : KeyAction
     @Serializable @SerialName("hold") data class Hold(val keys: String) : KeyAction
     @Serializable @SerialName("folder") data class Folder(val keys: List<DeckKey>) : KeyAction
     @Serializable @SerialName("tool") data class Tool(val what: String) : KeyAction
@@ -186,7 +186,7 @@ sealed interface KeyAction {
 data class Step(val action: KeyAction, val wait: Int = 0)
 
 @Serializable
-data class DeckKey(val id: String = newId(), val label: String, val icon: String = "sparkle", val action: KeyAction, val set: String = "", val dial: String = "")
+data class DeckKey(val id: String = newId(), val label: String, val icon: String = "sparkle", val action: KeyAction, val set: String = "", val dial: String = "", val held: KeyAction? = null)
 
 @Serializable
 data class Tile(
