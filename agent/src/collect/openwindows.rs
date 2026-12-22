@@ -30,6 +30,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{BOOL, w};
 
 const PATIENCE: Duration = Duration::from_secs(3);
+const SETTLED: Duration = Duration::from_millis(250);
 const FRAME_HOST: &str = r"\applicationframehost.exe";
 
 struct Open {
@@ -148,25 +149,40 @@ impl OpenWindows {
                     return Err("There is only one screen".to_owned());
                 }
                 let from = screen_of(&screens, handle);
-                let to = match message["monitor"].as_u64() {
-                    Some(number) => (number as usize)
-                        .checked_sub(1)
-                        .filter(|to| *to < screens.len())
-                        .ok_or_else(|| format!("There is no screen {number}"))?,
-                    None => (from + 1) % screens.len(),
+                let wanted = message["monitor"].as_u64();
+                let targets = match wanted {
+                    Some(number) => vec![
+                        (number as usize)
+                            .checked_sub(1)
+                            .filter(|to| *to < screens.len())
+                            .ok_or_else(|| format!("There is no screen {number}"))?,
+                    ],
+                    None => (1..screens.len())
+                        .map(|step| (from + step) % screens.len())
+                        .collect(),
                 };
                 let large = maximised(handle);
                 unshrink(handle).ok_or_else(refused)?;
-                place(handle, moved(frame(handle), screens[from].1, screens[to].1));
-                let there = screen_of(&screens, handle) == to;
+                let before = frame(handle);
+                let there = targets.into_iter().find(|to| {
+                    place(handle, moved(before, screens[from].1, screens[*to].1));
+                    std::thread::sleep(SETTLED);
+                    screen_of(&screens, handle) == *to
+                });
+                if there.is_none() {
+                    place(handle, before);
+                }
                 if large {
                     show(handle, SW_MAXIMIZE);
                     expect(&mut || maximised(handle))?;
                 }
-                if !there {
-                    return Err(format!("{app} would not move to screen {}", to + 1));
+                match (there, wanted) {
+                    (Some(to), _) => format!("{app} is on screen {}", to + 1),
+                    (None, Some(number)) => {
+                        return Err(format!("{app} would not stay on screen {number}"));
+                    }
+                    (None, None) => return Err(format!("{app} would not stay on another screen")),
                 }
-                format!("{app} is on screen {}", to + 1)
             }
             other => return Err(format!("unknown window action {other}")),
         };
@@ -747,6 +763,7 @@ mod tests {
             run("window.snap", json!({"side": "right"})),
             run("window.move", json!({"monitor": 2})),
             run("window.move", json!({"monitor": 3})),
+            run("window.move", json!({})),
             run("window.minimise", json!({})),
             run("window.restore", json!({})),
             run("window.close", json!({})),
