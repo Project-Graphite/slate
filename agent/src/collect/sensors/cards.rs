@@ -208,7 +208,7 @@ fn ask<T>(adapter: u32, kind: KMTQUERYADAPTERINFOTYPE, mut about: T) -> Option<T
 }
 
 fn windows_fills(adapter: u32, card: &mut Card) {
-    let megahertz = |hertz: u64| (hertz > 0).then(|| (hertz / 1_000_000) as u32);
+    let megahertz = |hertz: u64| (hertz > 0).then_some((hertz / 1_000_000) as u32);
     if let Some(data) = ask(
         adapter,
         KMTQAITYPE_ADAPTERPERFDATA,

@@ -11,7 +11,6 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -35,8 +34,10 @@ private fun throughNvidia(key: DeckKey) = when (key.action) {
     else -> key
 }
 
+fun Board.shared() = copy(tools = null, fresh = false)
+
 @OptIn(FlowPreview::class)
-class BoardStore(folder: File, scope: CoroutineScope) {
+class BoardStore(folder: File, scope: CoroutineScope, private val keep: (Board) -> Boolean) {
     private val file = AtomicFile(File(folder, "board.json"))
     private val current = MutableStateFlow(read())
     val board: StateFlow<Board> = current
@@ -45,9 +46,23 @@ class BoardStore(folder: File, scope: CoroutineScope) {
         current.drop(1).debounce(400).onEach { withContext(Dispatchers.IO) { write(it) } }.launchIn(scope)
     }
 
-    fun change(edit: (Board) -> Board) = current.update { old ->
-        val new = edit(old)
-        if (new.pages != old.pages) new.copy(fresh = false) else new
+    @Synchronized
+    fun change(edit: (Board) -> Board): Boolean {
+        val old = current.value
+        val new = edit(old).let { if (it.pages != old.pages) it.copy(fresh = false) else it }
+        val kept = new.shared() == old.shared() || keep(new)
+        current.value = if (kept) new else old.copy(tools = new.tools)
+        return kept
+    }
+
+    @Synchronized
+    fun take(board: Board) {
+        current.value = board.copy(tools = current.value.tools, fresh = false)
+    }
+
+    @Synchronized
+    fun release() {
+        current.value = current.value.let { it.copy(preferences = it.preferences.copy(kiosk = false)) }
     }
 
     fun changeTile(id: String, edit: (Tile) -> Tile) = change { it.changeTile(id, edit) }

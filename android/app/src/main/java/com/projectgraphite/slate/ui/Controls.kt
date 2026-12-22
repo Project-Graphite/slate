@@ -403,7 +403,7 @@ fun Choice(text: String, selected: Boolean, modifier: Modifier = Modifier, detai
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f, fill = false)) {
+        Column {
             Text(text, color = if (selected) palette.onInk else palette.ink, style = Type.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (detail != null) Text(detail, color = if (selected) palette.onInk else palette.muted, style = Type.small, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }

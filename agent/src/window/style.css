@@ -194,11 +194,9 @@ fieldset { border: 0; padding: 0; min-width: 0; }
 .live .tile:hover { border-color: var(--faint); }
 button.tile[aria-pressed="true"], .live button.tile[aria-pressed="true"] { border: 2px solid var(--ink); }
 button.tile.moving { z-index: 2; cursor: grabbing; border: 2px solid var(--ink); background: rgb(232 232 234 / 0.12); }
-.stale .tile { cursor: pointer; }
-.stale .grid, .stale .bar { opacity: 0.55; }
 .handle { position: absolute; right: 0; bottom: 0; width: 22px; height: 22px; cursor: nwse-resize; }
 .handle::after { content: ""; position: absolute; right: 4px; bottom: 4px; width: 9px; height: 9px; border-right: 3px solid var(--ink); border-bottom: 3px solid var(--ink); border-radius: 0 0 3px 0; }
-.tile:not([aria-pressed="true"]) .handle, .stale .handle { display: none; }
+.tile:not([aria-pressed="true"]) .handle { display: none; }
 .bar { position: absolute; left: 1.5%; right: 1.5%; bottom: 0.6%; display: flex; gap: 18px; font-size: 12px; color: var(--muted); padding: 4px 8px; white-space: nowrap; overflow: hidden; }
 .bar b { color: var(--ink); font-weight: 500; }
 

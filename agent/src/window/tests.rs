@@ -1,5 +1,6 @@
 use super::{SHARE, UNSHARE, pc, serve};
 use crate::actions::Actions;
+use crate::board::Boards;
 use crate::config::{Config, Device};
 use crate::hub::Hub;
 use crate::identity::Identity;
@@ -12,7 +13,7 @@ use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::mpsc::{Receiver, channel};
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread;
 use std::time::Duration;
 
@@ -122,48 +123,282 @@ fn the_window_is_served_to_one_page_and_closed_after_it() {
     assert_eq!(&*tablet.recv_timeout(PATIENCE * 3).unwrap(), UNSHARE);
 }
 
-#[test]
-fn edits_go_to_the_tablet_and_its_answer_comes_back() {
-    let bench = Bench::new("edit");
-    let window = &bench.server.window;
-    let hub = &bench.server.hub;
-    let op = json!({"op": "undo"});
-    assert!(
-        window
-            .edit(hub, TABLET, &op)
-            .unwrap_err()
-            .contains("not connected")
-    );
+fn catalogue() -> Value {
+    serde_json::from_str(include_str!("../board/catalogue.test.json")).unwrap()
+}
 
-    let lines = bench.connect();
-    window.received(TABLET, json!({"t": "desk", "desk": {"shown": "early"}}));
-    assert!(window.state.lock().unwrap().desks.is_empty());
-
-    serve::start(&bench.server).unwrap();
-    let server = bench.server.clone();
-    thread::spawn(move || {
-        for line in lines {
-            let message: Value = serde_json::from_str(&line).unwrap();
-            if message["t"] != "edit" {
-                continue;
-            }
-            let mut reply =
-                json!({"t": "desk", "id": message["id"], "desk": {"shown": "home"}, "board": "{}"});
-            if message["op"]["op"] == "move" {
-                reply["error"] = json!("It does not fit there");
-            }
-            server.window.received(TABLET, reply);
+fn said(lines: &Receiver<Arc<str>>, kind: &str) -> Value {
+    loop {
+        let line = lines.recv_timeout(PATIENCE).unwrap();
+        let message: Value = serde_json::from_str(&line).unwrap();
+        if message["t"] == kind {
+            return message;
         }
-    });
-    assert_eq!(window.edit(hub, TABLET, &op).unwrap(), "{}");
-    assert_eq!(
-        window
-            .edit(hub, TABLET, &json!({"op": "move"}))
-            .unwrap_err(),
-        "It does not fit there"
+    }
+}
+
+fn layout() -> Value {
+    json!({
+        "preferences": {"kiosk": true, "newToThePc": 1},
+        "pages": [{"id": "a", "name": "Home", "icon": "pic:abc", "tiles": [
+            {"id": "c", "kind": "CLOCK", "x": 0, "y": 0, "w": 4, "h": 3},
+        ]}],
+    })
+}
+
+struct Paired {
+    bench: Bench,
+    out: Sender<Arc<str>>,
+    lines: Receiver<Arc<str>>,
+    client: u64,
+}
+
+impl Paired {
+    fn new(name: &str) -> Self {
+        let bench = Bench::new(name);
+        let (out, lines) = channel();
+        let client =
+            bench
+                .server
+                .hub
+                .join(TABLET.to_owned(), "Desk tablet".to_owned(), out.clone());
+        let paired = Self {
+            bench,
+            out,
+            lines,
+            client,
+        };
+        paired.send(
+            TABLET,
+            json!({"t": "catalogue", "hash": "one", "version": 1, "catalogue": catalogue()}),
+        );
+        paired.join(TABLET, layout());
+        paired
+    }
+
+    fn send(&self, device: &str, message: Value) {
+        let server = &self.bench.server;
+        let device = server
+            .config
+            .read(|settings| {
+                settings
+                    .devices
+                    .iter()
+                    .find(|known| known.id == device)
+                    .cloned()
+            })
+            .unwrap();
+        server.boards.received(server, &device, message, &self.out);
+    }
+
+    fn join(&self, device: &str, board: Value) {
+        self.send(
+            device,
+            json!({"t": "board.join", "board": board, "fresh": false, "phone": false, "screen": {"width": 1333, "height": 800}}),
+        );
+    }
+
+    fn window(&self, op: Value) -> Result<Value, String> {
+        let server = &self.bench.server;
+        server.boards.window(server, TABLET, &op)
+    }
+
+    fn shown(&self, device: &str) -> Value {
+        let server = &self.bench.server;
+        server.boards.document(server, device)
+    }
+}
+
+const DOT: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+
+#[test]
+fn the_first_contact_keeps_the_devices_board_and_asks_for_its_pictures() {
+    let paired = Paired::new("first");
+    let board = said(&paired.lines, "board");
+    assert_eq!(board["revision"], 1);
+    assert_eq!(board["board"], layout());
+    assert_eq!(said(&paired.lines, "file.need")["id"], "abc");
+    paired.send(
+        TABLET,
+        json!({"t": "file.put", "id": "abc", "data": "AQID"}),
     );
-    let kept = fs::read_to_string(bench.folder.join("desk.json")).unwrap();
-    assert!(kept.contains(r#""shown":"home""#), "{kept}");
+    paired.send(TABLET, json!({"t": "file.want", "id": "abc"}));
+    assert_eq!(said(&paired.lines, "file")["data"], "AQID");
+
+    paired.join(TABLET, json!({"pages": [{"name": "Another", "tiles": []}]}));
+    let again = said(&paired.lines, "board");
+    assert_eq!(again["board"], layout());
+    assert_eq!(again["files"]["abc"].as_str().unwrap().len(), 20);
+}
+
+#[test]
+fn when_both_changed_the_pc_wins() {
+    let paired = Paired::new("conflict");
+    said(&paired.lines, "board");
+    paired
+        .window(json!({"op": "page.rename", "page": "a", "name": "Mine"}))
+        .unwrap();
+    assert_eq!(said(&paired.lines, "board")["revision"], 2);
+
+    let mut theirs = layout();
+    theirs["pages"][0]["name"] = json!("Theirs");
+    paired.send(
+        TABLET,
+        json!({"t": "board.put", "base": 1, "board": theirs}),
+    );
+    assert_eq!(
+        said(&paired.lines, "board")["board"]["pages"][0]["name"],
+        "Mine"
+    );
+
+    paired.send(
+        TABLET,
+        json!({"t": "board.put", "base": 2, "board": theirs}),
+    );
+    assert_eq!(said(&paired.lines, "board.kept")["revision"], 3);
+    theirs["pages"][0]["name"] = json!("Theirs again");
+    paired.send(
+        TABLET,
+        json!({"t": "board.put", "base": 2, "board": theirs}),
+    );
+    assert_eq!(said(&paired.lines, "board.kept")["revision"], 4);
+    assert_eq!(paired.shown(TABLET)["pages"][0]["name"], "Theirs again");
+}
+
+#[test]
+fn the_window_edits_with_no_device_connected() {
+    let paired = Paired::new("away");
+    let server = &paired.bench.server;
+    server.hub.leave(paired.client);
+    paired
+        .window(json!({"op": "page.rename", "page": "a", "name": "Desk"}))
+        .unwrap();
+    let added = paired
+        .window(json!({"op": "page.add", "after": "a", "name": "Second"}))
+        .unwrap();
+    assert_eq!(paired.shown(TABLET)["pages"][1]["id"], added);
+    let picture = paired
+        .window(json!({"op": "picture.add", "data": DOT}))
+        .unwrap();
+    paired
+        .window(json!({"op": "wallpaper", "value": picture}))
+        .unwrap();
+    assert!(
+        paired
+            .window(json!({"op": "picture.add", "data": "AQID"}))
+            .is_err()
+    );
+    let backup = paired.window(json!({"op": "export"})).unwrap();
+    assert!(backup.as_str().unwrap().contains(picture.as_str().unwrap()));
+    paired
+        .window(json!({"op": "page.delete", "page": added}))
+        .unwrap();
+    assert_eq!(paired.shown(TABLET)["undo"], true);
+    paired.window(json!({"op": "undo"})).unwrap();
+    assert_eq!(paired.shown(TABLET)["pages"].as_array().unwrap().len(), 2);
+    paired
+        .window(json!({"op": "page.delete", "page": added}))
+        .unwrap();
+    paired
+        .window(json!({"op": "import", "board": backup}))
+        .unwrap();
+    assert_eq!(paired.shown(TABLET)["pages"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        paired.window(json!({"op": "import", "board": "nonsense"})),
+        Err("That file is not a Slate layout".to_owned())
+    );
+
+    let kept = Boards::new(&paired.bench.folder);
+    assert_eq!(kept.document(server, TABLET)["pages"][0]["name"], "Desk");
+}
+
+#[test]
+fn a_new_device_can_start_from_another_devices_layout() {
+    let paired = Paired::new("copy");
+    let server = &paired.bench.server;
+    server
+        .config
+        .update(|settings| {
+            settings.devices.push(Device {
+                id: "new".to_owned(),
+                name: "Phone".to_owned(),
+                token_hash: String::new(),
+                access: Default::default(),
+            });
+        })
+        .unwrap();
+    paired.join("new", json!({"pages": [{"name": "Empty"}]}));
+    server
+        .boards
+        .window(server, "new", &json!({"op": "copy", "from": TABLET}))
+        .unwrap();
+    let copied = paired.shown("new");
+    assert_eq!(copied["pages"][0]["name"], "Home");
+    let kiosk = copied["settings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|setting| setting["key"] == "kiosk")
+        .unwrap();
+    assert_eq!(kiosk["value"], "false");
+}
+
+#[test]
+fn a_broken_board_file_gives_the_previous_version() {
+    let paired = Paired::new("broken");
+    paired
+        .window(json!({"op": "page.rename", "page": "a", "name": "Second"}))
+        .unwrap();
+    let boards = paired.bench.folder.join("boards");
+    fs::write(boards.join(format!("{TABLET}.json")), "{half").unwrap();
+    let kept = Boards::new(&paired.bench.folder);
+    assert_eq!(
+        kept.document(&paired.bench.server, TABLET)["pages"][0]["name"],
+        "Home"
+    );
+    assert!(boards.join(format!("{TABLET}.unreadable")).exists());
+}
+
+#[test]
+fn an_edit_from_the_page_reaches_the_device() {
+    let paired = Paired::new("http");
+    let (url, _) = serve::start(&paired.bench.server).unwrap();
+    let (address, target) = url
+        .strip_prefix("http://")
+        .unwrap()
+        .split_once('/')
+        .unwrap();
+    let first = whole(
+        address,
+        &format!("GET /{target} HTTP/1.1\r\nHost: {address}\r\n\r\n"),
+    );
+    let secret = first
+        .split("slate=")
+        .nth(1)
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap();
+    let post = |body: Value| {
+        let body = body.to_string();
+        whole(
+            address,
+            &format!(
+                "POST /desk HTTP/1.1\r\nHost: {address}\r\nOrigin: http://{address}\r\nCookie: slate={secret}\r\nContent-Length: {}\r\n\r\n{body}",
+                body.len()
+            ),
+        )
+    };
+    said(&paired.lines, "board");
+    let done =
+        post(json!({"device": TABLET, "op": {"op": "page.rename", "page": "a", "name": "New"}}));
+    assert!(done.ends_with(r#"{"ok":true,"v":null}"#), "{done}");
+    assert_eq!(
+        said(&paired.lines, "board")["board"]["pages"][0]["name"],
+        "New"
+    );
+    let refused = post(json!({"device": TABLET, "op": {"op": "page.delete", "page": "a"}}));
+    assert!(refused.contains("The last page stays"), "{refused}");
 }
 
 #[test]
@@ -228,63 +463,12 @@ fn only_what_happened_is_logged() {
     );
 }
 
-fn apply(desk: &mut Value, op: &Value) -> Option<&'static str> {
-    let page = desk["pages"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .position(|page| page["id"] == op["page"]);
-    match op["op"].as_str().unwrap() {
-        "show" => desk["shown"] = op["page"].clone(),
-        "setting" => {
-            for setting in desk["settings"].as_array_mut().unwrap() {
-                if setting["key"] == op["key"] {
-                    setting["value"] = op["value"].clone();
-                }
-            }
-        }
-        "page.rename" => desk["pages"][page?]["name"] = op["name"].clone(),
-        "page.icon" => desk["pages"][page?]["icon"] = op["icon"].clone(),
-        kind @ ("move" | "resize" | "option" | "key.put") => {
-            let tiles = desk["pages"]
-                .as_array_mut()
-                .unwrap()
-                .iter_mut()
-                .flat_map(|page| page["tiles"].as_array_mut().unwrap());
-            for tile in tiles.filter(|tile| tile["id"] == op["tile"]) {
-                match kind {
-                    "move" => (tile["x"], tile["y"]) = (op["x"].clone(), op["y"].clone()),
-                    "resize" => (tile["w"], tile["h"]) = (op["w"].clone(), op["h"].clone()),
-                    "option" => {
-                        tile["values"][op["key"].as_str().unwrap()] = op["value"].clone();
-                    }
-                    _ => {
-                        let keys = tile["keys"].as_array_mut().unwrap();
-                        let mut key = op["key"].clone();
-                        if key["id"].is_null() {
-                            key["id"] = json!(format!("made-{}", keys.len()));
-                            keys.push(key);
-                        } else if let Some(known) =
-                            keys.iter_mut().find(|known| known["id"] == key["id"])
-                        {
-                            *known = key;
-                        }
-                    }
-                }
-            }
-        }
-        _ => return Some("The made-up tablet cannot do that"),
-    }
-    desk["undo"] = json!(true);
-    None
-}
-
 #[test]
 #[ignore = "serves the window with made-up data for a browser to look at"]
 fn serve_made_up_data() {
-    let bench = Bench::new("made-up");
-    bench
-        .server
+    let paired = Paired::new("made-up");
+    let server = &paired.bench.server;
+    server
         .config
         .update(|settings| {
             settings.commands.insert(
@@ -295,36 +479,28 @@ fn serve_made_up_data() {
                     ..Default::default()
                 },
             );
+            settings.devices.push(Device {
+                id: "new".to_owned(),
+                name: "Phone".to_owned(),
+                token_hash: String::new(),
+                access: Default::default(),
+            });
         })
         .unwrap();
-    let lines = bench.connect();
-    let (url, _) = serve::start(&bench.server).unwrap();
+    paired.window(json!({"op": "reset"})).unwrap();
+    let (url, _) = serve::start(server).unwrap();
     println!("open {url}");
     std::io::stdout().flush().unwrap();
-    let server = bench.server.clone();
-    thread::spawn(move || {
-        let mut desk: Value = serde_json::from_str(include_str!("fixture.json")).unwrap();
-        server
-            .window
-            .received(TABLET, json!({"t": "desk", "desk": desk}));
-        server
-            .window
-            .record("system", &Ok(json!("The PC is locked")));
-        server.window.record(
-            "capture.clip",
-            &Err("Instant replay is off, so there is nothing to save".to_owned()),
-        );
-        for line in lines {
-            let message: Value = serde_json::from_str(&line).unwrap();
-            if message["t"] == "edit" {
-                let error = apply(&mut desk, &message["op"]);
-                server.window.received(
-                    TABLET,
-                    json!({"t": "desk", "id": message["id"], "desk": desk, "error": error, "board": "{}"}),
-                );
-            }
-        }
-    });
+    if std::env::var_os("SLATE_FIXTURE_AWAY").is_some() {
+        server.hub.leave(paired.client);
+    }
+    server
+        .window
+        .record("system", &Ok(json!("The PC is locked")));
+    server.window.record(
+        "capture.clip",
+        &Err("Instant replay is off, so there is nothing to save".to_owned()),
+    );
     let seconds = std::env::var("SLATE_FIXTURE_SECONDS")
         .ok()
         .and_then(|seconds| seconds.parse().ok())

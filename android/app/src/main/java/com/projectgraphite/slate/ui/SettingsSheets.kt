@@ -128,7 +128,8 @@ class KioskSheet : Sheet("Lock to Slate") {
         var pin by remember { mutableStateOf("") }
         val set = { kiosk: Boolean ->
             pin = ""
-            slate.store.change { it.copy(preferences = it.preferences.copy(kiosk = kiosk)) }
+            if (!kiosk && !slate.link.synced) slate.store.release()
+            else slate.store.change { it.copy(preferences = it.preferences.copy(kiosk = kiosk)) }
         }
         Text(if (on) "This device stays in Slate." else "Home, Recents and notifications stop working until you turn this off here or on the PC.")
         if (on && slate.kiosk.hasPin) TextBox(pin, "PIN to unlock", keyboard = KeyboardType.NumberPassword) { typed ->

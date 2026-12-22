@@ -1,3 +1,4 @@
+use crate::collect::policy::Policy;
 use crate::wait::until;
 use serde_json::{Value, json};
 use std::collections::hash_map::Entry;
@@ -87,11 +88,19 @@ impl Sonar {
     }
 
     fn assigned(&self, process: u64) -> Result<String, String> {
-        self.fetch(&format!(
-            "{}/AudioDeviceRouting/render/{process}",
-            self.address()?
-        ))
-        .inspect_err(|_| self.forget())
+        let device = self
+            .fetch(&format!(
+                "{}/AudioDeviceRouting/render/{process}",
+                self.address()?
+            ))
+            .inspect_err(|_| self.forget())?;
+        if !device.is_empty() {
+            return Ok(device);
+        }
+        Ok(Policy::new()
+            .ok()
+            .and_then(|policy| policy.output(process as u32))
+            .unwrap_or_default())
     }
 
     fn ask(&self, path: &str) -> Result<Value, String> {
@@ -642,7 +651,12 @@ impl Sonar {
                 encode(device)
             ))?;
             if self.assigned(*process)? != device {
-                return Err(format!("Sonar left {app} where it was"));
+                Policy::new()
+                    .and_then(|policy| policy.set_output(*process as u32, device))
+                    .map_err(|error| error.message())?;
+                if self.assigned(*process)? != device {
+                    return Err(format!("Sonar and Windows left {app} where it was"));
+                }
             }
         }
         self.routes.lock().unwrap().clear();

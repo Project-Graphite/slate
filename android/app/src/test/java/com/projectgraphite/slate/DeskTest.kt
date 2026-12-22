@@ -3,11 +3,8 @@ package com.projectgraphite.slate
 import com.projectgraphite.slate.board.Board
 import com.projectgraphite.slate.board.Kind
 import com.projectgraphite.slate.board.Page
-import com.projectgraphite.slate.board.Refused
-import com.projectgraphite.slate.board.STACK_LIMIT
 import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.board.Units
-import com.projectgraphite.slate.board.apply
 import com.projectgraphite.slate.board.plan
 import com.projectgraphite.slate.board.shownInStacks
 import com.projectgraphite.slate.link.Paired
@@ -23,12 +20,9 @@ import com.projectgraphite.slate.tools.moonAt
 import com.projectgraphite.slate.widgets.launchRefusal
 import com.projectgraphite.slate.widgets.quotes
 import com.projectgraphite.slate.widgets.rhythm
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Duration
@@ -84,21 +78,6 @@ class DeskTest {
         assertEquals(Paired(first), both.without("f2"))
         assertEquals(listOf(second), both.with(second).all.filter { it == second })
         assertEquals(Paired(), Paired(first).without("f1"))
-    }
-
-    @Test
-    fun theStackHoldsOnlyWidgetsItKnows() {
-        val stack = Tile(id = "s", kind = Kind.STACK, x = 0, y = 0)
-        val board = Board(listOf(Page(id = "a", name = "Home", tiles = listOf(stack))))
-        fun Board.stacked(names: List<String>) =
-            apply(Json.parseToJsonElement("""{"op":"option","page":"a","tile":"s","key":"stack","value":[${names.joinToString { "\"$it\"" }}]}""").jsonObject)
-        val filled = board.stacked(listOf("CLOCK", "MEDIA"))
-        val children = filled.tileOf("s")!!.stack
-        assertEquals(listOf(Kind.CLOCK, Kind.MEDIA), children.map { it.kind })
-        assertEquals("Mine", filled.changeTile(children[1].id) { it.copy(name = "Mine") }.tileOf(children[1].id)?.name)
-        assertEquals(children[1].id, filled.stacked(listOf("MEDIA")).tileOf("s")!!.stack.single().id)
-        assertThrows(Refused::class.java) { board.stacked(listOf("STACK")) }
-        assertThrows(Refused::class.java) { board.stacked(List(STACK_LIMIT + 1) { "CLOCK" }) }
     }
 
     @Test

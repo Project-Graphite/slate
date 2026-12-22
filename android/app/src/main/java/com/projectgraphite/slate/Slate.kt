@@ -17,9 +17,6 @@ import com.projectgraphite.slate.board.BoardStore
 import com.projectgraphite.slate.board.DeckKey
 import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.board.Tone
-import com.projectgraphite.slate.board.defaultBoard
-import com.projectgraphite.slate.link.PcApp
-import com.projectgraphite.slate.link.wire
 import com.projectgraphite.slate.tools.buzz
 import com.projectgraphite.slate.tools.play
 import com.projectgraphite.slate.ui.Pictures
@@ -27,7 +24,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.serialization.json.decodeFromJsonElement
 import java.io.File
 import com.projectgraphite.slate.board.Results
 import com.projectgraphite.slate.calendar.Reminders
@@ -71,7 +67,7 @@ data class Sample(val at: Long, val stats: Stats)
 
 class Slate(context: Context, val scope: CoroutineScope) {
     val link = Link(context, scope)
-    val store = BoardStore(context.filesDir, scope)
+    val store: BoardStore = BoardStore(context.filesDir, scope) { sync.put(it) }
     val icons = AppIcons(context.cacheDir, link)
     val sheets = Sheets()
     val kiosk = Kiosk(context)
@@ -79,6 +75,7 @@ class Slate(context: Context, val scope: CoroutineScope) {
     val bridge = Bridge(context, this)
     val tabletSound = TabletSound(scope, link, ::notify)
     val pictures = Pictures(File(context.filesDir, "pictures"))
+    val sync = BoardSync(context, this)
     val turns = MutableSharedFlow<Int>(extraBufferCapacity = 4)
     var touchedAt = SystemClock.uptimeMillis()
     var unlockedAt = 0L
@@ -96,6 +93,9 @@ class Slate(context: Context, val scope: CoroutineScope) {
     init {
         link.topics.keepPad(context.filesDir, scope)
         val ringing = link.topics.pad.timers.value.map { it?.ringing.orEmpty() }.distinctUntilChanged()
+        scope.launch {
+            for (message in link.boardNews) sync.received(message)
+        }
         scope.launch {
             var known = emptySet<String>()
             ringing.collect { rings ->
@@ -117,20 +117,6 @@ class Slate(context: Context, val scope: CoroutineScope) {
                     play(tone, preferences.volume, AudioAttributes.USAGE_ALARM)
                     delay(500)
                 }
-            }
-        }
-        scope.launch {
-            link.state.collect { if (it is LinkState.Connected) adopt() }
-        }
-        scope.launch {
-            link.topics.pc.value.map { it?.abilities.orEmpty().toSet() }.distinctUntilChanged().collect { has ->
-                if (has.isEmpty() || !store.board.value.fresh) return@collect
-                val apps = try {
-                    wire.decodeFromJsonElement<List<PcApp>>(link.act("apps"))
-                } catch (_: ActionFailed) {
-                    null
-                }
-                store.change { if (it.fresh) it.copy(pages = defaultBoard(has, apps, context.resources.configuration.smallestScreenWidthDp < 600).pages, fresh = false) else it }
             }
         }
         scope.launch {
@@ -161,7 +147,7 @@ class Slate(context: Context, val scope: CoroutineScope) {
 
     private fun hear(text: String, sound: Boolean) = notify(text, sound = sound)
 
-    private suspend fun adopt() {
+    suspend fun adopt() {
         val offer = store.board.value.padOffer(link.pcNow()) ?: return
         try {
             link.act("pad.adopt") { offer.forEach(::put) }
@@ -216,6 +202,8 @@ class Slate(context: Context, val scope: CoroutineScope) {
         if (worked == null) { if (sound) signal(preferences.toneMessage) }
         else if (preferences.resultSound) scope.launch { play(if (worked) preferences.toneDone else preferences.toneFailed, preferences.volume) }
     }
+
+    fun chime() = signal(store.board.value.preferences.toneMessage)
 
     private fun signal(tone: Tone) {
         val preferences = store.board.value.preferences

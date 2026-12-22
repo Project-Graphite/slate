@@ -142,6 +142,38 @@ impl Hub {
             .collect()
     }
 
+    pub fn present(&self) -> Vec<(String, String)> {
+        self.state
+            .lock()
+            .unwrap()
+            .clients
+            .iter()
+            .filter(|client| !client.device.is_empty())
+            .map(|client| (client.device.clone(), client.name.clone()))
+            .collect::<HashMap<_, _>>()
+            .into_iter()
+            .collect()
+    }
+
+    pub fn who(&self, id: u64) -> Option<String> {
+        self.state
+            .lock()
+            .unwrap()
+            .clients
+            .iter()
+            .find(|client| client.id == id && !client.device.is_empty())
+            .map(|client| client.device.clone())
+    }
+
+    pub fn shown(&self, topic: &str) -> bool {
+        let state = self.state.lock().unwrap();
+        !state.off.contains(topic)
+            && state
+                .clients
+                .iter()
+                .any(|client| !client.device.is_empty() && client.watch.contains_key(topic))
+    }
+
     pub fn devices(&self) -> HashSet<String> {
         self.state
             .lock()

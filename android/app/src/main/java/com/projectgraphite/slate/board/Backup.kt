@@ -29,5 +29,5 @@ fun restored(text: String, current: Board): Restored {
     } catch (_: IllegalArgumentException) {
         throw Refused("That file is damaged")
     }
-    return Restored(board.copy(preferences = board.preferences.copy(kiosk = current.preferences.kiosk)), files)
+    return Restored(board.copy(tools = board.tools ?: current.tools, preferences = board.preferences.copy(kiosk = current.preferences.kiosk)), files)
 }

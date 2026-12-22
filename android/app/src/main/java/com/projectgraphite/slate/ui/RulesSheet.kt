@@ -1,5 +1,9 @@
 package com.projectgraphite.slate.ui
 
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
+import android.text.format.DateUtils
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -22,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -30,6 +35,9 @@ import com.projectgraphite.slate.Slate
 import com.projectgraphite.slate.board.Board
 import com.projectgraphite.slate.board.KeyAction
 import com.projectgraphite.slate.link.ConditionKind
+import com.projectgraphite.slate.link.Holding
+import com.projectgraphite.slate.link.LinkState
+import com.projectgraphite.slate.link.RuleDevice
 import com.projectgraphite.slate.link.PcCondition
 import com.projectgraphite.slate.link.PcRule
 import com.projectgraphite.slate.link.PcStep
@@ -41,22 +49,28 @@ import com.projectgraphite.slate.tools.turn
 import kotlinx.serialization.json.jsonArray
 import com.projectgraphite.slate.widgets.readyFor
 import com.projectgraphite.slate.widgets.run
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 private const val FRESH = 30_000L
 private const val HELD = "held"
+private val WORDED = setOf("on", "=", "!=")
 
 private var dimming by mutableStateOf<Set<String>>(emptySet())
 private var woken by mutableStateOf<Set<String>>(emptySet())
 
-private class Acted(val since: Long, val rule: PcRule)
+private class Acted(val held: Holding, val rule: PcRule)
 
-private fun Slate.perform(steps: List<PcStep>, goTo: (String) -> Unit) = steps.forEach { step ->
+private fun Slate.mine(step: PcStep) = step.device.isEmpty() || step.device == link.trust.deviceId
+
+private fun Slate.perform(steps: List<PcStep>, detail: String, goTo: (String) -> Unit) = steps.filter(::mine).forEach { step ->
     when (step.kind) {
-        "message" -> notify(step.text)
+        "message" -> notify(step.text.replace("{detail}", detail))
+        "sound" -> chime()
         "key" -> step.key?.let { run(wire.decodeFromJsonElement(KeyAction.serializer(), it), goTo) }
     }
 }
@@ -78,21 +92,36 @@ fun RuleDriver(board: Board, here: String, editing: Boolean, goTo: (String) -> U
         }
         if (adopted) slate.store.change { it.copy(tools = it.tools?.let { kept -> JsonObject(kept - "rules" - "comeBack") }?.takeIf { kept -> kept.isNotEmpty() }) }
     }
+    val connection by slate.link.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    LaunchedEffect(state?.wants, connection) {
+        if (state?.wants?.contains("power") != true || connection !is LinkState.Connected) return@LaunchedEffect
+        while (true) {
+            context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.let { battery ->
+                slate.link.send("rules.power") {
+                    put("level", battery.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) * 100 / battery.getIntExtra(BatteryManager.EXTRA_SCALE, 100))
+                    put("plugged", battery.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0)
+                    put("temperature", battery.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) / 10.0)
+                }
+            }
+            delay(30_000)
+        }
+    }
     LaunchedEffect(state?.holding, editing) {
         val known = state ?: return@LaunchedEffect
         if (editing) return@LaunchedEffect
-        val since = known.holding.associate { it.id to it.since }
-        acted.entries.filter { since[it.key] != it.value.since }.toList().forEach { (id, was) ->
+        val holding = known.holding.associateBy { it.id }
+        acted.entries.filter { holding[it.key]?.since != it.value.held.since }.toList().forEach { (id, was) ->
             acted.remove(id)
-            slate.perform(was.rule.after, goTo)
-            was.rule.after.lastOrNull { it.kind == "page" }?.let { goTo(it.page) }
+            slate.perform(was.rule.after, was.held.detail, goTo)
+            was.rule.after.lastOrNull { it.kind == "page" && slate.mine(it) }?.let { goTo(it.page) }
         }
         known.held.forEach { rule ->
-            val at = since.getValue(rule.id)
-            if (acted.put(rule.id, Acted(at, rule))?.since != at && slate.link.pcNow() - at < FRESH) slate.perform(rule.then, goTo)
+            val held = holding.getValue(rule.id)
+            if (acted.put(rule.id, Acted(held, rule))?.held?.fired != held.fired && slate.link.pcNow() - held.fired < FRESH) slate.perform(rule.then, held.detail, goTo)
         }
-        dimming = known.held.filter { rule -> rule.then.any { it.kind == "dim" } }.map { "${it.id} ${since[it.id]}" }.toSet()
-        val turning = known.held.firstNotNullOfOrNull { rule -> rule.then.firstOrNull { it.kind == "page" }?.let { rule to it.page } }
+        dimming = known.held.filter { rule -> rule.then.any { it.kind == "dim" && slate.mine(it) } }.map { "${it.id} ${holding[it.id]?.since}" }.toSet()
+        val turning = known.held.firstNotNullOfOrNull { rule -> rule.then.firstOrNull { it.kind == "page" && slate.mine(it) }?.let { rule to it.page } }
             ?.takeIf { (_, target) -> board.pages.any { it.id == target } }
         turning?.let { back = it.first.back }
         val next = turn(listOfNotNull(turning?.let { Rule(HELD, "", it.second) }), if (turning == null) "" else HELD, false, page, shown, back)
@@ -117,7 +146,7 @@ class RulesSheet : Sheet("Rules", wide = true) {
         val palette = LocalPalette.current
         val state by slate.link.topics.routines.rules.value.collectAsStateWithLifecycle()
         val known = state ?: return Text("Waiting for the PC", color = palette.muted)
-        Text("The PC watches what you choose, and the tablet or the PC does the rest.", color = palette.muted)
+        Text("The PC watches what you choose, and your devices or the PC do the rest.", color = palette.muted)
         TextButton(if (known.paused == null) "Pause all for an hour" else "Resume the rules", Modifier.fillMaxWidth(), if (known.paused == null) "pause" else "play") { slate.act("rules.pause") }
         val (profiles, rules) = known.rules.partition { it.`when` == null }
         val holding = known.holding.map { it.id }.toSet()
@@ -127,6 +156,13 @@ class RulesSheet : Sheet("Rules", wide = true) {
                 Column(Modifier.weight(1f).clickable { sheets.open(RuleSheet(rule)) }.padding(vertical = 4.dp)) {
                     Line(if (rule.id in holding) "${rule.name}, on now" else rule.name)
                     Text(rule.says, color = palette.muted, style = Type.small, maxLines = 3)
+                    rule.blocked?.let { Text(it, color = palette.ink, style = Type.small) }
+                    rule.ran?.let { ran ->
+                        Text(
+                            listOfNotNull("Last ran ${DateUtils.getRelativeTimeSpanString(ran.at, slate.link.pcNow(), DateUtils.MINUTE_IN_MILLIS)}: ${ran.why}", ran.failed).joinToString(". "),
+                            color = palette.muted, style = Type.small, maxLines = 3,
+                        )
+                    }
                 }
                 if (rule.`when` == null) {
                     GlyphButton(if (rule.id in holding) "pause" else "play", if (rule.id in holding) "End ${rule.name}" else "Start ${rule.name}", active = rule.id in holding) { slate.act("rules.toggle") { put("id", rule.id) } }
@@ -138,9 +174,25 @@ class RulesSheet : Sheet("Rules", wide = true) {
         if (rules.isNotEmpty()) Heading("When this happens")
         rules.forEach { row(it) }
         TextButton("Add a rule", Modifier.fillMaxWidth(), "plus") { sheets.open(RuleSheet(PcRule(`when` = PcCondition("app")))) }
+        TextButton("Start from a ready rule", Modifier.fillMaxWidth(), "sparkle") { sheets.open(PresetSheet()) }
         Heading("Profiles you switch on and off")
         profiles.forEach { row(it) }
         TextButton("Add a profile", Modifier.fillMaxWidth(), "plus") { sheets.open(RuleSheet(PcRule(name = "Focus"))) }
+    }
+}
+
+private class PresetSheet : Sheet("Ready rules") {
+    @Composable
+    override fun ColumnScope.Content() {
+        val slate = LocalSlate.current
+        val sheets = LocalSheets.current
+        val presets by produceState(emptyList<PcRule>()) { value = slate.ask("rules.presets") }
+        presets.forEach { preset ->
+            Choice(preset.name, false, Modifier.fillMaxWidth()) {
+                sheets.back()
+                sheets.open(RuleSheet(preset))
+            }
+        }
     }
 }
 
@@ -152,6 +204,8 @@ class RuleSheet(start: PcRule) : Sheet(if (start.id.isEmpty()) "New rule" else s
         val slate = LocalSlate.current
         val sheets = LocalSheets.current
         val kinds by produceState(emptyList<ConditionKind>()) { value = slate.ask("rules.kinds") }
+        val state by slate.link.topics.routines.rules.value.collectAsStateWithLifecycle()
+        val devices = state?.devices.orEmpty()
         val send = { act: String -> slate.act(act) { put("id", rule.id) } }
         TextBox(rule.name, "Name") { rule = rule.copy(name = it) }
         val condition = rule.`when`
@@ -160,18 +214,20 @@ class RuleSheet(start: PcRule) : Sheet(if (start.id.isEmpty()) "New rule" else s
             ConditionEditor(condition, kinds, 0) { rule = rule.copy(`when` = it) }
         }
         Heading(if (condition == null) "When switched on" else "Do")
-        StepList(rule.then) { rule = rule.copy(then = it) }
+        StepList(rule.then, devices) { rule = rule.copy(then = it) }
         Heading(if (condition == null) "When switched off" else "When it ends")
-        StepList(rule.after) { rule = rule.copy(after = it) }
+        StepList(rule.after, devices) { rule = rule.copy(after = it) }
         if (condition != null) {
             Heading("Only after it has been true for")
-            Options(listOf(0L, 5L, 15L, 60L, 300L), rule.hold, { if (it == 0L) "No wait" else if (it < 60) "$it s" else "${it / 60} min" }) { rule = rule.copy(hold = it) }
-            Heading("Then rest for")
-            Options(listOf(0L, 1L, 5L, 15L, 60L), rule.rest, { if (it == 0L) "No rest" else "$it min" }) { rule = rule.copy(rest = it) }
+            Options(listOf(0L, 5L, 15L, 60L, 300L, 600L, 1800L), rule.hold, { if (it == 0L) "No wait" else if (it < 60) "$it s" else "${it / 60} min" }) { rule = rule.copy(hold = it) }
+            Heading("Then wait before running again")
+            Options(listOf(0L, 1L, 5L, 15L, 60L), rule.rest, { if (it == 0L) "No pause" else "$it min" }) { rule = rule.copy(rest = it) }
+            Heading("After it stops being true")
+            Options(listOf(null, 0L, 60L, 600L), rule.keep, { if (it == null) "Automatic" else if (it == 0L) "Ends at once" else "Stays ${it / 60} min" }) { rule = rule.copy(keep = it) }
         }
-        if (rule.then.any { it.kind == "page" }) {
-            Heading("When it ends, the page")
-            Options(listOf(true, false), rule.back, { if (it) "Goes back" else "Stays" }) { rule = rule.copy(back = it) }
+        if (rule.then.any { it.kind == "page" || (it.run as? JsonObject)?.get("act") == JsonPrimitive("pushed.set") }) {
+            Heading("When it ends, pages and set values")
+            Options(listOf(true, false), rule.back, { if (it) "Are undone" else "Stay" }) { rule = rule.copy(back = it) }
         }
         TextButton("Save", Modifier.fillMaxWidth(), strong = true) {
             slate.scope.launch {
@@ -179,11 +235,17 @@ class RuleSheet(start: PcRule) : Sheet(if (start.id.isEmpty()) "New rule" else s
             }
         }
         if (rule.id.isNotEmpty()) {
-            TextButton("Try it for five seconds", Modifier.fillMaxWidth(), "play") { send("rules.test") }
+            TextButton("Test now", Modifier.fillMaxWidth(), "play") { send("rules.test") }
             TextButton("Move up, so it wins over others", Modifier.fillMaxWidth(), "arrowUp") {
                 slate.act("rules.move") {
                     put("id", rule.id)
                     put("by", -1)
+                }
+            }
+            TextButton("Move down", Modifier.fillMaxWidth(), "arrowDown") {
+                slate.act("rules.move") {
+                    put("id", rule.id)
+                    put("by", 1)
                 }
             }
             HoldButton("Hold to delete", Modifier.fillMaxWidth(), "trash") {
@@ -208,6 +270,10 @@ private fun ConditionEditor(condition: PcCondition, kinds: List<ConditionKind>, 
                 }
             }
             TextButton("Add a condition", Modifier.fillMaxWidth(), "plus") { onChange(condition.copy(of = condition.of + PcCondition("app"))) }
+            TextButton("Add a group", Modifier.fillMaxWidth(), "plus") {
+                onChange(condition.copy(of = condition.of + PcCondition(if (condition.kind == "all") "any" else "all", of = listOf(PcCondition("app"), PcCondition("app")))))
+            }
+            Choice("Turn it around (not)", condition.not, Modifier.fillMaxWidth()) { onChange(condition.copy(not = !condition.not)) }
         }
         return
     }
@@ -218,19 +284,21 @@ private fun ConditionEditor(condition: PcCondition, kinds: List<ConditionKind>, 
     if (kind == null) return
     if (kind.name.isNotEmpty()) TextBox(condition.name, kind.name) { onChange(condition.copy(name = it)) }
     if (kind.ops.isNotEmpty()) {
-        Options(kind.ops, condition.op, { mapOf(">" to "Above", "<" to "Below", ">=" to "At least", "<=" to "At most", "=" to "Equal to", "on" to "On")[it] ?: it }) { onChange(condition.copy(op = it)) }
+        Options(kind.ops, condition.op, { mapOf(">" to "Above", "<" to "Below", ">=" to "At least", "<=" to "At most", "=" to "Equal to", "!=" to "Not equal to", "on" to "On", "stale" to "Not updated for")[it] ?: it }) { op ->
+            onChange(condition.copy(op = op, value = if (kind.value != null) condition.value else condition.arg.toDoubleOrNull()?.takeIf { op !in WORDED }))
+        }
     }
     if (kind.value != null) {
         NumberBox(condition.value, kind.unit) { onChange(condition.copy(value = it)) }
     } else if (kind.ops.isNotEmpty() && condition.op != "on") {
-        TextBox(condition.value?.let(::plain) ?: condition.arg, kind.arg) { typed ->
-            val number = typed.toDoubleOrNull()?.takeIf { condition.op != "=" }
+        TextBox(condition.value?.let(::plain) ?: condition.arg, if (condition.op == "stale") "Seconds" else kind.arg) { typed ->
+            val number = typed.toDoubleOrNull()?.takeIf { condition.op !in WORDED }
             onChange(condition.copy(value = number, arg = typed))
         }
     } else if (kind.arg.isNotEmpty() && kind.ops.isEmpty()) {
         TextBox(condition.arg, kind.arg) { onChange(condition.copy(arg = it)) }
     }
-    if (kind.ops.isNotEmpty() && condition.op != "on" && condition.op != "=") {
+    if (kind.ops.isNotEmpty() && condition.op !in WORDED && condition.op != "stale") {
         Text("Release at, so it does not flicker (optional)", color = palette.muted, style = Type.small)
         NumberBox(condition.release, kind.unit) { onChange(condition.copy(release = it)) }
     }
@@ -266,12 +334,21 @@ private class KindSheet(private val kinds: List<ConditionKind>, private val onPi
 }
 
 @Composable
-private fun StepList(steps: List<PcStep>, onChange: (List<PcStep>) -> Unit) {
+private fun StepList(steps: List<PcStep>, devices: List<RuleDevice>, onChange: (List<PcStep>) -> Unit) {
     val sheets = LocalSheets.current
+    val pages = LocalSlate.current.store.board.collectAsStateWithLifecycle().value.pages
     steps.forEachIndexed { index, step ->
+        val change = { next: PcStep -> onChange(steps.mapIndexed { at, old -> if (at == index) next else old }) }
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Line(step.words, Modifier.weight(1f))
             GlyphButton("trash", "Remove ${step.words}") { onChange(steps.filterIndexed { at, _ -> at != index }) }
+        }
+        if (step.kind == "page") {
+            Options(pages.map { it.id }, step.page, { id -> pages.firstOrNull { it.id == id }?.name.orEmpty() }) { id -> change(step.copy(page = id, label = pages.first { it.id == id }.name)) }
+        }
+        if (step.kind in listOf("page", "message", "dim", "sound", "key")) {
+            val where = listOf("") + devices.map { it.id } + listOfNotNull("pc".takeIf { step.kind == "sound" })
+            Options(where, step.device, { id -> if (id.isEmpty()) "Every device" else if (id == "pc") "This PC" else devices.firstOrNull { it.id == id }?.name ?: "Not paired" }) { change(step.copy(device = it)) }
         }
     }
     TextButton("Add an action", Modifier.fillMaxWidth(), "plus") { sheets.open(StepSheet { onChange(steps + it) }) }
@@ -286,6 +363,8 @@ private fun stepFor(label: String, action: KeyAction): PcStep {
 
 private class StepSheet(private val onPick: (PcStep) -> Unit) : Sheet("Do what") {
     private var text by mutableStateOf("")
+    private var key by mutableStateOf("")
+    private var value by mutableStateOf("")
 
     @Composable
     override fun ColumnScope.Content() {
@@ -301,12 +380,29 @@ private class StepSheet(private val onPick: (PcStep) -> Unit) : Sheet("Do what")
                 },
             )
         }
-        TextButton("Dim the tablet", Modifier.fillMaxWidth(), "moon") { pick(PcStep("dim")) }
+        TextButton("Dim the screen", Modifier.fillMaxWidth(), "moon") { pick(PcStep("dim")) }
+        TextButton("Play a sound", Modifier.fillMaxWidth(), "bell") { pick(PcStep("sound")) }
         Heading("Or say something")
         TextBox(text, "Message", lines = 3) { text = it }
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-            TextButton("On the tablet", Modifier.weight(1f), enabled = text.isNotBlank()) { pick(PcStep("message", text = text)) }
-            TextButton("On the PC", Modifier.weight(1f), enabled = text.isNotBlank()) { pick(PcStep("notify", text = text)) }
+            TextButton("On devices", Modifier.weight(1f), enabled = text.isNotBlank()) { pick(PcStep("message", text = text)) }
+            TextButton("In Windows", Modifier.weight(1f), enabled = text.isNotBlank()) { pick(PcStep("notify", text = text)) }
+        }
+        Heading("Or set a value for devices to show")
+        TextBox(key, "Name of the value") { key = it }
+        TextBox(value, "Value") { value = it }
+        TextButton("Set it", Modifier.fillMaxWidth(), enabled = key.isNotBlank()) {
+            pick(
+                PcStep(
+                    "run",
+                    "Set a value",
+                    run = buildJsonObject {
+                        put("act", "pushed.set")
+                        put("key", key)
+                        put("value", value)
+                    },
+                ),
+            )
         }
     }
 }

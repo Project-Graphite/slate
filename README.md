@@ -30,11 +30,13 @@ To add another tablet later, choose **Pair a tablet** from the tray icon first. 
 
 ## The window on the PC
 
-Click the tray icon, or start Slate again from the Start menu, to open its window. It shows the device's screen live, or draws any page at another screen size, and you can move, resize, add and set up widgets there, edit pages and keys, undo, and export or import the whole layout. It also pairs, renames and forgets tablets, shows what Slate is connected to and what the last actions did, edits your own commands, and sets the weather place and start with Windows.
+Click the tray icon, or start Slate again from the Start menu, to open its window. It shows the device's screen live, or draws any page at another screen size, and you can move, resize, add and set up widgets there, edit pages and keys, undo, and export or import the whole layout. It works with no device connected too, and the device gets your changes when it connects. It also pairs, renames and forgets tablets, shows what Slate is connected to and what the last actions did, edits your own commands, and sets the weather place and start with Windows.
 
 **Screen sizes.** The grid follows the window. On a screen too small or the wrong way round for a page, Slate arranges its widgets into fewer or more columns and scrolls when needed. The saved page stays as it is until you edit it at that size, and that arrangement is then kept beside it. A phone starts with its own first layout. The size picker in the window shows and edits these arrangements.
 
-The window is a Microsoft Edge app window on a page that Slate serves to this PC only, and only while the window is open. The tablet sends its board and pictures of its screen only during that time.
+The window is a Microsoft Edge app window on a page that Slate serves to this PC only, and only while the window is open. The tablet sends pictures of its screen only during that time.
+
+**Where the board lives.** The PC keeps the board of every paired device: pages, widgets, keys, settings, saved layouts, pictures and your own font, in the `boards`, `pictures` and `fonts` folders of the settings folder, with the previous version of each board beside it. A device sends its board the first time it connects, shows the PC's board from then on, and takes the PC's version when both changed. While the PC is away the device shows the last board it got and does not change it: turning pages, timers, notes, counters and unlocking with the PIN still work. A newly paired device can start from the layout of another, under **Copy the layout of** in the window. The PC and the app must be the same version.
 
 ### Features
 
@@ -71,7 +73,7 @@ The window is a Microsoft Edge app window on a page that Slate serves to this PC
 | Network | Connection, ping history and loss, your own targets, and waking devices by MAC address |
 | Microphone and camera | Which app is listening or watching, mute, and bring it to front |
 | Clipboard | The PC's copied text or picture, copy from the tablet, and saved snippets. What password managers copy is never shown |
-| Games | Installed games from Steam, Xbox and the Microsoft Store, Epic, GOG, Ubisoft Connect, EA, Battle.net, Riot and your own folders, last played first, with covers, search, launch, and what is running |
+| Games | Installed games from Steam, Xbox and the Microsoft Store, Epic, GOG, Ubisoft Connect, EA, Battle.net and Riot, and everything else in the NVIDIA app's library, last played first, with covers, search, launch, and what is running |
 | Dictation | Speak to the tablet and the words are typed on the PC, with a live preview, a language choice, punctuation words, undo and Enter. Android asks for the microphone on the first tap |
 | App keys | Keys and a dial that follow the app in front on the PC, with ready-made sets for common programs that you can change |
 | PC notifications | What your Windows apps tell you, with dismiss, open, hide an app and one-tap login codes. Off until you turn it on in the window on the PC |
@@ -176,7 +178,7 @@ Record, Save clip, Instant replay, Screenshot and Performance overlay drive NVID
 
 Without the NVIDIA app, Record, Save clip and Screenshot use the Windows Game Bar, and the keys say so. Game Bar records an app or a game, not the desktop, and Save clip needs background recording, switched on in Windows Settings under Gaming, Captures. Instant replay and Performance overlay are only there with NVIDIA.
 
-**Games** lists what is installed on the PC: a game whose files are gone is not shown. Games from outside a store appear when Windows has already seen them run, or when you add their folders in Slate on the PC, under Connections, where you can also hide or rename an entry. Last played comes from Steam and from Windows, and otherwise from what Slate has seen running or started.
+**Games** lists what is installed on the PC: a game whose files are gone is not shown. Games from outside a store come from the NVIDIA app's library: to add one, add it there. Hide or rename an entry in Slate on the PC, under Connections. Last played comes from Steam, the NVIDIA app and Windows, and otherwise from what Slate has seen running or started.
 
 ## Hands-on tools
 
@@ -208,7 +210,7 @@ The PC checks that an action really happened before it says so. The tablet then 
 
 ## Lock the tablet
 
-**Settings, Lock to Slate** keeps the tablet in Slate: Home opens Slate, and Recents and notifications stop working. A PIN is optional and is the only way to unlock it when set.
+**Settings, Lock to Slate** keeps the tablet in Slate: Home opens Slate, and Recents and notifications stop working. A PIN is optional and is the only way to unlock it when set. Unlocking while the PC is away lasts until the PC connects again.
 
 Android asks twice the first time: to make Slate the Home app, and to pin it. Accept both. Unlocking brings your usual Home back.
 
@@ -260,6 +262,6 @@ The agent listens on TCP 47830 for JSON lines and on UDP 47831 for tablets looki
 
 ## Credits
 
-Slate started from [PhoneBox](https://github.com/ersinkoc/phonebox) by Ersin KOÇ. [NOTICE.md](NOTICE.md) lists what it builds on. Weather by [Open-Meteo](https://open-meteo.com), under CC BY 4.0.
+[NOTICE.md](NOTICE.md) lists the work Slate builds on. Weather by [Open-Meteo](https://open-meteo.com), under CC BY 4.0.
 
 Slate is part of Project Graphite and is released under the [MIT licence](LICENSE).

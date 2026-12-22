@@ -1,6 +1,6 @@
 use super::mqtt::{Client, Options, Publication, Wire, matches};
 use super::web::{self, Address};
-use super::{Signal, followed, tell};
+use super::{followed, tell};
 use crate::config::Config;
 use crate::hub::Hub;
 use crate::server::{computer_name, now_ms};
@@ -587,11 +587,7 @@ impl Broker {
                     .iter()
                     .any(|wanted| wanted == row.text("name") || wanted == topic)
             {
-                tell(&Signal::Mqtt {
-                    name: row.text("name").to_owned(),
-                    topic: message.topic.clone(),
-                    value,
-                });
+                tell();
             }
         }
         self.seen.lock().unwrap().last = Some(at);

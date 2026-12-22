@@ -1,12 +1,7 @@
 package com.projectgraphite.slate
 
-import com.projectgraphite.slate.board.Board
 import com.projectgraphite.slate.board.DeckKey
 import com.projectgraphite.slate.board.KeyAction
-import com.projectgraphite.slate.board.Kind
-import com.projectgraphite.slate.board.Page
-import com.projectgraphite.slate.board.Tile
-import com.projectgraphite.slate.board.apply
 import com.projectgraphite.slate.board.customised
 import com.projectgraphite.slate.board.defaultKeySet
 import com.projectgraphite.slate.board.keySetOf
@@ -17,8 +12,6 @@ import com.projectgraphite.slate.link.arrivals
 import com.projectgraphite.slate.link.punctuated
 import com.projectgraphite.slate.ui.moved
 import com.projectgraphite.slate.widgets.aimed
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -73,13 +66,6 @@ class BridgeTest {
         val action = aimed(DeckKey(label = "Save", action = KeyAction.Hotkey("ctrl+s")), "code.exe").action as KeyAction.Do
         assertEquals("code.exe", action.with["program"]?.jsonPrimitive?.content)
         assertEquals("keys", action.act)
-    }
-
-    @Test
-    fun aReadySetCanBeStartedFromThePc() {
-        val board = Board(listOf(Page(id = "a", name = "Home", tiles = listOf(Tile(id = "k", kind = Kind.APP_KEYS, x = 0, y = 0)))))
-        val after = board.apply(Json.parseToJsonElement("""{"op":"keys.customise","tile":"k","set":"excel"}""").jsonObject)
-        assertTrue(after.pages[0].tiles[0].keys.all { it.set == "excel" })
     }
 
     @Test

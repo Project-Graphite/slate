@@ -141,12 +141,13 @@ fun TextBox(value: String, hint: String, modifier: Modifier = Modifier, lines: I
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun <T> Options(all: List<T>, selected: T, name: (T) -> String, modifier: Modifier = Modifier, onChoose: (T) -> Unit) {
+    val loose = all.size > 4 || all.any { name(it).split(' ').any { word -> all.size * (word.length + 5) > 40 } }
     FlowRow(
         modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp),
         maxItemsInEachRow = when {
-            all.size > 4 -> Int.MAX_VALUE
+            loose -> Int.MAX_VALUE
             all.sumOf { name(it).length } > 32 -> 2
             else -> all.size
         },
-    ) { all.forEach { Choice(name(it), it == selected, if (all.size > 4) Modifier else Modifier.weight(1f)) { onChoose(it) } } }
+    ) { all.forEach { Choice(name(it), it == selected, if (loose) Modifier else Modifier.weight(1f)) { onChoose(it) } } }
 }

@@ -22,6 +22,7 @@ pub const PING: u32 = 3;
 pub const PONG: u32 = 4;
 const LARGEST: usize = 4 * 1024 * 1024;
 pub const PATIENCE: Duration = Duration::from_secs(6);
+const GREETING: Duration = Duration::from_secs(90);
 
 #[derive(Debug, PartialEq)]
 pub enum Failure {
@@ -202,7 +203,7 @@ impl Rpc {
             reader: Mutex::new(Some(reader)),
             next: AtomicU64::new(1),
         };
-        match heard.recv_timeout(PATIENCE) {
+        match heard.recv_timeout(GREETING) {
             Ok(first) if first["evt"] == "READY" => Ok((rpc, heard)),
             Ok(first) => Err(Failure::Refused(
                 first["data"]["message"]

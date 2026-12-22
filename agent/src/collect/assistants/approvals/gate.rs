@@ -138,7 +138,7 @@ impl Gate {
 
     pub fn may_ask(&self, agent: &str) -> Option<settings::Agent> {
         let settings = self.settings().agents.remove(agent)?;
-        (settings.on && self.hub.watched("approvals") && (!settings.away || away()))
+        (settings.on && self.hub.shown("approvals") && (!settings.away || away()))
             .then_some(settings)
     }
 
@@ -224,7 +224,7 @@ impl Gate {
                 Err(RecvTimeoutError::Disconnected) => break None,
                 Err(RecvTimeoutError::Timeout) => {}
             }
-            if self.hub.watched("approvals") {
+            if self.hub.shown("approvals") {
                 seen = Instant::now();
             }
             if Instant::now() >= end || !there() || seen.elapsed() > UNWATCHED {

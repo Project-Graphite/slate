@@ -99,7 +99,7 @@ fn cell(path: &str) -> Option<Cell> {
             name => name.to_owned(),
         }
     });
-    (information.FullChargedCapacity > 0 && status.Capacity != u32::MAX).then(|| Cell {
+    (information.FullChargedCapacity > 0 && status.Capacity != u32::MAX).then_some(Cell {
         ups,
         full: information.FullChargedCapacity,
         left: status.Capacity,

@@ -1,6 +1,12 @@
 package com.projectgraphite.slate.board
 
 val AGENT_FILTER = Option("agent", "Agents", "all" to "All", "claude" to "Claude Code", "codex" to "Codex", "antigravity" to "Antigravity")
+val AGENT_SHOWN = Option(
+    AGENT_FILTER.key, AGENT_FILTER.title,
+    "all" to "All", "claude" to "Claude Code", "codex" to "Codex", "antigravity" to "Antigravity", "grok" to "Grok", "cursor" to "Cursor",
+    "opencode" to "OpenCode", "copilot" to "Copilot", "pi" to "Pi", "gentle" to "Gentle Shell", "workbuddy" to "WorkBuddy", "vibe" to "Vibe",
+    "zcode" to "Zcode", "minimax" to "MiniMax Code", "commandcode" to "Command Code", "hermes" to "Hermes", "cline" to "Cline",
+)
 val RECENT = Option("recent", "Finished and idle", "24" to "Last day", "1" to "Last hour", "168" to "Last week", "0" to "Hide", "87600" to "All")
 val AGENT_ROWS = Option("rows", "Rows", "full" to "Full", "compact" to "Compact")
 val FORECAST = switch("forecast", "Forecast")
