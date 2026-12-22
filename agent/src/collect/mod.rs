@@ -9,6 +9,7 @@ pub mod detail;
 pub mod discord;
 pub mod docker;
 pub mod front;
+mod gamebar;
 pub mod games;
 pub mod github;
 pub mod graphics;
@@ -91,10 +92,11 @@ pub fn start(
         Box::new(move |hub| routines::run(&hub, &ruled, rules)),
     );
     let mut lazy = |topic: &'static str, run: Run| waiting.push((topic, run));
+    let settings = config.clone();
     lazy(
         "stats",
-        Box::new(|hub| {
-            let mut meter = stats::Meter::new();
+        Box::new(move |hub| {
+            let mut meter = stats::Meter::new(Some(settings));
             hub.collect("stats", Duration::from_millis(500), move || {
                 Some(meter.read())
             })
@@ -121,7 +123,7 @@ pub fn start(
     lazy(
         "graphics",
         Box::new(|hub| {
-            let mut graphics = graphics::Graphics::new();
+            let mut graphics = graphics::Graphics::default();
             hub.collect("graphics", Duration::from_secs(2), move || graphics.read())
         }),
     );

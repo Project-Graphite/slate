@@ -224,7 +224,7 @@ pub const KINDS: &[Kind] = &[
         "the CPU is {op} {value} °C",
         "°C",
         85.0,
-        "sensors",
+        "stats",
     ),
     level(
         "gputemp",

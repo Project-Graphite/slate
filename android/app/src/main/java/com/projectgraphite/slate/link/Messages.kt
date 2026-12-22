@@ -18,6 +18,7 @@ data class PcState(
     val dark: Boolean = false,
     val asleep: Boolean = false,
     val macs: List<String> = emptyList(),
+    val abilities: List<String> = emptyList(),
 ) {
     val resting get() = locked || dark || asleep
 }
@@ -48,6 +49,8 @@ data class Stats(
     val cpu: Double? = null,
     val cpuMhz: Int? = null,
     val cpuTemp: Int? = null,
+    val cpuWatts: Int? = null,
+    val fan: Int? = null,
     val used: Double? = null,
     val total: Double? = null,
     val gpu: GpuStats? = null,

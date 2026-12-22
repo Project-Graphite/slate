@@ -477,7 +477,7 @@ export function thisPc() {
   let query = "";
   let places = null;
   return sheet("This PC", (draw) => {
-    const { version, startup, weather, update } = store.pc;
+    const { version, startup, weather, sensors, update } = store.pc;
     return [
       group(
         "Weather",
@@ -508,6 +508,23 @@ export function thisPc() {
               draw();
             }),
           ),
+        ),
+      ),
+      group(
+        "CPU temperature",
+        row(
+          words(
+            sensors.on ? "On" : "Off",
+            sensors.on
+              ? "A small helper with administrator rights reads it, only while something shows it."
+              : sensors.driver
+                ? "Windows asks once for permission, then Slate reads it through a small helper."
+                : "First install the PawnIO driver, then switch this on. Not needed when LibreHardwareMonitor or MSI Afterburner already runs.",
+          ),
+          sensors.on || sensors.driver ? null : button("driver page", "Get PawnIO", () => pc({ do: "sensors.driver" })),
+          sensors.on
+            ? button("sensors off", "Switch off", () => pc({ do: "sensors.switch", on: false }), "danger")
+            : button("sensors on", "Switch on", () => pc({ do: "sensors.switch", on: true }), "strong"),
         ),
       ),
       group(

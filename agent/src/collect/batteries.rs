@@ -1,37 +1,29 @@
+mod hid;
+mod logitech;
+mod others;
+mod system;
+
 use crate::config;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
-use std::ffi::c_void;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::thread;
 use std::time::Duration;
 use windows::Win32::Devices::DeviceAndDriverInstallation::{
-    DIGCF_ALLCLASSES, DIGCF_DEVICEINTERFACE, DIGCF_PRESENT, HDEVINFO,
-    SETUP_DI_GET_CLASS_DEVS_FLAGS, SP_DEVICE_INTERFACE_DATA, SP_DEVICE_INTERFACE_DETAIL_DATA_W,
-    SP_DEVINFO_DATA, SetupDiDestroyDeviceInfoList, SetupDiEnumDeviceInfo,
-    SetupDiEnumDeviceInterfaces, SetupDiGetClassDevsW, SetupDiGetDeviceInstanceIdW,
-    SetupDiGetDeviceInterfaceDetailW, SetupDiGetDevicePropertyW,
+    DIGCF_ALLCLASSES, DIGCF_PRESENT, HDEVINFO, SETUP_DI_GET_CLASS_DEVS_FLAGS,
+    SP_DEVICE_INTERFACE_DATA, SP_DEVICE_INTERFACE_DETAIL_DATA_W, SP_DEVINFO_DATA,
+    SetupDiDestroyDeviceInfoList, SetupDiEnumDeviceInfo, SetupDiEnumDeviceInterfaces,
+    SetupDiGetClassDevsW, SetupDiGetDeviceInstanceIdW, SetupDiGetDeviceInterfaceDetailW,
+    SetupDiGetDevicePropertyW,
 };
-use windows::Win32::Devices::HumanInterfaceDevice::{
-    HIDP_CAPS, HIDP_STATUS_SUCCESS, HidD_FreePreparsedData, HidD_GetFeature, HidD_GetHidGuid,
-    HidD_GetPreparsedData, HidD_GetProductString, HidD_SetFeature, HidP_GetCaps,
-    PHIDP_PREPARSED_DATA,
-};
+use windows::Win32::Devices::HumanInterfaceDevice::{HidD_GetFeature, HidD_SetFeature};
 use windows::Win32::Devices::Properties::{DEVPKEY_Device_FriendlyName, DEVPROPTYPE};
-use windows::Win32::Foundation::{
-    CloseHandle, DEVPROPKEY, ERROR_IO_PENDING, GENERIC_READ, GENERIC_WRITE, HANDLE, WAIT_OBJECT_0,
-};
-use windows::Win32::Storage::FileSystem::{
-    CreateFileW, FILE_FLAG_OVERLAPPED, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_READ,
-    FILE_SHARE_WRITE, OPEN_EXISTING, ReadFile, WriteFile,
-};
-use windows::Win32::System::IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED};
-use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
-use windows::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
-use windows::core::{GUID, HSTRING, PCWSTR};
+use windows::Win32::Foundation::{CloseHandle, DEVPROPKEY, HANDLE};
+use windows::Win32::Storage::FileSystem::FILE_FLAGS_AND_ATTRIBUTES;
+use windows::core::{GUID, PCWSTR};
 
 const BLUETOOTH_LEVEL: DEVPROPKEY = DEVPROPKEY {
     fmtid: GUID::from_u128(0x104ea319_6ee2_4701_bd47_8ddbf425bbe5),
@@ -41,8 +33,7 @@ const BLUETOOTH_CONNECTED: DEVPROPKEY = DEVPROPKEY {
     fmtid: GUID::from_u128(0x83da6326_97a6_4088_9453_a1923f573b29),
     pid: 15,
 };
-const RAZER: &str = "vid_1532";
-const PRO_X_2: &str = "vid_046d&pid_0af7";
+const RAZER: u16 = 0x1532;
 const RAZER_REPORT: usize = 91;
 const HEADSET_REPORT: usize = 64;
 const HEADSET_QUESTION: [u8; 10] = [0x51, 0x08, 0x00, 0x03, 0x1a, 0x00, 0x03, 0x00, 0x04, 0x0a];
@@ -64,6 +55,19 @@ struct Battery {
     charging: Option<bool>,
     away: bool,
     seen: Option<u64>,
+}
+
+impl Battery {
+    fn new(name: String, level: u8, kind: &'static str, charging: Option<bool>) -> Self {
+        Self {
+            name,
+            level,
+            kind,
+            charging,
+            away: false,
+            seen: None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -262,6 +266,8 @@ fn seconds_left(points: &[Point], now: u64) -> Option<u64> {
 pub struct Shelf {
     found: BTreeMap<String, Battery>,
     store: std::sync::Arc<Store>,
+    logitech: BTreeMap<String, logitech::Known>,
+    corsair: BTreeMap<String, others::Slots>,
 }
 
 struct DeviceList(HDEVINFO);
@@ -295,21 +301,33 @@ impl Drop for Handle {
 impl Shelf {
     pub fn new(store: std::sync::Arc<Store>) -> Self {
         Self {
-            found: BTreeMap::new(),
             store,
+            ..Default::default()
         }
     }
 
     pub fn read(&mut self) -> Value {
         let mut found = bluetooth();
-        for path in hid_paths() {
-            if path.contains(RAZER) {
-                found.extend(razer(&path));
-            } else if path.contains(PRO_X_2) {
-                found.extend(pro_x_2(&path));
+        let pad = found
+            .iter()
+            .any(|battery| battery.kind == "controller" && !battery.away);
+        for info in hid::devices() {
+            match (info.vendor, info.page) {
+                (RAZER, _) => found.extend(razer(&info)),
+                (logitech::VENDOR, 0xffa0) if info.input == HEADSET_REPORT => {
+                    found.extend(logitech::headset(&info));
+                }
+                (logitech::VENDOR, 0xff00 | 0xff43) if info.output == 20 => {
+                    let known = self.logitech.entry(info.path.clone()).or_default();
+                    found.extend(logitech::read(&info, known));
+                }
+                _ => found.extend(others::read(&info, &mut self.corsair)),
             }
         }
-        found.extend(laptop());
+        if !pad {
+            found.extend(others::xbox());
+        }
+        found.extend(system::read());
         self.update(found, crate::server::now_ms() / 1_000)
     }
 
@@ -521,11 +539,7 @@ fn known_batteries(nodes: Vec<Node>) -> Vec<Battery> {
         .collect()
 }
 
-fn hid_paths() -> Vec<String> {
-    let class = unsafe { HidD_GetHidGuid() };
-    let Some(set) = DeviceList::new(Some(&class), DIGCF_PRESENT | DIGCF_DEVICEINTERFACE) else {
-        return Vec::new();
-    };
+fn interfaces(set: &DeviceList, class: &GUID) -> Vec<String> {
     let mut paths = Vec::new();
     for index in 0.. {
         let mut interface = SP_DEVICE_INTERFACE_DATA {
@@ -537,7 +551,7 @@ fn hid_paths() -> Vec<String> {
             .as_mut_ptr()
             .cast::<SP_DEVICE_INTERFACE_DETAIL_DATA_W>();
         unsafe {
-            if SetupDiEnumDeviceInterfaces(set.0, None, &class, index, &mut interface).is_err() {
+            if SetupDiEnumDeviceInterfaces(set.0, None, class, index, &mut interface).is_err() {
                 break;
             }
             (*detail).cbSize = size_of::<SP_DEVICE_INTERFACE_DETAIL_DATA_W>() as u32;
@@ -559,51 +573,13 @@ fn hid_paths() -> Vec<String> {
     paths
 }
 
-fn open(path: &str, access: u32, flags: FILE_FLAGS_AND_ATTRIBUTES) -> Option<Handle> {
-    unsafe {
-        CreateFileW(
-            &HSTRING::from(path),
-            access,
-            FILE_SHARE_READ | FILE_SHARE_WRITE,
-            None,
-            OPEN_EXISTING,
-            flags,
-            None,
-        )
-        .ok()
-        .map(Handle)
-    }
-}
-
-fn capabilities(device: &Handle) -> Option<HIDP_CAPS> {
-    unsafe {
-        let mut data = PHIDP_PREPARSED_DATA::default();
-        if !HidD_GetPreparsedData(device.0, &mut data) {
-            return None;
-        }
-        let mut found = HIDP_CAPS::default();
-        let status = HidP_GetCaps(data, &mut found);
-        HidD_FreePreparsedData(data);
-        (status == HIDP_STATUS_SUCCESS).then_some(found)
-    }
-}
-
-fn product_name(device: &Handle) -> Option<String> {
-    let mut buffer = [0u8; 252];
-    unsafe {
-        HidD_GetProductString(device.0, buffer.as_mut_ptr().cast(), buffer.len() as u32)
-            .then(|| text(&buffer))
-            .filter(|name| !name.is_empty())
-    }
-}
-
-fn razer(path: &str) -> Option<Battery> {
-    let device = open(path, 0, FILE_FLAGS_AND_ATTRIBUTES(0))?;
-    if capabilities(&device)?.FeatureReportByteLength as usize != RAZER_REPORT {
+fn razer(info: &hid::Info) -> Option<Battery> {
+    let device = hid::open(&info.path, 0, FILE_FLAGS_AND_ATTRIBUTES(0))?;
+    if info.feature != RAZER_REPORT {
         return None;
     }
     let level = razer_ask(&device, 0x80).filter(|raw| *raw != 0)?;
-    let name = product_name(&device).unwrap_or_else(|| "Razer device".to_owned());
+    let name = hid::product_name(&device).unwrap_or_else(|| "Razer device".to_owned());
     Some(Battery {
         kind: kind_of(&name),
         level: (f64::from(level) * 100. / 255.).round() as u8,
@@ -648,80 +624,10 @@ fn razer_report(transaction: u8, command: u8) -> [u8; RAZER_REPORT] {
     report
 }
 
-fn pro_x_2(path: &str) -> Option<Battery> {
-    let device = open(path, 0, FILE_FLAGS_AND_ATTRIBUTES(0))?;
-    let shape = capabilities(&device)?;
-    if shape.UsagePage != 0xffa0
-        || shape.OutputReportByteLength as usize != HEADSET_REPORT
-        || shape.InputReportByteLength as usize != HEADSET_REPORT
-    {
-        return None;
-    }
-    let line = open(path, GENERIC_READ.0 | GENERIC_WRITE.0, FILE_FLAG_OVERLAPPED)?;
-    let mut question = [0; HEADSET_REPORT];
-    question[..HEADSET_QUESTION.len()].copy_from_slice(&HEADSET_QUESTION);
-    transfer(&line, &mut question, true)?;
-    let (level, charging) = (0..6).find_map(|_| {
-        let mut answer = [0; HEADSET_REPORT];
-        transfer(&line, &mut answer, false)?;
-        headset_level(&answer)
-    })?;
-    Some(Battery {
-        name: "PRO X 2 LIGHTSPEED".to_owned(),
-        level,
-        kind: "headphones",
-        charging: Some(charging),
-        away: false,
-        seen: None,
-    })
-}
-
 fn headset_level(answer: &[u8; HEADSET_REPORT]) -> Option<(u8, bool)> {
     (answer[0] == 0x51 && answer[1] == 0x0b && answer[8] == 0x04 && answer[10] <= 100)
         .then(|| (answer[10], answer[12] == 0x02))
 }
-
-fn transfer(device: &Handle, buffer: &mut [u8], write: bool) -> Option<usize> {
-    unsafe {
-        let event = Handle(CreateEventW(None, true, false, None).ok()?);
-        let mut state = OVERLAPPED {
-            hEvent: event.0,
-            ..Default::default()
-        };
-        let started = if write {
-            WriteFile(device.0, Some(buffer), None, Some(&mut state))
-        } else {
-            ReadFile(device.0, Some(buffer), None, Some(&mut state))
-        };
-        if let Err(error) = started
-            && error.code() != ERROR_IO_PENDING.to_hresult()
-        {
-            return None;
-        }
-        let finished = WaitForSingleObject(event.0, 400) == WAIT_OBJECT_0;
-        if !finished {
-            let _ = CancelIoEx(device.0, Some(&state));
-        }
-        let mut length = 0;
-        let completed = GetOverlappedResult(device.0, &state, &mut length, true).is_ok();
-        (finished && completed).then_some(length as usize)
-    }
-}
-
-fn laptop() -> Option<Battery> {
-    let mut status = SYSTEM_POWER_STATUS::default();
-    unsafe { GetSystemPowerStatus(&mut status) }.ok()?;
-    (status.BatteryFlag & 128 == 0 && status.BatteryLifePercent <= 100).then(|| Battery {
-        name: crate::server::computer_name(),
-        level: status.BatteryLifePercent,
-        kind: "laptop",
-        charging: Some(status.ACLineStatus == 1),
-        away: false,
-        seen: None,
-    })
-}
-
-const _: () = assert!(size_of::<*mut c_void>() == 8);
 
 #[cfg(test)]
 mod tests {

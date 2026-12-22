@@ -1,28 +1,41 @@
 use super::pdh::Query;
-use super::stats::{Device, Gpu, gigabytes};
+use super::sensors::cards::Cards;
 use serde_json::{Value, json};
 use std::collections::HashMap;
-use std::ffi::{c_int, c_uint};
-use windows::Win32::System::LibraryLoader::GetProcAddress;
-use windows::core::{PCSTR, s};
 
 const SHOWN: usize = 12;
 
+#[derive(Default)]
 pub struct Graphics {
-    gpu: Option<Gpu>,
+    cards: Cards,
     query: Option<Query>,
 }
 
 impl Graphics {
-    pub fn new() -> Self {
-        Self {
-            gpu: Gpu::open(),
-            query: None,
-        }
-    }
-
     pub fn read(&mut self) -> Option<Value> {
-        let mut state = self.gpu.as_ref().map_or_else(|| json!({}), card);
+        let cards = self.cards.read();
+        let mut state = cards.first().map_or_else(
+            || json!({}),
+            |card| {
+                json!({
+                    "name": card.name,
+                    "clock": card.mhz,
+                    "clockMax": card.mhz_max,
+                    "memoryClock": card.memory_mhz,
+                    "memoryClockMax": card.memory_mhz_max,
+                    "fans": card.fans,
+                    "rpm": card.rpm,
+                    "watts": card.watts,
+                    "limit": card.limit,
+                    "encoder": card.encoder,
+                    "decoder": card.decoder,
+                    "encoding": card.encoding,
+                    "fps": card.fps,
+                    "vram": card.total.zip(card.used).map(|(total, used)| json!({"total": total, "used": used})),
+                })
+            },
+        );
+        state["cards"] = json!(cards);
         if self.query.is_none() {
             self.query = Query::open(&[
                 r"\GPU Process Memory(*)\Local Usage",
@@ -87,52 +100,6 @@ fn users(memory: &[(String, f64)], engines: &[(String, f64)]) -> Vec<(u32, u64, 
     users
 }
 
-fn card(gpu: &Gpu) -> Value {
-    let clock = |name: PCSTR, kind: c_int| unsafe {
-        let ask: extern "C" fn(Device, c_int, *mut c_uint) -> c_int =
-            std::mem::transmute(GetProcAddress(gpu.library, name)?);
-        let mut value = 0;
-        (ask(gpu.device, kind, &mut value) == 0).then_some(value)
-    };
-    let sampled = |name: PCSTR| unsafe {
-        let ask: extern "C" fn(Device, *mut c_uint, *mut c_uint) -> c_int =
-            std::mem::transmute(GetProcAddress(gpu.library, name)?);
-        let (mut value, mut period) = (0, 0);
-        (ask(gpu.device, &mut value, &mut period) == 0).then_some(value)
-    };
-    let sessions = || unsafe {
-        let ask: extern "C" fn(Device, *mut c_uint, *mut c_uint, *mut c_uint) -> c_int =
-            std::mem::transmute(GetProcAddress(
-                gpu.library,
-                s!("nvmlDeviceGetEncoderStats"),
-            )?);
-        let (mut count, mut fps, mut latency) = (0, 0, 0);
-        (ask(gpu.device, &mut count, &mut fps, &mut latency) == 0).then_some((count, fps))
-    };
-    let fans = (0..gpu.ask::<c_uint>(s!("nvmlDeviceGetNumFans")).unwrap_or(0))
-        .filter_map(|fan| clock(s!("nvmlDeviceGetFanSpeed_v2"), fan as c_int))
-        .collect::<Vec<_>>();
-    let watts = |name: PCSTR| gpu.ask::<c_uint>(name).map(|milliwatts| milliwatts / 1_000);
-    let encoder = sessions();
-    json!({
-        "name": gpu.name,
-        "clock": clock(s!("nvmlDeviceGetClockInfo"), 0),
-        "clockMax": clock(s!("nvmlDeviceGetMaxClockInfo"), 0),
-        "memoryClock": clock(s!("nvmlDeviceGetClockInfo"), 2),
-        "memoryClockMax": clock(s!("nvmlDeviceGetMaxClockInfo"), 2),
-        "fans": fans,
-        "watts": watts(s!("nvmlDeviceGetPowerUsage")),
-        "limit": watts(s!("nvmlDeviceGetEnforcedPowerLimit")),
-        "encoder": sampled(s!("nvmlDeviceGetEncoderUtilization")),
-        "decoder": sampled(s!("nvmlDeviceGetDecoderUtilization")),
-        "encoding": encoder.map(|encoder| encoder.0),
-        "fps": encoder.filter(|encoder| encoder.0 > 0).map(|encoder| encoder.1),
-        "vram": gpu
-            .ask::<[u64; 3]>(s!("nvmlDeviceGetMemoryInfo"))
-            .map(|memory| json!({"total": gigabytes(memory[0]), "used": gigabytes(memory[2])})),
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -154,6 +121,6 @@ mod tests {
     #[test]
     #[ignore]
     fn show_the_live_graphics_of_this_pc() {
-        println!("{:?}", Graphics::new().read());
+        println!("{:?}", Graphics::default().read());
     }
 }

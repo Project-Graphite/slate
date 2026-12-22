@@ -14,6 +14,8 @@ static SHORTCUTS: Feature = feature(
     &["stagehand"],
 );
 
+pub const ADDRESS: &str = "http://localhost:47820";
+
 pub struct Stagehand {
     agent: Agent,
     base: String,
@@ -21,7 +23,7 @@ pub struct Stagehand {
 
 impl Default for Stagehand {
     fn default() -> Self {
-        Self::new("http://localhost:47820")
+        Self::new(ADDRESS)
     }
 }
 

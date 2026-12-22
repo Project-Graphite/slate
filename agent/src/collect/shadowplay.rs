@@ -1,3 +1,4 @@
+use crate::collect::gamebar;
 use crate::hub::Hub;
 use crate::wait::until;
 use serde_json::{Value, json};
@@ -110,11 +111,14 @@ impl ShadowPlay {
         hub.collect("capture", Duration::from_secs(1), || match self.state() {
             Ok(state) => Some(state),
             Err(error) if error.starts_with(BUSY) => None,
-            Err(_) => Some(json!({"running": false})),
+            Err(_) => Some(json!({"by": "nvidia", "running": false})),
         })
     }
 
     fn state(&self) -> Result<Value, String> {
+        if !installed() {
+            return Ok(gamebar::state());
+        }
         let latest = newest("mp4");
         let turned = latest.as_ref().is_some_and(|(path, _)| {
             let size = fs::metadata(path).map_or(0, |film| film.len());
@@ -129,6 +133,7 @@ impl ShadowPlay {
             None => latest.map(|(_, at)| at),
         };
         Ok(json!({
+            "by": "nvidia",
             "running": true,
             "recording": recording,
             "since": *since,
@@ -158,6 +163,9 @@ impl ShadowPlay {
     }
 
     pub fn act(&self, message: &Value) -> Result<Value, String> {
+        if !installed() {
+            return gamebar::act(message);
+        }
         let status = self.status(PACE)?;
         let next = |field: &str| message["value"].as_bool().unwrap_or(status[field] != true);
         let said = match message["act"].as_str().unwrap_or_default() {
@@ -211,6 +219,14 @@ impl ShadowPlay {
         .then(|| named(now))
         .ok_or_else(|| "The NVIDIA app accepted it, but no new file appeared".to_owned())
     }
+}
+
+pub fn installed() -> bool {
+    std::env::var_os("ProgramFiles").is_some_and(|programs| {
+        Path::new(&programs)
+            .join(r"NVIDIA Corporation\NVIDIA app")
+            .is_dir()
+    })
 }
 
 fn named(file: Option<(PathBuf, u64)>) -> String {

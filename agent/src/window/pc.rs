@@ -1,5 +1,6 @@
 use crate::collect::bridge::{updates, usb};
-use crate::collect::{calendar, discord, routines, weather};
+use crate::collect::sensors::helper;
+use crate::collect::{calendar, discord, routines, shadowplay, weather};
 use crate::config::Command;
 use crate::local::{BEACON, LATTICE};
 use crate::server::{Server, computer_name};
@@ -42,6 +43,7 @@ pub fn state(server: &Server) -> Value {
         "usb": usb::state(&server.config),
         "update": updates::state(),
         "rules": server.hub.last("rules"),
+        "sensors": {"on": helper::installed(), "driver": helper::driver()},
     })
 }
 
@@ -121,6 +123,8 @@ pub fn act(server: &Server, body: &Value) -> Result<Value, String> {
         }
         "discord.disconnect" => server.actions.discord.disconnect()?,
         "discord.page" => apps::open_link("https://discord.com/developers/applications")?,
+        "sensors.switch" => helper::switch(body["on"] == true)?,
+        "sensors.driver" => apps::open_link(helper::DRIVER_PAGE)?,
         "notify" => {
             let quiet = body["on"] != true;
             save(&|settings| settings.quiet = quiet)?;
@@ -276,16 +280,25 @@ fn connections(server: &Server) -> Value {
             "Agent approvals",
             running(BEACON.running(), "Beacon is not running"),
         ),
-        one(
-            "nvidia",
-            "NVIDIA app",
-            "Recording, clips and screenshots",
-            server
-                .actions
-                .shadowplay
-                .status(Duration::from_secs(1))
-                .map(|_| ()),
-        ),
+        if shadowplay::installed() {
+            one(
+                "nvidia",
+                "NVIDIA app",
+                "Recording, clips and screenshots",
+                server
+                    .actions
+                    .shadowplay
+                    .status(Duration::from_secs(1))
+                    .map(|_| ()),
+            )
+        } else {
+            one(
+                "gamebar",
+                "Xbox Game Bar",
+                "Recording, clips and screenshots",
+                Ok(()),
+            )
+        },
         one(
             "sonar",
             "SteelSeries Sonar",

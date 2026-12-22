@@ -101,9 +101,6 @@ fn wanted(used: &HashSet<String>) -> Map<String, Value> {
             _ => 3_000,
         };
         wanted.insert(topic.to_owned(), pace.into());
-        if id == "cputemp" {
-            wanted.insert("stats".to_owned(), pace.into());
-        }
     }
     wanted
 }

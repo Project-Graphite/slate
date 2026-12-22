@@ -51,7 +51,7 @@ The window is a Microsoft Edge app window on a page that Slate serves to this PC
 | Batteries | Every wireless device, lowest or pinned first, with a warning on every page when one runs low, level history, time left, and a name, icon and warning level for each |
 | Agents | Every Claude Code, Codex and Antigravity session, grouped by what needs you, working and finished. Read a request in full and allow, always allow, deny or answer it; send or queue a prompt, snooze, dismiss, open or continue in Lattice, or start a new session |
 | Plan limits, Tokens | How much of each plan is used and whether it lasts until the reset, and tokens per day, agent and model |
-| Reading, Graph, Disks, Processes | CPU, GPU, VRAM, memory, network and disk activity, longer graphs, per-core load, disk health, and ending, prioritising or restarting a process |
+| Reading, Graph, Disks, Processes | CPU, GPU, VRAM, memory, network and disk activity, CPU temperature and power, fan speed, every graphics card, longer graphs, per-core load, disk health, and ending, prioritising or restarting a process |
 | Startup apps, This PC | Turn your startup apps on or off, see uptime, the last start and a waiting restart |
 | Agenda, Month | Events and tasks from Google Calendar and Strata, in one list. Add, move, edit and delete events, answer invitations, tick off and reschedule Strata tasks, and get a reminder before an event |
 | Trackpad, Typing | The tablet as the PC's touchpad and keyboard |
@@ -76,7 +76,24 @@ Sideways swipes turn the page. Only a mixer with more faders than fit scrolls fi
 
 ### Batteries
 
-Slate reads Bluetooth devices that report a level to Windows, Razer wireless mice and keyboards, and the Logitech PRO X 2 LIGHTSPEED headset. A device that is asleep or off keeps its last known level.
+Slate reads:
+
+- Bluetooth devices that report a level to Windows.
+- Logitech mice, keyboards and headsets, through a receiver or a cable.
+- Razer mice and keyboards, Corsair devices, SteelSeries Arctis and HyperX headsets, and Sonix keyboards.
+- DualShock 4, DualSense and Xbox controllers.
+- A laptop's own battery and a UPS.
+
+It only ever sends a device the question that asks for its battery, and for Logitech also its name and type. A device that is asleep or off keeps its last known level.
+
+### CPU temperature
+
+Windows gives an ordinary program no CPU temperature. Slate takes it from [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor)'s web server or MSI Afterburner when one of them runs. Otherwise switch it on in the window on the PC, under **This PC**:
+
+1. Install [PawnIO](https://pawnio.eu), a signed driver.
+2. Press **Switch on** and accept the one Windows prompt. The account must be an administrator.
+
+Slate copies itself into Program Files and adds a scheduled task that runs that copy with administrator rights while a reading is wanted. The copy takes no input and hands out only the temperature and power figures. **Switch off** removes both. Intel processors and AMD Ryzen and Threadripper are read.
 
 ### Spotify and lyrics
 
@@ -132,6 +149,8 @@ Discord lets one program at a time change voice settings, and undoes the changes
 ### Recording
 
 Record, Save clip, Instant replay, Screenshot and Performance overlay drive NVIDIA ShadowPlay through the NVIDIA app. Their keys show what ShadowPlay is really doing: Record lights up with a running timer, and Save clip offers to turn instant replay on while it is off.
+
+Without the NVIDIA app, Record, Save clip and Screenshot use the Windows Game Bar, and the keys say so. Game Bar records an app or a game, not the desktop, and Save clip needs background recording, switched on in Windows Settings under Gaming, Captures. Instant replay and Performance overlay are only there with NVIDIA.
 
 ## Hands-on tools
 

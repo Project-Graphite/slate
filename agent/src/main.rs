@@ -38,6 +38,10 @@ fn main() {
 }
 
 fn run() -> Result<(), Box<dyn Error>> {
+    let given = std::env::args().skip(1).collect::<Vec<_>>();
+    if let Some(code) = collect::sensors::helper::run(&given) {
+        std::process::exit(code);
+    }
     let mut address = IpAddr::V4(Ipv4Addr::UNSPECIFIED);
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {

@@ -142,9 +142,7 @@ impl World {
             "cpu" => number(&self.topic("stats")["cpu"]),
             "gpu" => number(&self.topic("stats")["gpu"]["load"]),
             "gputemp" => number(&self.topic("stats")["gpu"]["temp"]),
-            "cputemp" => {
-                number(&self.topic("sensors")["cpuTemp"]) || number(&self.topic("stats")["cpuTemp"])
-            }
+            "cputemp" => number(&self.topic("stats")["cpuTemp"]),
             "memory" => {
                 let stats = self.topic("stats");
                 stats["used"]

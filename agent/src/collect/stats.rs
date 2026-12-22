@@ -1,8 +1,10 @@
+use super::sensors::{cards::Cards, cpu};
+use crate::config::Config;
 use serde_json::{Value, json};
 use std::collections::HashMap;
-use std::ffi::{CStr, c_char, c_int, c_uint, c_void};
+use std::sync::Arc;
 use std::time::Instant;
-use windows::Win32::Foundation::{CloseHandle, FILETIME, HMODULE};
+use windows::Win32::Foundation::{CloseHandle, FILETIME};
 use windows::Win32::NetworkManagement::IpHelper::{
     FreeMibTable, GetIfTable2, IF_TYPE_SOFTWARE_LOOPBACK, MIB_IF_TABLE2,
 };
@@ -13,9 +15,6 @@ use windows::Win32::Storage::FileSystem::{
 };
 use windows::Win32::System::IO::DeviceIoControl;
 use windows::Win32::System::Ioctl::{DISK_PERFORMANCE, IOCTL_DISK_PERFORMANCE};
-use windows::Win32::System::LibraryLoader::{
-    GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW,
-};
 use windows::Win32::System::Performance::{
     PDH_FMT_COUNTERVALUE, PDH_FMT_LONG, PDH_HCOUNTER, PDH_HQUERY, PdhAddEnglishCounterW,
     PdhCollectQueryData, PdhGetFormattedCounterValue, PdhOpenQueryW,
@@ -24,107 +23,10 @@ use windows::Win32::System::SystemInformation::{
     GetTickCount64, GlobalMemoryStatusEx, MEMORYSTATUSEX,
 };
 use windows::Win32::System::Threading::GetSystemTimes;
-use windows::core::{HSTRING, PCSTR, s, w};
+use windows::core::{HSTRING, w};
 
 const DRIVE_FIXED: u32 = 3;
 const HARDWARE_INTERFACE: u8 = 1;
-
-pub type Device = *mut c_void;
-
-#[repr(C)]
-#[derive(Default)]
-struct Rates {
-    gpu: c_uint,
-    memory: c_uint,
-}
-
-#[repr(C)]
-#[derive(Default)]
-struct Memory {
-    total: u64,
-    free: u64,
-    used: u64,
-}
-
-pub struct Gpu {
-    pub library: HMODULE,
-    pub device: Device,
-    pub name: String,
-}
-
-impl Gpu {
-    pub fn open() -> Option<Self> {
-        unsafe {
-            let library =
-                LoadLibraryExW(w!("nvml.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32).ok()?;
-            let init: extern "C" fn() -> c_int =
-                std::mem::transmute(GetProcAddress(library, s!("nvmlInit_v2"))?);
-            let find: extern "C" fn(c_uint, *mut Device) -> c_int = std::mem::transmute(
-                GetProcAddress(library, s!("nvmlDeviceGetHandleByIndex_v2"))?,
-            );
-            let describe: extern "C" fn(Device, *mut c_char, c_uint) -> c_int =
-                std::mem::transmute(GetProcAddress(library, s!("nvmlDeviceGetName"))?);
-            let mut device = std::ptr::null_mut();
-            let mut name = [0 as c_char; 96];
-            if init() != 0
-                || find(0, &mut device) != 0
-                || describe(device, name.as_mut_ptr(), name.len() as c_uint) != 0
-            {
-                return None;
-            }
-            Some(Self {
-                library,
-                device,
-                name: CStr::from_ptr(name.as_ptr())
-                    .to_string_lossy()
-                    .replace("NVIDIA ", "")
-                    .replace("GeForce ", ""),
-            })
-        }
-    }
-
-    pub fn ask<T: Default>(&self, name: PCSTR) -> Option<T> {
-        unsafe {
-            let ask: extern "C" fn(Device, *mut T) -> c_int =
-                std::mem::transmute(GetProcAddress(self.library, name)?);
-            let mut value = T::default();
-            (ask(self.device, &mut value) == 0).then_some(value)
-        }
-    }
-
-    fn temperature(&self) -> Option<c_uint> {
-        unsafe {
-            let ask: extern "C" fn(Device, c_int, *mut c_uint) -> c_int = std::mem::transmute(
-                GetProcAddress(self.library, s!("nvmlDeviceGetTemperature"))?,
-            );
-            let mut value = 0;
-            (ask(self.device, 0, &mut value) == 0).then_some(value)
-        }
-    }
-
-    fn clock(&self) -> Option<c_uint> {
-        unsafe {
-            let ask: extern "C" fn(Device, c_int, *mut c_uint) -> c_int =
-                std::mem::transmute(GetProcAddress(self.library, s!("nvmlDeviceGetClockInfo"))?);
-            let mut value = 0;
-            (ask(self.device, 0, &mut value) == 0).then_some(value)
-        }
-    }
-
-    fn read(&self) -> Value {
-        let memory = self.ask::<Memory>(s!("nvmlDeviceGetMemoryInfo"));
-        json!({
-            "name": self.name,
-            "load": self.ask::<Rates>(s!("nvmlDeviceGetUtilizationRates")).map(|rates| rates.gpu),
-            "temp": self.temperature(),
-            "mhz": self.clock(),
-            "watts": self.ask::<c_uint>(s!("nvmlDeviceGetPowerUsage")).map(|power| power / 1_000),
-            "fan": self.ask::<c_uint>(s!("nvmlDeviceGetFanSpeed")),
-            "used": memory.as_ref().map(|memory| gigabytes(memory.used)),
-            "total": memory.as_ref().map(|memory| gigabytes(memory.total)),
-        })
-    }
-}
 
 struct Clock {
     query: PDH_HQUERY,
@@ -161,7 +63,8 @@ impl Clock {
 }
 
 pub struct Meter {
-    gpu: Option<Gpu>,
+    cards: Cards,
+    config: Option<Arc<Config>>,
     clock: Option<Clock>,
     cpu: Option<(u64, u64)>,
     net: Option<(Instant, u64, u64)>,
@@ -169,9 +72,10 @@ pub struct Meter {
 }
 
 impl Meter {
-    pub fn new() -> Self {
+    pub fn new(config: Option<Arc<Config>>) -> Self {
         Self {
-            gpu: Gpu::open(),
+            cards: Cards::default(),
+            config,
             clock: Clock::open(),
             cpu: None,
             net: None,
@@ -188,12 +92,17 @@ impl Meter {
             GlobalMemoryStatusEx(&mut memory).ok().map(|()| memory)
         };
         let (down, up) = self.network();
+        let gpus = self.cards.read();
+        let heat = cpu::read(self.config.as_ref());
         json!({
             "cpu": self.processor(),
             "cpuMhz": self.clock.as_ref().and_then(Clock::read),
             "used": memory.map(|memory| gigabytes(memory.ullTotalPhys - memory.ullAvailPhys)),
             "total": memory.map(|memory| gigabytes(memory.ullTotalPhys)),
-            "gpu": self.gpu.as_ref().map(Gpu::read),
+            "cpuTemp": heat.temp,
+            "cpuWatts": heat.watts,
+            "fan": heat.fans.iter().map(|fan| fan.rpm).max(),
+            "gpu": gpus.first(),
             "down": down,
             "up": up,
             "disks": self.disks(),
@@ -340,7 +249,7 @@ mod tests {
 
     #[test]
     fn this_pc_reports_sensible_numbers() {
-        let mut meter = Meter::new();
+        let mut meter = Meter::new(None);
         meter.read();
         std::thread::sleep(std::time::Duration::from_millis(300));
         let stats = meter.read();

@@ -3,3 +3,4 @@
 *.jar binary
 *.ico binary
 *.png binary
+*.bin binary

@@ -37,6 +37,16 @@ Lyrics matching follows PhoneBox's `LyricsService`.
 
 Slate contains no code from either.
 
+The SteelSeries Arctis, HyperX, Corsair Void and Logitech Centurion battery requests follow what [HeadsetControl](https://github.com/Sapd/HeadsetControl) worked out, and the Sony controller report layout is the one the Linux `hid-playstation` driver documents. Slate contains none of their code.
+
+The Corsair and Sonix battery requests, the Corsair device names and the reading of MSI Afterburner's shared memory are adapted from PhoneBox.
+
+## Sensor modules
+
+`agent/assets/pawnio` holds `IntelMSR.bin` and `AMDFamily17.bin`, unchanged from release 0.2.12 of [PawnIO.Modules](https://github.com/namazso/PawnIO.Modules) by namazso, under LGPL-2.1-or-later (the text is in `COPYING` beside them; the source is in that repository). They run inside the [PawnIO](https://pawnio.eu) driver, which Slate does not include.
+
+The meaning of the processor and AMD temperature registers was learned from [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) (MPL-2.0). Slate contains none of its code.
+
 ## Services
 
 Forecasts and place search come from [Open-Meteo](https://open-meteo.com), under CC BY 4.0. Lyrics come from [LRCLIB](https://lrclib.net).

@@ -93,7 +93,12 @@ private val soundKeys = listOf(
 private fun captureKey(label: String, icon: String, action: KeyAction, held: KeyAction? = null, face: (Capture) -> Face?) =
     Ready("Recording", label, icon, action, held, topics = { listOf(capture) }) {
         val capture by link.topics.capture.value.collectAsStateWithLifecycle()
-        capture?.let { if (it.running) face(it) else Face(note = "NVIDIA app is closed") }
+        capture?.let { state ->
+            val gameBar = state.by == "gamebar"
+            if (!state.running) return@let Face(note = if (gameBar) "Game Bar is off" else "NVIDIA app is closed")
+            val shown = face(state)
+            if (gameBar) (shown ?: Face()).copy(note = "Game Bar") else shown
+        }
     }
 
 private val captureKeys = listOf(

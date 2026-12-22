@@ -61,7 +61,8 @@ static BUILT_IN: [Feature; 27] = [
         "Readings",
         "Processor, graphics, memory, disks and network, as numbers and graphs",
         &[
-            "stats", "cores", "graphics", "memory", "adapters", "health", "drives", "machine",
+            "stats", "sensors", "cores", "graphics", "memory", "adapters", "health", "drives",
+            "machine",
         ],
         &["disk"],
     ),

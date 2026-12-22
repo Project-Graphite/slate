@@ -12,11 +12,12 @@ use crate::collect::power::Power;
 use crate::collect::privacy::Privacy;
 use crate::collect::quotas::Quotas;
 use crate::collect::routines;
+use crate::collect::sensors::abilities::{self, Pc};
 use crate::collect::shadowplay::ShadowPlay;
 use crate::collect::sonar::Sonar;
 use crate::collect::spotify::Spotify;
 use crate::collect::{
-    agents, audio, calendar, front, lattice, network, process, processes, startup, stats, weather,
+    agents, audio, calendar, front, lattice, process, processes, startup, stats, weather,
 };
 use crate::config::{Access, Config};
 use crate::features::Features;
@@ -26,12 +27,11 @@ use crate::local::BEACON;
 use crate::registry::{Family, Registry};
 use crate::services::Services;
 use crate::wait::until;
-use crate::{apps, keys, server, tray};
-use serde_json::{Value, json};
+use crate::{apps, keys, tray};
+use serde_json::Value;
 use std::collections::{HashMap, VecDeque};
 use std::os::windows::process::CommandExt;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::System::Power::SetSuspendState;
@@ -65,9 +65,6 @@ pub struct Actions {
     pub services: Services,
     pub features: Features,
     families: HashMap<&'static str, Family>,
-    locked: AtomicBool,
-    dark: AtomicBool,
-    asleep: AtomicBool,
 }
 
 impl Actions {
@@ -104,40 +101,25 @@ impl Actions {
             services,
             features,
             families,
-            locked: AtomicBool::new(false),
-            dark: AtomicBool::new(false),
-            asleep: AtomicBool::new(false),
         };
         actions.set_locked(false);
         actions
     }
 
     pub fn set_locked(&self, locked: bool) {
-        self.locked.store(locked, Ordering::Relaxed);
-        self.publish_pc();
+        self.now(|pc| pc.locked = locked);
     }
 
     pub fn set_dark(&self, dark: bool) {
-        self.dark.store(dark, Ordering::Relaxed);
-        self.publish_pc();
+        self.now(|pc| pc.dark = dark);
     }
 
     pub fn set_asleep(&self, asleep: bool) {
-        self.asleep.store(asleep, Ordering::Relaxed);
-        self.publish_pc();
+        self.now(|pc| pc.asleep = asleep);
     }
 
-    fn publish_pc(&self) {
-        self.hub.publish(
-            "pc",
-            &json!({
-                "name": server::computer_name(),
-                "locked": self.locked.load(Ordering::Relaxed),
-                "dark": self.dark.load(Ordering::Relaxed),
-                "asleep": self.asleep.load(Ordering::Relaxed),
-                "macs": network::macs(),
-            }),
-        );
+    fn now(&self, change: impl FnOnce(&mut Pc)) {
+        abilities::publish(&self.hub, change);
     }
 
     pub fn run(&self, message: &Value, held: &mut Held) -> Result<Value, String> {
@@ -245,11 +227,9 @@ impl Actions {
         match what {
             "lock" => {
                 unsafe { LockWorkStation() }.map_err(|error| error.message())?;
-                until(Duration::from_secs(4), || {
-                    self.locked.load(Ordering::Relaxed)
-                })
-                .then(|| "The PC is locked".to_owned())
-                .ok_or_else(|| "Windows did not lock".to_owned())
+                until(Duration::from_secs(4), || abilities::now().locked)
+                    .then(|| "The PC is locked".to_owned())
+                    .ok_or_else(|| "Windows did not lock".to_owned())
             }
             "displays-off" => {
                 unsafe {
@@ -372,6 +352,7 @@ pub fn superseded(message: &Value, waiting: &VecDeque<Value>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     #[test]
     fn a_limited_tablet_is_refused_what_changes_the_pc() {
