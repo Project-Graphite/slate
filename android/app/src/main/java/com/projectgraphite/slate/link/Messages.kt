@@ -61,6 +61,8 @@ data class Media(
     val canNext: Boolean = false,
     val canPrevious: Boolean = false,
     val art: String = "",
+    val players: List<Player> = emptyList(),
+    val followed: Boolean = true,
 )
 
 @Serializable

@@ -28,6 +28,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+Lyrics matching follows PhoneBox's `LyricsService`.
+
 ## Device protocols
 
 - The Razer battery request was worked out by the [OpenRazer](https://github.com/openrazer/openrazer) project.
@@ -37,7 +39,7 @@ Slate contains no code from either.
 
 ## Services
 
-Forecasts and place search come from [Open-Meteo](https://open-meteo.com), under CC BY 4.0.
+Forecasts and place search come from [Open-Meteo](https://open-meteo.com), under CC BY 4.0. Lyrics come from [LRCLIB](https://lrclib.net).
 
 ## Libraries
 
