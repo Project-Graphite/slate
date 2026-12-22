@@ -125,40 +125,10 @@ data class Battery(
 )
 
 @Serializable
-data class AgentSession(
-    val id: String,
-    val title: String? = null,
-    val provider: String? = null,
-    val project: String? = null,
-    val state: String = "idle",
-    val doing: String? = null,
-    val at: Long = 0,
-    val done: Int = 0,
-    val tasks: Int = 0,
-)
+data class LimitWindow(val name: String, val used: Double, val resets: JsonElement? = null, val minutes: Long? = null)
 
 @Serializable
-data class Question(val text: String, val multi: Boolean = false, val options: List<String> = emptyList())
-
-@Serializable
-data class AgentRequest(
-    val id: Long,
-    val session: String,
-    val kind: String = "tool",
-    val tool: String = "",
-    val preview: String? = null,
-    val plan: String? = null,
-    val questions: List<Question> = emptyList(),
-)
-
-@Serializable
-data class Agents(val running: Boolean = false, val sessions: List<AgentSession> = emptyList(), val requests: List<AgentRequest> = emptyList())
-
-@Serializable
-data class LimitWindow(val name: String, val used: Double, val resets: JsonElement? = null)
-
-@Serializable
-data class Plan(val name: String, val windows: List<LimitWindow> = emptyList())
+data class Plan(val name: String, val windows: List<LimitWindow> = emptyList(), val at: JsonElement? = null)
 
 @Serializable
 data class LatticeSession(

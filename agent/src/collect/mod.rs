@@ -15,6 +15,7 @@ pub mod shadowplay;
 pub mod sonar;
 pub mod startup;
 pub mod stats;
+pub mod transcript;
 pub mod weather;
 
 use crate::actions::Actions;
@@ -115,9 +116,10 @@ pub fn start(hub: &Arc<Hub>, config: &Arc<Config>, actions: &Arc<Actions>) {
         "lattice",
         Box::new(|hub| LATTICE.run(&hub, "lattice", lattice::reduce)),
     );
+    let quotas = actions.quotas.clone();
     spawn(
         "quotas",
-        Box::new(|hub| hub.collect("quotas", Duration::from_secs(30), quotas::read)),
+        Box::new(move |hub| hub.collect("quotas", Duration::from_secs(30), || quotas.read())),
     );
     spawn(
         "calendar",

@@ -45,7 +45,7 @@ impl App {
         Ok(BufReader::new(pipe))
     }
 
-    pub fn ask(&self, request: &Value) -> Result<(), String> {
+    pub fn ask(&self, request: &Value) -> Result<Value, String> {
         let reply = self
             .connect()
             .and_then(|mut pipe| {
@@ -54,7 +54,7 @@ impl App {
             })
             .map_err(|error| format!("{} did not answer: {error}", self.name))?;
         if reply["ok"] == true {
-            Ok(())
+            Ok(reply)
         } else {
             Err(reply["error"]
                 .as_str()
@@ -101,4 +101,74 @@ fn receive(pipe: &mut BufReader<File>) -> io::Result<Value> {
         return Err(io::ErrorKind::UnexpectedEof.into());
     }
     Ok(serde_json::from_str(&line)?)
+}
+
+#[cfg(test)]
+pub mod fake {
+    use super::App;
+    use serde_json::Value;
+    use std::fs::{self, File};
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::os::windows::io::{AsRawHandle, FromRawHandle};
+    use std::sync::mpsc::{Receiver, channel};
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::Storage::FileSystem::PIPE_ACCESS_DUPLEX;
+    use windows::Win32::System::Pipes::{
+        ConnectNamedPipe, CreateNamedPipeW, PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES,
+    };
+    use windows::core::HSTRING;
+
+    pub const BEACON: App = App {
+        name: "Beacon",
+        home: "SLATE_FAKE_BEACON",
+        hello: "BCC1",
+    };
+
+    pub fn serve(
+        app: &App,
+        mut answer: impl FnMut(&Value) -> Value + Send + 'static,
+    ) -> Receiver<Value> {
+        let home = std::env::temp_dir().join(format!("{}-{}", app.home, std::process::id()));
+        let name = format!(r"\\.\pipe\{}-{}", app.home, std::process::id());
+        fs::create_dir_all(&home).unwrap();
+        fs::write(
+            home.join("endpoint"),
+            format!("{name}\n{}\n", "0".repeat(64)),
+        )
+        .unwrap();
+        unsafe { std::env::set_var(app.home, &home) };
+        let pipe = move || unsafe {
+            let handle = CreateNamedPipeW(
+                &HSTRING::from(&name),
+                PIPE_ACCESS_DUPLEX,
+                PIPE_TYPE_BYTE,
+                PIPE_UNLIMITED_INSTANCES,
+                65_536,
+                65_536,
+                0,
+                None,
+            );
+            assert!(!handle.is_invalid());
+            File::from_raw_handle(handle.0)
+        };
+        let (seen, requests) = channel();
+        let mut next = pipe();
+        std::thread::spawn(move || {
+            loop {
+                let _ = unsafe { ConnectNamedPipe(HANDLE(next.as_raw_handle()), None) };
+                let mut reader = BufReader::new(std::mem::replace(&mut next, pipe()));
+                let mut preamble = [0; 68];
+                let mut line = String::new();
+                if reader.read_exact(&mut preamble).is_err() || reader.read_line(&mut line).is_err()
+                {
+                    continue;
+                }
+                let request = serde_json::from_str::<Value>(&line).unwrap();
+                let reply = format!("{}\n", answer(&request));
+                let _ = seen.send(request);
+                let _ = reader.get_mut().write_all(reply.as_bytes());
+            }
+        });
+        requests
+    }
 }
