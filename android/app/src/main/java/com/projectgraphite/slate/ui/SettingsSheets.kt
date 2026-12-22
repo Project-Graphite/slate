@@ -18,6 +18,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.BuildConfig
 import com.projectgraphite.slate.LocalSlate
+import com.projectgraphite.slate.board.STYLES
+import com.projectgraphite.slate.board.over
 import com.projectgraphite.slate.board.defaultBoard
 import com.projectgraphite.slate.board.SAFETY
 import com.projectgraphite.slate.board.WALLPAPER
@@ -68,6 +70,12 @@ class GroupSheet(private val group: String) : Sheet(group) {
         val store = LocalSlate.current.store
         val board by store.board.collectAsStateWithLifecycle()
         if (group == WALLPAPER) WallpaperChooser(board.preferences.wallpaper) { chosen -> store.change { it.copy(preferences = it.preferences.copy(wallpaper = chosen)) } }
+        if (STYLES.first().second.keys.all { key -> groups.getValue(group).any { it.key == key } }) {
+            Heading("One tap looks")
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                STYLES.forEach { (title, look) -> TextButton(title, Modifier.weight(1f)) { store.change { it.copy(preferences = it.preferences.over(look)) } } }
+            }
+        }
         groups.getValue(group).forEach { setting ->
             Heading(setting.title)
             val value = setting.read(board.preferences)

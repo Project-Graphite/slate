@@ -287,6 +287,7 @@ pub fn document(shown: &Shown, context: &Context) -> Value {
         "locked": board.preferences.get("locked") == Some(&true.into()),
         "layouts": board.saved.iter().map(|layout| &layout.name).collect::<Vec<_>>(),
         "looks": looks,
+        "styles": catalog.styles,
         "templates": templates,
         "catalogue": shown.ready.map_or_else(|| json!(catalog.ready), Value::clone),
         "icons": catalog.icons,

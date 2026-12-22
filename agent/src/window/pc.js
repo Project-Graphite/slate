@@ -29,6 +29,9 @@ export function tabletSettings() {
       groups.map((name) =>
         group(
           name,
+          name === "Look" ? row(words("One tap looks"), h("div", null, desk.styles.map((style) => button(`style ${style.title}`, style.title, async () => {
+            for (const [key, value] of Object.entries(style.set)) await set(key, value);
+          })))) : null,
           desk.settings
             .filter((setting) => (setting.group ?? "") === name)
             .map((setting) => {
