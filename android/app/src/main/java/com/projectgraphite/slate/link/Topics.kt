@@ -1,6 +1,7 @@
 package com.projectgraphite.slate.link
 
 import android.util.Log
+import com.projectgraphite.slate.board.Kind
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.KSerializer
@@ -27,6 +28,13 @@ class Topic<T : Any> internal constructor(val key: String, private val serialize
     internal fun clear() {
         current.value = null
     }
+}
+
+abstract class TopicFamily {
+    abstract val all: List<Topic<*>>
+    abstract val shownBy: Map<Kind, List<Topic<*>>>
+    open val pace: Map<Topic<*>, Int> = emptyMap()
+    open val kept: Set<Topic<*>> = emptySet()
 }
 
 class Topics {
@@ -71,11 +79,22 @@ class Topics {
     val games = Topic("games", Games.serializer())
     val dockerStats = Topic("dockerstats", MapSerializer(String.serializer(), ContainerUse.serializer()))
 
-    private val all = listOf(cores, graphics, memory, adapters, health, startup, machine, pc, stats, drives, processes, media, art, sound, peaks, sonar, batteries, agents, lattice, plans, weather, calendar, capture, discord, discordLists, spotify, lyrics, power, front, openWindows, docker, dockerStats, github, monitors, network, privacy, clipboard, games).associateBy { it.key }
+    val house = HouseTopics()
+    val studio = StudioTopics()
+    val library = LibraryTopics()
+    val web = WebTopics()
+    val people = PeopleTopics()
+    val assistants = AssistantsTopics()
+    val routines = RoutinesTopics()
+    val bridge = BridgeTopics()
+    val sensors = SensorsTopics()
+    val families = listOf(house, studio, library, web, people, assistants, routines, bridge, sensors)
+
+    private val all = (listOf(cores, graphics, memory, adapters, health, startup, machine, pc, stats, drives, processes, media, art, sound, peaks, sonar, batteries, agents, lattice, plans, weather, calendar, capture, discord, discordLists, spotify, lyrics, power, front, openWindows, docker, dockerStats, github, monitors, network, privacy, clipboard, games) + families.flatMap { it.all }).associateBy { it.key }
 
     internal fun accept(key: String, element: JsonElement) {
         all[key]?.accept(element)
     }
 
-    internal fun clear() = listOf(cores, graphics, memory, adapters, stats, processes, media, art, sound, peaks, sonar, agents, lattice, capture, discord, discordLists, spotify, lyrics, power, front, openWindows, docker, dockerStats, github, monitors, network, privacy, clipboard, games).forEach { it.clear() }
+    internal fun clear() = (listOf(cores, graphics, memory, adapters, stats, processes, media, art, sound, peaks, sonar, agents, lattice, capture, discord, discordLists, spotify, lyrics, power, front, openWindows, docker, dockerStats, github, monitors, network, privacy, clipboard, games) + families.flatMap { it.all - it.kept }).forEach { it.clear() }
 }

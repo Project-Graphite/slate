@@ -70,15 +70,21 @@ class AddTileSheet(private val page: String) : Sheet("Add a widget") {
         val goTo = LocalGoTo.current
         val board by store.board.collectAsStateWithLifecycle()
         val here = board.pages.firstOrNull { it.id == page } ?: return
-        Kind.entries.forEach { kind ->
-            val room = here.roomFor(kind)
-            Choice(kind.title, false, Modifier.fillMaxWidth(), if (room == null) "This page is full, so it opens on a new page" else kind.about) {
-                if (room == null) Page(name = kind.title, tiles = listOf(Tile(kind = kind, x = 0, y = 0))).let { added ->
-                    store.change { it.insert(added, after = page) }
-                    goTo(added.id)
+        var query by remember { mutableStateOf("") }
+        TextBox(query, "Search widgets") { query = it }
+        val found = Kind.entries.filter { kind -> listOf(kind.title, kind.about, kind.group.title).any { it.contains(query.trim(), ignoreCase = true) } }
+        found.groupBy(Kind::group).toSortedMap().forEach { (group, kinds) ->
+            Heading(group.title)
+            kinds.forEach { kind ->
+                val room = here.roomFor(kind)
+                Choice(kind.title, false, Modifier.fillMaxWidth(), if (room == null) "This page is full, so it opens on a new page" else kind.about) {
+                    if (room == null) Page(name = kind.title, tiles = listOf(Tile(kind = kind, x = 0, y = 0))).let { added ->
+                        store.change { it.insert(added, after = page) }
+                        goTo(added.id)
+                    }
+                    else store.change { it.update(here.with(room)) }
+                    sheets.close()
                 }
-                else store.change { it.update(here.with(room)) }
-                sheets.close()
             }
         }
     }
@@ -136,7 +142,8 @@ class TileSheet(private val id: String, kind: Kind) : Sheet(kind.title) {
         }
         (tile.kind.options + COMMON).forEach { option ->
             Heading(option.title)
-            Options(option.choices.toList(), option.choices.first { it.first == tile[option] }, { it.second }) { (value, _) ->
+            if (option.typed != null) TextBox(tile[option], option.typed) { typed -> store.changeTile(id) { it.with(option, typed) } }
+            else Options(option.choices.toList(), option.choices.first { it.first == tile[option] }, { it.second }) { (value, _) ->
                 store.changeTile(id) { it.with(option, value) }
                 if (option == MINUTES) slate.change { tools -> tools.copy(timers = tools.timers.map { if (it.id == id) it.copy(millis = value.toInt() * 60_000L) else it }) }
             }

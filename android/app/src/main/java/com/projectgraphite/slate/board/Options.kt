@@ -1,6 +1,8 @@
 package com.projectgraphite.slate.board
 
-class Option(val key: String, val title: String, vararg val choices: Pair<String, String>)
+class Option(val key: String, val title: String, vararg val choices: Pair<String, String>, val typed: String? = null)
+
+fun typed(key: String, title: String, hint: String) = Option(key, title, typed = hint)
 
 private const val YES = "yes"
 private const val NO = "no"
@@ -50,7 +52,7 @@ val PAD_TAPS = Option("taps", "Tap to click", "yes" to "On", "no" to "Off")
 operator fun Tile.get(option: Option): String = when (option) {
     READING -> reading.name
     MINUTES -> "$minutes"
-    else -> options[option.key]?.takeIf { chosen -> option.choices.any { it.first == chosen } } ?: option.choices.first().first
+    else -> if (option.typed != null) options[option.key].orEmpty() else options[option.key]?.takeIf { chosen -> option.choices.any { it.first == chosen } } ?: option.choices.first().first
 }
 
 fun Tile.shows(option: Option) = this[option] == YES

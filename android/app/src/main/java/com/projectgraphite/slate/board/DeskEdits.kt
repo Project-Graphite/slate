@@ -41,7 +41,7 @@ private fun Tile.changed(key: String, value: kotlinx.serialization.json.JsonElem
         key == "name" -> copy(name = chosen.trim())
         key == "note" && kind == Kind.NOTE -> copy(text = chosen)
         else -> {
-            val option = (kind.options + COMMON).firstOrNull { it.key == key && it.choices.any { choice -> choice.first == chosen } }
+            val option = (kind.options + COMMON).firstOrNull { it.key == key && (it.typed != null || it.choices.any { choice -> choice.first == chosen }) }
                 ?: throw Refused("That choice does not exist")
             with(option, chosen)
         }

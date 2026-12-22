@@ -1,6 +1,8 @@
 pub mod agents;
+pub mod assistants;
 pub mod audio;
 pub mod batteries;
+pub mod bridge;
 pub mod calendar;
 pub mod clipboard;
 pub mod detail;
@@ -10,45 +12,79 @@ pub mod front;
 pub mod games;
 pub mod github;
 pub mod graphics;
+pub mod house;
 pub mod lattice;
+pub mod library;
 pub mod lyrics;
 pub mod media;
 pub mod monitors;
 pub mod network;
 pub mod openwindows;
 pub mod pdh;
+pub mod people;
 pub mod policy;
 pub mod power;
 pub mod privacy;
 pub mod process;
 pub mod processes;
 pub mod quotas;
+pub mod routines;
+pub mod sensors;
 pub mod shadowplay;
 pub mod sonar;
 pub mod spotify;
 pub mod startup;
 pub mod stats;
+pub mod studio;
 pub mod transcript;
 pub mod weather;
+pub mod web;
 
 use crate::actions::Actions;
 use crate::config::Config;
 use crate::hub::Hub;
 use crate::local::{BEACON, LATTICE};
+use crate::registry::Registry;
 use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
-pub fn start(hub: &Arc<Hub>, config: &Arc<Config>, actions: &Arc<Actions>) {
-    let spawn = |name: &str, run: Box<dyn FnOnce(Arc<Hub>) + Send>| {
-        let hub = hub.clone();
-        thread::Builder::new()
-            .name(name.to_owned())
-            .stack_size(512 * 1024)
-            .spawn(move || run(hub))
-            .expect("a collector thread starts");
-    };
-    spawn(
+type Run = Box<dyn FnOnce(Arc<Hub>) + Send>;
+
+pub fn register(registry: &mut Registry) {
+    sensors::register(registry);
+    house::register(registry);
+    studio::register(registry);
+    library::register(registry);
+    web::register(registry);
+    people::register(registry);
+    assistants::register(registry);
+    routines::register(registry);
+    bridge::register(registry);
+}
+
+fn begin(hub: &Arc<Hub>, name: &str, run: Run) {
+    let hub = hub.clone();
+    thread::Builder::new()
+        .name(name.to_owned())
+        .stack_size(512 * 1024)
+        .spawn(move || run(hub))
+        .expect("a collector thread starts");
+}
+
+pub fn start(
+    hub: &Arc<Hub>,
+    config: &Arc<Config>,
+    actions: &Arc<Actions>,
+    mut waiting: Vec<(&'static str, Run)>,
+    always: Vec<(&'static str, Run)>,
+) {
+    let spawn = |name: &str, run: Run| begin(hub, name, run);
+    for (name, run) in always {
+        spawn(name, run);
+    }
+    let mut lazy = |topic: &'static str, run: Run| waiting.push((topic, run));
+    lazy(
         "stats",
         Box::new(|hub| {
             let mut meter = stats::Meter::new();
@@ -57,51 +93,51 @@ pub fn start(hub: &Arc<Hub>, config: &Arc<Config>, actions: &Arc<Actions>) {
             })
         }),
     );
-    spawn(
+    lazy(
         "drives",
         Box::new(|hub| hub.collect("drives", Duration::from_secs(30), || Some(stats::drives()))),
     );
-    spawn(
+    lazy(
         "processes",
         Box::new(|hub| {
             let mut list = processes::List::default();
             hub.collect("processes", Duration::from_secs(1), move || list.read())
         }),
     );
-    spawn(
+    lazy(
         "cores",
         Box::new(|hub| {
             let mut cores = detail::Cores::default();
             hub.collect("cores", Duration::from_secs(1), move || cores.read())
         }),
     );
-    spawn(
+    lazy(
         "graphics",
         Box::new(|hub| {
             let mut graphics = graphics::Graphics::new();
             hub.collect("graphics", Duration::from_secs(2), move || graphics.read())
         }),
     );
-    spawn(
+    lazy(
         "memory",
         Box::new(|hub| hub.collect("memory", Duration::from_secs(2), detail::memory)),
     );
-    spawn(
+    lazy(
         "adapters",
         Box::new(|hub| {
             let mut adapters = detail::Adapters::default();
             hub.collect("adapters", Duration::from_secs(1), move || adapters.read())
         }),
     );
-    spawn(
+    lazy(
         "health",
         Box::new(|hub| hub.collect("health", Duration::from_secs(60), || Some(detail::health()))),
     );
-    spawn(
+    lazy(
         "startup",
         Box::new(|hub| hub.collect("startup", Duration::from_secs(10), || Some(startup::list()))),
     );
-    spawn(
+    lazy(
         "machine",
         Box::new(|hub| {
             hub.collect("machine", Duration::from_secs(60), || {
@@ -112,7 +148,7 @@ pub fn start(hub: &Arc<Hub>, config: &Arc<Config>, actions: &Arc<Actions>) {
     spawn("audio", Box::new(|hub| audio::run(&hub)));
     spawn("peaks", Box::new(|hub| audio::run_peaks(&hub)));
     let store = actions.batteries.clone();
-    spawn(
+    lazy(
         "batteries",
         Box::new(move |hub| {
             let mut shelf = batteries::Shelf::new(store);
@@ -121,26 +157,26 @@ pub fn start(hub: &Arc<Hub>, config: &Arc<Config>, actions: &Arc<Actions>) {
             })
         }),
     );
-    spawn(
+    lazy(
         "agents",
         Box::new(|hub| BEACON.run(&hub, "agents", agents::reduce)),
     );
-    spawn(
+    lazy(
         "lattice",
         Box::new(|hub| LATTICE.run(&hub, "lattice", lattice::reduce)),
     );
     let quotas = actions.quotas.clone();
-    spawn(
+    lazy(
         "quotas",
         Box::new(move |hub| hub.collect("quotas", Duration::from_secs(30), || quotas.read())),
     );
-    spawn(
+    lazy(
         "calendar",
         Box::new(|hub| hub.collect("calendar", Duration::from_secs(300), calendar::read)),
     );
     spawn("front", Box::new(|hub| front::run(&hub)));
     let sonar = actions.sonar.clone();
-    spawn(
+    lazy(
         "sonar",
         Box::new(move |hub| {
             hub.collect("sonar", Duration::from_secs(1), move || Some(sonar.state()))
@@ -151,15 +187,15 @@ pub fn start(hub: &Arc<Hub>, config: &Arc<Config>, actions: &Arc<Actions>) {
     let windows = actions.windows.clone();
     spawn("windows", Box::new(move |hub| windows.run(&hub)));
     let stats = actions.docker.clone();
-    spawn("dockerstats", Box::new(move |hub| stats.run_stats(&hub)));
+    lazy("dockerstats", Box::new(move |hub| stats.run_stats(&hub)));
     let docker = actions.docker.clone();
-    spawn("docker", Box::new(move |hub| docker.run(&hub)));
+    lazy("docker", Box::new(move |hub| docker.run(&hub)));
     let github = actions.github.clone();
-    spawn("github", Box::new(move |hub| github.run(&hub)));
+    lazy("github", Box::new(move |hub| github.run(&hub)));
     let monitors = actions.monitors.clone();
-    spawn("monitors", Box::new(move |hub| monitors.run(&hub)));
+    lazy("monitors", Box::new(move |hub| monitors.run(&hub)));
     let network = actions.network.clone();
-    spawn("network", Box::new(move |hub| network.run(&hub)));
+    lazy("network", Box::new(move |hub| network.run(&hub)));
     let privacy = actions.privacy.clone();
     spawn("privacy", Box::new(move |hub| privacy.run(&hub)));
     let clipboard = actions.clipboard.clone();
@@ -167,7 +203,7 @@ pub fn start(hub: &Arc<Hub>, config: &Arc<Config>, actions: &Arc<Actions>) {
     let games = actions.games.clone();
     spawn("games", Box::new(move |hub| games.run(&hub)));
     let spotify = actions.spotify.clone();
-    spawn("spotify", Box::new(move |hub| spotify.run(&hub)));
+    lazy("spotify", Box::new(move |hub| spotify.run(&hub)));
     let media = actions.media.clone();
     spawn("lyrics", Box::new(move |hub| lyrics::run(&hub, &media)));
     let discord = actions.discord.clone();
@@ -175,12 +211,22 @@ pub fn start(hub: &Arc<Hub>, config: &Arc<Config>, actions: &Arc<Actions>) {
     let media = actions.media.clone();
     spawn("media", Box::new(move |hub| media.run(&hub)));
     let config = config.clone();
-    spawn(
+    lazy(
         "weather",
         Box::new(move |hub| {
             hub.collect("weather", Duration::from_secs(900), move || {
                 weather::read(&config)
             })
+        }),
+    );
+    spawn(
+        "starter",
+        Box::new(move |hub| {
+            while !waiting.is_empty() {
+                let topics = waiting.iter().map(|(topic, _)| *topic).collect::<Vec<_>>();
+                let (topic, run) = waiting.swap_remove(hub.first_watched(&topics));
+                begin(&hub, topic, run);
+            }
         }),
     );
 }

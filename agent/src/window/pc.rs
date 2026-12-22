@@ -26,6 +26,7 @@ pub fn state(server: &Server) -> Value {
         "notify": !quiet,
         "weather": weather,
         "commands": commands,
+        "services": server.actions.services.state(&server.config),
         "tablets": devices
             .iter()
             .map(|device| json!({"id": device.id, "name": device.name, "connected": connected.contains(&device.id)}))
@@ -115,6 +116,18 @@ pub fn act(server: &Server, body: &Value) -> Result<Value, String> {
             tray::set_startup(body["on"] == true)
                 .map_err(|error| format!("Windows did not change it: {}", error.message()))?;
             String::new()
+        }
+        request if request.starts_with("service.") => {
+            let done = server.actions.services.act(&server.config, body);
+            for topic in server
+                .actions
+                .services
+                .topics(body["service"].as_str().unwrap_or_default())
+            {
+                server.hub.poke(topic);
+            }
+            server.window.change(|state| state.pc += 1);
+            done?
         }
         "command.save" => {
             let name = text("name")?.to_owned();

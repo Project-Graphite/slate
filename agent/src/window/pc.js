@@ -115,6 +115,7 @@ export function connections() {
   let found = null;
   let token = "";
   let secret = "";
+  const forms = services();
   const view = sheet("Connections", (draw) => [
     h("div", { class: "actions" }, button("check", found === false ? "Checking" : "Check again", check)),
     found
@@ -180,6 +181,7 @@ export function connections() {
           ),
         )
       : h("p", { class: "hint" }, "Checking what Slate can reach on this PC."),
+    forms(draw),
   ]);
   async function discord(body) {
     await pc(body);
@@ -193,6 +195,78 @@ export function connections() {
   }
   check();
   return view;
+}
+
+function services() {
+  let open = null;
+  let query = "";
+  return (draw) => {
+    const text = query.trim().toLowerCase();
+    const all = store.pc.services.filter((service) => [service.name, service.about, service.group].some((words) => words.toLowerCase().includes(text)));
+    const edit = (service, entry) => {
+      open = { service: service.id, id: entry?.id ?? null, values: { ...entry?.values }, secrets: entry?.secrets ?? {} };
+      draw();
+    };
+    const state = (entry) => (entry.ok === null ? "Set up" : entry.said);
+    const line = (service, entry) =>
+      open?.service === service.id && open.id === entry.id
+        ? form(service)
+        : row(
+            words(service.many ? `${service.name}: ${entry.title}` : service.name, state(entry), entry.ok === false),
+            h("span", { class: entry.ok === false ? "dot bad" : "dot on" }),
+            button(`check ${entry.id}`, "Check", () => pc({ do: "service.check", service: service.id, id: entry.id })),
+            button(`edit ${entry.id}`, "Edit", () => edit(service, entry)),
+            button(`remove ${entry.id}`, "Remove", () => pc({ do: "service.remove", service: service.id, id: entry.id }), "danger"),
+          );
+    const add = (service) =>
+      open?.service === service.id && open.id === null
+        ? form(service)
+        : service.many || !service.entries.length
+          ? row(
+              words(service.entries.length ? `Another ${service.name}` : service.name, service.about),
+              service.page ? button(`page ${service.id}`, "Where to get it", () => pc({ do: "service.page", service: service.id }), "quiet") : null,
+              button(`add ${service.id}`, service.many ? "Add" : "Set up", () => edit(service, null)),
+            )
+          : null;
+    const control = (service, one) => {
+      const key = `${service.id} ${one.key}`;
+      const value = open.values[one.key] ?? "";
+      const typed = (event) => (open.values[one.key] = event.target.value);
+      const label = one.needed ? one.title : `${one.title} (optional)`;
+      if (one.kind === "switch") return h("label", { class: "field" }, h("span", null, one.title), toggle(key, one.title, value === "yes", (on) => (open.values[one.key] = on ? "yes" : "no")));
+      if (one.kind === "pick") return field(label, h("select", { "data-key": key, value, onchange: typed }, h("option", { value: "" }, "Choose"), one.choices.map(([id, name]) => h("option", { value: id }, name))));
+      if (one.kind === "lines") return field(label, h("textarea", { "data-key": key, placeholder: one.hint, value, oninput: typed }));
+      const hint = one.kind === "secret" && open.secrets[one.key] ? "Saved. Type to replace it" : one.hint;
+      return field(label, h("input", { type: one.kind === "secret" ? "password" : "text", "data-key": key, placeholder: hint, autocomplete: "off", value, oninput: typed }));
+    };
+    const form = (service) =>
+      h(
+        "form",
+        {
+          class: "editor",
+          onsubmit: async (event) => {
+            event.preventDefault();
+            const reply = await pc({ do: "service.save", service: service.id, id: open.id, values: open.values });
+            if (reply.ok || reply.error?.startsWith("Saved")) open = null;
+            draw();
+          },
+        },
+        h("h2", null, service.name),
+        service.help ? h("p", { class: "hint" }, service.help) : null,
+        service.fields.map((one) => control(service, one)),
+        h("div", { class: "actions" }, h("button", { type: "submit", class: "strong", "data-key": "service save" }, "Save"), button("service cancel", "Cancel", () => ((open = null), draw()), "quiet")),
+      );
+    if (!store.pc.services.length) return null;
+    return [
+      h("input", { type: "search", "data-key": "find service", "aria-label": "Search services", placeholder: "Search services", value: query, oninput: (event) => ((query = event.target.value), draw()) }),
+      [...new Set(all.map((service) => service.group))].map((name) =>
+        group(
+          name,
+          all.filter((service) => service.group === name).map((service) => [service.entries.map((entry) => line(service, entry)), add(service)]),
+        ),
+      ),
+    ];
+  };
 }
 
 const actionNames = {
@@ -224,7 +298,7 @@ export function actions() {
     const { notify, done } = store.pc;
     const clock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
     return [
-      group(null, row(words("Windows notification", "Shows the result on this PC when the tablet asks for one."), toggle("notify", "Windows notification", notify, (on) => pc({ do: "notify", on })))),
+      group(null, row(words("Windows notification", "Shows here whether what you did on the tablet really worked. The tablet setting “Say so” chooses which results."), toggle("notify", "Windows notification", notify, (on) => pc({ do: "notify", on })))),
       group(
         "Since Slate started",
         done.length

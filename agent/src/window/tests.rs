@@ -3,6 +3,7 @@ use crate::actions::Actions;
 use crate::config::{Config, Device};
 use crate::hub::Hub;
 use crate::identity::Identity;
+use crate::registry::Registry;
 use crate::server::Server;
 use serde_json::{Value, json};
 use std::fs;
@@ -37,7 +38,7 @@ impl Bench {
             })
             .unwrap();
         let hub = Arc::new(Hub::default());
-        let actions = Arc::new(Actions::new(hub.clone(), config.clone()));
+        let actions = Arc::new(Actions::new(Registry::new(hub.clone(), config.clone())));
         let identity = Identity::load(&folder).unwrap();
         Self {
             server: Arc::new(Server::new(hub, config, actions, identity).unwrap()),

@@ -57,6 +57,7 @@ pub struct Client {
 struct State {
     topics: HashMap<&'static str, Arc<str>>,
     pokes: HashMap<&'static str, u64>,
+    known: Vec<&'static str>,
     clients: Vec<Client>,
     next: u64,
 }
@@ -77,6 +78,10 @@ pub struct Hub {
 }
 
 impl Hub {
+    pub fn know(&self, topic: &'static str) {
+        self.state.lock().unwrap().known.push(topic);
+    }
+
     pub fn join(&self, device: String, name: String, out: Sender<Arc<str>>) -> u64 {
         let mut state = self.state.lock().unwrap();
         state.next += 1;
@@ -164,13 +169,17 @@ impl Hub {
     pub fn watch(&self, id: u64, wanted: &Value) {
         let mut state = self.state.lock().unwrap();
         let State {
-            topics, clients, ..
+            topics,
+            clients,
+            known,
+            ..
         } = &mut *state;
         let Some(client) = clients.iter_mut().find(|client| client.id == id) else {
             return;
         };
         let next = TOPICS
             .into_iter()
+            .chain(known.iter().copied())
             .filter_map(|topic| {
                 let interval = wanted.get(topic)?.as_u64()?;
                 Some((topic, interval.clamp(50, 3_600_000) as u32))
@@ -211,6 +220,19 @@ impl Hub {
         loop {
             if let Some(interval) = state.interval(topic) {
                 return Duration::from_millis(interval.into());
+            }
+            state = self.changed.wait(state).unwrap();
+        }
+    }
+
+    pub fn first_watched(&self, topics: &[&'static str]) -> usize {
+        let mut state = self.state.lock().unwrap();
+        loop {
+            if let Some(at) = topics
+                .iter()
+                .position(|topic| state.interval(topic).is_some())
+            {
+                return at;
             }
             state = self.changed.wait(state).unwrap();
         }

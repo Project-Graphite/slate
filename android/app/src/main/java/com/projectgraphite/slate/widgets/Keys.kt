@@ -109,7 +109,8 @@ private val pcKeys = listOf(
     Ready("PC", "Cancel the shutdown", "close", KeyAction.System("stay")),
 )
 
-val catalogue = captureKeys + musicKeys + playerKeys + soundKeys + mixingKeys + discordKeys + pcKeys + systemKeys + calendarKeys + batteryKeys + agentKeys + handsKeys + windowsKeys + dockerKeys + githubKeys + monitorsKeys + networkKeys + privacyKeys + clipboardKeys + gamesKeys
+val catalogue = captureKeys + musicKeys + playerKeys + soundKeys + mixingKeys + discordKeys + pcKeys + systemKeys + calendarKeys + batteryKeys + agentKeys + handsKeys + windowsKeys + dockerKeys + githubKeys + monitorsKeys + networkKeys + privacyKeys + clipboardKeys + gamesKeys +
+    houseKeys + studioKeys + libraryKeys + webKeys + peopleKeys + assistantsKeys + routinesKeys + bridgeKeys + deskKeys
 
 fun Slate.run(action: KeyAction, goTo: (String) -> Unit) {
     val request = action.request()

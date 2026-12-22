@@ -330,7 +330,7 @@ mod tests {
             "start": "2026-12-22T09:00:00.000Z", "end": null, "location": null}]),
         );
         assert_eq!(shaped[0]["title"], "Standup");
-        assert!(shaped[0].get("itemId").is_none());
+        assert_eq!(shaped[0]["itemId"], "x");
     }
 
     #[test]

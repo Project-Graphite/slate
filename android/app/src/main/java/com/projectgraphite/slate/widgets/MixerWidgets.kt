@@ -408,9 +408,9 @@ fun RoutingWidget() {
         val route = { channel: String, id: String -> slate.act("sonar.route") { put("channel", channel); put("id", id) } }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
             Line("Output", style = Type.label, color = LocalPalette.current.muted)
-            DeviceChoices(known.outputs, known.routes["game"]) { route("output", it) }
+            DeviceChoices(known.outputs.filter { !it.excluded || it.id == known.routes["game"] }, known.routes["game"]) { route("output", it) }
             Heading("Microphone")
-            DeviceChoices(known.inputs, known.routes["mic"]) { route("mic", it) }
+            DeviceChoices(known.inputs.filter { !it.excluded || it.id == known.routes["mic"] }, known.routes["mic"]) { route("mic", it) }
             val mic = known.channels.firstOrNull { it.id == "mic" }
             if (mic != null && mic.presets.isNotEmpty()) {
                 Heading("Voice preset")
@@ -423,6 +423,9 @@ fun RoutingWidget() {
 }
 
 @Composable
-fun DeviceChoices(devices: List<SoundDevice>, current: String?, onChoose: (String) -> Unit) = devices.forEach {
-    Choice(it.name, it.id == current, Modifier.fillMaxWidth()) { onChoose(it.id) }
+fun DeviceChoices(devices: List<SoundDevice>, current: String?, onChoose: (String) -> Unit) {
+    val (excluded, offered) = devices.partition { it.excluded && it.id != current }
+    offered.forEach { Choice(it.name, it.id == current, Modifier.fillMaxWidth()) { onChoose(it.id) } }
+    if (excluded.isNotEmpty()) Heading("Excluded in Sonar")
+    excluded.forEach { Choice(it.name, false, Modifier.fillMaxWidth()) { onChoose(it.id) } }
 }

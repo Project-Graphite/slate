@@ -11,7 +11,6 @@ import com.projectgraphite.slate.board.get
 import com.projectgraphite.slate.board.deskSettings
 import com.projectgraphite.slate.ui.Icons
 import com.projectgraphite.slate.ui.glyph
-import com.projectgraphite.slate.ui.kindIcon
 import com.projectgraphite.slate.widgets.Ready
 import com.projectgraphite.slate.widgets.catalogue
 import com.projectgraphite.slate.widgets.cityName
@@ -49,7 +48,7 @@ private fun field(key: String, title: String, kind: String, choices: List<Pair<S
 private fun chosen(option: Option): JsonElement = buildJsonObject {
     put("key", option.key)
     put("title", option.title)
-    put("choices", pairs(option.choices.toList()))
+    if (option.typed != null) put("typed", option.typed) else put("choices", pairs(option.choices.toList()))
 }
 
 private fun fields(kind: Kind) = JsonArray(
@@ -115,7 +114,8 @@ fun deskDocument(board: Board, shown: String, undo: Boolean, screen: DeskScreen,
                 put("kind", kind.name)
                 put("title", kind.title)
                 put("about", kind.about)
-                put("icon", kindIcon(kind))
+                put("group", kind.group.title)
+                put("icon", kind.icon)
                 put("minWidth", kind.minWidth)
                 put("minHeight", kind.minHeight)
                 put("keys", kind == Kind.KEYS)

@@ -5,6 +5,7 @@ let selected = null;
 let editing = null;
 let dragging = false;
 let apps = null;
+let wanted = "";
 
 const clamp = (value, low, high) => Math.min(Math.max(value, low), high);
 const percent = (share) => `${share * 100}%`;
@@ -243,18 +244,8 @@ export function board() {
       redraw(
         inspector,
         h("header", null, h("div", { class: "words" }, h("h2", null, "Add a widget"), h("p", { class: "hint" }, "Select a widget on the tablet to set it up. Drag it to move it, drag its corner to resize it. With the keyboard, arrows move, shift and arrows resize, Delete removes."))),
-        h(
-          "div",
-          { class: "kinds" },
-          desk.kinds.map((kind) =>
-            h(
-              "button",
-              { "data-key": `add ${kind.kind}`, disabled: !live, onclick: () => send({ op: "add", page: shownPage.id, kind: kind.kind }, `${kind.title} added`) },
-              glyph(desk.icons[kind.icon]),
-              h("span", null, kind.title, h("small", null, kind.about)),
-            ),
-          ),
-        ),
+        h("input", { type: "search", "data-key": "find widget", "aria-label": "Search widgets", placeholder: "Search widgets", value: wanted, oninput: (event) => ((wanted = event.target.value), draw()) }),
+        kindList(desk, live, shownPage),
         h(
           "fieldset",
           { class: "all", disabled: !live },
@@ -288,6 +279,29 @@ export function board() {
     );
   }
 
+  function kindList(desk, live, shownPage) {
+    const text = wanted.trim().toLowerCase();
+    const found = desk.kinds.filter((kind) => [kind.title, kind.about, kind.group ?? ""].some((words) => words.toLowerCase().includes(text)));
+    if (!found.length) return h("p", { class: "empty" }, "No widget is called that.");
+    return [...new Set(found.map((kind) => kind.group ?? ""))].map((group) => [
+      group ? h("h3", null, group) : null,
+      h(
+        "div",
+        { class: "kinds" },
+        found
+          .filter((kind) => (kind.group ?? "") === group)
+          .map((kind) =>
+            h(
+              "button",
+              { "data-key": `add ${kind.kind}`, disabled: !live, onclick: () => send({ op: "add", page: shownPage.id, kind: kind.kind }, `${kind.title} added`) },
+              glyph(desk.icons[kind.icon]),
+              h("span", null, kind.title, h("small", null, kind.about)),
+            ),
+          ),
+      ),
+    ]);
+  }
+
   function size(label, value, low, high, op) {
     return field(
       label,
@@ -306,6 +320,9 @@ export function board() {
     if (option.many) return manyControl(option, key, value ?? [], set);
     if (option.text) {
       return field(option.title, h("textarea", { "data-key": key, value: value ?? "", defaultValue: value ?? "", onchange: (event) => set(event.target.value) }));
+    }
+    if (option.typed !== undefined) {
+      return field(option.title, h("input", { type: "text", "data-key": key, value: value ?? "", defaultValue: value ?? "", placeholder: option.typed, onchange: (event) => set(event.target.value) }));
     }
     if (option.line) {
       return field(option.title, h("input", { type: "text", "data-key": key, maxlength: 40, value: value ?? "", defaultValue: value ?? "", placeholder: tile.title, onchange: (event) => set(event.target.value) }));

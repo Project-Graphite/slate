@@ -45,38 +45,7 @@ import com.projectgraphite.slate.board.ROWS
 import com.projectgraphite.slate.board.Tile
 import kotlin.math.roundToInt
 
-fun Page.glyph(first: Boolean = false) = icon.ifEmpty { if (first) "home" else tiles.maxByOrNull { it.w * it.h }?.let { kindIcon(it.kind) } ?: "dashboard" }
-
-fun kindIcon(kind: Kind) = when (kind) {
-    Kind.CLOCK, Kind.WORLD_CLOCK, Kind.TIMER -> "clock"
-    Kind.CALENDAR, Kind.AGENDA -> "calendar"
-    Kind.NOTE -> "note"
-    Kind.WEATHER -> "partCloud"
-    Kind.MEDIA -> "music"
-    Kind.LYRICS -> "lyrics"
-    Kind.STAT, Kind.GRAPH, Kind.PROCESSES -> "dashboard"
-    Kind.DRIVES -> "folder"
-    Kind.MIXER -> "mixer"
-    Kind.SONAR -> "headphones"
-    Kind.ROUTING -> "speaker"
-    Kind.KEYS -> "keyboard"
-    Kind.BATTERIES -> "battery"
-    Kind.DISCORD -> "message"
-    Kind.AGENTS, Kind.LIMITS, Kind.TOKENS -> "sparkle"
-    Kind.WINDOWS -> "windows"
-    Kind.DOCKER -> "docker"
-    Kind.GITHUB -> "pull"
-    Kind.MONITORS -> "monitor"
-    Kind.NETWORK -> "wifi"
-    Kind.PRIVACY -> "mic"
-    Kind.CLIPBOARD -> "clipboard"
-    Kind.GAMES -> "game"
-    Kind.STARTUP -> "power"
-    Kind.MACHINE -> "monitor"
-    Kind.TRACKPAD -> "cursor"
-    Kind.TYPING -> "keyboard"
-    Kind.POWER -> "power"
-}
+fun Page.glyph(first: Boolean = false) = icon.ifEmpty { if (first) "home" else tiles.maxByOrNull { it.w * it.h }?.let { it.kind.icon } ?: "dashboard" }
 
 @Composable
 fun PageEditor(page: Page) {
@@ -154,7 +123,7 @@ private fun EditableTile(page: Page, tile: Tile, selected: Boolean, cellWidth: D
             Alignment.Center,
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Glyph(kindIcon(tile.kind), tint = palette.muted)
+                Glyph(tile.kind.icon, tint = palette.muted)
                 Line(tile.name.ifEmpty { if (tile.kind == Kind.STAT || tile.kind == Kind.GRAPH) tile.reading.title else tile.kind.title }, style = Type.label)
             }
         }

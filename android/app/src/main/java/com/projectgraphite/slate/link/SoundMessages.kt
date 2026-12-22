@@ -4,7 +4,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 
 @Serializable
-data class SoundDevice(val id: String, val name: String)
+data class SoundDevice(val id: String, val name: String, val excluded: Boolean = false)
 
 @Serializable
 data class SoundSide(val id: String, val volume: Int, val muted: Boolean, val devices: List<SoundDevice> = emptyList())

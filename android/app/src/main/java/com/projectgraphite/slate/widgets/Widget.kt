@@ -55,4 +55,13 @@ private fun Content(tile: Tile, preferences: Preferences, tablet: Power) = when 
     Kind.TRACKPAD -> TrackpadWidget(tile)
     Kind.TYPING -> TypingWidget()
     Kind.POWER -> PowerWidget()
+    Kind.HOME_ASSISTANT, Kind.HOME_DASHBOARD, Kind.HOME_VOICE, Kind.PRINTERS, Kind.MQTT -> HouseWidgets(tile, preferences)
+    Kind.OBS, Kind.OUTPUTS, Kind.VOICE, Kind.SPECTRUM, Kind.SOUNDBOARD, Kind.RADIO, Kind.CONSOLE, Kind.ON_AIR -> StudioWidgets(tile, preferences)
+    Kind.PLEX, Kind.JELLYFIN, Kind.PHOTOS, Kind.CAMERA, Kind.LISTEN, Kind.TABLET_MIC, Kind.TABLET_MUSIC -> LibraryWidgets(tile, preferences)
+    Kind.STOCKS, Kind.CRYPTO, Kind.RATES, Kind.NEWS, Kind.WEBSITES, Kind.PUSHED, Kind.INBOX, Kind.PICTURE, Kind.WEB_PAGE -> WebWidgets(tile, preferences)
+    Kind.MAIL, Kind.SLACK, Kind.TRELLO, Kind.GITEA, Kind.STARS, Kind.FRIENDS -> PeopleWidgets(tile, preferences)
+    Kind.MODELS, Kind.HERMES -> AssistantsWidgets(tile, preferences)
+    Kind.RULES, Kind.OUTPUT, Kind.SCREEN_TIME, Kind.JOBS -> RoutinesWidgets(tile, preferences)
+    Kind.DICTATION, Kind.APP_KEYS, Kind.PC_NOTICES -> BridgeWidgets(tile, preferences)
+    Kind.DIAL, Kind.WORDS, Kind.PROGRESS, Kind.NEXT_UP, Kind.PRAYER, Kind.MOON, Kind.FOCUS, Kind.WATER, Kind.COUNTER, Kind.BREATHE, Kind.QUOTE, Kind.PET, Kind.TITLE, Kind.STACK, Kind.PAGES, Kind.TABLET_APPS, Kind.COMPUTERS -> DeskWidgets(tile, preferences)
 }

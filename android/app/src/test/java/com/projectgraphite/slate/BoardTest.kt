@@ -79,7 +79,7 @@ class BoardTest {
         assertFalse("peaks" in topics.plan(mixer, slow = true))
         assertEquals(setOf("pc", "batteries"), topics.plan(listOf(left), slow = false).keys)
         val deck = defaultBoard().pages.first { it.name == "Deck" }.tiles
-        assertEquals(setOf("pc", "batteries", "audio", "sonar", "media"), topics.plan(deck, slow = false).keys)
+        assertEquals(setOf("pc", "batteries", "audio", "sonar", "media", "capture"), topics.plan(deck, slow = false).keys)
     }
 
     @Test

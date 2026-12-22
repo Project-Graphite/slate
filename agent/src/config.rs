@@ -1,3 +1,4 @@
+use crate::services::Entry;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -58,6 +59,7 @@ pub struct Settings {
     pub snippets: Vec<Snippet>,
     pub discord_favourites: Vec<Room>,
     pub discord_recent: Vec<Room>,
+    pub services: BTreeMap<String, Vec<Entry>>,
 }
 
 pub struct Config {

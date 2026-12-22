@@ -43,9 +43,11 @@ fun Topics.always(tools: Tools): Map<String, Int> =
     mapOf(power.key to 3_000) + if (tools.rules.isEmpty()) emptyMap() else mapOf(front.key to 1_000)
 
 fun Topics.plan(tiles: List<Tile>, slow: Boolean, opened: List<String> = emptyList()): Map<String, Int> {
-    val wanted = tiles.flatMap { tile -> byKind[tile.kind].orEmpty().map { it.key } + tile.keys.flatMap { key -> (key.action as? KeyAction.Folder)?.keys ?: listOf(key) }.flatMap { key -> readyFor(key.action)?.topics?.invoke(this).orEmpty().map { it.key } } }
+    val wanted = tiles.flatMap { tile -> (byKind[tile.kind].orEmpty() + families.flatMap { it.shownBy[tile.kind].orEmpty() }).map { it.key } + tile.keys.flatMap { key -> (key.action as? KeyAction.Folder)?.keys ?: listOf(key) }.flatMap { key -> readyFor(key.action)?.topics?.invoke(this).orEmpty().map { it.key } } }
     val keys = wanted.toSet() + opened + pc.key + batteries.key - if (slow) setOf(peaks.key) else emptySet()
+    val paces = families.flatMap { it.pace.entries }.associate { it.key.key to it.value }
     return keys.associateWith { key ->
+        paces[key]?.let { return@associateWith if (slow) it * 3 else it }
         when (key) {
             peaks.key -> 66
             weather.key -> 900_000

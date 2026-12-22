@@ -2,7 +2,7 @@ use windows::Win32::Security::Credentials::{
     CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC, CREDENTIALW, CredDeleteW, CredFree, CredReadW,
     CredWriteW,
 };
-use windows::core::{PCWSTR, PWSTR, Result, w};
+use windows::core::{HSTRING, PCWSTR, PWSTR, Result, w};
 
 pub const STRATA: PCWSTR = w!("Slate/Strata");
 pub const DISCORD: PCWSTR = w!("Slate/Discord");
@@ -35,4 +35,16 @@ pub fn write(entry: PCWSTR, secret: &str) -> Result<()> {
 
 pub fn delete(entry: PCWSTR) -> Result<()> {
     unsafe { CredDeleteW(entry, CRED_TYPE_GENERIC, None) }
+}
+
+pub fn read_named(entry: &str) -> Option<String> {
+    read(PCWSTR(HSTRING::from(entry).as_ptr()))
+}
+
+pub fn write_named(entry: &str, secret: &str) -> Result<()> {
+    write(PCWSTR(HSTRING::from(entry).as_ptr()), secret)
+}
+
+pub fn delete_named(entry: &str) -> Result<()> {
+    delete(PCWSTR(HSTRING::from(entry).as_ptr()))
 }

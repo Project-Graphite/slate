@@ -21,10 +21,12 @@ use crate::config::Config;
 use crate::hub::Hub;
 use crate::input::{self, Held};
 use crate::local::BEACON;
+use crate::registry::{Family, Registry};
+use crate::services::Services;
 use crate::wait::until;
 use crate::{apps, keys, server, tray};
 use serde_json::{Value, json};
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::os::windows::process::CommandExt;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -58,11 +60,20 @@ pub struct Actions {
     pub games: Arc<Games>,
     pub discord: Arc<Discord>,
     pub quotas: Arc<Quotas>,
+    pub services: Services,
+    families: HashMap<&'static str, Family>,
     locked: AtomicBool,
 }
 
 impl Actions {
-    pub fn new(hub: Arc<Hub>, config: Arc<Config>) -> Self {
+    pub fn new(registry: Registry) -> Self {
+        let Registry {
+            hub,
+            config,
+            families,
+            services,
+            ..
+        } = registry;
         let folder = config.folder().to_owned();
         let actions = Self {
             power: Power::new(hub.clone()),
@@ -83,6 +94,8 @@ impl Actions {
             spotify: Arc::new(spotify::stagehand()),
             shadowplay: Arc::new(ShadowPlay::new()),
             quotas: Arc::default(),
+            services,
+            families,
             locked: AtomicBool::new(false),
         };
         actions.set_locked(false);
@@ -172,7 +185,15 @@ impl Actions {
             "commands" => Ok(self
                 .config
                 .read(|settings| settings.commands.keys().cloned().collect())),
-            _ => Err(format!("unknown action {action}")),
+            other => {
+                let family = self
+                    .families
+                    .get(other)
+                    .ok_or_else(|| format!("unknown action {action}"))?;
+                let done = (family.act)(message);
+                family.topics.iter().for_each(|topic| self.hub.poke(topic));
+                done
+            }
         }
     }
 
@@ -278,7 +299,7 @@ pub fn superseded(message: &Value, waiting: &VecDeque<Value>) -> bool {
         || (["sonar.mix", "monitor.brightness", "monitor.contrast"].contains(&action)
             && message["value"].is_number()))
         && waiting.iter().any(|later| {
-            ["act", "app", "channel", "side", "mix", "monitor"]
+            ["act", "app", "channel", "side", "mix", "monitor", "id"]
                 .iter()
                 .all(|key| later[key] == message[key])
         })

@@ -146,6 +146,14 @@ impl Sonar {
         })
     }
 
+    fn devices(&self, flow: &str) -> Result<Vec<Value>, String> {
+        Ok(physical(
+            &self.ask("audioDevices")?,
+            &excluded(&self.ask("fallbackSettings/lists")?),
+            flow,
+        ))
+    }
+
     fn routing(&self) -> Result<Value, String> {
         self.ask("audioDeviceRouting").map(named)
     }
@@ -184,6 +192,8 @@ impl Sonar {
         let presets = self.presets(&selected)?;
         let routes = self.ask("classicRedirections")?;
         let devices = self.ask("audioDevices")?;
+        let known = self.ask("fallbackSettings/lists")?;
+        let excluded = excluded(&known);
         let routing = self.routing()?;
         let mix = self.ask("v1/chatMix")?;
         let linked = self.ask("linkAll/isRenderLinkAllEnabled")?;
@@ -255,8 +265,8 @@ impl Sonar {
                 .filter_map(|stream| Some((stream["streamRedirectionId"].as_str()?.to_owned(), stream["deviceId"].clone())))
                 .collect::<serde_json::Map<_, _>>()),
             "channels": channels,
-            "outputs": physical(&devices, "render"),
-            "inputs": physical(&devices, "capture"),
+            "outputs": physical(&devices, &excluded, "render"),
+            "inputs": physical(&devices, &excluded, "capture"),
             "routes": by_channel(&routes),
         }))
     }
@@ -267,20 +277,24 @@ impl Sonar {
             "output" => ("render", OUTPUTS[0]),
             one => ("render", one),
         };
-        let devices = physical(&self.ask("audioDevices")?, flow);
-        if devices.len() < 2 {
-            return Err("Sonar has no other device to swap to".to_owned());
-        }
+        let devices = self.devices(flow)?;
         let routes = by_channel(&self.ask("classicRedirections")?);
-        let next = devices
+        let after = devices
             .iter()
             .position(|device| Some(&device["id"]) == routes.get(leader))
-            .map_or(0, |at| (at + 1) % devices.len());
-        self.route(channel, devices[next]["id"].as_str().unwrap_or_default())
+            .map_or(0, |at| at + 1);
+        let next = devices
+            .iter()
+            .cycle()
+            .skip(after)
+            .take(devices.len())
+            .find(|device| device["excluded"] == false && Some(&device["id"]) != routes.get(leader))
+            .ok_or("Every other device is excluded in Sonar")?;
+        self.route(channel, next["id"].as_str().unwrap_or_default())
     }
 
     fn device(&self, flow: &str, id: &str) -> Result<String, String> {
-        physical(&self.ask("audioDevices")?, flow)
+        self.devices(flow)?
             .iter()
             .find(|known| known["id"] == id)
             .and_then(|known| known["name"].as_str())
@@ -945,10 +959,25 @@ fn percent(level: &Value) -> f64 {
     (level["volume"].as_f64().unwrap_or_default() * 100.).round()
 }
 
-fn physical(devices: &Value, flow: &str) -> Vec<Value> {
+fn excluded(lists: &Value) -> BTreeSet<&str> {
+    ["game", "chatCapture"]
+        .iter()
+        .flat_map(|role| list(&lists[role]))
+        .filter(|device| device["isExcluded"] == true)
+        .filter_map(|device| device["id"].as_str())
+        .collect()
+}
+
+fn physical(devices: &Value, excluded: &BTreeSet<&str>, flow: &str) -> Vec<Value> {
     list(devices)
         .filter(|device| device["role"] == "none" && device["dataFlow"] == flow)
-        .map(|device| json!({"id": device["id"], "name": device["friendlyName"]}))
+        .map(|device| {
+            json!({
+                "id": device["id"],
+                "name": device["friendlyName"],
+                "excluded": device["id"].as_str().is_some_and(|id| excluded.contains(id)),
+            })
+        })
         .collect()
 }
 
@@ -1082,6 +1111,30 @@ mod tests {
         solo("media").unwrap();
         assert_eq!(muted(&sonar), [false, false, true, false, false]);
         assert!(solo("mic").is_err());
+    }
+
+    #[test]
+    fn a_swap_skips_what_sonar_excludes() {
+        let route = Mutex::new("one".to_owned());
+        let sonar = fake(move |line, _| {
+            let mut route = route.lock().unwrap();
+            let device = |id: &str| json!({"id": id, "friendlyName": id, "role": "none", "dataFlow": if id == "mic" { "capture" } else { "render" }});
+            if let Some((_, id)) = line.split_once("/deviceId/") {
+                id.clone_into(&mut route);
+            }
+            match line {
+                "GET /audioDevices" => json!([device("one"), device("two"), device("three"), device("mic")]),
+                "GET /fallbackSettings/lists" => json!({"game": [{"id": "two", "isExcluded": true}, {"id": "three", "isExcluded": false}], "chatCapture": []}),
+                _ => json!(["game", "chat", "media", "aux", "mic"].map(|id| json!({"id": id, "deviceId": if id == "mic" { "mic" } else { &route }}))),
+            }
+            .to_string()
+        });
+        assert_eq!(sonar.swap("output").unwrap(), "Output is three");
+        assert_eq!(sonar.swap("output").unwrap(), "Output is one");
+        assert_eq!(
+            sonar.swap("mic").unwrap_err(),
+            "Every other device is excluded in Sonar"
+        );
     }
 
     #[test]
