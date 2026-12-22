@@ -1,11 +1,13 @@
 use crate::hub::Hub;
 use crate::wait::until;
 use serde_json::{Map, Value, json};
-use std::time::Duration;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 use ureq::Agent;
 
 const STAGEHAND: &str = "http://localhost:47820";
-const BROWSING: [&str; 9] = [
+const SETTLES: Duration = Duration::from_secs(3);
+const BROWSING: [&str; 10] = [
     "queue",
     "playlists",
     "albums",
@@ -15,9 +17,10 @@ const BROWSING: [&str; 9] = [
     "open",
     "search",
     "devices",
+    "saved",
 ];
-const CHANGING: [&str; 7] = [
-    "play", "skip", "add", "remove", "radio", "transfer", "volume",
+const CHANGING: [&str; 8] = [
+    "play", "skip", "add", "remove", "radio", "transfer", "save", "create",
 ];
 const FIELDS: [(&str, &str); 6] = [
     ("uri", "Uri"),
@@ -25,12 +28,13 @@ const FIELDS: [(&str, &str); 6] = [
     ("uid", "Uid"),
     ("offset", "Offset"),
     ("text", "Text"),
-    ("value", "Value"),
+    ("on", "On"),
 ];
 
 pub struct Spotify {
     agent: Agent,
     base: String,
+    turned: Mutex<Option<(i64, Instant)>>,
 }
 
 impl Spotify {
@@ -42,6 +46,7 @@ impl Spotify {
                 .build()
                 .into(),
             base: base.to_owned(),
+            turned: Mutex::default(),
         }
     }
 
@@ -50,7 +55,8 @@ impl Spotify {
     }
 
     fn state(&self) -> Value {
-        self.agent
+        let mut state = self
+            .agent
             .get(format!("{}/spotify-remote", self.base))
             .config()
             .timeout_global(Some(Duration::from_secs(1)))
@@ -59,7 +65,16 @@ impl Spotify {
             .and_then(|mut reply| reply.body_mut().read_to_string())
             .ok()
             .and_then(|body| serde_json::from_str(&body).ok())
-            .map_or(Value::Null, |remote| reduce(&remote))
+            .map_or(Value::Null, |remote| reduce(&remote));
+        let mut turned = self.turned.lock().unwrap();
+        if let Some((volume, at)) = *turned {
+            if state.is_null() || state["volume"] == volume || at.elapsed() > SETTLES {
+                *turned = None;
+            } else {
+                state["volume"] = json!(volume);
+            }
+        }
+        state
     }
 
     fn post(&self, path: &str, body: String) -> Result<String, String> {
@@ -93,6 +108,10 @@ impl Spotify {
         if name == "like" {
             return self.like(message["value"].as_bool()).map(Value::from);
         }
+        if name == "volume" {
+            let volume = message["value"].as_i64().ok_or("volume needs a value")?;
+            return self.turn(volume).map(|()| Value::Null);
+        }
         if !BROWSING.contains(&name) && !CHANGING.contains(&name) {
             return Err(format!("unknown spotify action {name}"));
         }
@@ -103,10 +122,28 @@ impl Spotify {
             }
         }
         let reply = self.ask(request)?;
-        Ok(match name {
-            "volume" => Value::Null,
-            _ if CHANGING.contains(&name) => reply["Say"].clone(),
-            _ => reply,
+        Ok(if CHANGING.contains(&name) {
+            reply["Say"].clone()
+        } else {
+            reply
+        })
+    }
+
+    fn turn(&self, volume: i64) -> Result<(), String> {
+        self.ask(Map::from_iter([
+            ("Name".to_owned(), json!("volume")),
+            ("Value".to_owned(), json!(volume)),
+        ]))?;
+        *self.turned.lock().unwrap() = Some((volume, Instant::now()));
+        Ok(())
+    }
+
+    pub fn nudge(&self, step: i64) -> Option<Result<String, String>> {
+        let state = self.state();
+        (state["full"] == true).then(|| {
+            let volume = (state["volume"].as_i64().unwrap_or_default() + step).clamp(0, 100);
+            self.turn(volume)
+                .map(|()| format!("Spotify volume is {volume}%"))
         })
     }
 
@@ -151,6 +188,7 @@ fn reduce(remote: &Value) -> Value {
         "liked": remote["Liked"] == true,
         "uri": text(&remote["Uri"]),
         "volume": remote["Volume"].as_f64().unwrap_or_default().round() as u32,
+        "savedIn": if remote["Api"].as_u64() >= Some(3) { remote["SavedIn"].clone() } else { Value::Null },
         "queue": remote["Queue"].as_array().into_iter().flatten().map(|track| json!({
             "Title": text(&track["Title"]),
             "Sub": text(&track["Artist"]),
@@ -214,6 +252,55 @@ mod tests {
             heard.recv().unwrap(),
             r#"POST /spotify-request {"Name":"play","Uri":"spotify:track:x"}"#
         );
+    }
+
+    #[test]
+    fn a_new_volume_shows_until_spotify_reports_it() {
+        let (spotify, heard) = stagehand_that(&[
+            ("volume", 200, "{}"),
+            ("state", 200, r#"{"Api":3,"Volume":51}"#),
+            ("state", 200, r#"{"Api":3,"Volume":51}"#),
+            ("volume", 200, "{}"),
+            ("state", 200, r#"{"Api":3,"Volume":35}"#),
+            ("state", 200, r#"{"Api":3,"Volume":60}"#),
+        ]);
+        spotify
+            .act(&json!({"act": "spotify.volume", "value": 30}))
+            .unwrap();
+        assert_eq!(
+            heard.recv().unwrap(),
+            r#"POST /spotify-request {"Name":"volume","Value":30}"#
+        );
+        assert_eq!(spotify.state()["volume"], 30);
+        assert_eq!(
+            spotify.nudge(5),
+            Some(Ok("Spotify volume is 35%".to_owned()))
+        );
+        assert_eq!(spotify.state()["volume"], 35);
+        assert_eq!(spotify.state()["volume"], 60);
+    }
+
+    #[test]
+    fn a_song_is_put_into_a_playlist() {
+        let (spotify, heard) = stagehand_that(&[
+            ("save", 200, r#"{"Say":"Added to Rain"}"#),
+            (
+                "state",
+                200,
+                r#"{"Api":3,"SavedIn":["Rain"],"Title":"One"}"#,
+            ),
+            ("state", 200, r#"{"Api":2,"Title":"One"}"#),
+        ]);
+        let said = spotify
+            .act(&json!({"act": "spotify.save", "uri": "spotify:track:x", "context": "spotify:playlist:y", "on": true}))
+            .unwrap();
+        assert_eq!(said, "Added to Rain");
+        assert_eq!(
+            heard.recv().unwrap(),
+            r#"POST /spotify-request {"Context":"spotify:playlist:y","Name":"save","On":true,"Uri":"spotify:track:x"}"#
+        );
+        assert_eq!(spotify.state()["savedIn"], json!(["Rain"]));
+        assert!(spotify.state()["savedIn"].is_null());
     }
 
     #[test]

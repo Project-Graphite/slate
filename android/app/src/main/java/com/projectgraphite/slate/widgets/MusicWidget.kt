@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -65,12 +66,16 @@ import com.projectgraphite.slate.board.lyricSize
 import com.projectgraphite.slate.board.playerLike
 import com.projectgraphite.slate.board.playerName
 import com.projectgraphite.slate.board.playerQueue
+import com.projectgraphite.slate.board.playerSaved
 import com.projectgraphite.slate.board.playerVolume
 import com.projectgraphite.slate.board.shows
 import com.projectgraphite.slate.link.Entry
 import com.projectgraphite.slate.link.Media
+import com.projectgraphite.slate.link.Spotify
 import com.projectgraphite.slate.link.lineAt
 import com.projectgraphite.slate.link.playerOf
+import com.projectgraphite.slate.link.savedLabel
+import com.projectgraphite.slate.link.volumeOf
 import com.projectgraphite.slate.ui.Card
 import com.projectgraphite.slate.ui.Choice
 import com.projectgraphite.slate.ui.ControlShape
@@ -79,8 +84,10 @@ import com.projectgraphite.slate.ui.GlyphButton
 import com.projectgraphite.slate.ui.Hint
 import com.projectgraphite.slate.ui.Line
 import com.projectgraphite.slate.ui.LocalPalette
+import com.projectgraphite.slate.ui.LocalSheets
 import com.projectgraphite.slate.ui.LyricsSheet
 import com.projectgraphite.slate.ui.NowPlayingSheet
+import com.projectgraphite.slate.ui.SavedSheet
 import com.projectgraphite.slate.ui.Slide
 import com.projectgraphite.slate.ui.Type
 import com.projectgraphite.slate.ui.decodeImage
@@ -123,7 +130,12 @@ fun MediaWidget(tile: Tile, colour: Boolean) {
                         Line(playing.artist, color = palette.muted)
                         if (height > 300.dp && named) Line(playing.app, Modifier.padding(top = 4.dp), Type.small, palette.muted)
                     }
-                    if (mine != null && tile.shows(playerLike)) LikeButton(mine.liked)
+                    if (mine != null) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            if (tile.shows(playerLike)) LikeButton(mine.liked)
+                            if (tall && tile.shows(playerSaved)) SavedButton(mine, colour)
+                        }
+                    }
                 }
                 if (picker) PlayerChips(playing)
                 if (tall && playing.duration > 0) Position(playing)
@@ -156,13 +168,35 @@ fun LikeButton(liked: Boolean) {
 }
 
 @Composable
+fun SavedButton(spotify: Spotify, colour: Boolean) {
+    val sheets = LocalSheets.current
+    val palette = LocalPalette.current
+    val playlists = spotify.savedIn ?: return
+    Column(
+        Modifier.width(92.dp).heightIn(min = 48.dp).clip(ControlShape)
+            .clickable(onClickLabel = "Choose playlists") { sheets.open(SavedSheet(spotify.uri, spotify.title, colour)) }
+            .padding(horizontal = 6.dp, vertical = 4.dp),
+        Arrangement.Center,
+        Alignment.CenterHorizontally,
+    ) {
+        Glyph(if (playlists.isEmpty()) "plus" else "check", size = 20.dp)
+        Line(savedLabel(playlists), style = Type.small, color = if (playlists.isEmpty()) palette.muted else palette.ink)
+    }
+}
+
+@Composable
 fun PlayerVolume(app: String) {
     val slate = LocalSlate.current
     val sound by slate.link.topics.sound.value.collectAsStateWithLifecycle()
-    val own = sound?.playerOf(app) ?: return
+    val spotify by slate.link.topics.spotify.value.collectAsStateWithLifecycle()
+    val own = sound?.playerOf(app)
+    val volume = volumeOf(app, sound, spotify) ?: return
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        GlyphButton("volumeMute", if (own.muted) "Unmute ${own.name}" else "Mute ${own.name}", active = own.muted) { slate.act("audio.mute") { put("app", own.name) } }
-        Slide(own.volume, own.muted, "${own.name} volume", Modifier.weight(1f)) { slate.act("audio.volume") { put("app", own.name); put("value", it) } }
+        if (own != null) GlyphButton("volumeMute", if (own.muted) "Unmute $app" else "Mute $app", active = own.muted) { slate.act("audio.mute") { put("app", own.name) } }
+        Slide(volume, own?.muted == true, "$app volume", Modifier.weight(1f)) {
+            if (spotify?.full == true && app == "Spotify") slate.act("spotify.volume") { put("value", it) }
+            else if (own != null) slate.act("audio.volume") { put("app", own.name); put("value", it) }
+        }
     }
 }
 

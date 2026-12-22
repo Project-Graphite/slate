@@ -31,6 +31,7 @@ data class Spotify(
     val liked: Boolean = false,
     val uri: String = "",
     val volume: Int = 0,
+    val savedIn: List<String>? = null,
     val queue: List<Entry> = emptyList(),
 )
 
@@ -41,5 +42,13 @@ data class LyricLine(val text: String = "", val at: Long = 0)
 data class Lyrics(val song: String = "", val status: String = "", val synced: Boolean = false, val lines: List<LyricLine> = emptyList())
 
 fun Sound.playerOf(app: String) = apps.firstOrNull { it.name.equals(app, ignoreCase = true) || it.name.endsWith(" $app", ignoreCase = true) }
+
+fun volumeOf(app: String, sound: Sound?, spotify: Spotify?) = spotify?.takeIf { it.full && app == "Spotify" }?.volume ?: sound?.playerOf(app)?.volume
+
+fun savedLabel(playlists: List<String>) = when (playlists.size) {
+    0 -> "Add to playlist"
+    1 -> playlists.single()
+    else -> "${playlists.size} playlists"
+}
 
 fun Lyrics.lineAt(position: Long) = if (synced) lines.indexOfLast { it.at <= position } else -1

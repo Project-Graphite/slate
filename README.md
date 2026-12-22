@@ -38,7 +38,7 @@ The window is a Microsoft Edge app window on a page that Slate serves to this PC
 
 | Widget | What it does |
 | --- | --- |
-| Now playing | Cover, draggable position, controls, the player's own volume and a picker when several apps play. With [Stagehand](https://github.com/Project-Graphite/stagehand), like, queue, search, playlists, albums, artists, devices and radio for Spotify |
+| Now playing | Cover, draggable position, controls, the player's own volume and a picker when several apps play. With [Stagehand](https://github.com/Project-Graphite/stagehand), Spotify's own volume, like, a checklist of the playlists a song is in, queue, search, playlists, albums, artists, devices and radio |
 | Lyrics | The words of what is playing, following the song. Tap a line to jump there |
 | Windows mixer | A fader, mute and live meter per app from every output. Tap an app to solo it, move it to another output or hide it; tap a device to change it |
 | Sonar mixer, Sonar routing | SteelSeries Sonar's channels with their apps, which drag between channels. Sheets hold chat mix, a draggable equaliser, smart volume, microphone processing, presets with search, outputs, Media and Aux, and streamer mode. Changes are saved into the selected preset |

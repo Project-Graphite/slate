@@ -123,10 +123,12 @@ impl Actions {
         };
         match family(message) {
             "batteries" => then_poke("batteries", self.batteries.act(message)),
-            "media" => self
-                .media
-                .act(action.trim_start_matches("media."), message)
-                .map(Value::from),
+            "media" => then_poke(
+                "spotify",
+                self.media
+                    .act(action.trim_start_matches("media."), message, &self.spotify)
+                    .map(Value::from),
+            ),
             "spotify" => then_poke("spotify", self.spotify.act(message)),
             "audio" => then_poke("audio", audio::act(message)),
             "sonar" => then_poke("sonar", self.sonar.act(message)),

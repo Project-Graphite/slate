@@ -1,5 +1,6 @@
 use crate::collect::audio;
 use crate::collect::lyrics::Song;
+use crate::collect::spotify::Spotify;
 use crate::hub::Hub;
 use crate::wait::until;
 use serde_json::{Value, json};
@@ -206,14 +207,12 @@ impl Media {
         Ok(name)
     }
 
-    fn louder(&self, session: &Session, step: i64) -> std::result::Result<String, String> {
-        let id = session
-            .SourceAppUserModelId()
-            .map_err(|error| error.message())?;
-        audio::nudge(&app_name(&id.to_string()), step)
-    }
-
-    pub fn act(&self, action: &str, message: &Value) -> std::result::Result<String, String> {
+    pub fn act(
+        &self,
+        action: &str,
+        message: &Value,
+        spotify: &Spotify,
+    ) -> std::result::Result<String, String> {
         if action == "choose" {
             return self.choose(message["value"].as_str());
         }
@@ -224,10 +223,15 @@ impl Media {
         .map_err(|error| error.message())?
         .ok_or("Nothing is playing")?;
         if action == "nudge" {
-            return self.louder(
-                &session,
-                message["step"].as_i64().ok_or("a step is needed")?,
-            );
+            let step = message["step"].as_i64().ok_or("a step is needed")?;
+            let id = session
+                .SourceAppUserModelId()
+                .map_err(|error| error.message())?;
+            let app = app_name(&id.to_string());
+            return (app == "Spotify")
+                .then(|| spotify.nudge(step))
+                .flatten()
+                .unwrap_or_else(|| audio::nudge(&app, step));
         }
         let now = || {
             describe(&session)

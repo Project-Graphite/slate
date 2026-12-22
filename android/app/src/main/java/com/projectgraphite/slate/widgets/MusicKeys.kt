@@ -7,15 +7,16 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.link.ActionFailed
 import com.projectgraphite.slate.link.Listing
-import com.projectgraphite.slate.link.playerOf
+import com.projectgraphite.slate.link.volumeOf
 import com.projectgraphite.slate.link.wire
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.decodeFromJsonElement
 
-private fun volumeKey(label: String, icon: String, step: Int) = Ready("Music", label, icon, does("media.nudge", "step" to JsonPrimitive(step)), topics = { listOf(media, sound) }) {
+private fun volumeKey(label: String, icon: String, step: Int) = Ready("Music", label, icon, does("media.nudge", "step" to JsonPrimitive(step)), topics = { listOf(media, sound, spotify) }) {
     val media by link.topics.media.value.collectAsStateWithLifecycle()
     val sound by link.topics.sound.value.collectAsStateWithLifecycle()
-    media?.let { sound?.playerOf(it.app) }?.let { Face(note = "${it.volume}%") }
+    val spotify by link.topics.spotify.value.collectAsStateWithLifecycle()
+    media?.let { volumeOf(it.app, sound, spotify) }?.let { Face(note = "$it%") }
 }
 
 val playerKeys = listOf(

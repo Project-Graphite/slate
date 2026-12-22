@@ -1,13 +1,18 @@
 package com.projectgraphite.slate.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -19,6 +24,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
@@ -27,6 +36,7 @@ import com.projectgraphite.slate.link.ActionFailed
 import com.projectgraphite.slate.link.Entry
 import com.projectgraphite.slate.link.Listing
 import com.projectgraphite.slate.link.Watching
+import com.projectgraphite.slate.link.playerOf
 import com.projectgraphite.slate.link.wire
 import com.projectgraphite.slate.widgets.Cover
 import com.projectgraphite.slate.widgets.EntryRow
@@ -34,6 +44,7 @@ import com.projectgraphite.slate.widgets.LikeButton
 import com.projectgraphite.slate.widgets.LyricsView
 import com.projectgraphite.slate.widgets.PlayerVolume
 import com.projectgraphite.slate.widgets.Position
+import com.projectgraphite.slate.widgets.SavedButton
 import com.projectgraphite.slate.widgets.Transport
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -58,6 +69,7 @@ class NowPlayingSheet(private val colour: Boolean) : Sheet("Now playing", wide =
         val palette = LocalPalette.current
         val media by slate.link.topics.media.value.collectAsStateWithLifecycle()
         val spotify by slate.link.topics.spotify.value.collectAsStateWithLifecycle()
+        val sound by slate.link.topics.sound.value.collectAsStateWithLifecycle()
         val playing = media?.takeIf { it.title.isNotEmpty() } ?: return Line("Nothing is playing on the PC", color = palette.muted)
         val mine = spotify?.takeIf { playing.app == "Spotify" }
         Cover(playing.art, colour, Modifier.align(Alignment.CenterHorizontally).size(280.dp))
@@ -67,7 +79,10 @@ class NowPlayingSheet(private val colour: Boolean) : Sheet("Now playing", wide =
                 Line(playing.artist, color = palette.muted)
                 Line(listOf(playing.album, playing.app).filter(String::isNotEmpty).joinToString(" · "), style = Type.small, color = palette.muted)
             }
-            if (mine != null) LikeButton(mine.liked)
+            if (mine != null) {
+                LikeButton(mine.liked)
+                SavedButton(mine, colour)
+            }
             if (mine?.full == true && mine.uri.isNotEmpty()) GlyphButton("radio", "Start radio from this song") { slate.act("spotify.radio") { put("uri", mine.uri) } }
         }
         if (playing.duration > 0) Position(playing)
@@ -94,8 +109,10 @@ class NowPlayingSheet(private val colour: Boolean) : Sheet("Now playing", wide =
                     pair.forEach { (title, what) -> TextButton(title, Modifier.weight(1f)) { sheets.open(ListSheet(title, what, colour)) } }
                 }
             }
-            Heading("Volume inside Spotify")
-            Slide(known.volume, false, "Volume inside Spotify", Modifier.fillMaxWidth()) { slate.act("spotify.volume") { put("value", it) } }
+            sound?.playerOf("Spotify")?.let { app ->
+                Heading("Spotify in the Windows mixer")
+                Slide(app.volume, app.muted, "Spotify in the Windows mixer", Modifier.fillMaxWidth()) { slate.act("audio.volume") { put("app", app.name); put("value", it) } }
+            }
         } else if (known.queue.isNotEmpty()) {
             Heading("Next in Spotify")
             known.queue.forEach { EntryRow(it, colour, onClick = null) }
@@ -208,4 +225,90 @@ class LyricsSheet : Sheet("Lyrics", scrolls = false) {
         Line("${playing.title} · ${playing.artist}", color = LocalPalette.current.muted)
         LyricsView(playing, Modifier.weight(1f).fillMaxWidth(), true)
     }
+}
+
+class SavedSheet(private val uri: String, private val song: String, private val colour: Boolean) : Sheet("Add to playlist", scrolls = false) {
+    private var query by mutableStateOf("")
+    private var naming by mutableStateOf<String?>(null)
+    private var listing by mutableStateOf<Listing?>(null)
+    private var held by mutableStateOf(emptySet<String>())
+
+    @Composable
+    override fun ColumnScope.Content() {
+        val slate = LocalSlate.current
+        val palette = LocalPalette.current
+        val scope = rememberCoroutineScope()
+        val load = suspend { offset: Int ->
+            slate.reply("spotify.saved") {
+                put("uri", uri)
+                put("text", query.trim())
+                put("offset", offset)
+            }?.let { wire.decodeFromJsonElement<Listing>(it) }?.also { found -> held = held + found.items.filter { it.active }.map { it.uri } }
+        }
+        LaunchedEffect(query) {
+            if (listing != null) delay(300)
+            listing = load(0) ?: listing ?: Listing()
+        }
+        val set = { entry: Entry, on: Boolean ->
+            held = if (on) held + entry.uri else held - entry.uri
+            scope.launch {
+                val done = slate.perform("spotify.save") {
+                    put("uri", uri)
+                    put("context", entry.uri)
+                    put("on", on)
+                }
+                if (!done) held = if (on) held - entry.uri else held + entry.uri
+            }
+            Unit
+        }
+        Line(song, color = palette.muted)
+        TextBox(query, "Find a playlist") { query = it }
+        val name = naming
+        if (name == null) TextButton("New playlist", Modifier.fillMaxWidth(), "plus") { naming = "" }
+        else Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            TextBox(name, "Name of the playlist", Modifier.weight(1f)) { naming = it }
+            GlyphButton("check", "Create the playlist", enabled = name.isNotBlank()) {
+                scope.launch {
+                    val done = slate.perform("spotify.create") {
+                        put("text", name.trim())
+                        put("uri", uri)
+                    }
+                    if (done) {
+                        naming = null
+                        listing = load(0) ?: listing
+                    }
+                }
+            }
+            GlyphButton("close", "Keep it as it was") { naming = null }
+        }
+        val shown = listing ?: return Line("Asking Spotify", color = palette.muted)
+        if (shown.items.isEmpty()) return Line("No playlist found", color = palette.muted)
+        val (saved, others) = shown.items.partition { it.active }
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            for ((title, playlists) in listOf("Saved in" to saved, "Recents" to others)) {
+                if (playlists.isEmpty()) continue
+                item(title) { Heading(title) }
+                items(playlists, { it.uri }) { entry ->
+                    val on = entry.uri in held
+                    EntryRow(entry.copy(active = false), colour, Modifier.semantics { toggleableState = ToggleableState(on) }, { set(entry, !on) }) { Tick(on) }
+                }
+            }
+            if (shown.next > 0) item("more") {
+                TextButton("Show more", Modifier.fillMaxWidth(), "arrowDown") {
+                    scope.launch { load(shown.next)?.let { more -> listing = more.copy(items = (shown.items + more.items).distinctBy { it.uri }) } }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Tick(on: Boolean) {
+    val palette = LocalPalette.current
+    Box(
+        Modifier.padding(end = 8.dp).size(26.dp).clip(CircleShape)
+            .background(if (on) palette.accent else palette.surface)
+            .border(2.dp, if (on) palette.accent else palette.muted, CircleShape),
+        Alignment.Center,
+    ) { if (on) Glyph("check", tint = palette.onInk, size = 16.dp) }
 }
