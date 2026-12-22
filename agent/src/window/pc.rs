@@ -63,6 +63,9 @@ pub fn act(server: &Server, body: &Value) -> Result<Value, String> {
     };
     let said = match body["do"].as_str().unwrap_or_default() {
         "connections" => return Ok(connections(server)),
+        "webhooks.show" | "webhooks.token" | "webhooks.folder" | "pushed.remove" => {
+            return crate::collect::web::window(server, body);
+        }
         "apps" => return apps::list().map_err(|error| error.message()),
         "places" => return weather::search(text("query")?),
         "place" => {

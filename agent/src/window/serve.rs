@@ -15,7 +15,7 @@ use windows::core::{HSTRING, w};
 
 const STARTING: Duration = Duration::from_secs(30);
 const PATIENCE: Duration = Duration::from_secs(10);
-const PAGES: [(&str, &str, &str); 6] = [
+const PAGES: [(&str, &str, &str); 7] = [
     (
         "/routines.js",
         "text/javascript; charset=utf-8",
@@ -41,6 +41,11 @@ const PAGES: [(&str, &str, &str); 6] = [
         "/pc.js",
         "text/javascript; charset=utf-8",
         include_str!("pc.js"),
+    ),
+    (
+        "/web.js",
+        "text/javascript; charset=utf-8",
+        include_str!("web.js"),
     ),
 ];
 

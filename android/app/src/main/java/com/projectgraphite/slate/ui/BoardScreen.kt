@@ -1,5 +1,6 @@
 package com.projectgraphite.slate.ui
 
+import com.projectgraphite.slate.widgets.WebEvents
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -123,6 +124,7 @@ private fun BoardScreen(board: Board, state: LinkState, power: Power, dimmed: Bo
     val shift = drift[(rememberTick(60_000) / 60_000 % drift.size).toInt()]
 
     DeskShare(desk, board, board.pages[pager.currentPage.coerceAtMost(board.pages.lastIndex)].id, goTo)
+    WebEvents(board.pages, board.pages[pager.currentPage.coerceAtMost(board.pages.lastIndex)].id, goTo)
     if (aod) return AlwaysOnDisplay(board.preferences, state is LinkState.Connected, power, shift)
     val turns = when (board.preferences.longText) {
         LongText.SCROLL -> if (slow) 1 else Int.MAX_VALUE
@@ -143,7 +145,7 @@ private fun BoardScreen(board: Board, state: LinkState, power: Power, dimmed: Bo
                     userScrollEnabled = board.preferences.swipes,
                     key = { board.pages.getOrNull(it)?.id ?: it },
                 ) { index ->
-                    CompositionLocalProvider(LocalTurns provides if (index == pager.settledPage && sheets.stack.isEmpty()) turns else 0, LocalShown provides (index == pager.currentPage)) {
+                    CompositionLocalProvider(LocalTurns provides if (index == pager.settledPage && sheets.stack.isEmpty()) turns else 0, LocalShown provides (index == pager.settledPage && sheets.stack.isEmpty())) {
                         board.pages.getOrNull(index)?.let { PageView(it, board.preferences, power, state is LinkState.Away) }
                     }
                 }

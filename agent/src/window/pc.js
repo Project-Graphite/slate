@@ -318,29 +318,18 @@ function services() {
 }
 
 const actionNames = {
-  media: "Media",
-  audio: "Windows audio",
-  sonar: "Sonar",
-  capture: "Capture",
   keys: "Key press",
-  open: "Open app",
   link: "Open link",
   command: "Command",
-  system: "Power",
-  agents: "Agents",
-  lattice: "Lattice",
-  discord: "Discord",
-  talk: "Discord",
-  quotas: "Plan limits",
   strata: "Strata",
-  process: "Processes",
-  startup: "Startup apps",
-  batteries: "Batteries",
-  disk: "Disk",
   end: "End process",
   place: "Weather place",
-  notices: "PC notifications",
   tablet: "Tablet",
+};
+
+const actionName = (act) => {
+  const family = act.split(".")[0];
+  return actionNames[family] ?? store.pc.features.find((one) => one.actions.includes(family))?.name ?? act;
 };
 
 export function actions() {
@@ -354,7 +343,7 @@ export function actions() {
         done.length
           ? done.map((entry) =>
               row(
-                words(entry.said, `${actionNames[entry.act.split(".")[0]] ?? entry.act}, ${clock.format(entry.at)}${entry.ok ? "" : ", did not happen"}`, !entry.ok),
+                words(entry.said, `${actionName(entry.act)}, ${clock.format(entry.at)}${entry.ok ? "" : ", did not happen"}`, !entry.ok),
                 h("span", { class: entry.ok ? "dot on" : "dot bad" }),
               ),
             )

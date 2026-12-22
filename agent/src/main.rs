@@ -65,6 +65,7 @@ fn run() -> Result<(), Box<dyn Error>> {
     let actions = Arc::new(actions::Actions::new(registry));
     collect::start(&hub, &config, &actions, watched, always);
     let server = Arc::new(server::Server::new(hub, config, actions, identity)?);
+    collect::web::serve(server.clone());
     let listener = server::bind(address)?;
     let accepting = server.clone();
     thread::spawn(move || accepting.listen(listener));

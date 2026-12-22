@@ -19,6 +19,7 @@ pub const CONTROL: &str = "Control the PC";
 pub const SOUND: &str = "Sound and media";
 pub const WORK: &str = "Work and people";
 pub const HOME: &str = "Home";
+pub const WEB: &str = "From the web";
 
 pub const fn feature(
     group: &'static str,
@@ -315,6 +316,7 @@ impl Features {
                     "id": feature.id,
                     "name": feature.name,
                     "about": feature.about,
+                    "actions": feature.actions,
                     "on": self.config.allows(feature.id),
                 })
             })
