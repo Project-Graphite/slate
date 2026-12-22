@@ -1,6 +1,7 @@
 package com.projectgraphite.slate.board
 
 import com.projectgraphite.slate.link.Topics
+import com.projectgraphite.slate.tools.Tools
 import com.projectgraphite.slate.widgets.readyFor
 
 private val Topics.byKind
@@ -19,13 +20,17 @@ private val Topics.byKind
         Kind.AGENTS to listOf(agents, lattice),
         Kind.LIMITS to listOf(plans, lattice),
         Kind.TOKENS to listOf(lattice),
+        Kind.POWER to listOf(power),
     )
 
 fun Topics.glance(): Map<String, Int> =
     mapOf(pc.key to 3_000, media.key to 3_000, agents.key to 3_000, batteries.key to 180_000, weather.key to 900_000, calendar.key to 900_000)
 
+fun Topics.always(tools: Tools): Map<String, Int> =
+    mapOf(power.key to 3_000) + if (tools.rules.isEmpty()) emptyMap() else mapOf(front.key to 1_000)
+
 fun Topics.plan(tiles: List<Tile>, slow: Boolean): Map<String, Int> {
-    val wanted = tiles.flatMap { tile -> byKind[tile.kind].orEmpty().map { it.key } + tile.keys.flatMap { key -> readyFor(key.action)?.topics?.invoke(this).orEmpty().map { it.key } } }
+    val wanted = tiles.flatMap { tile -> byKind[tile.kind].orEmpty().map { it.key } + tile.keys.flatMap { key -> (key.action as? KeyAction.Folder)?.keys ?: listOf(key) }.flatMap { key -> readyFor(key.action)?.topics?.invoke(this).orEmpty().map { it.key } } }
     val keys = wanted.toSet() + pc.key + batteries.key - if (slow) setOf(peaks.key) else emptySet()
     return keys.associateWith { key ->
         when (key) {

@@ -1,6 +1,9 @@
 package com.projectgraphite.slate.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,6 +31,8 @@ import com.projectgraphite.slate.board.COMMON
 import com.projectgraphite.slate.board.DeckKey
 import com.projectgraphite.slate.board.KeyAction
 import com.projectgraphite.slate.board.Kind
+import com.projectgraphite.slate.board.MINUTES
+import com.projectgraphite.slate.tools.change
 import com.projectgraphite.slate.board.Page
 import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.board.get
@@ -115,7 +120,8 @@ class PageSheet(private val id: String) : Sheet("Page") {
 class TileSheet(private val id: String, kind: Kind) : Sheet(kind.title) {
     @Composable
     override fun ColumnScope.Content() {
-        val store = LocalSlate.current.store
+        val slate = LocalSlate.current
+        val store = slate.store
         val sheets = LocalSheets.current
         val board by store.board.collectAsStateWithLifecycle()
         val tile = board.pages.firstNotNullOfOrNull { page -> page.tiles.firstOrNull { it.id == id } } ?: return
@@ -128,7 +134,10 @@ class TileSheet(private val id: String, kind: Kind) : Sheet(kind.title) {
         }
         (tile.kind.options + COMMON).forEach { option ->
             Heading(option.title)
-            Options(option.choices.toList(), option.choices.first { it.first == tile[option] }, { it.second }) { (value, _) -> store.changeTile(id) { it.with(option, value) } }
+            Options(option.choices.toList(), option.choices.first { it.first == tile[option] }, { it.second }) { (value, _) ->
+                store.changeTile(id) { it.with(option, value) }
+                if (option == MINUTES) slate.change { tools -> tools.copy(timers = tools.timers.map { if (it.id == id) it.copy(millis = value.toInt() * 60_000L) else it }) }
+            }
         }
         Heading("Name")
         TextBox(tile.name, tile.kind.title) { name -> store.changeTile(id) { it.copy(name = name) } }
@@ -197,26 +206,26 @@ private fun KeysContent(tile: Tile) {
     }
 }
 
-private enum class KeyType(val title: String) { ACTION("Action"), APP("App"), HOTKEY("Hotkey"), LINK("Web link"), PAGE("Page") }
+private enum class KeyType(val title: String) { ACTION("Action"), APP("App"), HOTKEY("Hotkey"), LINK("Web link"), PAGE("Page"), BUILD("More") }
 
 class KeySheet(private val tile: String, private val known: DeckKey?) : Sheet(if (known == null) "New key" else "Edit key", scrolls = false) {
+    private var draft by mutableStateOf(known)
+    private var type by mutableStateOf(
+        when (known?.action) {
+            is KeyAction.App -> KeyType.APP
+            is KeyAction.Hotkey -> KeyType.HOTKEY
+            is KeyAction.Link -> KeyType.LINK
+            is KeyAction.Page -> KeyType.PAGE
+            is KeyAction.Text, is KeyAction.Steps, is KeyAction.Toggle, is KeyAction.Hold, is KeyAction.Folder -> KeyType.BUILD
+            else -> KeyType.ACTION
+        },
+    )
+
     @Composable
     override fun ColumnScope.Content() {
         val store = LocalSlate.current.store
         val sheets = LocalSheets.current
         val board by store.board.collectAsStateWithLifecycle()
-        var draft by remember { mutableStateOf(known) }
-        var type by remember {
-            mutableStateOf(
-                when (known?.action) {
-                    is KeyAction.App -> KeyType.APP
-                    is KeyAction.Hotkey -> KeyType.HOTKEY
-                    is KeyAction.Link -> KeyType.LINK
-                    is KeyAction.Page -> KeyType.PAGE
-                    else -> KeyType.ACTION
-                },
-            )
-        }
         val pick = { label: String, icon: String, action: KeyAction -> draft = draft?.copy(label = label, icon = icon, action = action) ?: DeckKey(label = label, icon = icon, action = action) }
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
             if (known != null) HoldButton("Hold to delete", Modifier.weight(1f), "trash") {
@@ -239,17 +248,23 @@ class KeySheet(private val tile: String, private val known: DeckKey?) : Sheet(if
             KeyType.LINK -> TextBox((draft?.action as? KeyAction.Link)?.url.orEmpty(), "https://") { pick(draft?.label.orEmpty(), draft?.icon?.takeIf { icon -> icon != APP_ICON } ?: "link", KeyAction.Link(it)) }
             KeyType.PAGE -> board.pages.forEach { page -> Choice(page.name, draft?.action == KeyAction.Page(page.id), Modifier.fillMaxWidth()) { pick(page.name, page.glyph(), KeyAction.Page(page.id)) } }
             KeyType.ACTION -> ActionPicker(draft?.action) { pick(it.label, it.icon, it.action) }
+            KeyType.BUILD -> Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) {
+                BuildPicker(draft?.action) { label, icon, action ->
+                    val same = draft?.takeIf { it.action::class == action::class }
+                    pick(same?.label ?: label, same?.icon ?: icon, action)
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun IconPicker(chosen: String, onChoose: (String) -> Unit) = LazyVerticalGrid(GridCells.Adaptive(48.dp), Modifier.fillMaxWidth().height(148.dp)) {
+fun IconPicker(chosen: String, onChoose: (String) -> Unit) = LazyVerticalGrid(GridCells.Adaptive(48.dp), Modifier.fillMaxWidth().height(148.dp)) {
     items(Icons.names) { GlyphButton(it, it, active = it == chosen) { onChoose(it) } }
 }
 
 @Composable
-private fun ColumnScope.AppPicker(chosen: String?, onChoose: (PcApp) -> Unit) {
+fun ColumnScope.AppPicker(chosen: String?, onChoose: (PcApp) -> Unit) {
     val slate = LocalSlate.current
     var query by remember { mutableStateOf("") }
     val apps by produceState<List<PcApp>?>(null) { value = slate.ask("apps") }
@@ -263,7 +278,7 @@ private fun ColumnScope.AppPicker(chosen: String?, onChoose: (PcApp) -> Unit) {
 }
 
 @Composable
-private fun HotkeyPicker(keys: String, onChange: (String) -> Unit) {
+fun HotkeyPicker(keys: String, onChange: (String) -> Unit) {
     val parts = keys.split('+').filter(String::isNotEmpty)
     val modifiers = listOf("ctrl", "shift", "alt", "win")
     val held = parts.filter { it in modifiers }
@@ -278,7 +293,7 @@ private fun HotkeyPicker(keys: String, onChange: (String) -> Unit) {
 }
 
 @Composable
-private fun ColumnScope.ActionPicker(chosen: KeyAction?, onChoose: (Ready) -> Unit) {
+fun ColumnScope.ActionPicker(chosen: KeyAction?, onChoose: (Ready) -> Unit) {
     val slate = LocalSlate.current
     var query by remember { mutableStateOf("") }
     val commands by produceState(emptyList<String>()) { value = slate.ask("commands") }

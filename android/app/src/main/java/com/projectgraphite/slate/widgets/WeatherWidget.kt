@@ -27,6 +27,7 @@ import com.projectgraphite.slate.ui.LocalPalette
 import com.projectgraphite.slate.ui.PlacesSheet
 import com.projectgraphite.slate.ui.TextButton
 import com.projectgraphite.slate.ui.Type
+import com.projectgraphite.slate.ui.WeatherSheet
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.TextStyle
@@ -62,7 +63,7 @@ fun WeatherWidget() {
     val weather by LocalSlate.current.link.topics.weather.value.collectAsStateWithLifecycle()
     val sheets = LocalSheets.current
     val known = weather
-    Card(title = known?.place) {
+    Card(title = known?.place, detail = WeatherSheet().takeIf { known?.place != null }) {
         when {
             known == null -> Hint("Waiting for the forecast")
             known.place == null -> Column(Modifier.align(Alignment.Center)) { TextButton("Choose a place", icon = "search") { sheets.open(PlacesSheet()) } }
@@ -77,7 +78,8 @@ private fun Forecast(weather: Weather) = BoxWithConstraints(Modifier.fillMaxSize
     val clock = clockFormat()
     val hours = (maxWidth / 58.dp).toInt()
     val roomForHours = maxHeight > 190.dp
-    val days = if (roomForHours) ((maxHeight - 200.dp) / 30.dp).toInt().coerceAtLeast(0) else 0
+    val roomForSun = maxHeight > 230.dp
+    val days = if (roomForSun) ((maxHeight - 224.dp) / 30.dp).toInt().coerceAtLeast(0) else 0
     Column(Modifier.fillMaxSize(), Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth().weight(1f), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Figure(degrees(weather.temp), Modifier.weight(1f).height(96.dp), limit = 84.dp)
@@ -96,6 +98,12 @@ private fun Forecast(weather: Weather) = BoxWithConstraints(Modifier.fillMaxSize
                 }
             }
         }
+        val today = weather.days.firstOrNull()
+        if (roomForSun && today?.sunrise != null && today.sunset != null) Line(
+            "Sun ${clock.format(LocalDateTime.parse(today.sunrise))} to ${clock.format(LocalDateTime.parse(today.sunset))}, rain ${today.chance ?: 0}%",
+            style = Type.small,
+            color = palette.muted,
+        )
         weather.days.drop(1).take(days).forEach {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                 Line(LocalDate.parse(it.date).dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()), Modifier.weight(1f), Type.small, palette.muted)

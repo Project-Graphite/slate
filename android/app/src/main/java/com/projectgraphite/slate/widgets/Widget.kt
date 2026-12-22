@@ -40,4 +40,7 @@ private fun Content(tile: Tile, preferences: Preferences, tablet: Power) = when 
     Kind.AGENTS -> AgentsWidget()
     Kind.LIMITS -> LimitsWidget()
     Kind.TOKENS -> TokensWidget()
+    Kind.TRACKPAD -> TrackpadWidget(tile)
+    Kind.TYPING -> TypingWidget()
+    Kind.POWER -> PowerWidget()
 }

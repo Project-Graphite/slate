@@ -59,10 +59,12 @@ import com.projectgraphite.slate.board.Results
 import com.projectgraphite.slate.board.Pace
 import com.projectgraphite.slate.board.Page
 import com.projectgraphite.slate.board.Preferences
+import com.projectgraphite.slate.board.always
 import com.projectgraphite.slate.board.arrange
 import com.projectgraphite.slate.board.glance
 import com.projectgraphite.slate.board.plan
 import com.projectgraphite.slate.link.LinkState
+import com.projectgraphite.slate.widgets.PowerBubble
 import com.projectgraphite.slate.widgets.Widget
 import com.projectgraphite.slate.widgets.allBatteries
 import com.projectgraphite.slate.widgets.batteryIcon
@@ -89,17 +91,17 @@ private fun BoardScreen(board: Board, state: LinkState, power: Power, dimmed: Bo
     val scope = rememberCoroutineScope()
     val pager = rememberPagerState { board.pages.size }
     var editing by rememberSaveable { mutableStateOf(false) }
-    val sheets = remember { Sheets() }
+    val sheets = slate.sheets
     val aod = dimmed && board.preferences.aod && sheets.stack.isEmpty() && !editing
     val slow = dimmed || when (board.preferences.pace) {
         Pace.AUTO -> !power.plugged
         Pace.FAST -> false
         Pace.SAVER -> true
     }
-    val watched by remember(board.pages, slow, aod) {
+    val watched by remember(board.pages, board.tools.rules, slow, aod) {
         derivedStateOf {
             if (aod) slate.link.topics.glance()
-            else setOf(pager.currentPage, pager.targetPage).mapNotNull(board.pages::getOrNull).flatMap { it.tiles }.let { slate.link.topics.plan(it, slow) }
+            else setOf(pager.currentPage, pager.targetPage).mapNotNull(board.pages::getOrNull).flatMap { it.tiles }.let { slate.link.topics.plan(it, slow) + slate.link.topics.always(board.tools) }
         }
     }
     LaunchedEffect(watched) { slate.link.watch(watched) }
@@ -120,6 +122,7 @@ private fun BoardScreen(board: Board, state: LinkState, power: Power, dimmed: Bo
         LongText.CUT -> 0
     }
     CompositionLocalProvider(LocalSheets provides sheets, LocalGoTo provides goTo) {
+        RuleDriver(board, board.pages[pager.currentPage.coerceAtMost(board.pages.lastIndex)].id, editing, goTo)
         Column(Modifier.fillMaxSize().offset(shift.first.dp, shift.second.dp).padding(start = 14.dp, end = 14.dp, top = 14.dp)) {
             Box(Modifier.weight(1f)) {
                 val page = board.pages[pager.currentPage.coerceAtMost(board.pages.lastIndex)]
@@ -181,6 +184,7 @@ private fun DockTools(board: Board, state: LinkState, power: Power, goTo: (Strin
         is LinkState.Connecting -> Bubble("Connecting", "wifi", named = true, tint = palette.muted) { sheets.open(PcSheet()) }
         else -> Unit
     }
+    PowerBubble()
     Bubble("Always-on display", "moon", onClick = onRest)
     Bubble("Edit this page", "edit", onClick = onEdit)
     Bubble("Settings", "settings") { sheets.open(SettingsSheet()) }

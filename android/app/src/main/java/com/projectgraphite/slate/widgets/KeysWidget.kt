@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,33 +74,38 @@ fun KeysWidget(tile: Tile, colour: Boolean) {
 }
 
 @Composable
-private fun KeyButton(key: DeckKey, named: Boolean, colour: Boolean, icon: Dp, modifier: Modifier) {
+fun KeyButton(key: DeckKey, named: Boolean, colour: Boolean, icon: Dp, modifier: Modifier) {
     val slate = LocalSlate.current
     val palette = LocalPalette.current
     val goTo = LocalGoTo.current
     val ready = remember(key.action) { readyFor(key.action) }
-    val face = ready?.face?.invoke(slate) ?: Face()
+    val face = ready?.face?.invoke(slate) ?: slate.liveFace(key) ?: Face()
     val own = key.label != ready?.label
     val careful = ready?.careful == true
     val run = rememberPress { slate.run(face.tap ?: key.action, goTo) }
     val hold = rememberPress { slate.run(if (careful) key.action else ready?.held ?: key.action, goTo) }
     val label = if (own) key.label else face.label ?: key.label
-    val back by animateColorAsState(if (face.on) palette.accent else palette.surface, tween(180))
-    val ink by animateColorAsState(if (face.on) palette.onInk else palette.ink, tween(180))
+    var down by remember { mutableStateOf(false) }
+    val lit = face.on || down
+    val back by animateColorAsState(if (lit) palette.accent else palette.surface, tween(180))
+    val ink by animateColorAsState(if (lit) palette.onInk else palette.ink, tween(180))
     Box(
         modifier.fillMaxHeight().clip(CardShape).background(back)
-            .combinedClickable(
-                role = Role.Button,
-                onLongClick = hold.takeIf { careful || ready?.held != null },
-                onClick = if (careful) ({ slate.notify("Hold “$label” to run it") }) else run,
+            .then(
+                if (key.action is KeyAction.Hold) Modifier.held(slate, key.action.keys) { down = it }
+                else Modifier.combinedClickable(
+                    role = Role.Button,
+                    onLongClick = hold.takeIf { careful || ready?.held != null },
+                    onClick = if (careful) ({ slate.notify("Hold “$label” to run it") }) else run,
+                ),
             ),
     ) {
         Column(Modifier.fillMaxSize().padding(8.dp), Arrangement.spacedBy(6.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
             KeyIcon(if (own || face.icon == null) key else key.copy(icon = face.icon), icon, colour, ink)
             if (named && label.isNotEmpty()) Line(label, style = Type.label, color = ink)
-            (face.since?.let { elapsed(slate.link.pcNow() - it) } ?: face.note)?.let { Line(it, style = Type.small, color = if (face.on) ink else palette.muted) }
+            (face.since?.let { elapsed(slate.link.pcNow() - it) } ?: face.note)?.let { Line(it, style = Type.small, color = if (lit) ink else palette.muted) }
         }
-        if (ready?.held != null) Glyph("more", Modifier.align(Alignment.TopEnd).padding(8.dp), if (face.on) ink else palette.faint, 14.dp)
+        if (ready?.held != null) Glyph("more", Modifier.align(Alignment.TopEnd).padding(8.dp), if (lit) ink else palette.faint, 14.dp)
     }
 }
 

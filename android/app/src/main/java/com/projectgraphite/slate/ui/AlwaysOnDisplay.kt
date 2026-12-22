@@ -59,7 +59,7 @@ fun AlwaysOnDisplay(preferences: Preferences, connected: Boolean, power: Power, 
             }
             media?.takeIf { preferences.aodMusic && connected && it.playing }?.let { Fact("music", listOf(it.title, it.artist).filter(String::isNotEmpty).joinToString(", ")) }
             rememberAgenda().takeIf { preferences.aodEvents }?.firstOrNull { !it.allDay && it.starts > now && it.starts < now.plusHours(12) }?.let { Fact("calendar", "${clock.format(it.starts)} ${it.title}") }
-            slate.timers.nextEnd()?.let { Fact("bell", "Timer ends at ${clock.format(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()))}") }
+            slate.store.board.value.tools.next()?.let { Fact("bell", "Next ring at ${clock.format(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()))}") }
             agents?.requests?.size?.takeIf { preferences.aodAgents && connected && it > 0 }?.let { Fact("sparkle", if (it == 1) "An agent is waiting for you" else "$it agents are waiting for you", palette.ink) }
             if (preferences.aodBatteries) allBatteries(batteries.takeIf { connected }, power).filter { it.isLow(preferences.lowBattery) }.take(3).forEach { Fact(batteryIcon(it.kind), "${it.name} ${it.level}%", palette.danger) }
         }

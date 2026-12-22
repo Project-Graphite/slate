@@ -76,6 +76,7 @@ class Link(context: Context, private val scope: CoroutineScope) {
     private val wake = Channel<Unit>(Channel.CONFLATED)
     private var running: Job? = null
     private var pairJob: Job? = null
+    private var users = 0
 
     @Volatile private var session: Session? = null
     @Volatile private var clockSkew = 0L
@@ -88,12 +89,14 @@ class Link(context: Context, private val scope: CoroutineScope) {
     }
 
     fun start() {
+        users++
         if (running != null) return
         networks.registerDefaultNetworkCallback(networkBack)
         running = scope.launch(Dispatchers.IO) { keepConnected() }
     }
 
     fun stop() {
+        if (--users > 0) return
         val job = running ?: return
         running = null
         networks.unregisterNetworkCallback(networkBack)
@@ -129,6 +132,14 @@ class Link(context: Context, private val scope: CoroutineScope) {
         } finally {
             waiting.remove(id)
         }
+    }
+
+    fun send(action: String, build: JsonObjectBuilder.() -> Unit = {}) {
+        session?.send(buildJsonObject {
+            put("t", "do")
+            put("act", action)
+            build()
+        })
     }
 
     fun forget() {

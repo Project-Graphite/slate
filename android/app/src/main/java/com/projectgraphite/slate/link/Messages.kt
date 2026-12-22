@@ -176,10 +176,29 @@ data class Lattice(
 )
 
 @Serializable
-data class WeatherHour(val time: String, val temp: Double, val code: Int, val day: Int = 1)
+data class WeatherHour(
+    val time: String,
+    val temp: Double,
+    val code: Int,
+    val day: Int = 1,
+    val chance: Int? = null,
+    val wind: Double? = null,
+    val uv: Double? = null,
+)
 
 @Serializable
-data class WeatherDay(val date: String, val code: Int, val high: Double, val low: Double)
+data class WeatherDay(
+    val date: String,
+    val code: Int,
+    val high: Double,
+    val low: Double,
+    val sunrise: String? = null,
+    val sunset: String? = null,
+    val uv: Double? = null,
+    val rain: Double? = null,
+    val chance: Int? = null,
+    val wind: Double? = null,
+)
 
 @Serializable
 data class Weather(
@@ -192,6 +211,11 @@ data class Weather(
     val day: Boolean = true,
     val hours: List<WeatherHour> = emptyList(),
     val days: List<WeatherDay> = emptyList(),
+    val direction: Double? = null,
+    val rain: Double? = null,
+    val uv: Double? = null,
+    val air: Air? = null,
+    val places: List<SavedPlace> = emptyList(),
 )
 
 @Serializable

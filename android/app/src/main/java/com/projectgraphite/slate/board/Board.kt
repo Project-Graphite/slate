@@ -1,5 +1,6 @@
 package com.projectgraphite.slate.board
 
+import com.projectgraphite.slate.tools.Tools
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
@@ -24,7 +25,7 @@ enum class Kind(
     WORLD_CLOCK("World clock", "Other cities at a glance", 4, 3, 2, 2),
     CALENDAR("Month", "This month, with a dot on busy days", 4, 4, 3, 3),
     AGENDA("Agenda", "Events and tasks from Google Calendar and Strata", 4, 6, 3, 2),
-    TIMER("Timer", "Countdown for focus or breaks", 3, 4, 2, 2, listOf(MINUTES)),
+    TIMER("Timer", "Countdown for focus or breaks", 3, 4, 2, 2, listOf(MINUTES, TIMER_SHOWS)),
     NOTE("Note", "Text kept on this tablet", 4, 4, 2, 2),
     WEATHER("Weather", "Now, the next hours and five days", 4, 4, 2, 2),
     MEDIA("Now playing", "Cover, position and controls", 5, 4, 3, 2),
@@ -40,6 +41,9 @@ enum class Kind(
     AGENTS("Agents", "Approvals and every Claude Code, Codex and Antigravity session", 8, 8, 4, 3),
     LIMITS("Plan limits", "How much of each plan is used", 4, 4, 2, 2),
     TOKENS("Tokens", "What each agent and model used in 30 days", 4, 4, 3, 3),
+    TRACKPAD("Trackpad", "Move, click and scroll on the PC", 6, 5, 3, 3, listOf(PAD_SPEED, PAD_SCROLL, PAD_TAPS)),
+    TYPING("Typing", "Type on the PC, with numbers and media keys", 4, 3, 2, 2),
+    POWER("Power", "Sleep, restart or shut down the PC, now or later", 4, 3, 2, 2),
 }
 
 @Serializable
@@ -69,7 +73,16 @@ sealed interface KeyAction {
     @Serializable @SerialName("command") data class Command(val name: String) : KeyAction
     @Serializable @SerialName("page") data class Page(val page: String) : KeyAction
     @Serializable @SerialName("do") data class Do(val act: String, val with: JsonObject = JsonObject(emptyMap())) : KeyAction
+    @Serializable @SerialName("text") data class Text(val text: String) : KeyAction
+    @Serializable @SerialName("steps") data class Steps(val steps: List<Step>) : KeyAction
+    @Serializable @SerialName("toggle") data class Toggle(val on: KeyAction, val off: KeyAction) : KeyAction
+    @Serializable @SerialName("hold") data class Hold(val keys: String) : KeyAction
+    @Serializable @SerialName("folder") data class Folder(val keys: List<DeckKey>) : KeyAction
+    @Serializable @SerialName("tool") data class Tool(val what: String) : KeyAction
 }
+
+@Serializable
+data class Step(val action: KeyAction, val wait: Int = 0)
 
 @Serializable
 data class DeckKey(val id: String = newId(), val label: String, val icon: String = "sparkle", val action: KeyAction)
@@ -160,7 +173,7 @@ data class Preferences(
 )
 
 @Serializable
-data class Board(val pages: List<Page>, val preferences: Preferences = Preferences()) {
+data class Board(val pages: List<Page>, val preferences: Preferences = Preferences(), val tools: Tools = Tools()) {
     fun update(page: Page) = copy(pages = pages.map { if (it.id == page.id) page else it })
 
     fun insert(page: Page, after: String) = copy(pages = pages.flatMap { if (it.id == after) listOf(it, page) else listOf(it) })

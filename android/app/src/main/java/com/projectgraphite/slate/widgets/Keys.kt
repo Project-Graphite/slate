@@ -8,6 +8,9 @@ import com.projectgraphite.slate.board.KeyAction
 import com.projectgraphite.slate.link.Capture
 import com.projectgraphite.slate.link.Topic
 import com.projectgraphite.slate.link.Topics
+import com.projectgraphite.slate.tools.attempt
+import com.projectgraphite.slate.tools.request
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.put
@@ -104,18 +107,14 @@ private val pcKeys = listOf(
     Ready("PC", "Cancel the shutdown", "close", KeyAction.System("stay")),
 )
 
-val catalogue = captureKeys + musicKeys + soundKeys + pcKeys
+val catalogue = captureKeys + musicKeys + soundKeys + pcKeys + handsKeys
 
-fun Slate.run(action: KeyAction, goTo: (String) -> Unit) = when (action) {
-    is KeyAction.App -> act("open") { put("app", action.id) }
-    is KeyAction.Link -> act("link") { put("url", action.url) }
-    is KeyAction.Hotkey -> act("keys") { put("keys", action.keys) }
-    is KeyAction.System -> act("system") { put("what", action.what) }
-    is KeyAction.Media -> act("media.${action.what}")
-    is KeyAction.Command -> act("command") { put("name", action.name) }
-    is KeyAction.Page -> goTo(action.page)
-    is KeyAction.SonarMute -> act("sonar.mute") { put("channel", action.channel) }
-    is KeyAction.SonarSwap -> act("sonar.swap") { put("channel", action.side) }
-    is KeyAction.WindowsMute -> act("audio.mute") { put("side", action.side) }
-    is KeyAction.Do -> act(action.act) { action.with.forEach(::put) }
+fun Slate.run(action: KeyAction, goTo: (String) -> Unit) {
+    val request = action.request()
+    if (request != null) act(request.act) { request.with.forEach(::put) }
+    else scope.launch {
+        val failure = attempt(action, goTo)
+        if (failure != null) notify(failure, false)
+        else if (action is KeyAction.Steps) notify("All ${action.steps.size} steps are done", true)
+    }
 }

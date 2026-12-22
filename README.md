@@ -41,11 +41,14 @@ To add another tablet later, choose **Pair a tablet** from the tray icon first. 
 | Plan limits, Tokens | How much of each plan is used, and tokens per day, agent and model |
 | Reading, Graph, Disks, Processes | CPU, GPU, VRAM, memory, network and disk activity, space on each disk, and a way to end a process |
 | Agenda, Month | Events and tasks from Google Calendar and Strata, in one list |
-| Weather, Clock, World clock, Timer, Note | Kept on the tablet, apart from the forecast |
+| Trackpad, Typing | The tablet as the PC's touchpad and keyboard |
+| Power | Sleep, restart, shut down or sign out, now or later |
+| Weather | Current weather, sunrise, sunset and rain, with hours, days, air quality and saved places behind it |
+| Clock, World clock, Timer, Note | Kept on the tablet. World clock compares hours across cities |
 
 Tap a widget to open what is behind it. Tap the pencil to edit a page, or hold a page's bubble in the dock to rename it and choose its icon. Drag a widget to move it, drop it on another to swap them, and pull its corner to resize it.
 
-Sideways swipes turn the page. Only a mixer with more faders than fit scrolls first. Faders move up and down from where they are, and approving an agent, ending a process, sleeping the PC and forgetting it all need a hold.
+Sideways swipes turn the page. Only a mixer with more faders than fit scrolls first. Faders move up and down from where they are, and approving an agent, ending a process, sleeping, restarting or shutting down the PC and forgetting it all need a hold.
 
 ### Batteries
 
@@ -77,6 +80,17 @@ They appear under **Action** when you add a key.
 ### Recording
 
 Record, Save clip, Instant replay, Screenshot and Performance overlay drive NVIDIA ShadowPlay through the NVIDIA app. Their keys show what ShadowPlay is really doing: Record lights up with a running timer, and Save clip offers to turn instant replay on while it is off.
+
+## Hands-on tools
+
+- **Trackpad.** Move, tap to click, tap with two fingers for right click, scroll with two, pinch to zoom, and press and hold to drag. Three fingers swipe to task view and between desktops. Its options set speed, scroll direction and tap to click. The page does not turn while you touch it.
+- **Typing.** What you type on the tablet goes to the PC's front window, with arrows, latching modifiers, media keys and a number pad.
+- **Keys** can also type a saved text, run several steps with waits between them, alternate between two actions, hold a key down for as long as your finger stays, or open a folder of more keys. A run of steps stops at the first one that fails and says which.
+- **Power.** A delayed sleep, restart, shut down or sign out shows a countdown on every page, with a way to cancel it. A planned restart or shutdown does not force apps to close.
+- **Time.** Pomodoro, stopwatch, countdowns to a date, alarms that ring with the screen off, several timers that can run a key action when they end, and several notes and checklists. Android 13 and newer asks to show notifications the first time you open the alarms.
+- **Pages that follow the PC.** In Settings, show a chosen page while an app or any full-screen game is in front, and go back afterwards.
+
+The PC releases held keys and mouse buttons when the tablet disconnects or stops answering.
 
 ## Results
 

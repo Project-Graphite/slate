@@ -1,49 +1,36 @@
 package com.projectgraphite.slate.widgets
 
-import android.os.SystemClock
 import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.board.DATE
 import com.projectgraphite.slate.board.SECONDS
 import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.board.shows
-import com.projectgraphite.slate.ui.Bar
 import com.projectgraphite.slate.ui.Card
 import com.projectgraphite.slate.ui.Figure
-import com.projectgraphite.slate.ui.GlyphButton
 import com.projectgraphite.slate.ui.Hint
 import com.projectgraphite.slate.ui.Line
 import com.projectgraphite.slate.ui.LocalPalette
 import com.projectgraphite.slate.ui.Type
+import com.projectgraphite.slate.ui.WorldSheet
 import com.projectgraphite.slate.ui.rememberTick
 import java.time.Instant
 import java.time.LocalDate
@@ -73,7 +60,7 @@ fun ClockWidget(tile: Tile) {
 fun WorldClockWidget(tile: Tile) {
     val here = Instant.ofEpochMilli(rememberTick(60_000)).atZone(ZoneId.systemDefault())
     val clock = clockFormat()
-    Card(title = "World clock") {
+    Card(title = "World clock", detail = WorldSheet(tile.id)) {
         if (tile.zones.isEmpty()) Hint("Add cities in edit mode")
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
             tile.zones.forEach { zone ->
@@ -136,57 +123,5 @@ private fun Day(date: LocalDate, today: LocalDate, busy: Boolean, modifier: Modi
             Line("${date.dayOfMonth}", style = Type.small, color = if (date == today) palette.onInk else if (date.month == today.month) palette.ink else palette.faint)
             if (busy) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp).size(4.dp).background(if (date == today) palette.onInk else palette.muted, CircleShape))
         }
-    }
-}
-
-@Composable
-fun TimerWidget(tile: Tile) {
-    val timers = LocalSlate.current.timers
-    val countdown = timers[tile.id]
-    val whole = tile.minutes * 60_000L
-    val left = when {
-        countdown == null -> whole
-        !countdown.running -> countdown.left
-        else -> key(tile.id) {
-            rememberTick(1_000)
-            (countdown.endsAt - SystemClock.elapsedRealtime()).coerceAtLeast(0)
-        }
-    }
-    Card(title = "Timer") {
-        Column(Modifier.fillMaxSize(), Arrangement.spacedBy(10.dp)) {
-            val seconds = (left + 999) / 1_000
-            Figure("%d:%02d".format(Locale.ROOT, seconds / 60, seconds % 60), Modifier.weight(1f).fillMaxWidth())
-            Bar(left.toFloat() / whole, Modifier.fillMaxWidth().height(4.dp))
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                if (countdown?.running == true) GlyphButton("pause", "Pause") { timers.pause(tile.id) }
-                else GlyphButton("play", "Start") { timers.start(tile.id, left) }
-                GlyphButton("refresh", "Reset", enabled = countdown != null) { timers.clear(tile.id) }
-            }
-        }
-    }
-}
-
-@Composable
-fun NoteWidget(tile: Tile) {
-    val palette = LocalPalette.current
-    val store = LocalSlate.current.store
-    var text by rememberSaveable(tile.id) { mutableStateOf(tile.text) }
-    Card {
-        BasicTextField(
-            text,
-            {
-                text = it
-                store.changeTile(tile.id) { known -> known.copy(text = it) }
-            },
-            Modifier.fillMaxWidth().fillMaxHeight(),
-            textStyle = Type.body.copy(color = palette.ink),
-            cursorBrush = SolidColor(palette.ink),
-            decorationBox = { field ->
-                Box {
-                    if (text.isEmpty()) Text("Write a note", color = palette.muted, style = Type.body)
-                    field()
-                }
-            },
-        )
     }
 }

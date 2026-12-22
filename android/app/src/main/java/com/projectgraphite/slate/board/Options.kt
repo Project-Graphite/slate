@@ -22,6 +22,11 @@ val MINUTES = Option("minutes", "Length", "25" to "25 min", "5" to "5 min", "10"
 val KEY_NAMES = switch("names", "Names")
 val KEY_COLUMNS = Option("columns", "Columns", "0" to "Automatic", *(1..12).map { "$it" to "$it" }.toTypedArray())
 
+val TIMER_SHOWS = Option("shows", "Shows", "timer" to "Timer", "pomodoro" to "Pomodoro", "stopwatch" to "Stopwatch", "date" to "Days until", "alarm" to "Next alarm")
+val PAD_SPEED = Option("speed", "Pointer speed", "100" to "Normal", "60" to "Slow", "150" to "Fast", "220" to "Faster")
+val PAD_SCROLL = Option("scroll", "Scrolling", "natural" to "Content follows fingers", "wheel" to "Like a mouse wheel")
+val PAD_TAPS = Option("taps", "Tap to click", "yes" to "On", "no" to "Off")
+
 operator fun Tile.get(option: Option): String = when (option) {
     READING -> reading.name
     MINUTES -> "$minutes"
