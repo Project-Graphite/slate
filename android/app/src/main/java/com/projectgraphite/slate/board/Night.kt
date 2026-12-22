@@ -27,5 +27,6 @@ fun Board.turnTo(current: Int, idleMillis: Long, sinceTurnMillis: Long): Int? {
         return ((current + 1) % pages.size).takeIf { pages.size > 1 && idleMillis >= preferences.turnPause * 1_000L && sinceTurnMillis >= every * 1_000L }
     }
     val home = homeIndex()
-    return home.takeIf { preferences.homeAfter > 0 && home != current && idleMillis >= preferences.homeAfter * 1_000L }
+    val after = pages.getOrNull(current)?.look?.get("homeAfter")?.toIntOrNull() ?: preferences.homeAfter
+    return home.takeIf { after > 0 && home != current && idleMillis >= after * 1_000L }
 }

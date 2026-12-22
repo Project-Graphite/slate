@@ -171,8 +171,9 @@ private fun BoardScreen(board: Board, state: LinkState, power: Power, dimmed: Bo
             turning(next)
         }
     }
-    LaunchedEffect(preferences.homeAfter, preferences.turnEvery, editing, night, aod) {
-        if (preferences.homeAfter == 0 && preferences.turnEvery == 0 || editing || night || aod) return@LaunchedEffect
+    val returns = preferences.homeAfter > 0 || board.pages.any { (it.look["homeAfter"]?.toIntOrNull() ?: 0) > 0 }
+    LaunchedEffect(returns, preferences.turnEvery, editing, night, aod) {
+        if (!returns && preferences.turnEvery == 0 || editing || night || aod) return@LaunchedEffect
         var turned = SystemClock.uptimeMillis()
         while (true) {
             delay(1_000)

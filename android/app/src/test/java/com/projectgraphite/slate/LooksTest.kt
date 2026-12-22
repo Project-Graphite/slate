@@ -84,6 +84,8 @@ class LooksTest {
         val home = board.copy(preferences = Preferences(homeAfter = 30, homePage = "b"))
         assertEquals(1, home.turnTo(0, idleMillis = 31_000, sinceTurnMillis = 0))
         assertNull(home.turnTo(1, idleMillis = 31_000, sinceTurnMillis = 0))
+        val staying = home.copy(pages = home.pages.map { it.copy(look = mapOf("homeAfter" to "0")) })
+        assertNull(staying.turnTo(0, idleMillis = 31_000, sinceTurnMillis = 0))
     }
 
     @Test

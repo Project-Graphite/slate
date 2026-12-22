@@ -151,7 +151,7 @@ val STYLES = listOf(
     "Seamless" to style(Edges.BORDER, 4, 100, 0, 0),
 )
 
-private val looks = setOf("font", "accent", "edges", "corners", "inner", "opacity", "textSize", "gap", "margin", "wallpaper", "wallpaperDim", "wallpaperBlur")
+private val looks = setOf("font", "accent", "edges", "corners", "inner", "opacity", "textSize", "gap", "margin", "wallpaper", "wallpaperDim", "wallpaperBlur", "homeAfter")
 
 val PAGE_LOOKS get() = settings.filter { it.key in looks }
 
