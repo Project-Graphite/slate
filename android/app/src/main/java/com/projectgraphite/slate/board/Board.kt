@@ -339,6 +339,7 @@ data class Preferences(
     val results: Results = Results.BOTH,
     val resultSeconds: Int = 3,
     val resultSound: Boolean = false,
+    val agentBanner: Boolean = true,
     val toneDone: Tone = Tone.RISING,
     val toneFailed: Tone = Tone.FALLING,
     val toneApproval: Tone = Tone.OFF,

@@ -104,7 +104,10 @@ fun Root(board: Board, power: Power, dimmed: Boolean, night: Boolean, onRest: ()
     val adding by LocalSlate.current.link.adding.collectAsStateWithLifecycle()
     Box(Modifier.fillMaxSize().background(LocalPalette.current.background).windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))) {
         if (state is LinkState.Unpaired || adding) PairScreen() else BoardScreen(board, state, power, dimmed, night, onRest)
-        if (!night) ReminderBanner()
+        if (!night) Column {
+            ReminderBanner()
+            if (board.preferences.agentBanner) AgentBanner()
+        }
     }
 }
 

@@ -94,6 +94,7 @@ val settings = listOf(
     toggle(DONE, "resultSound", "Sound when done or failed", "On", "Off", { it.resultSound }) { copy(resultSound = it) },
     choice(DONE, "toneDone", "Done", Tone.entries, { it.title }, { it.toneDone }) { copy(toneDone = it) },
     choice(DONE, "toneFailed", "Failed", Tone.entries, { it.title }, { it.toneFailed }) { copy(toneFailed = it) },
+    toggle(DONE, "agentBanner", "Answer agents from any page", "On", "Off", { it.agentBanner }) { copy(agentBanner = it) },
     choice(DONE, "toneApproval", "An agent asks", Tone.entries, { it.title }, { it.toneApproval }) { copy(toneApproval = it) },
     choice(DONE, "toneMessage", "A message", Tone.entries, { it.title }, { it.toneMessage }) { copy(toneMessage = it) },
     choice(DONE, "toneTimer", "A timer ends", Tone.entries, { if (it == Tone.OFF) "Android's sound" else it.title }, { it.toneTimer }) { copy(toneTimer = it) },

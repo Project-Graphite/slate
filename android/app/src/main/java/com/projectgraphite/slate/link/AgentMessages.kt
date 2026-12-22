@@ -47,6 +47,13 @@ data class AgentRequest(
     val stop: Boolean = true,
 )
 
+private val dangerous = Regex(
+    """\b(rm|rmdir|del|erase|format|shutdown|sudo|mkfs|dd|kubectl)\b|remove-item|git\s+(push|reset|clean)|drop\s+(table|database)|delete\s+from|\|\s*(sh|bash|iex)\b""",
+    RegexOption.IGNORE_CASE,
+)
+
+fun AgentRequest.risky() = preview?.let(dangerous::containsMatchIn) != false
+
 @Serializable
 data class Approvals(val on: Boolean = false, val requests: List<AgentRequest> = emptyList())
 
