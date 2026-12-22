@@ -1,3 +1,5 @@
+use crate::collect::sensors::helper;
+use crate::collect::shadowplay;
 use crate::collect::{calendar, discord, weather};
 use crate::config::Command;
 use crate::local::{BEACON, LATTICE};
@@ -37,6 +39,7 @@ pub fn state(server: &Server) -> Value {
             "code": asking.as_ref().map(|asking| &asking.1),
         },
         "done": server.window.state.lock().unwrap().done.clone(),
+        "sensors": {"on": helper::installed(), "driver": helper::driver()},
     })
 }
 
@@ -107,6 +110,8 @@ pub fn act(server: &Server, body: &Value) -> Result<Value, String> {
         }
         "discord.disconnect" => server.actions.discord.disconnect()?,
         "discord.page" => apps::open_link("https://discord.com/developers/applications")?,
+        "sensors.switch" => helper::switch(body["on"] == true)?,
+        "sensors.driver" => apps::open_link(helper::DRIVER_PAGE)?,
         "notify" => {
             let quiet = body["on"] != true;
             save(&|settings| settings.quiet = quiet)?;
@@ -246,16 +251,25 @@ fn connections(server: &Server) -> Value {
             "Agent approvals",
             running(BEACON.running(), "Beacon is not running"),
         ),
-        one(
-            "nvidia",
-            "NVIDIA app",
-            "Recording, clips and screenshots",
-            server
-                .actions
-                .shadowplay
-                .status(Duration::from_secs(1))
-                .map(|_| ()),
-        ),
+        if shadowplay::installed() {
+            one(
+                "nvidia",
+                "NVIDIA app",
+                "Recording, clips and screenshots",
+                server
+                    .actions
+                    .shadowplay
+                    .status(Duration::from_secs(1))
+                    .map(|_| ()),
+            )
+        } else {
+            one(
+                "gamebar",
+                "Xbox Game Bar",
+                "Recording, clips and screenshots",
+                Ok(()),
+            )
+        },
         one(
             "sonar",
             "SteelSeries Sonar",

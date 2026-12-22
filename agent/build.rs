@@ -1,4 +1,5 @@
 fn main() {
+    println!("cargo:rustc-link-arg-bins=/DEPENDENTLOADFLAG:0x800");
     println!("cargo:rerun-if-changed=assets/slate.ico");
     winresource::WindowsResource::new()
         .set_icon("assets/slate.ico")
