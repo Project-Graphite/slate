@@ -342,7 +342,7 @@ fn raise() -> bool {
 fn launch(server: &Server, url: &str) {
     let profile = server.config.folder().join("window");
     let arguments = format!(
-        "--app={url} --user-data-dir=\"{}\" --no-first-run --no-default-browser-check --window-size=1280,820",
+        "--app={url} --user-data-dir=\"{}\" --no-first-run --no-default-browser-check --disable-sync --disable-features=msImplicitSignin --window-size=1280,820",
         profile.display()
     );
     let started = unsafe {

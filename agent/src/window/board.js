@@ -38,6 +38,7 @@ export function board() {
     const { live } = state();
     const source = live ? store.picture[store.device] : null;
     picture.hidden = !source;
+    bar.hidden = Boolean(source);
     if (source) picture.src = source;
     screen.classList.toggle("live", Boolean(source));
   }
@@ -122,7 +123,6 @@ export function board() {
     screen.classList.toggle("stale", !live);
     for (const side of ["left", "top", "width", "height"]) grid.style[side] = percent(desk.grid[side]);
     redraw(bar, desk.pages.map((one) => h(one.id === page ? "b" : "span", null, one.name)));
-    bar.hidden = Boolean(live && store.picture[store.device]);
     redraw(grid, (shownPage?.tiles ?? []).map((tile) => tileButton(desk, live, shownPage, tile)));
   }
 
