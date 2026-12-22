@@ -13,6 +13,8 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.webkit.SslErrorHandler
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -120,6 +122,10 @@ private fun Dashboard(tile: Tile) {
                     override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
                         val pinned = known?.print
                         if (pinned != null && fingerprint(error.certificate) == pinned) handler.proceed() else handler.cancel()
+                    }
+
+                    override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                        if (request.isForMainFrame) view.postDelayed({ view.loadUrl(request.url.toString()) }, 15_000)
                     }
                 }
             }
