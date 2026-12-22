@@ -180,12 +180,26 @@ data class StrataEntry(
 )
 
 @Serializable
+data class FeedEntry(
+    val title: String = "",
+    val start: String,
+    val end: String? = null,
+    val allDay: Boolean = false,
+    val location: String? = null,
+    val notes: String? = null,
+    val link: String? = null,
+    val calendar: String = "",
+)
+
+@Serializable
 data class StrataCalendar(
     val strata: String = "off",
     val events: List<StrataEntry> = emptyList(),
     val writable: Boolean = false,
     val from: String? = null,
     val to: String? = null,
+    val feeds: List<FeedEntry> = emptyList(),
+    val problems: List<String> = emptyList(),
 )
 
 @Serializable

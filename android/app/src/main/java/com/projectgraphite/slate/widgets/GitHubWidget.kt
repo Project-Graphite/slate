@@ -26,6 +26,8 @@ import com.projectgraphite.slate.board.get
 import com.projectgraphite.slate.board.shows
 import com.projectgraphite.slate.link.GitHub
 import com.projectgraphite.slate.link.Pull
+import com.projectgraphite.slate.link.Topic
+import com.projectgraphite.slate.link.Topics
 import com.projectgraphite.slate.ui.Card
 import com.projectgraphite.slate.ui.ControlShape
 import com.projectgraphite.slate.ui.GitHubListSheet
@@ -53,30 +55,36 @@ enum class GitHubList(val title: String, val icon: String) {
     ISSUES("Assigned issues", "info"),
 }
 
+class Forge(val name: String, val prefix: String, val lists: List<GitHubList>, val home: (GitHub) -> String, val topic: Topics.() -> Topic<GitHub>)
+
+val githubForge = Forge("GitHub", "github", GitHubList.entries, { "https://github.com" }) { github }
+
+val giteaForge = Forge("Gitea", "gitea", GitHubList.entries - GitHubList.RUNS, { it.home }) { people.gitea }
+
 class GitHubEntry(val key: String, val icon: String, val title: String, val detail: String, val at: String, val urgent: Boolean, val thread: String? = null, val sheet: () -> Sheet)
 
-fun GitHub.entries(list: GitHubList): List<GitHubEntry> = when (list) {
-    GitHubList.REVIEWS -> reviews.map { it.entry(list) }
-    GitHubList.PULLS -> mine.map { it.entry(list) }
-    GitHubList.ISSUES -> issues.map { GitHubEntry("issue ${it.url}", list.icon, it.title, "${it.repo} #${it.number}", it.at, false) { IssueSheet(it.url) } }
-    GitHubList.NOTIFICATIONS -> notifications.map { GitHubEntry("notice ${it.thread}", list.icon, it.title, "${it.repo}, ${it.reason}", it.at, false, it.thread) { NotificationSheet(it.thread) } }
+fun GitHub.entries(list: GitHubList, forge: Forge = githubForge): List<GitHubEntry> = when (list) {
+    GitHubList.REVIEWS -> reviews.map { it.entry(list, forge) }
+    GitHubList.PULLS -> mine.map { it.entry(list, forge) }
+    GitHubList.ISSUES -> issues.map { GitHubEntry("issue ${it.url}", list.icon, it.title, "${it.repo} #${it.number}", it.at, false) { IssueSheet(it.url, forge) } }
+    GitHubList.NOTIFICATIONS -> notifications.map { GitHubEntry("notice ${it.thread}", list.icon, it.title, "${it.repo}, ${it.reason}", it.at, false, it.thread) { NotificationSheet(it.thread, forge) } }
     GitHubList.RUNS -> runs.map {
         GitHubEntry("run ${it.run}", runIcon(it.status), it.title, "${it.name}, ${it.status}, ${it.repo}", it.at, it.status == "failing") { RunSheet(it.run) }
     }
 }
 
-fun GitHub.everything(): List<GitHubEntry> {
-    val pulls = entries(GitHubList.PULLS)
-    val runs = entries(GitHubList.RUNS)
-    return entries(GitHubList.REVIEWS) + pulls.filter { it.urgent } + entries(GitHubList.NOTIFICATIONS) + pulls.filterNot { it.urgent } +
-        runs.filter { it.urgent } + entries(GitHubList.ISSUES) + runs.filterNot { it.urgent }
+fun GitHub.everything(forge: Forge = githubForge): List<GitHubEntry> {
+    val pulls = entries(GitHubList.PULLS, forge)
+    val runs = entries(GitHubList.RUNS, forge)
+    return entries(GitHubList.REVIEWS, forge) + pulls.filter { it.urgent } + entries(GitHubList.NOTIFICATIONS, forge) + pulls.filterNot { it.urgent } +
+        runs.filter { it.urgent } + entries(GitHubList.ISSUES, forge) + runs.filterNot { it.urgent }
 }
 
-private fun Pull.entry(list: GitHubList) = GitHubEntry(
+private fun Pull.entry(list: GitHubList, forge: Forge) = GitHubEntry(
     "${list.name} $url", list.icon, title,
     listOfNotNull("$repo #$number", if (draft) "Draft" else null, if (conflicts) "Conflicts" else null, checksText(checks), reviewText(review)).joinToString(", "),
     at, conflicts || checks == "failing" || review == "changes",
-) { PullSheet(url) }
+) { PullSheet(url, forge) }
 
 fun checksText(checks: String) = when (checks) {
     "passing" -> "Checks pass"
@@ -92,7 +100,7 @@ fun reviewText(review: String) = when (review) {
     else -> null
 }
 
-fun Pull.mergeBlocker(): String? = when {
+fun Pull.mergeBlocker(forge: Forge = githubForge): String? = when {
     canMerge -> null
     draft -> "It is a draft."
     conflicts -> "It has conflicts."
@@ -100,7 +108,7 @@ fun Pull.mergeBlocker(): String? = when {
     checks == "pending" -> "Its checks are still running."
     review == "changes" -> "Changes were requested."
     review == "required" -> "It still needs a review."
-    else -> "GitHub does not let you merge it now."
+    else -> "${forge.name} does not let you merge it now."
 }
 
 fun mergeLabel(method: String) = when (method) {
@@ -157,16 +165,17 @@ fun GitHubRow(entry: GitHubEntry, now: Long, modifier: Modifier = Modifier, trai
 }
 
 @Composable
-fun GitHubWidget(tile: Tile) {
-    val github by LocalSlate.current.link.topics.github.value.collectAsStateWithLifecycle()
+fun GitHubWidget(tile: Tile, forge: Forge = githubForge) {
+    val github by forge.topic(LocalSlate.current.link.topics).value.collectAsStateWithLifecycle()
     val sheets = LocalSheets.current
     val now = rememberTick(60_000)
     val palette = LocalPalette.current
-    Card(title = "GitHub", detail = GitHubSheet()) {
-        val known = github ?: return@Card Hint("Reading GitHub. This takes a few seconds")
-        if (known.login.isEmpty()) return@Card Hint(known.error ?: "Reading GitHub. This takes a few seconds")
-        val chosen = GitHubList.entries.firstOrNull { it.name == tile[GITHUB_LIST] }
-        val rows = chosen?.let(known::entries) ?: known.everything()
+    Card(title = forge.name, detail = GitHubSheet(forge)) {
+        val known = github ?: return@Card Hint("Reading ${forge.name}. This takes a few seconds")
+        if (known.state == "off") return@Card Hint("Add your ${forge.name} server in Slate on the PC, under Connections")
+        if (known.login.isEmpty()) return@Card Hint(known.error ?: "Reading ${forge.name}. This takes a few seconds")
+        val chosen = forge.lists.firstOrNull { it.name == tile[GITHUB_LIST] }
+        val rows = chosen?.let { known.entries(it, forge) } ?: known.everything(forge)
         Column(Modifier.fillMaxSize(), Arrangement.spacedBy(6.dp)) {
             if (tile.shows(GITHUB_COUNTS)) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
                 listOf(
@@ -174,9 +183,9 @@ fun GitHubWidget(tile: Tile) {
                     Triple(GitHubList.PULLS, "open", known.mine.size),
                     Triple(GitHubList.NOTIFICATIONS, "unread", known.notifications.size),
                     Triple(GitHubList.RUNS, "failed", known.runs.count { it.status == "failing" }),
-                ).forEach { (list, word, count) ->
+                ).filter { it.first in forge.lists }.forEach { (list, word, count) ->
                     Column(
-                        Modifier.weight(1f).heightIn(min = 48.dp).clip(ControlShape).clickable(role = Role.Button, onClickLabel = list.title, onClick = rememberPress { sheets.open(GitHubListSheet(list)) }),
+                        Modifier.weight(1f).heightIn(min = 48.dp).clip(ControlShape).clickable(role = Role.Button, onClickLabel = list.title, onClick = rememberPress { sheets.open(GitHubListSheet(list, forge)) }),
                         Arrangement.Center,
                         Alignment.CenterHorizontally,
                     ) {

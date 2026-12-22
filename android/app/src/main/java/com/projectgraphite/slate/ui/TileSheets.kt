@@ -42,6 +42,7 @@ import com.projectgraphite.slate.link.ActionFailed
 import com.projectgraphite.slate.link.FoundPlace
 import com.projectgraphite.slate.link.PcApp
 import com.projectgraphite.slate.link.wire
+import com.projectgraphite.slate.widgets.workflowKeys
 import com.projectgraphite.slate.widgets.CalendarSources
 import com.projectgraphite.slate.widgets.KeyIcon
 import com.projectgraphite.slate.widgets.Ready
@@ -309,9 +310,10 @@ fun ColumnScope.ActionPicker(chosen: KeyAction?, onChoose: (Ready) -> Unit) {
     val choices = soundChoices()
     val playlists = playlistKeys()
     val discord by produceState(emptyList<Ready>()) { value = slate.discordChoices() }
+    val workflows = workflowKeys()
     TextBox(query, "Search actions") { query = it }
     LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        (commands.map { Ready("Your commands", it, "keyboard", KeyAction.Command(it)) } + catalogue + choices + discord + playlists)
+        (commands.map { Ready("Your commands", it, "keyboard", KeyAction.Command(it)) } + catalogue + choices + discord + playlists + workflows)
             .filter { it.label.contains(query.trim(), ignoreCase = true) || it.group.contains(query.trim(), ignoreCase = true) }
             .groupBy(Ready::group).forEach { (group, found) ->
                 item(group) { Heading(group) }
