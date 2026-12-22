@@ -46,6 +46,7 @@ class SettingsSheet : Sheet("Settings") {
         val rows = groups.map { (group, all) ->
             into(group, all.joinToString(", ") { it.title }) { GroupSheet(group) }
         } + into("Pages that follow the PC", if (board.tools.rules.isEmpty()) "No apps yet" else board.tools.rules.joinToString(", ") { it.title }) { RulesSheet() } +
+            into("Tablet notification apps", if (preferences.tabletNoticesAll) "All apps" else "${preferences.tabletNoticeApps.size} chosen") { TabletNoticesSheet() } +
             into("Lock to Slate", if (preferences.kiosk) "On" else "Off") { KioskSheet() } +
             into("What was done", notices.lastOrNull()?.text ?: "Nothing yet") { DoneSheet() } +
             into("PC", linkText(state)) { PcSheet() }
@@ -73,9 +74,11 @@ class GroupSheet(private val group: String) : Sheet(group) {
 class PcSheet : Sheet("PC") {
     @Composable
     override fun ColumnScope.Content() {
-        val link = LocalSlate.current.link
+        val slate = LocalSlate.current
+        val link = slate.link
         val state by link.state.collectAsStateWithLifecycle()
         Text(linkText(state))
+        if (state is LinkState.Away && link.trust.macs.isNotEmpty()) TextButton("Wake the PC", Modifier.fillMaxWidth(), "power", onClick = slate.bridge::wakeThePc)
         if (state is LinkState.Away) TextButton("Try again", Modifier.fillMaxWidth(), "refresh", onClick = link::retry)
         HoldButton("Hold to forget this PC", Modifier.fillMaxWidth(), "trash", link::forget)
     }

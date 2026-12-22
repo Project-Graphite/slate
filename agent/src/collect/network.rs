@@ -46,6 +46,7 @@ struct Adapter {
     mbps: u64,
     ip: Ipv4Addr,
     prefix: u8,
+    mac: Option<[u8; 6]>,
     gateway: Option<Ipv4Addr>,
     metric: u32,
 }
@@ -393,6 +394,10 @@ fn adapters() -> Vec<Adapter> {
             wifi,
             mbps: entry.TransmitLinkSpeed / 1_000_000,
             ip,
+            mac: entry.PhysicalAddress[..6]
+                .try_into()
+                .ok()
+                .filter(|_| entry.PhysicalAddressLength == 6),
             prefix: unicast.OnLinkPrefixLength,
             gateway: unsafe { entry.FirstGatewayAddress.as_ref() }
                 .and_then(|gateway| ipv4(&gateway.Address)),
@@ -468,6 +473,17 @@ fn show_mac(mac: [u8; 6]) -> String {
 
 fn broadcast(ip: Ipv4Addr, prefix: u8) -> Ipv4Addr {
     Ipv4Addr::from(u32::from(ip) | u32::MAX.checked_shr(prefix.into()).unwrap_or(0))
+}
+
+pub fn macs() -> Vec<String> {
+    let mut adapters = adapters();
+    adapters.retain(|adapter| adapter.ip.is_private() && adapter.gateway.is_some());
+    adapters.sort_by_key(|adapter| (adapter.wifi, adapter.metric));
+    adapters
+        .iter()
+        .filter_map(|adapter| adapter.mac.map(show_mac))
+        .take(4)
+        .collect()
 }
 
 fn routes() -> Vec<(Ipv4Addr, SocketAddr)> {

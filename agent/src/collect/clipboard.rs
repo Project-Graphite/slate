@@ -224,7 +224,7 @@ fn busy() -> String {
     "Another app is using the clipboard. Try again".to_owned()
 }
 
-fn copy(text: &str) -> Result<(), String> {
+pub fn copy(text: &str) -> Result<(), String> {
     let letters = text.encode_utf16().chain([0]).collect::<Vec<_>>();
     let failed =
         |error: windows::core::Error| format!("Windows did not copy it: {}", error.message());

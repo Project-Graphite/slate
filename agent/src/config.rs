@@ -5,11 +5,30 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::{env, fs, io};
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Access {
+    #[default]
+    Everything,
+    Media,
+    Look,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Usb {
+    pub on: bool,
+    pub adb: String,
+    pub serial: String,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Device {
     pub id: String,
     pub name: String,
     pub token_hash: String,
+    #[serde(default)]
+    pub access: Access,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -50,6 +69,7 @@ pub struct Room {
 #[serde(default)]
 pub struct Settings {
     pub devices: Vec<Device>,
+    pub usb: Usb,
     pub weather: Option<Place>,
     pub places: Vec<Place>,
     pub commands: BTreeMap<String, Command>,

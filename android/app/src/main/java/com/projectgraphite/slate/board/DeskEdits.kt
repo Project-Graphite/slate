@@ -116,6 +116,8 @@ fun Board.apply(op: JsonObject): Board = when (op.text("op")) {
         }
     }
 
+    "keys.customise" -> changeTile(op.text("tile")) { it.copy(keys = customised(it.keys, op.text("set"))) }
+
     "key.move" -> changeTile(op.text("tile")) { tile ->
         val from = tile.keys.indexOfFirst { it.id == op.text("key") }
         if (from < 0) throw Refused(GONE)

@@ -46,7 +46,50 @@ export function tabletSettings() {
   });
 }
 
+const access = [
+  ["everything", "Everything"],
+  ["media", "Media and sound only"],
+  ["look", "Only look"],
+];
+
+function usbSection(folder, draw) {
+  const { usb } = store.pc;
+  return group(
+    "Over a USB cable",
+    row(words("Connect over USB", usb.on ? usb.status || "Looking for the tablet" : "Works without Wi-Fi when USB debugging is allowed on the tablet."), toggle("usb on", "Connect over USB", usb.on, (on) => pc({ do: "usb.on", on }))),
+    row(
+      [
+        words("Folder with adb", "Leave empty to use PATH or the Android SDK."),
+        h(
+          "form",
+          {
+            class: "entry",
+            onsubmit: (event) => {
+              event.preventDefault();
+              pc({ do: "usb.adb", folder: folder.text ?? usb.adb });
+            },
+          },
+          h("input", { type: "text", "data-key": "adb folder", "aria-label": "Folder with adb", value: folder.text ?? usb.adb, oninput: (event) => (folder.text = event.target.value) }),
+          h("button", { type: "submit", "data-key": "adb save" }, "Save"),
+        ),
+      ],
+      button("usb find", "Look for tablets", async () => {
+        await pc({ do: "usb.find" });
+        draw();
+      }),
+    ),
+    usb.found.map((found) =>
+      row(
+        words(found.model || found.serial, found.state === "device" ? found.serial : "Allow USB debugging on it"),
+        usb.serial === found.serial ? h("span", { class: "dot on" }) : button(`use ${found.serial}`, "Use this one", () => pc({ do: "usb.choose", serial: found.serial })),
+      ),
+    ),
+    usb.serial ? row(words("Install Slate on the chosen tablet", "Installs or updates the app that came with this program."), button("usb install", "Install", () => pc({ do: "usb.install" }), "strong")) : null,
+  );
+}
+
 export function tablets() {
+  const folder = {};
   let renaming = null;
   let asked = 0;
   let ticking;
@@ -91,6 +134,11 @@ export function tablets() {
                 : row(
                     words(tablet.name, tablet.connected ? "Connected now" : "Not connected"),
                     h("span", { class: tablet.connected ? "dot on" : "dot" }),
+                    h(
+                      "select",
+                      { "data-key": `access ${tablet.id}`, "aria-label": `What ${tablet.name} may do`, value: tablet.access, onchange: (event) => pc({ do: "tablet.access", id: tablet.id, access: event.target.value }) },
+                      access.map(([value, label]) => h("option", { value }, label)),
+                    ),
                     button(`rename ${tablet.id}`, "Rename", () => ((renaming = tablet.id), draw())),
                     button(`forget ${tablet.id}`, "Forget", () => pc({ do: "tablet.forget", id: tablet.id }), "danger"),
                   ),
@@ -107,6 +155,7 @@ export function tablets() {
           button("pair", "Pair a tablet", () => pc({ do: "pair" }), "strong"),
         ),
       ),
+      usbSection(folder, draw),
     ];
   });
 }
@@ -291,6 +340,8 @@ const actionNames = {
   disk: "Disk",
   end: "End process",
   place: "Weather place",
+  notices: "PC notifications",
+  tablet: "Tablet",
 };
 
 export function actions() {
@@ -384,7 +435,7 @@ export function thisPc() {
   let query = "";
   let places = null;
   return sheet("This PC", (draw) => {
-    const { version, startup, weather } = store.pc;
+    const { version, startup, weather, update } = store.pc;
     return [
       group(
         "Weather",
@@ -422,7 +473,11 @@ export function thisPc() {
         row(words("Start with Windows", "Slate waits in the tray after you sign in."), toggle("startup", "Start with Windows", startup, (on) => pc({ do: "startup", on }))),
         row(words("Log", "What went wrong, and when."), button("log", "Open the log", () => pc({ do: "log" }))),
         row(words("Settings folder", "Paired tablets, commands and the last known board."), button("folder", "Open the folder", () => pc({ do: "folder" }))),
-        row(words("Version", version)),
+        row(
+          words("Version", update ? `${version}. Version ${update} is available.` : version),
+          button("update check", "Check", () => pc({ do: "update.check" })),
+          update ? button("update install", "Install", () => pc({ do: "update.install" }), "strong") : null,
+        ),
       ),
     ];
   });

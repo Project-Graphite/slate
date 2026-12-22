@@ -5,6 +5,7 @@ edition = "2024"
 rust-version = "1.100"
 description = "The Windows side of Slate: serves live PC state and controls to a paired tablet"
 license = "MIT"
+repository = "https://github.com/Project-Graphite/slate"
 publish = false
 
 [[bin]]
@@ -22,6 +23,9 @@ windows = { version = "0.62.2", features = [
     "Foundation_Collections",
     "Media",
     "Media_Control",
+    "UI_Notifications",
+    "UI_Notifications_Management",
+    "ApplicationModel",
     "Networking_Connectivity",
     "Storage_Streams",
     "Wdk_System_SystemInformation",

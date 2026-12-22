@@ -119,9 +119,9 @@ enum class Kind(
     SCREEN_TIME(Group.PC, "clock", "Computer time", "How long you used each app", 4, 5, 2, 2),
     JOBS(Group.CONTROL, "play", "Jobs", "Builds, tests, servers and Windows services to start and stop", 4, 5, 2, 2),
 
-    DICTATION(Group.CONTROL, "mic", "Dictation", "Speak here, and it is typed on the PC", 3, 3, 2, 1),
-    APP_KEYS(Group.CONTROL, "keyboard", "App keys", "Keys that follow the app in front on the PC", 5, 4, 2, 1),
-    PC_NOTICES(Group.PC, "bell", "PC notifications", "What your PC apps tell you", 4, 5, 2, 2),
+    DICTATION(Group.CONTROL, "mic", "Dictation", "Speak here, and it is typed on the PC", 3, 3, 2, 1, listOf(DICTATION_LANGUAGE, DICTATION_WORDS, DICTATION_AFTER, DICTATION_OFFLINE)),
+    APP_KEYS(Group.CONTROL, "keyboard", "App keys", "Keys that follow the app in front on the PC", 5, 4, 2, 1, listOf(KEY_NAMES, APP_DIAL)),
+    PC_NOTICES(Group.PC, "bell", "PC notifications", "What your PC apps tell you", 4, 5, 2, 2, listOf(NOTICE_TEXT)),
 
     DIAL(Group.TIME, "clock", "Analog clock", "A clock with hands, for here or another city", 3, 3, 2, 2),
     WORDS(Group.TIME, "clock", "Word clock", "The time in words", 4, 3, 2, 2),
@@ -181,7 +181,7 @@ sealed interface KeyAction {
 data class Step(val action: KeyAction, val wait: Int = 0)
 
 @Serializable
-data class DeckKey(val id: String = newId(), val label: String, val icon: String = "sparkle", val action: KeyAction)
+data class DeckKey(val id: String = newId(), val label: String, val icon: String = "sparkle", val action: KeyAction, val set: String = "", val dial: String = "")
 
 @Serializable
 data class Tile(
@@ -267,6 +267,16 @@ data class Preferences(
     val aodSize: Int = 100,
     val kiosk: Boolean = false,
     val quietApps: List<String> = emptyList(),
+    val clipFromPc: Boolean = false,
+    val clipToPc: Boolean = false,
+    val noticeAlert: NoticeAlert = NoticeAlert.NONE,
+    val tabletNotices: Boolean = false,
+    val tabletNoticesAll: Boolean = false,
+    val tabletNoticeApps: List<String> = emptyList(),
+    val tabletCodes: Boolean = false,
+    val chargeCare: Boolean = false,
+    val chargeLow: Int = 40,
+    val chargeHigh: Int = 80,
 )
 
 @Serializable

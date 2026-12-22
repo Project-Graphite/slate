@@ -267,7 +267,7 @@ export function board() {
         "fieldset",
         { class: "all", disabled: !live },
         (kind?.options ?? []).map((option) => optionControl(tile, option)),
-        kind?.keys ? keyList(desk, tile) : null,
+        kind?.keys ? keyList(desk, tile, kind.sets) : null,
         h(
           "div",
           { class: "pair" },
@@ -379,7 +379,9 @@ export function board() {
     );
   }
 
-  function keyList(desk, tile) {
+  function keyList(desk, tile, sets) {
+    const names = new Map(desk.sets);
+    const placed = (key) => (sets ? ` (${names.get(key.set ?? "") ?? key.set}${key.dial ? `, dial ${key.dial}` : ""})` : "");
     const keys = tile.keys ?? [];
     return h(
       "fieldset",
@@ -392,16 +394,27 @@ export function board() {
           h(
             "div",
             null,
-            h("button", { "data-key": `key ${key.id}`, "aria-expanded": String(editing?.id === key.id), onclick: () => ((editing = editing?.id === key.id ? null : structuredClone(key)), draw()) }, glyph(desk.icons[key.icon]), key.label || "Unnamed"),
+            h("button", { "data-key": `key ${key.id}`, "aria-expanded": String(editing?.id === key.id), onclick: () => ((editing = editing?.id === key.id ? null : structuredClone(key)), draw()) }, glyph(desk.icons[key.icon]), (key.label || "Unnamed") + placed(key)),
             h("button", { class: "quiet icon", "data-key": `up ${key.id}`, "aria-label": `Move ${key.label} up`, disabled: index === 0, onclick: () => send({ op: "key.move", tile: tile.id, key: key.id, to: index - 1 }) }, glyph(desk.icons.arrowUp)),
             h("button", { class: "quiet icon", "data-key": `down ${key.id}`, "aria-label": `Move ${key.label} down`, disabled: index === keys.length - 1, onclick: () => send({ op: "key.move", tile: tile.id, key: key.id, to: index + 1 }) }, glyph(desk.icons.arrowDown)),
             h("button", { class: "quiet icon", "data-key": `drop ${key.id}`, "aria-label": `Delete ${key.label}`, onclick: () => send({ op: "key.delete", tile: tile.id, key: key.id }, "Key deleted. Undo brings it back") }, glyph(desk.icons.trash)),
           ),
-          editing?.id === key.id ? keyEditor(desk, tile) : null,
+          editing?.id === key.id ? keyEditor(desk, tile, sets) : null,
         ]),
       ),
-      editing && !editing.id ? keyEditor(desk, tile) : null,
+      editing && !editing.id ? keyEditor(desk, tile, sets) : null,
       h("button", { "data-key": "key add", onclick: () => ((editing = { label: "", icon: "sparkle", action: { type: "keys", keys: "" } }), draw()) }, "Add a key"),
+      sets
+        ? field(
+            "Start from a ready-made set",
+            h(
+              "select",
+              { "data-key": "key set", value: "", onchange: (event) => send({ op: "keys.customise", tile: tile.id, set: event.target.value === "every" ? "" : event.target.value }, "Keys added, ready to edit") },
+              h("option", { value: "" }, "Choose"),
+              desk.sets.map(([id, name]) => h("option", { value: id || "every" }, name)),
+            ),
+          )
+        : null,
     );
   }
 
@@ -414,7 +427,7 @@ export function board() {
     ["page", "Go to a page"],
   ];
 
-  function keyEditor(desk, tile) {
+  function keyEditor(desk, tile, sets) {
     const action = editing.action;
     const typed = actionTypes.some(([type]) => type === action.type) && !editing.ready;
     const type = typed ? action.type : "ready";
@@ -475,6 +488,23 @@ export function board() {
           }
         },
       },
+      sets
+        ? [
+            field(
+              "For the app",
+              h("input", { type: "text", list: "key-sets", "data-key": "key app", placeholder: "Every other app, or a program such as game.exe", value: editing.set ?? "", defaultValue: editing.set ?? "", oninput: (event) => (editing.set = event.target.value.trim().toLowerCase()) }),
+            ),
+            h("datalist", { id: "key-sets" }, desk.sets.filter(([id]) => id).map(([id, name]) => h("option", { value: id }, name))),
+            field(
+              "Place",
+              h(
+                "select",
+                { "data-key": "key place", value: editing.dial ?? "", onchange: (event) => (editing.dial = event.target.value) },
+                [["", "Key"], ["left", "Dial turned left"], ["right", "Dial turned right"], ["press", "Dial pressed"]].map(([value, label]) => h("option", { value }, label)),
+              ),
+            ),
+          ]
+        : null,
       field(
         "Does",
         h(

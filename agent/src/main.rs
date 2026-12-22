@@ -23,6 +23,7 @@ mod tray;
 mod wait;
 mod window;
 
+use collect::bridge::updates;
 use std::error::Error;
 use std::net::{IpAddr, Ipv4Addr};
 use std::sync::Arc;
@@ -42,6 +43,7 @@ fn run() -> Result<(), Box<dyn Error>> {
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--bind" => address = args.next().ok_or("--bind needs an address")?.parse()?,
+            "--after" => updates::wait_for(args.next().ok_or("--after needs a process")?.parse()?),
             other => return Err(format!("unknown option {other}").into()),
         }
     }

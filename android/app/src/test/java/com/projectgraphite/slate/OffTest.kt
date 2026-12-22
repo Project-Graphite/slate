@@ -25,7 +25,7 @@ class OffTest {
     fun aWidgetLeavesOnlyWithItsOwnFeature() {
         assertEquals(listOf(Kind.LYRICS), missingKinds(Off(topics = setOf("lyrics"), actions = emptySet())))
         assertEquals(emptyList<Kind>(), missingKinds(Off(topics = setOf("spotify"), actions = setOf("spotify"))))
-        assertEquals(listOf(Kind.TRACKPAD, Kind.TYPING), missingKinds(Off(actions = setOf("input", "keys"))))
+        assertEquals(listOf(Kind.TRACKPAD, Kind.TYPING, Kind.DICTATION, Kind.APP_KEYS), missingKinds(Off(actions = setOf("input", "keys"))))
     }
 
     @Test

@@ -54,6 +54,7 @@ class Slate(context: Context, val scope: CoroutineScope) {
     val calendar = TabletCalendar(context, scope)
     val kiosk = Kiosk(context)
     val reminders = Reminders(context, scope, calendar, link.topics.calendar.value)
+    val bridge = Bridge(context, this)
     private val sound by lazy(::MediaActionSound)
 
     private val samples = MutableStateFlow<List<Sample>>(emptyList())
@@ -73,6 +74,7 @@ class Slate(context: Context, val scope: CoroutineScope) {
                 known = batteries
             }
         }
+        bridge.start()
         scope.launch {
             link.topics.stats.value.filterNotNull().collect { stats ->
                 val now = SystemClock.elapsedRealtime()

@@ -15,9 +15,9 @@ use crate::collect::shadowplay::ShadowPlay;
 use crate::collect::sonar::Sonar;
 use crate::collect::spotify::Spotify;
 use crate::collect::{
-    agents, audio, calendar, front, lattice, process, processes, startup, stats, weather,
+    agents, audio, calendar, front, lattice, network, process, processes, startup, stats, weather,
 };
-use crate::config::Config;
+use crate::config::{Access, Config};
 use crate::features::Features;
 use crate::hub::Hub;
 use crate::input::{self, Held};
@@ -65,6 +65,8 @@ pub struct Actions {
     pub features: Features,
     families: HashMap<&'static str, Family>,
     locked: AtomicBool,
+    dark: AtomicBool,
+    asleep: AtomicBool,
 }
 
 impl Actions {
@@ -102,6 +104,8 @@ impl Actions {
             features,
             families,
             locked: AtomicBool::new(false),
+            dark: AtomicBool::new(false),
+            asleep: AtomicBool::new(false),
         };
         actions.set_locked(false);
         actions
@@ -109,9 +113,29 @@ impl Actions {
 
     pub fn set_locked(&self, locked: bool) {
         self.locked.store(locked, Ordering::Relaxed);
+        self.publish_pc();
+    }
+
+    pub fn set_dark(&self, dark: bool) {
+        self.dark.store(dark, Ordering::Relaxed);
+        self.publish_pc();
+    }
+
+    pub fn set_asleep(&self, asleep: bool) {
+        self.asleep.store(asleep, Ordering::Relaxed);
+        self.publish_pc();
+    }
+
+    fn publish_pc(&self) {
         self.hub.publish(
             "pc",
-            &json!({"name": server::computer_name(), "locked": locked}),
+            &json!({
+                "name": server::computer_name(),
+                "locked": self.locked.load(Ordering::Relaxed),
+                "dark": self.dark.load(Ordering::Relaxed),
+                "asleep": self.asleep.load(Ordering::Relaxed),
+                "macs": network::macs(),
+            }),
         );
     }
 
@@ -154,7 +178,14 @@ impl Actions {
             "discord" | "talk" => self.discord.act(message),
             "browse" => self.discord.browse(message),
             "avatar" => self.discord.picture(message),
-            "keys" => keys::press(text("keys")?).map(Value::from),
+            "keys" => {
+                if let Some(program) = message["program"].as_str()
+                    && front::program().as_deref() != Some(program)
+                {
+                    return Err("Another app is in front now".to_owned());
+                }
+                keys::press(text("keys")?).map(Value::from)
+            }
             "input" => input::act(message, held),
             "power" => self.power.act(message),
             "front" => Ok(front::open()),
@@ -164,7 +195,7 @@ impl Actions {
             }
             "open" => apps::open(text("app")?).map(Value::from),
             "link" => apps::open_link(text("url")?).map(Value::from),
-            "command" => self.command(text("name")?).map(Value::from),
+            "command" => command(&self.config, text("name")?).map(Value::from),
             "system" => self.system(text("what")?).map(Value::from),
             "agents" => agents::act(&BEACON, message),
             "quotas" => then_poke("quotas", self.quotas.act(message)),
@@ -206,28 +237,6 @@ impl Actions {
                 family.topics.iter().for_each(|topic| self.hub.poke(topic));
                 done
             }
-        }
-    }
-
-    pub fn command(&self, name: &str) -> Result<String, String> {
-        let command = self
-            .config
-            .read(|settings| settings.commands.get(name).cloned())
-            .ok_or_else(|| format!("“{name}” is not in the PC's config.json"))?;
-        let mut running = std::process::Command::new(&command.path)
-            .args(&command.args)
-            .creation_flags(CREATE_NO_WINDOW)
-            .spawn()
-            .map_err(|error| format!("{name} did not start: {error}"))?;
-        let mut ended = None;
-        until(Duration::from_millis(1_500), || {
-            ended = running.try_wait().ok().flatten();
-            ended.is_some()
-        });
-        match ended {
-            None => Ok(format!("{name} is running")),
-            Some(status) if status.success() => Ok(format!("{name} finished")),
-            Some(status) => Err(format!("{name} failed with {status}")),
         }
     }
 
@@ -274,6 +283,27 @@ impl Actions {
     }
 }
 
+pub fn command(config: &Config, name: &str) -> Result<String, String> {
+    let command = config
+        .read(|settings| settings.commands.get(name).cloned())
+        .ok_or_else(|| format!("“{name}” is not in the PC's config.json"))?;
+    let mut running = std::process::Command::new(&command.path)
+        .args(&command.args)
+        .creation_flags(CREATE_NO_WINDOW)
+        .spawn()
+        .map_err(|error| format!("{name} did not start: {error}"))?;
+    let mut ended = None;
+    until(Duration::from_millis(1_500), || {
+        ended = running.try_wait().ok().flatten();
+        ended.is_some()
+    });
+    match ended {
+        None => Ok(format!("{name} is running")),
+        Some(status) if status.success() => Ok(format!("{name} finished")),
+        Some(status) => Err(format!("{name} failed with {status}")),
+    }
+}
+
 fn open_drive(drive: &str) -> Result<String, String> {
     if !stats::fixed_drives().any(|fixed| fixed == drive) {
         return Err(format!("{drive} is not a disk in this PC"));
@@ -300,6 +330,41 @@ pub fn shutdown(arguments: &[&str]) -> Result<(), String> {
     }
 }
 
+pub fn permit(access: Access, message: &Value) -> Result<(), String> {
+    let looks = matches!(
+        message["act"].as_str().unwrap_or_default(),
+        "agenda"
+            | "agenda.details"
+            | "agenda.range"
+            | "apps"
+            | "avatar"
+            | "batteries.history"
+            | "browse"
+            | "browse.keys"
+            | "clip.picture"
+            | "commands"
+            | "docker.logs"
+            | "front"
+            | "game.cover"
+            | "icon"
+            | "places"
+            | "process.info"
+            | "spotify.playlists"
+            | "tablet.battery"
+    );
+    match access {
+        Access::Everything => Ok(()),
+        _ if looks => Ok(()),
+        Access::Media if matches!(family(message), "media" | "spotify" | "audio" | "sonar") => {
+            Ok(())
+        }
+        Access::Media => {
+            Err("This tablet may only control media and sound. Change that on the PC".to_owned())
+        }
+        Access::Look => Err("This tablet may only look. Change that on the PC".to_owned()),
+    }
+}
+
 pub fn family(message: &Value) -> &str {
     let action = message["act"].as_str().unwrap_or_default();
     action.split_once('.').map_or(action, |(family, _)| family)
@@ -320,6 +385,32 @@ pub fn superseded(message: &Value, waiting: &VecDeque<Value>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_limited_tablet_is_refused_what_changes_the_pc() {
+        let may = |access, act: &str| permit(access, &json!({"act": act})).is_ok();
+        for act in [
+            "system",
+            "keys",
+            "input.text",
+            "clip.copy",
+            "command",
+            "open",
+            "end",
+            "new.thing",
+        ] {
+            assert!(may(Access::Everything, act), "{act}");
+            assert!(!may(Access::Media, act), "{act}");
+            assert!(!may(Access::Look, act), "{act}");
+        }
+        for act in ["media.next", "audio.volume", "sonar.mute", "spotify.play"] {
+            assert!(may(Access::Media, act), "{act}");
+            assert!(!may(Access::Look, act), "{act}");
+        }
+        for act in ["icon", "apps", "clip.picture", "game.cover"] {
+            assert!(may(Access::Look, act), "{act}");
+        }
+    }
 
     #[test]
     fn only_a_newer_volume_for_the_same_fader_replaces_one() {
