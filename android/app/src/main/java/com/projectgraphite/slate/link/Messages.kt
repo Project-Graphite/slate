@@ -46,7 +46,7 @@ data class Stats(
 data class Drive(val name: String, val used: Double, val total: Double)
 
 @Serializable
-data class PcProcess(val name: String, val cpu: Double, val mb: Long, val count: Int, val pid: Long, val born: String, val safe: Boolean)
+data class PcProcess(val name: String, val cpu: Double, val mb: Long, val count: Int, val pid: Long, val born: String, val safe: Boolean, val io: Long = 0)
 
 @Serializable
 data class Media(
@@ -108,7 +108,21 @@ data class Sonar(
 )
 
 @Serializable
-data class Battery(val name: String, val level: Int, val kind: String = "other", val charging: Boolean? = null, val away: Boolean = false, val seen: Long? = null)
+data class Battery(
+    val name: String,
+    val level: Int,
+    val kind: String = "other",
+    val charging: Boolean? = null,
+    val away: Boolean = false,
+    val seen: Long? = null,
+    val label: String? = null,
+    val icon: String? = null,
+    val warn: Int? = null,
+    val hidden: Boolean = false,
+    val pinned: Boolean = false,
+    val charged: Long? = null,
+    val left: Long? = null,
+)
 
 @Serializable
 data class AgentSession(
@@ -202,10 +216,19 @@ data class StrataEntry(
     val start: String,
     val end: String? = null,
     val location: String? = null,
+    val itemId: String? = null,
+    val calendarId: String? = null,
+    val uid: String? = null,
 )
 
 @Serializable
-data class StrataCalendar(val strata: String = "off", val events: List<StrataEntry> = emptyList())
+data class StrataCalendar(
+    val strata: String = "off",
+    val events: List<StrataEntry> = emptyList(),
+    val writable: Boolean = false,
+    val from: String? = null,
+    val to: String? = null,
+)
 
 @Serializable
 data class PcApp(val name: String, val id: String)
