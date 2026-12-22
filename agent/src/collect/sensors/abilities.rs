@@ -12,7 +12,9 @@ use windows::Win32::Devices::DeviceAndDriverInstallation::{
     DIGCF_PRESENT, SP_DEVINFO_DATA, SetupDiDestroyDeviceInfoList, SetupDiEnumDeviceInfo,
     SetupDiGetClassDevsW,
 };
-use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
+use windows::Win32::System::Power::{
+    GetSystemPowerStatus, IsPwrHibernateAllowed, SYSTEM_POWER_STATUS,
+};
 use windows::core::GUID;
 
 const CAMERAS: GUID = GUID::from_u128(0xca3e7ab9_b4c3_4ae6_8251_579ef933890f);
@@ -77,6 +79,7 @@ pub fn list(stagehand: bool) -> Vec<&'static str> {
             under("ProgramFiles", r"Docker\Docker\Docker Desktop.exe"),
         ),
         ("battery", on_battery_power()),
+        ("hibernate", hibernates()),
         ("brightness", *DIMS.get_or_init(monitors::any_dims)),
         ("lattice", LATTICE.running()),
         ("beacon", BEACON.running()),
@@ -98,6 +101,10 @@ fn spotify() -> bool {
         .into_iter()
         .flatten()
         .any(|address| TcpStream::connect_timeout(&address, Duration::from_millis(200)).is_ok())
+}
+
+pub fn hibernates() -> bool {
+    unsafe { IsPwrHibernateAllowed() }
 }
 
 pub fn on_battery_power() -> bool {

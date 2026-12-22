@@ -118,6 +118,7 @@ private val pcKeys = listOf(
     },
     Ready("PC", "Turn the displays off", "monitor", KeyAction.System("displays-off")),
     Ready("PC", "Sleep", "moon", KeyAction.System("sleep"), careful = true),
+    Ready("PC", "Hibernate", "moon", KeyAction.System("hibernate"), careful = true),
     Ready("PC", "Restart", "refresh", KeyAction.System("restart"), careful = true),
     Ready("PC", "Shut down", "power", KeyAction.System("shutdown"), careful = true),
     Ready("PC", "Cancel the shutdown", "close", KeyAction.System("stay")),
@@ -149,7 +150,8 @@ fun offeredKeys(): List<Ready> {
     val stagehand by topics.stagehand.value.collectAsStateWithLifecycle()
     val asked by produceState(emptyList<Ready>()) { value = slate.discordChoices() + slate.houseChoices() }
     val ready = (if (stagehand == null) catalogue - stagehandKeys else catalogue) + routineChoices() + soundChoices() + studioChoices() + playlistKeys() + workflowKeys() + asked
-    return ready.filter { topics.offers(it, off) }
+    val pc by topics.pc.value.collectAsStateWithLifecycle()
+    return ready.filter { topics.offers(it, off) && (it.action != KeyAction.System("hibernate") || "hibernate" in pc?.abilities.orEmpty()) }
 }
 
 val catalogue by lazy {
