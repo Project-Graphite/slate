@@ -1,0 +1,668 @@
+use super::catalog::{Catalog, Setting, Template};
+use super::model::{Board, Layout, Page, ROWS, Tile, new_id};
+use serde_json::{Map, Value, json};
+use std::collections::{HashMap, HashSet};
+
+pub const STACK_LIMIT: usize = 12;
+const GONE: &str = "That is no longer on the board";
+const NO_FIT: &str = "It does not fit there";
+pub const LOCKED: &str = "The layout is locked. Unlock it in the device settings";
+const NO_WIDGET: &str = "This device has no such widget";
+const NO_CHOICE: &str = "That choice does not exist";
+
+pub struct Context<'a> {
+    pub catalog: &'a Catalog,
+    pub has: &'a HashSet<String>,
+    pub phone: bool,
+}
+
+pub struct App {
+    pub id: String,
+    pub name: String,
+}
+
+fn content(value: &Value) -> Option<String> {
+    match value {
+        Value::String(text) => Some(text.clone()),
+        Value::Number(_) | Value::Bool(_) => Some(value.to_string()),
+        _ => None,
+    }
+}
+
+fn text(op: &Value, key: &str) -> Result<String, String> {
+    content(&op[key]).ok_or_else(|| format!("The change is missing its {key}"))
+}
+
+fn number(op: &Value, key: &str) -> Result<i64, String> {
+    text(op, key)?
+        .parse()
+        .map_err(|_| format!("The change is missing its {key}"))
+}
+
+impl Board {
+    fn page(&self, id: &str) -> Result<&Page, String> {
+        self.pages
+            .iter()
+            .find(|page| page.id == id)
+            .ok_or_else(|| GONE.to_owned())
+    }
+
+    fn update(&mut self, next: Page) {
+        if let Some(page) = self.pages.iter_mut().find(|page| page.id == next.id) {
+            *page = next;
+        }
+    }
+
+    fn insert(&mut self, page: Page, after: &str) {
+        let at = self
+            .pages
+            .iter()
+            .position(|known| known.id == after)
+            .map_or(self.pages.len(), |at| at + 1);
+        self.pages.insert(at, page);
+    }
+
+    fn blank(&self, name: String, after: &str) -> Result<Page, String> {
+        let near = self.page(after)?;
+        Ok(Page {
+            id: new_id(),
+            name,
+            columns: near.columns,
+            rows: near.rows,
+            ..Page::default()
+        })
+    }
+
+    fn tile_mut(&mut self, id: &str) -> Result<&mut Tile, String> {
+        for tile in self.pages.iter_mut().flat_map(|page| &mut page.tiles) {
+            if tile.id == id {
+                return Ok(tile);
+            }
+            if let Some(child) = tile.stack.iter_mut().find(|child| child.id == id) {
+                return Ok(child);
+            }
+        }
+        Err(GONE.to_owned())
+    }
+}
+
+fn met(needs: &[impl AsRef<str>], has: &HashSet<String>) -> bool {
+    needs.is_empty() || needs.iter().any(|need| has.contains(need.as_ref()))
+}
+
+fn key_needs(action: &Value) -> Vec<&'static str> {
+    let act = action["act"].as_str().unwrap_or_default();
+    match action["type"].as_str().unwrap_or_default() {
+        "sonar-mute" | "sonar-swap" => vec!["sonar"],
+        "do" if act.starts_with("capture.") => vec!["nvidia"],
+        "do" if act.starts_with("discord.") => vec!["discord"],
+        "app" if action["id"] == "Spotify" => vec!["spotify"],
+        _ => Vec::new(),
+    }
+}
+
+fn installed(key: &Value, apps: Option<&[App]>) -> bool {
+    let (Some(wanted), Some(apps)) = (
+        key["action"]["id"]
+            .as_str()
+            .filter(|_| key["action"]["type"] == "app"),
+        apps,
+    ) else {
+        return true;
+    };
+    let wanted = wanted.to_lowercase();
+    let label = key["label"].as_str().unwrap_or_default().to_lowercase();
+    apps.iter()
+        .any(|app| app.id.to_lowercase().contains(&wanted) || app.name.to_lowercase() == label)
+}
+
+fn suited(mut page: Page, context: &Context, apps: Option<&[App]>) -> Option<Page> {
+    page.tiles.retain_mut(|tile| {
+        let wants = context
+            .catalog
+            .kind(&tile.kind)
+            .map_or(&[][..], |kind| &kind.wants);
+        if !met(wants, context.has) {
+            return false;
+        }
+        if tile.kind != "KEYS" || tile.keys.is_empty() {
+            return true;
+        }
+        tile.keys
+            .retain(|key| met(&key_needs(&key["action"]), context.has) && installed(key, apps));
+        !tile.keys.is_empty()
+    });
+    (!page.tiles.is_empty()).then_some(page)
+}
+
+fn fresh(tiles: &[Tile], catalog: &Catalog) -> Vec<Tile> {
+    tiles
+        .iter()
+        .map(|tile| {
+            let mut tile = tile.renewed();
+            tile.renew_keys();
+            tile
+        })
+        .map(|tile| {
+            let mut page = Page {
+                tiles: vec![tile],
+                ..Page::default()
+            };
+            catalog.size(&mut page);
+            page.tiles.remove(0)
+        })
+        .collect()
+}
+
+pub fn template_page(template: &Template, context: &Context) -> Option<Page> {
+    if !met(&template.needs, context.has) {
+        return None;
+    }
+    let page = Page {
+        id: new_id(),
+        name: template.title.clone(),
+        icon: template.icon.clone(),
+        tiles: fresh(&template.tiles, context.catalog),
+        columns: super::model::COLUMNS,
+        rows: ROWS,
+        ..Page::default()
+    };
+    suited(page, context, None)
+}
+
+pub fn default_pages(context: &Context, apps: Option<&[App]>) -> Vec<Page> {
+    let defaults = &context.catalog.defaults;
+    let pages = if context.phone {
+        &defaults.phone
+    } else {
+        &defaults.wide
+    };
+    pages
+        .iter()
+        .filter_map(|page| {
+            let mut page = page.clone();
+            page.id = new_id();
+            page.tiles = fresh(&page.tiles, context.catalog);
+            suited(page, context, apps)
+        })
+        .collect()
+}
+
+pub fn read_setting(catalog: &Catalog, preferences: &Map<String, Value>, key: &str) -> String {
+    if key == "black" {
+        let theme = preferences
+            .get("theme")
+            .and_then(Value::as_str)
+            .unwrap_or("DARK");
+        return if theme == "DARK" {
+            preferences
+                .get("black")
+                .and_then(Value::as_bool)
+                .unwrap_or(true)
+                .to_string()
+        } else {
+            theme.to_lowercase()
+        };
+    }
+    let nested =
+        |map: &Map<String, Value>| map.get("units").and_then(|units| units.get(key)).cloned();
+    preferences
+        .get(key)
+        .cloned()
+        .or_else(|| nested(preferences))
+        .or_else(|| catalog.preferences.get(key).cloned())
+        .or_else(|| nested(&catalog.preferences))
+        .as_ref()
+        .and_then(content)
+        .unwrap_or_default()
+}
+
+pub fn accepts(setting: &Setting, value: &str) -> bool {
+    setting.typed.is_some() || setting.choices.iter().any(|choice| choice.0 == value)
+}
+
+fn write_setting(
+    catalog: &Catalog,
+    preferences: &mut Map<String, Value>,
+    key: &str,
+    value: &str,
+) -> Result<(), String> {
+    if key == "black" {
+        if let Ok(black) = value.parse::<bool>() {
+            preferences.remove("theme");
+            preferences.insert("black".to_owned(), black.into());
+        } else {
+            preferences.insert("theme".to_owned(), value.to_uppercase().into());
+        }
+        return Ok(());
+    }
+    let own = catalog.preferences.get(key);
+    let Some(shape) = own.or_else(|| catalog.preferences.get("units")?.get(key)) else {
+        return Err("That setting does not exist on this device".to_owned());
+    };
+    let written: Value = match shape {
+        Value::Bool(_) => (value == "true").into(),
+        Value::Number(_) => value
+            .parse::<i64>()
+            .map_err(|_| NO_CHOICE.to_owned())?
+            .into(),
+        _ => value.trim().into(),
+    };
+    if own.is_some() {
+        preferences.insert(key.to_owned(), written);
+    } else {
+        preferences
+            .entry("units".to_owned())
+            .or_insert_with(|| json!({}))[key] = written;
+    }
+    Ok(())
+}
+
+fn restacked(known: &[Tile], value: &Value, catalog: &Catalog) -> Result<Vec<Tile>, String> {
+    let names: Vec<&str> = value
+        .as_array()
+        .ok_or("Choose widgets from the list")?
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    if names.len() > STACK_LIMIT {
+        return Err(format!("A stack holds {STACK_LIMIT} widgets"));
+    }
+    let mut left = known.to_vec();
+    names
+        .into_iter()
+        .map(|name| {
+            if name == "STACK" || catalog.kind(name).is_none() {
+                return Err(NO_WIDGET.to_owned());
+            }
+            Ok(match left.iter().position(|tile| tile.kind == name) {
+                Some(at) => left.remove(at),
+                None => catalog.tile(name, 0, 0),
+            })
+        })
+        .collect()
+}
+
+fn change(tile: &mut Tile, key: &str, value: &Value, catalog: &Catalog) -> Result<(), String> {
+    if key == "stack" && tile.kind == "STACK" {
+        tile.stack = restacked(&tile.stack, value, catalog)?;
+        return Ok(());
+    }
+    if key == "zones" && (tile.kind == "WORLD_CLOCK" || tile.kind == "DIAL") {
+        let mut seen = HashSet::new();
+        tile.zones = value
+            .as_array()
+            .ok_or("Choose cities from the list")?
+            .iter()
+            .filter_map(Value::as_str)
+            .filter(|zone| seen.insert(*zone))
+            .map(str::to_owned)
+            .collect();
+        return Ok(());
+    }
+    let chosen = content(value).ok_or(NO_CHOICE)?;
+    match key {
+        "name" => tile.name = chosen.trim().to_owned(),
+        "note" if tile.kind == "NOTE" || tile.kind == "QUOTE" => tile.text = chosen,
+        _ => {
+            if !catalog
+                .kind(&tile.kind)
+                .is_some_and(|kind| kind.offers(key, &chosen))
+            {
+                return Err(NO_CHOICE.to_owned());
+            }
+            match key {
+                "reading" => tile.reading = Some(chosen),
+                "minutes" => tile.minutes = Some(chosen.parse().map_err(|_| NO_CHOICE.to_owned())?),
+                _ => {
+                    tile.options.insert(key.to_owned(), chosen);
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+pub fn complete(action: &Value) -> bool {
+    let has = |key: &str| action[key].is_string();
+    match action["type"].as_str().unwrap_or_default() {
+        "app" => has("id"),
+        "link" => has("url"),
+        "keys" | "hold" => has("keys"),
+        "system" | "media" | "tool" => has("what"),
+        "sonar-mute" => has("channel"),
+        "sonar-swap" | "mute" => has("side"),
+        "command" => has("name"),
+        "page" => has("page"),
+        "do" => has("act"),
+        "text" => has("text"),
+        "steps" => action["steps"]
+            .as_array()
+            .is_some_and(|steps| steps.iter().all(|step| complete(&step["action"]))),
+        "toggle" => complete(&action["on"]) && complete(&action["off"]),
+        "folder" => action["keys"]
+            .as_array()
+            .is_some_and(|keys| keys.iter().all(whole)),
+        _ => false,
+    }
+}
+
+fn whole(key: &Value) -> bool {
+    key["label"].is_string() && complete(&key["action"])
+}
+
+fn moved<T>(list: &mut Vec<T>, from: usize, to: i64) {
+    let item = list.remove(from);
+    list.insert(to.clamp(0, list.len() as i64) as usize, item);
+}
+
+fn customised(own: &mut Vec<Value>, set: &str, catalog: &Catalog) {
+    let in_set = |key: &Value| key["set"].as_str().unwrap_or_default() == set;
+    if own.iter().any(in_set) {
+        return;
+    }
+    let ready = |id: &str| catalog.sets.iter().find(|known| known.id == id);
+    for key in ready(set)
+        .or_else(|| ready(""))
+        .into_iter()
+        .flat_map(|known| &known.keys)
+    {
+        let mut key = key.clone();
+        key["id"] = new_id().into();
+        key["set"] = set.into();
+        own.push(key);
+    }
+}
+
+pub fn apply(board: &Board, op: &Value, context: &Context) -> Result<Board, String> {
+    let catalog = context.catalog;
+    let kind = text(op, "op")?;
+    if board.preferences.get("locked") == Some(&true.into()) && kind != "setting" {
+        return Err(LOCKED.to_owned());
+    }
+    let mut next = board.clone();
+    match kind.as_str() {
+        "setting" => {
+            let value = text(op, "value")?;
+            let key = text(op, "key")?;
+            if !catalog
+                .settings
+                .iter()
+                .any(|setting| setting.key == key && accepts(setting, &value))
+            {
+                return Err("That setting does not exist on this device".to_owned());
+            }
+            write_setting(catalog, &mut next.preferences, &key, &value)?;
+        }
+        "option" => change(
+            next.tile_mut(&text(op, "tile")?)?,
+            &text(op, "key")?,
+            &op["value"],
+            catalog,
+        )?,
+        "add" => {
+            let page = board.page(&text(op, "page")?)?;
+            let wanted = text(op, "kind")?;
+            let found = catalog.kind(&wanted).ok_or(NO_WIDGET)?;
+            match page.room_for(&wanted, catalog) {
+                Some(tile) => next.update(page.with(tile)),
+                None => {
+                    let mut blank = board.blank(found.title.clone(), &page.id)?;
+                    blank.tiles = blank.room_for(&wanted, catalog).into_iter().collect();
+                    next.insert(blank, &page.id);
+                }
+            }
+        }
+        "move" | "resize" => {
+            let home = board.page(&text(op, "page")?)?;
+            let columns =
+                number(op, "columns").map_or(home.columns, |columns| columns.clamp(2, 20));
+            let page = home.fit(columns, catalog);
+            let id = text(op, "tile")?;
+            let tile = page.tiles.iter().find(|tile| tile.id == id).ok_or(GONE)?;
+            let edited = if kind == "move" {
+                page.moved(tile, number(op, "x")?, number(op, "y")?, catalog)
+            } else {
+                let sized = Tile {
+                    w: number(op, "w")?,
+                    h: number(op, "h")?,
+                    ..tile.clone()
+                };
+                page.accepts(&sized, catalog).then(|| page.with(sized))
+            };
+            next.update(home.keep(edited.ok_or(NO_FIT)?));
+        }
+        "page.arrange" => {
+            let mut page = board.page(&text(op, "page")?)?.clone();
+            page.fitted.clear();
+            next.update(page);
+        }
+        "delete" => {
+            let mut page = board.page(&text(op, "page")?)?.clone();
+            let id = text(op, "tile")?;
+            page.tiles.retain(|tile| tile.id != id);
+            next.update(page);
+        }
+        "page.add" => {
+            let after = text(op, "after")?;
+            let page = board.blank(text(op, "name")?, &after)?;
+            next.insert(page, &after);
+        }
+        "page.rename" => {
+            let mut page = board.page(&text(op, "page")?)?.clone();
+            page.name = text(op, "name")?.trim().to_owned();
+            if page.name.is_empty() {
+                return Err("Give the page a name".to_owned());
+            }
+            next.update(page);
+        }
+        "page.icon" => {
+            let mut page = board.page(&text(op, "page")?)?.clone();
+            page.icon = text(op, "icon")?;
+            next.update(page);
+        }
+        "page.move" => {
+            let id = board.page(&text(op, "page")?)?.id.clone();
+            let from = board
+                .pages
+                .iter()
+                .position(|page| page.id == id)
+                .ok_or(GONE)?;
+            moved(&mut next.pages, from, number(op, "to")?);
+        }
+        "page.duplicate" => {
+            let page = board.page(&text(op, "page")?)?;
+            next.insert(page.duplicate(format!("{} copy", page.name)), &page.id);
+        }
+        "reset" => next.pages = default_pages(context, None),
+        "page.template" => {
+            let id = text(op, "template")?;
+            let template = catalog
+                .templates
+                .iter()
+                .find(|template| template.id == id)
+                .ok_or("This device has no such page")?;
+            let page = template_page(template, context)
+                .ok_or("The PC does not have what this page needs")?;
+            let after = board.page(&text(op, "after")?)?;
+            next.insert(page, &after.id);
+        }
+        "page.look" => {
+            let mut page = board.page(&text(op, "page")?)?.clone();
+            let key = text(op, "key")?;
+            let value = text(op, "value")?;
+            let known = catalog.looks.contains(&key)
+                && catalog.settings.iter().any(|setting| {
+                    setting.key == key && (value.is_empty() || accepts(setting, &value))
+                });
+            if !known && key != "wallpaper" {
+                return Err(NO_CHOICE.to_owned());
+            }
+            if value.is_empty() {
+                page.look.remove(&key);
+            } else {
+                page.look.insert(key, value);
+            }
+            next.update(page);
+        }
+        "page.grid" => {
+            let page = board.page(&text(op, "page")?)?;
+            let columns = number(op, "columns")?.clamp(4, 20);
+            let rows = number(op, "rows")?.clamp(ROWS, 12);
+            next.update(page.sized(columns, rows, catalog).ok_or(NO_FIT)?);
+        }
+        "page.home" => {
+            let id = board.page(&text(op, "page")?)?.id.clone();
+            next.preferences.insert("homePage".to_owned(), id.into());
+        }
+        "wallpaper" => {
+            next.preferences
+                .insert("wallpaper".to_owned(), text(op, "value")?.into());
+        }
+        "tile.copy" => {
+            let id = text(op, "tile")?;
+            let tile = board.tiles().find(|tile| tile.id == id).ok_or(GONE)?;
+            let page = board.page(&text(op, "page")?)?;
+            let room = page
+                .room_for(&tile.kind, catalog)
+                .ok_or("That page is full")?;
+            let mut copy = tile.renewed();
+            (copy.x, copy.y, copy.w, copy.h) = (room.x, room.y, room.w, room.h);
+            copy.renew_keys();
+            next.update(page.with(copy));
+        }
+        "layout.save" => {
+            let name = text(op, "name")?.trim().to_owned();
+            if name.is_empty() {
+                return Err("Give the layout a name".to_owned());
+            }
+            next.saved.retain(|layout| layout.name != name);
+            next.saved.push(Layout {
+                name,
+                pages: board.pages.clone(),
+                ..Layout::default()
+            });
+        }
+        "layout.use" => {
+            let name = text(op, "name")?;
+            let layout = board
+                .saved
+                .iter()
+                .find(|layout| layout.name == name)
+                .ok_or(GONE)?;
+            next.pages.clone_from(&layout.pages);
+        }
+        "layout.delete" => {
+            let name = text(op, "name")?;
+            next.saved.retain(|layout| layout.name != name);
+        }
+        "page.delete" => {
+            if board.pages.len() < 2 {
+                return Err("The last page stays".to_owned());
+            }
+            let id = board.page(&text(op, "page")?)?.id.clone();
+            next.pages.retain(|page| page.id != id);
+        }
+        "key.put" => {
+            let mut key = op["key"].clone();
+            if !key.is_object() {
+                return Err("The change is missing its key".to_owned());
+            }
+            if !whole(&key) {
+                return Err("The key is not complete".to_owned());
+            }
+            if !key["id"].is_string() {
+                key["id"] = new_id().into();
+            }
+            let tile = next.tile_mut(&text(op, "tile")?)?;
+            match tile.keys.iter_mut().find(|known| known["id"] == key["id"]) {
+                Some(known) => *known = key,
+                None => tile.keys.push(key),
+            }
+        }
+        "keys.customise" => customised(
+            &mut next.tile_mut(&text(op, "tile")?)?.keys,
+            &text(op, "set")?,
+            catalog,
+        ),
+        "key.move" => {
+            let tile = next.tile_mut(&text(op, "tile")?)?;
+            let id = text(op, "key")?;
+            let from = tile
+                .keys
+                .iter()
+                .position(|key| key["id"] == id.as_str())
+                .ok_or(GONE)?;
+            moved(&mut tile.keys, from, number(op, "to")?);
+        }
+        "key.delete" => {
+            let tile = next.tile_mut(&text(op, "tile")?)?;
+            let id = text(op, "key")?;
+            tile.keys.retain(|key| key["id"] != id.as_str());
+        }
+        _ => return Err("Slate cannot make that change".to_owned()),
+    }
+    Ok(next)
+}
+
+pub fn imported(mut board: Board, catalog: &Catalog) -> Result<Board, String> {
+    let not_layout = || "That file is not a Slate layout".to_owned();
+    let known = |tile: &Tile| {
+        catalog.kind(&tile.kind).is_some_and(|kind| {
+            tile.reading
+                .as_ref()
+                .is_none_or(|reading| kind.offers("reading", reading))
+        })
+    };
+    if !board.tiles().all(known) {
+        return Err(not_layout());
+    }
+    for (key, value) in &board.preferences {
+        let shape = catalog.preferences.get(key);
+        if shape.is_some_and(|shape| std::mem::discriminant(shape) != std::mem::discriminant(value))
+        {
+            return Err(not_layout());
+        }
+    }
+    for page in board
+        .pages
+        .iter_mut()
+        .chain(board.saved.iter_mut().flat_map(|layout| &mut layout.pages))
+    {
+        catalog.size(page);
+        page.tiles.iter_mut().for_each(through_nvidia);
+    }
+    let mut ids = HashMap::<&str, u32>::new();
+    for id in board
+        .pages
+        .iter()
+        .map(|page| &page.id)
+        .chain(board.tiles().map(|tile| &tile.id))
+    {
+        *ids.entry(id).or_default() += 1;
+    }
+    if board.pages.is_empty()
+        || ids.values().any(|count| *count > 1)
+        || board
+            .pages
+            .iter()
+            .any(|page| !page.tiles.iter().all(|tile| page.accepts(tile, catalog)))
+    {
+        return Err("That layout has widgets that do not fit the grid".to_owned());
+    }
+    Ok(board)
+}
+
+fn through_nvidia(tile: &mut Tile) {
+    for key in &mut tile.keys {
+        if key["action"]["type"] != "keys" {
+            continue;
+        }
+        let act = match key["action"]["keys"].as_str() {
+            Some("ctrl+/") => "capture.record",
+            Some("ctrl+'") => "capture.clip",
+            _ => continue,
+        };
+        key["action"] = json!({"type": "do", "act": act});
+    }
+}

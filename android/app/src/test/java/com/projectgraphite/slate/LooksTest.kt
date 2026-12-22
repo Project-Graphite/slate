@@ -3,12 +3,12 @@ package com.projectgraphite.slate
 import com.projectgraphite.slate.board.Board
 import com.projectgraphite.slate.board.KeyAction
 import com.projectgraphite.slate.board.Kind
+import com.projectgraphite.slate.board.Layout
 import com.projectgraphite.slate.board.Page
 import com.projectgraphite.slate.board.Preferences
 import com.projectgraphite.slate.board.Refused
 import com.projectgraphite.slate.board.Theme
 import com.projectgraphite.slate.board.Tile
-import com.projectgraphite.slate.board.apply
 import com.projectgraphite.slate.board.backupText
 import com.projectgraphite.slate.board.defaultBoard
 import com.projectgraphite.slate.board.nightNow
@@ -36,8 +36,6 @@ import java.util.Locale
 class LooksTest {
     private val clock = Tile(id = "c", kind = Kind.CLOCK, x = 0, y = 0)
     private val board = Board(listOf(Page(id = "a", name = "Home", tiles = listOf(clock)), Page(id = "b", name = "Two")))
-
-    private fun Board.after(op: String) = apply(Json.parseToJsonElement(op).jsonObject)
 
     private fun Page.sound() = tiles.all { tile -> accepts(tile) } && tiles.none { it.kind in setOf(Kind.SONAR, Kind.ROUTING) }
 
@@ -89,16 +87,8 @@ class LooksTest {
     }
 
     @Test
-    fun aLockedLayoutRefusesChangesButNotSettings() {
-        val locked = board.copy(preferences = Preferences(locked = true))
-        assertThrows(Refused::class.java) { locked.after("""{"op":"delete","page":"a","tile":"c"}""") }
-        assertEquals(false, locked.after("""{"op":"setting","key":"locked","value":"false"}""").preferences.locked)
-        assertEquals(1, board.after("""{"op":"tile.copy","tile":"c","page":"b"}""").pages[1].tiles.size)
-    }
-
-    @Test
     fun aBackupBringsEverythingBackButTheLock() {
-        val full = board.after("""{"op":"layout.save","name":"Mine"}""").copy(preferences = Preferences(kiosk = true, corners = 4))
+        val full = board.copy(saved = listOf(Layout("Mine", board.pages)), preferences = Preferences(kiosk = true, corners = 4))
         val back = restored(backupText(full, setOf("p")) { byteArrayOf(1, 2) }, board)
         assertEquals(4, back.board.preferences.corners)
         assertEquals(false, back.board.preferences.kiosk)

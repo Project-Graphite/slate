@@ -1,4 +1,4 @@
-use super::{LINGER, SHARE, State, UNSHARE, Window, http, pc};
+use super::{LINGER, SHARE, State, UNSHARE, http, pc};
 use crate::server::{Server, hex, random};
 use crate::tray;
 use serde_json::{Value, json};
@@ -250,8 +250,8 @@ fn handle(server: &Server, number: u64, mut socket: TcpStream) -> io::Result<()>
                         if path == "/pc" {
                             pc::act(server, &body)
                         } else {
-                            server.window.edit(
-                                &server.hub,
+                            server.boards.window(
+                                server,
                                 body["device"].as_str().unwrap_or_default(),
                                 &body["op"],
                             )
@@ -326,7 +326,7 @@ fn send_changes(server: &Server, number: u64, socket: &mut TcpStream) -> io::Res
             event("pc", &pc::state(server).to_string());
         }
         if seen[1] != Some(now[1]) {
-            event("desk", &desks(server, window).to_string());
+            event("desk", &desks(server).to_string());
         }
         if seen[2] != Some(now[2])
             && let Some(picture) = picture
@@ -341,10 +341,10 @@ fn send_changes(server: &Server, number: u64, socket: &mut TcpStream) -> io::Res
     }
 }
 
-fn desks(server: &Server, window: &Window) -> Value {
+fn desks(server: &Server) -> Value {
     let connected = server.hub.devices();
     let devices = server.config.read(|settings| settings.devices.clone());
-    let state = window.state.lock().unwrap();
+    let layouts = server.boards.layouts();
     devices
         .iter()
         .map(|device| {
@@ -352,7 +352,16 @@ fn desks(server: &Server, window: &Window) -> Value {
                 "id": device.id,
                 "name": device.name,
                 "live": connected.contains(&device.id),
-                "desk": state.desks.get(&device.id),
+                "desk": server.boards.document(server, &device.id),
+                "others": layouts
+                    .iter()
+                    .filter(|(id, _)| *id != device.id)
+                    .map(|(id, name)| {
+                        let paired = devices.iter().find(|known| known.id == *id);
+                        let name = paired.map_or_else(|| format!("{name} (forgotten)"), |known| known.name.clone());
+                        json!([id, name])
+                    })
+                    .collect::<Vec<_>>(),
             })
         })
         .collect()
