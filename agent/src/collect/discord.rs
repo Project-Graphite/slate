@@ -222,6 +222,7 @@ pub struct Discord {
     live: Mutex<Live>,
     link: Mutex<Option<Arc<Rpc>>>,
     asked: AtomicBool,
+    peeked: AtomicBool,
     kept: AtomicBool,
     changed: AtomicU64,
     talking: Mutex<()>,
@@ -239,6 +240,7 @@ impl Discord {
             }),
             link: Mutex::new(None),
             asked: AtomicBool::new(false),
+            peeked: AtomicBool::new(false),
             kept: AtomicBool::new(false),
             changed: AtomicU64::new(0),
             talking: Mutex::new(()),
@@ -286,8 +288,9 @@ impl Discord {
         let mut failures = 0u64;
         loop {
             self.hub.wait_for("discord", Duration::MAX, |watched| {
-                watched || self.asked.load(Ordering::SeqCst)
+                watched || self.asked.load(Ordering::SeqCst) || self.peeked.load(Ordering::SeqCst)
             });
+            self.peeked.store(false, Ordering::SeqCst);
             let version = self.changed.load(Ordering::SeqCst);
             let asked = self.asked.swap(false, Ordering::SeqCst);
             let Some(app) = saved() else {
@@ -356,7 +359,9 @@ impl Discord {
             }
         });
         self.hub.wait_for("discord", Duration::MAX, |_| {
-            self.changed.load(Ordering::SeqCst) != version || self.asked.load(Ordering::SeqCst)
+            self.changed.load(Ordering::SeqCst) != version
+                || self.asked.load(Ordering::SeqCst)
+                || self.peeked.load(Ordering::SeqCst)
         });
     }
 
@@ -1051,8 +1056,30 @@ impl Discord {
         Ok(said)
     }
 
+    fn choices(&self) -> Value {
+        if self.status() != "ready" && set_up() == Some(true) {
+            self.update(|live| live.status = "connecting");
+            self.peeked.store(true, Ordering::SeqCst);
+            self.hub.poke("discord");
+            until(CONFIRM, || self.status() != "connecting");
+        }
+        let (mut rooms, recent) = self.config.read(|settings| {
+            (
+                settings.discord_favourites.clone(),
+                settings.discord_recent.clone(),
+            )
+        });
+        let new = recent
+            .into_iter()
+            .filter(|room| rooms.iter().all(|known| known.id != room.id))
+            .collect::<Vec<_>>();
+        rooms.extend(new);
+        json!({"rooms": rooms, "sounds": self.live.lock().unwrap().sounds})
+    }
+
     pub fn browse(&self, message: &Value) -> Result<Value, String> {
         match message["act"].as_str().unwrap_or_default() {
+            "browse.keys" => Ok(self.choices()),
             "browse.windows" => Ok(windows()),
             "browse.server" => {
                 let server = message["server"]

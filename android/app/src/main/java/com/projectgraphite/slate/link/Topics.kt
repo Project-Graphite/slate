@@ -42,14 +42,16 @@ class Topics {
     val lattice = Topic("lattice", Lattice.serializer())
     val plans = Topic("quotas", ListSerializer(Plan.serializer()))
     val capture = Topic("capture", Capture.serializer())
+    val discord = Topic("discord", Discord.serializer())
+    val discordLists = Topic("discordlist", DiscordLists.serializer())
     val weather = Topic("weather", Weather.serializer())
     val calendar = Topic("calendar", StrataCalendar.serializer())
 
-    private val all = listOf(pc, stats, drives, processes, media, art, sound, peaks, sonar, batteries, agents, lattice, plans, weather, calendar, capture).associateBy { it.key }
+    private val all = listOf(pc, stats, drives, processes, media, art, sound, peaks, sonar, batteries, agents, lattice, plans, weather, calendar, capture, discord, discordLists).associateBy { it.key }
 
     internal fun accept(key: String, element: JsonElement) {
         all[key]?.accept(element)
     }
 
-    internal fun clear() = listOf(stats, processes, media, art, sound, peaks, sonar, agents, lattice, capture).forEach { it.clear() }
+    internal fun clear() = listOf(stats, processes, media, art, sound, peaks, sonar, agents, lattice, capture, discord, discordLists).forEach { it.clear() }
 }

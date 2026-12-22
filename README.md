@@ -36,6 +36,7 @@ To add another tablet later, choose **Pair a tablet** from the tray icon first. 
 | Windows mixer | A fader, mute and live meter per app, and the default devices. It scrolls sideways when the apps do not fit |
 | Sonar mixer, Sonar routing | SteelSeries Sonar's channels, output, microphone and voice preset |
 | Keys | Apps, hotkeys, web links, media, mutes, recording, lock, displays off, sleep and your own commands. A key lights up while what it controls is on |
+| Discord | Your call with who is speaking, mute, deafen and leave, and your channels to join. Behind it: servers, people's volume, the soundboard, voice settings, notifications and screen sharing |
 | Batteries | Every wireless device, lowest first, with a warning on every page when one runs low |
 | Agents | Approvals from Beacon, and every Claude Code, Codex and Antigravity session from Lattice. Open or continue one on the PC, or start a new one |
 | Plan limits, Tokens | How much of each plan is used, and tokens per day, agent and model |
@@ -73,6 +74,20 @@ A tablet can only start commands that you list on the PC. Choose **Open the sett
 ```
 
 They appear under **Action** when you add a key.
+
+### Discord
+
+Slate talks to the Discord app on the PC, with an application of your own. Choose **Use the app you made for PhoneBox**, on the tablet or in the tray menu, or make one:
+
+1. Create an application in the [Discord developer portal](https://discord.com/developers/applications).
+2. Under **OAuth2**, add the redirect `http://127.0.0.1` and save.
+3. Copy the client ID, a space and the client secret, then choose **Connect Discord** from the tray icon.
+
+Discord asks once. Press **Authorize**. Windows Credential Manager keeps the application and the sign-in, and the tablet never sees them. If you refuse, Slate does not ask again until you disconnect and connect anew.
+
+**Push to talk** opens your mic for as long as the button or key is held and then puts your mute and input mode back. Keys can also join a channel or play a soundboard sound.
+
+Discord lets one program at a time change voice settings, and undoes the changes when that program disconnects. So turn Discord off in PhoneBox if it still runs, and expect Slate to stay connected after it has changed one.
 
 ### Recording
 
