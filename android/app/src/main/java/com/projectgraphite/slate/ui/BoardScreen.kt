@@ -129,6 +129,7 @@ private fun BoardScreen(board: Board, state: LinkState, power: Power, dimmed: Bo
     CompositionLocalProvider(LocalSheets provides sheets, LocalGoTo provides goTo) {
         RuleDriver(board, board.pages[pager.currentPage.coerceAtMost(board.pages.lastIndex)].id, editing, goTo)
         Column(Modifier.fillMaxSize().offset(shift.first.dp, shift.second.dp).padding(start = 14.dp, end = 14.dp, top = 14.dp)) {
+            SoundSigns()
             Box(Modifier.weight(1f).then(desk.tracked)) {
                 val page = board.pages[pager.currentPage.coerceAtMost(board.pages.lastIndex)]
                 if (editing) PageEditor(page)

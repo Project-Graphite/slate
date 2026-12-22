@@ -86,12 +86,12 @@ enum class Kind(
     CONSOLE(Group.SOUND, "mixer", "Voicemeeter", "Strips and buses of Voicemeeter", 7, 5, 3, 2),
     ON_AIR(Group.SOUND, "camera", "On air", "Lights up while you are heard, seen, recorded or live", 3, 2, 2, 1),
 
-    PLEX(Group.SOUND, "play", "Plex", "What plays, what comes next and your playlists", 5, 5, 3, 2),
-    JELLYFIN(Group.SOUND, "play", "Jellyfin", "Playing now, continue watching and what is new", 5, 5, 3, 2),
-    PHOTOS(Group.PERSONAL, "image", "Photo frame", "Pictures from a folder on the PC or Immich", 5, 4, 2, 2),
-    CAMERA(Group.HOME, "camera", "Camera", "A live picture from an IP camera or a PC screen", 5, 4, 2, 2),
-    LISTEN(Group.SOUND, "headphones", "Listen", "The PC sound, on this tablet", 3, 3, 2, 1),
-    TABLET_MIC(Group.SOUND, "mic", "Tablet microphone", "This tablet as a microphone for the PC", 3, 3, 2, 1),
+    PLEX(Group.SOUND, "play", "Plex", "What plays, what comes next and your playlists", 5, 5, 3, 2, listOf(SERVER_PLAYER, SERVER_LISTS)),
+    JELLYFIN(Group.SOUND, "play", "Jellyfin", "Playing now, continue watching and what is new", 5, 5, 3, 2, listOf(SERVER_PLAYER, SERVER_LISTS)),
+    PHOTOS(Group.PERSONAL, "image", "Photo frame", "Pictures from a folder on the PC or Immich", 5, 4, 2, 2, listOf(PHOTO_INTERVAL, PHOTO_FIT, PHOTO_ORDER)),
+    CAMERA(Group.HOME, "camera", "Camera", "A live picture from an IP camera or a PC screen", 5, 4, 2, 2, listOf(CAMERA_NAME, CAMERA_RATE)),
+    LISTEN(Group.SOUND, "headphones", "Listen", "The PC sound, on this tablet", 3, 3, 2, 1, listOf(LISTEN_PC)),
+    TABLET_MIC(Group.SOUND, "mic", "Tablet microphone", "This tablet as a microphone for the PC", 3, 3, 2, 1, listOf(MIC_GAIN, MIC_DELAY)),
     TABLET_MUSIC(Group.SOUND, "music", "Music on this tablet", "What this tablet plays, and its queue", 5, 4, 3, 2),
 
     STOCKS(Group.WEB, "dashboard", "Stocks", "Your list, with today's line", 4, 4, 2, 2),

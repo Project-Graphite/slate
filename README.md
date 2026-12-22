@@ -61,6 +61,11 @@ The window is a Microsoft Edge app window on a page that Slate serves to this PC
 | Clipboard | The PC's copied text or picture, copy from the tablet, and saved snippets. What password managers copy is never shown |
 | Games | Installed Steam games and the NVIDIA app's library with covers, search and launch, and what is running |
 | Weather | Current weather, sunrise, sunset and rain, with hours, days, air quality and saved places behind it |
+| Plex, Jellyfin | What plays where, with position, controls, volume, audio and subtitle tracks and the queue, and continue watching, new items and the libraries to start on a chosen player |
+| Photo frame | Pictures from folders on the PC or an Immich album, shrunk on the PC before they are sent |
+| Camera | An IP camera over RTSP, MJPEG or snapshots, with ONVIF pan, tilt and zoom, or a PC screen or window you allow |
+| Listen, Tablet microphone | The PC's sound on the tablet, and the tablet as the PC's microphone through a virtual audio cable |
+| Music on this tablet | What the tablet itself plays, with controls, position, queue and volume |
 | Clock, World clock, Timer, Note | Kept on the tablet. World clock compares hours across cities |
 
 Tap a widget to open what is behind it. Tap the pencil to edit a page, or hold a page's bubble in the dock to rename it and choose its icon. Drag a widget to move it, drop it on another to swap them, and pull its corner to resize it.
@@ -74,6 +79,8 @@ Slate reads Bluetooth devices that report a level to Windows, Razer wireless mic
 ### Spotify and lyrics
 
 Spotify control beyond play, pause and skip goes through Stagehand on the same PC. A Stagehand without it still shows the next songs and likes the current one; what it cannot do is not shown.
+
+Without Stagehand, set up Spotify under Services in the PC window with the client ID of your own app from the Spotify developer dashboard. Slate then uses the Spotify Web API for volume, like, playlists, queue and search, signs in with PKCE and keeps the token in Windows Credential Manager. Spotify allows some of these only with Premium.
 
 Lyrics come from [LRCLIB](https://lrclib.net). The PC asks only while a tablet shows lyrics, sends the song's title, artist, album and length, and names itself `Slate`, nothing else.
 
@@ -163,6 +170,14 @@ The PC only reads what a tablet is showing. With no tablet connected, nothing is
 When nobody touches the tablet it switches to an always-on display: a large clock with the date, the weather, the next event, what is playing, a running timer, agents that wait for you and low batteries. It redraws about once a minute, moves a little to spare the screen, and comes sooner when the PC is locked. The moon button shows it right away, and a touch brings the page back. Settings has its delay and brightness, or the dimmed page instead.
 
 When an action fails, `slate.log` in the settings folder keeps the reason too.
+
+## Sound and pictures on the tablet
+
+Listening and the tablet microphone use a second connection to the PC that pairs and encrypts like the first, and they stop when Slate leaves the screen. The PC sound is heard only after **Let tablets hear this PC** is on under Tablet sound in the PC window. Windows has no virtual microphone, so the microphone plays into the output you choose there, usually the input of a virtual audio cable.
+
+**Music on this tablet** needs Android's notification access, which is how Android shows media players. Slate reads the players and no notifications.
+
+A camera's address and login stay on the PC, except for an RTSP camera when no ffmpeg is found: then the tablet plays the stream itself and is given the address with the login.
 
 ## Security
 

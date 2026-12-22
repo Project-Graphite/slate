@@ -96,6 +96,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        slate.tabletSound.stop()
         slate.link.stop()
         super.onStop()
     }

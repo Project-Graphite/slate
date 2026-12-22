@@ -38,7 +38,11 @@ import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import java.io.BufferedReader
+import java.io.ByteArrayOutputStream
+import java.io.Closeable
 import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
 import java.net.InetSocketAddress
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.LinkedBlockingQueue
@@ -61,6 +65,12 @@ sealed interface PairState {
 }
 
 class ActionFailed(message: String) : Exception(message)
+
+class Streamed(private val socket: SSLSocket, val say: String) : Closeable {
+    val input: InputStream = socket.inputStream
+    val output: OutputStream = socket.outputStream
+    override fun close() = socket.close()
+}
 
 class Link(context: Context, private val scope: CoroutineScope) {
     val topics = Topics()
@@ -154,6 +164,35 @@ class Link(context: Context, private val scope: CoroutineScope) {
             return withTimeoutOrNull(15_000) { answer.await() } ?: throw ActionFailed("The PC did not answer")
         } finally {
             waiting.remove(id)
+        }
+    }
+
+    suspend fun stream(of: String, build: JsonObjectBuilder.() -> Unit = {}): Streamed {
+        val pc = trust.load() ?: throw ActionFailed("The PC is not connected")
+        val socket = connect(pc.host, pc.port, Pin(pc.fingerprint))
+        try {
+            return withContext(Dispatchers.IO) {
+                val hello = buildJsonObject {
+                    build()
+                    put("t", "stream")
+                    put("of", of)
+                    put("v", PROTOCOL)
+                    put("device", trust.deviceId)
+                    put("token", pc.token)
+                }
+                socket.outputStream.write("$hello\n".toByteArray())
+                val line = ByteArrayOutputStream()
+                generateSequence { socket.inputStream.read().takeIf { it >= 0 } ?: throw IOException("The PC closed the connection") }
+                    .takeWhile { it != '\n'.code }
+                    .forEach(line::write)
+                val reply = wire.parseToJsonElement(line.toString()).jsonObject
+                val say = reply["say"]?.jsonPrimitive?.contentOrNull ?: "The PC refused"
+                if (reply["ok"]?.jsonPrimitive?.booleanOrNull != true) throw ActionFailed(say)
+                Streamed(socket, say)
+            }
+        } catch (error: Exception) {
+            socket.close()
+            throw error
         }
     }
 
