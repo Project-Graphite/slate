@@ -85,6 +85,8 @@ object Icons {
 
     val names: List<String> = paths.keys.toList()
 
+    fun path(name: String) = paths.getValue(name)
+
     operator fun get(name: String): ImageVector = drawn.getOrPut(name) {
         ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
             .addPath(

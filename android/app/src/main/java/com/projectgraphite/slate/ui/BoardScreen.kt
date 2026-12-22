@@ -90,7 +90,9 @@ private fun BoardScreen(board: Board, state: LinkState, power: Power, dimmed: Bo
     val pager = rememberPagerState { board.pages.size }
     var editing by rememberSaveable { mutableStateOf(false) }
     val sheets = remember { Sheets() }
-    val aod = dimmed && board.preferences.aod && sheets.stack.isEmpty() && !editing
+    val sharing by slate.link.sharing.collectAsStateWithLifecycle()
+    val desk = remember { Desk() }
+    val aod = dimmed && board.preferences.aod && sheets.stack.isEmpty() && !editing && !sharing
     val slow = dimmed || when (board.preferences.pace) {
         Pace.AUTO -> !power.plugged
         Pace.FAST -> false
@@ -113,6 +115,7 @@ private fun BoardScreen(board: Board, state: LinkState, power: Power, dimmed: Bo
     }
     val shift = drift[(rememberTick(60_000) / 60_000 % drift.size).toInt()]
 
+    DeskShare(desk, board, board.pages[pager.currentPage.coerceAtMost(board.pages.lastIndex)].id, goTo)
     if (aod) return AlwaysOnDisplay(board.preferences, state is LinkState.Connected, power, shift)
     val turns = when (board.preferences.longText) {
         LongText.SCROLL -> if (slow) 1 else Int.MAX_VALUE
@@ -121,7 +124,7 @@ private fun BoardScreen(board: Board, state: LinkState, power: Power, dimmed: Bo
     }
     CompositionLocalProvider(LocalSheets provides sheets, LocalGoTo provides goTo) {
         Column(Modifier.fillMaxSize().offset(shift.first.dp, shift.second.dp).padding(start = 14.dp, end = 14.dp, top = 14.dp)) {
-            Box(Modifier.weight(1f)) {
+            Box(Modifier.weight(1f).then(desk.tracked)) {
                 val page = board.pages[pager.currentPage.coerceAtMost(board.pages.lastIndex)]
                 if (editing) PageEditor(page)
                 else HorizontalPager(

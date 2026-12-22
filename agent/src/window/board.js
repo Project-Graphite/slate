@@ -85,6 +85,7 @@ export function board() {
       h("button", { class: "quiet", "data-key": "undo", disabled: !live || !desk.undo, onclick: () => send({ op: "undo" }, "Undone") }, "Undo"),
       h("button", { class: "quiet", "data-key": "export", disabled: !live, onclick: download }, "Export"),
       h("button", { class: "quiet", "data-key": "import", disabled: !live, onclick: () => file.click() }, "Import"),
+      h("button", { class: "quiet", "data-key": "reset", title: "Bring back the first layout", disabled: !live, onclick: () => send({ op: "reset" }, "The first layout is back. Undo brings yours back") }, "Reset"),
       file,
     );
   }
@@ -229,6 +230,7 @@ export function board() {
         h("button", { class: "quiet icon", "data-key": "page left", title: "Move this page left", "aria-label": "Move this page left", disabled: !live || index <= 0, onclick: () => move(-1) }, glyph(desk.icons.back)),
         h("button", { class: "quiet icon", "data-key": "page right", title: "Move this page right", "aria-label": "Move this page right", disabled: !live || index >= desk.pages.length - 1, onclick: () => move(1) }, glyph(desk.icons.forward)),
         h("button", { class: "quiet icon", "data-key": "page add", title: "Add a page", "aria-label": "Add a page", disabled: !live, onclick: () => send({ op: "page.add", after: page, name: `Page ${desk.pages.length + 1}` }, "Page added") }, glyph(desk.icons.plus)),
+        h("button", { class: "quiet icon", "data-key": "page copy", title: "Duplicate this page", "aria-label": "Duplicate this page", disabled: !live, onclick: () => send({ op: "page.duplicate", page }, "Page duplicated") }, glyph(desk.icons.copy)),
         h("button", { class: "quiet icon", "data-key": "page delete", title: "Delete this page", "aria-label": "Delete this page", disabled: !live || desk.pages.length < 2, onclick: () => send({ op: "page.delete", page }, "Page deleted. Undo brings it back") }, glyph(desk.icons.trash)),
       ),
     );
