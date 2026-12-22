@@ -322,7 +322,7 @@ export function pad() {
 
   function draw() {
     if (!state) return;
-    const off = (feature) => store.pc.features.some((known) => known.id === feature && !known.on);
+    const off = (feature) => store.pc.mods.some((known) => known.id === feature && !known.on);
     const kept = state.timers;
     redraw(
       element,
