@@ -44,8 +44,17 @@ class Topics {
     val lattice = Topic("lattice", Lattice.serializer())
     val plans = Topic("quotas", ListSerializer(Plan.serializer()))
     val capture = Topic("capture", Capture.serializer())
+    val discord = Topic("discord", Discord.serializer())
+    val discordLists = Topic("discordlist", DiscordLists.serializer())
     val weather = Topic("weather", Weather.serializer())
     val calendar = Topic("calendar", StrataCalendar.serializer())
+    val cores = Topic("cores", Cores.serializer())
+    val graphics = Topic("graphics", Graphics.serializer())
+    val memory = Topic("memory", Memory.serializer())
+    val adapters = Topic("adapters", Adapters.serializer())
+    val health = Topic("health", Health.serializer())
+    val startup = Topic("startup", ListSerializer(StartupApp.serializer()))
+    val machine = Topic("machine", Machine.serializer())
 
     val openWindows = Topic("windows", OpenWindows.serializer())
     val docker = Topic("docker", Docker.serializer())
@@ -57,11 +66,11 @@ class Topics {
     val games = Topic("games", Games.serializer())
     val dockerStats = Topic("dockerstats", MapSerializer(String.serializer(), ContainerUse.serializer()))
 
-    private val all = listOf(pc, stats, drives, processes, media, art, sound, peaks, sonar, batteries, agents, lattice, plans, weather, calendar, capture, openWindows, docker, dockerStats, github, monitors, network, privacy, clipboard, games).associateBy { it.key }
+    private val all = listOf(cores, graphics, memory, adapters, health, startup, machine, pc, stats, drives, processes, media, art, sound, peaks, sonar, batteries, agents, lattice, plans, weather, calendar, capture, discord, discordLists, openWindows, docker, dockerStats, github, monitors, network, privacy, clipboard, games).associateBy { it.key }
 
     internal fun accept(key: String, element: JsonElement) {
         all[key]?.accept(element)
     }
 
-    internal fun clear() = listOf(stats, processes, media, art, sound, peaks, sonar, agents, lattice, capture, openWindows, docker, dockerStats, github, monitors, network, privacy, clipboard, games).forEach { it.clear() }
+    internal fun clear() = listOf(cores, graphics, memory, adapters, stats, processes, media, art, sound, peaks, sonar, agents, lattice, capture, discord, discordLists, openWindows, docker, dockerStats, github, monitors, network, privacy, clipboard, games).forEach { it.clear() }
 }

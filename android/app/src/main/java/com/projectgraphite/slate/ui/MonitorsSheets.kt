@@ -8,13 +8,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
-import com.projectgraphite.slate.link.Topics
 import com.projectgraphite.slate.link.shared
 import com.projectgraphite.slate.widgets.MonitorLevel
 import kotlinx.serialization.json.put
 
 class MonitorsSheet : Sheet("Monitors") {
-    override fun topics(topics: Topics) = listOf(topics.monitors)
+    override val topics = listOf("monitors")
 
     @Composable
     override fun ColumnScope.Content() {

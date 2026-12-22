@@ -22,6 +22,7 @@ windows = { version = "0.62.2", features = [
     "Foundation_Collections",
     "Media",
     "Media_Control",
+    "Networking_Connectivity",
     "Storage_Streams",
     "Wdk_System_SystemInformation",
     "Win32_Devices_DeviceAndDriverInstallation",
@@ -69,6 +70,9 @@ windows = { version = "0.62.2", features = [
     "Win32_UI_Shell_PropertiesSystem",
     "Win32_UI_WindowsAndMessaging",
 ] }
+
+[dev-dependencies]
+windows = { version = "0.62.2", features = ["Win32_System_Pipes"] }
 
 [build-dependencies]
 winresource = "0.1.34"

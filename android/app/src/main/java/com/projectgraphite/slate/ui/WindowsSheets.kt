@@ -11,13 +11,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
-import com.projectgraphite.slate.link.Topics
 import com.projectgraphite.slate.widgets.WindowRow
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.put
 
 class WindowsSheet : Sheet("Open windows") {
-    override fun topics(topics: Topics) = listOf(topics.openWindows)
+    override val topics = listOf("windows")
 
     @Composable
     override fun ColumnScope.Content() {
@@ -35,7 +34,7 @@ class WindowsSheet : Sheet("Open windows") {
 }
 
 class WindowSheet(private val window: Long, app: String) : Sheet(app) {
-    override fun topics(topics: Topics) = listOf(topics.openWindows)
+    override val topics = listOf("windows")
 
     @Composable
     override fun ColumnScope.Content() {

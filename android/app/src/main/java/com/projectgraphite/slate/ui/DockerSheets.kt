@@ -31,7 +31,6 @@ import com.projectgraphite.slate.link.ComposeProject
 import com.projectgraphite.slate.link.Container
 import com.projectgraphite.slate.link.ContainerLogs
 import com.projectgraphite.slate.link.ContainerUse
-import com.projectgraphite.slate.link.Topics
 import com.projectgraphite.slate.link.wire
 import com.projectgraphite.slate.widgets.StateDot
 import com.projectgraphite.slate.widgets.stateText
@@ -44,7 +43,7 @@ fun usageText(use: ContainerUse): String {
 }
 
 class DockerSheet : Sheet("Docker", wide = true) {
-    override fun topics(topics: Topics) = listOf(topics.docker, topics.dockerStats)
+    override val topics = listOf("docker", "dockerstats")
 
     @Composable
     override fun ColumnScope.Content() {
@@ -101,7 +100,7 @@ private fun ContainerRow(container: Container, use: ContainerUse?) {
 }
 
 class ContainerSheet(private val id: String, name: String) : Sheet(name) {
-    override fun topics(topics: Topics) = listOf(topics.docker, topics.dockerStats)
+    override val topics = listOf("docker", "dockerstats")
 
     @Composable
     override fun ColumnScope.Content() {

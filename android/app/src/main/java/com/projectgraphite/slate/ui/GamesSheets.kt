@@ -22,8 +22,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.board.GAME_ORDER
 import com.projectgraphite.slate.board.GAME_SOURCE
-import com.projectgraphite.slate.link.Topic
-import com.projectgraphite.slate.link.Topics
 import com.projectgraphite.slate.widgets.Cover
 import com.projectgraphite.slate.widgets.ago
 import com.projectgraphite.slate.widgets.arranged
@@ -36,7 +34,7 @@ class GamesSheet(private val firstOrder: String, private val firstSource: String
     private var order by mutableStateOf(firstOrder)
     private var source by mutableStateOf(firstSource)
 
-    override fun topics(topics: Topics): List<Topic<*>> = listOf(topics.games)
+    override val topics = listOf("games")
 
     @Composable
     override fun ColumnScope.Content() {
@@ -66,7 +64,7 @@ class GamesSheet(private val firstOrder: String, private val firstSource: String
 }
 
 class GameSheet(private val id: String, name: String) : Sheet(name) {
-    override fun topics(topics: Topics): List<Topic<*>> = listOf(topics.games)
+    override val topics = listOf("games")
 
     @Composable
     override fun ColumnScope.Content() {

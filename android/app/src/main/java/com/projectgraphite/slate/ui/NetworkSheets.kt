@@ -23,8 +23,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
-import com.projectgraphite.slate.link.Topic
-import com.projectgraphite.slate.link.Topics
 import com.projectgraphite.slate.widgets.PingGraph
 import com.projectgraphite.slate.widgets.linkSpeed
 import com.projectgraphite.slate.widgets.reading
@@ -44,7 +42,7 @@ private fun Fact(name: String, value: String) = Row(Modifier.fillMaxWidth(), Arr
 }
 
 class NetworkSheet : Sheet("Network", wide = true) {
-    override fun topics(topics: Topics): List<Topic<*>> = listOf(topics.network)
+    override val topics = listOf("network")
 
     @Composable
     override fun ColumnScope.Content() {
@@ -90,20 +88,20 @@ class NetworkSheet : Sheet("Network", wide = true) {
         Heading("Wake a device")
         known.wake.forEach { device ->
             Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                Column(Modifier.weight(1f).clickable { sheets.open(DeviceSheet(device.mac)) }.padding(vertical = 6.dp)) {
+                Column(Modifier.weight(1f).clickable { sheets.open(WakeDeviceSheet(device.mac)) }.padding(vertical = 6.dp)) {
                     Line(device.name)
                     Line(device.mac, style = Type.small, color = palette.muted)
                 }
                 TextButton("Wake", icon = "power", strong = true) { slate.act("network.wake") { put("mac", device.mac) } }
-                GlyphButton("edit", "Change ${device.name}") { sheets.open(DeviceSheet(device.mac)) }
+                GlyphButton("edit", "Change ${device.name}") { sheets.open(WakeDeviceSheet(device.mac)) }
             }
         }
-        TextButton("Add a device", Modifier.fillMaxWidth(), "plus") { sheets.open(DeviceSheet()) }
+        TextButton("Add a device", Modifier.fillMaxWidth(), "plus") { sheets.open(WakeDeviceSheet()) }
     }
 }
 
 class TargetSheet(private val name: String) : Sheet("Watched host") {
-    override fun topics(topics: Topics): List<Topic<*>> = listOf(topics.network)
+    override val topics = listOf("network")
 
     @Composable
     override fun ColumnScope.Content() {
@@ -126,8 +124,8 @@ class TargetSheet(private val name: String) : Sheet("Watched host") {
     }
 }
 
-class DeviceSheet(private val mac: String? = null) : Sheet(if (mac == null) "Add a device" else "Device") {
-    override fun topics(topics: Topics): List<Topic<*>> = listOf(topics.network)
+class WakeDeviceSheet(private val mac: String? = null) : Sheet(if (mac == null) "Add a device" else "Device") {
+    override val topics = listOf("network")
 
     @Composable
     override fun ColumnScope.Content() {

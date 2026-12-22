@@ -77,7 +77,7 @@ class MainActivity : ComponentActivity() {
                 repeatOnLifecycle(Lifecycle.State.RESUMED) {
                     do {
                         if (hasWindowFocus()) slate.kiosk.apply(this@MainActivity, preferences.kiosk)
-                        delay(2_000)
+                        delay(1_000)
                     } while (preferences.kiosk)
                 }
             }

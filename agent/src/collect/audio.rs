@@ -1,16 +1,19 @@
+use crate::collect::policy::Policy;
 use crate::hub::Hub;
 use serde_json::{Value, json};
 use std::cell::Cell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::c_void;
+use std::sync::Mutex;
 use std::time::Duration;
 use windows::Win32::Devices::Properties::DEVPKEY_Device_FriendlyName;
 use windows::Win32::Foundation::{CloseHandle, PROPERTYKEY};
 use windows::Win32::Media::Audio::Endpoints::{IAudioEndpointVolume, IAudioMeterInformation};
 use windows::Win32::Media::Audio::{
-    AudioSessionStateExpired, DEVICE_STATE_ACTIVE, EDataFlow, IAudioSessionControl2,
-    IAudioSessionManager2, IMMDevice, IMMDeviceEnumerator, ISimpleAudioVolume, MMDeviceEnumerator,
-    eCapture, eCommunications, eConsole, eMultimedia, eRender,
+    AudioSessionStateActive, AudioSessionStateExpired, DEVICE_STATE_ACTIVE, EDataFlow,
+    IAudioSessionControl2, IAudioSessionManager2, IMMDevice, IMMDeviceEnumerator,
+    ISimpleAudioVolume, MMDeviceEnumerator, eCapture, eCommunications, eConsole, eMultimedia,
+    eRender,
 };
 use windows::Win32::System::Com::{
     CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree, STGM_READ,
@@ -25,6 +28,14 @@ use windows::core::{
 const POLICY_CLIENT: GUID = GUID::from_u128(0x870af99c_171d_4f9e_af0d_e63df40c2bc9);
 const POLICY: GUID = GUID::from_u128(0xf8679f50_850a_41cf_9c72_430f290290c8);
 const SYSTEM_SOUNDS: &str = "System sounds";
+const PLUMBING: [&str; 2] = [r"\SteelSeriesSonar.exe", r"\audiodg.exe"];
+
+static SOLO: Mutex<Option<Solo>> = Mutex::new(None);
+
+struct Solo {
+    app: String,
+    before: Vec<(String, bool)>,
+}
 
 #[repr(C)]
 struct PolicyVtbl {
@@ -36,8 +47,16 @@ struct PolicyVtbl {
 struct AppSession {
     name: String,
     path: String,
+    process: u32,
+    active: bool,
     volume: ISimpleAudioVolume,
     meter: Option<IAudioMeterInformation>,
+}
+
+struct Meters {
+    output: IAudioMeterInformation,
+    input: Option<IAudioMeterInformation>,
+    apps: Vec<(String, IAudioMeterInformation)>,
 }
 
 pub fn prepare() {
@@ -61,7 +80,12 @@ pub fn run_peaks(hub: &Hub) -> ! {
     prepare();
     loop {
         let interval = hub.wait_watched("peaks");
-        let Ok((output, apps)) = meters() else {
+        let Ok(Meters {
+            output,
+            input,
+            apps,
+        }) = meters()
+        else {
             hub.rest("peaks", Duration::from_secs(2));
             continue;
         };
@@ -77,25 +101,25 @@ pub fn run_peaks(hub: &Hub) -> ! {
                 let level = levels.entry(name).or_default();
                 *level = peak(meter).max(*level);
             }
-            hub.publish("peaks", &json!({"output": peak(&output), "apps": levels}));
+            hub.publish(
+                "peaks",
+                &json!({"output": peak(&output), "input": input.as_ref().map(peak), "apps": levels}),
+            );
             hub.rest("peaks", interval.max(Duration::from_millis(66)));
         }
     }
 }
 
-fn meters() -> Result<(
-    IAudioMeterInformation,
-    Vec<(String, IAudioMeterInformation)>,
-)> {
-    let device = default_device(eRender)?;
-    let output = unsafe { device.Activate(CLSCTX_ALL, None)? };
-    Ok((
-        output,
-        sessions(&device)?
+fn meters() -> Result<Meters> {
+    let meter = |flow| unsafe { default_device(flow)?.Activate(CLSCTX_ALL, None) };
+    Ok(Meters {
+        output: meter(eRender)?,
+        input: meter(eCapture).ok(),
+        apps: all_sessions()?
             .into_iter()
             .filter_map(|session| Some((session.name, session.meter?)))
             .collect(),
-    ))
+    })
 }
 
 fn enumerator() -> Result<IMMDeviceEnumerator> {
@@ -118,21 +142,27 @@ fn take(text: PWSTR) -> String {
     }
 }
 
-fn devices(flow: EDataFlow) -> Result<Vec<Value>> {
+fn endpoints(flow: EDataFlow) -> Result<Vec<IMMDevice>> {
     unsafe {
         let list = enumerator()?.EnumAudioEndpoints(flow, DEVICE_STATE_ACTIVE)?;
-        let key = PROPERTYKEY {
-            fmtid: DEVPKEY_Device_FriendlyName.fmtid,
-            pid: DEVPKEY_Device_FriendlyName.pid,
-        };
         (0..list.GetCount()?)
-            .map(|index| {
-                let device = list.Item(index)?;
-                let name = device.OpenPropertyStore(STGM_READ)?.GetValue(&key)?;
-                Ok(json!({"id": take(device.GetId()?), "name": name.to_string()}))
-            })
+            .map(|index| list.Item(index))
             .collect()
     }
+}
+
+fn devices(flow: EDataFlow) -> Result<Vec<Value>> {
+    let key = PROPERTYKEY {
+        fmtid: DEVPKEY_Device_FriendlyName.fmtid,
+        pid: DEVPKEY_Device_FriendlyName.pid,
+    };
+    endpoints(flow)?
+        .into_iter()
+        .map(|device| unsafe {
+            let name = device.OpenPropertyStore(STGM_READ)?.GetValue(&key)?;
+            Ok(json!({"id": take(device.GetId()?), "name": name.to_string()}))
+        })
+        .collect()
 }
 
 fn side(flow: EDataFlow) -> Option<Value> {
@@ -163,14 +193,17 @@ fn sessions(device: &IMMDevice) -> Result<Vec<AppSession>> {
         let mut found = Vec::new();
         for index in 0..list.GetCount()? {
             let session = list.GetSession(index)?;
-            if session.GetState()? == AudioSessionStateExpired {
+            let state = session.GetState()?;
+            if state == AudioSessionStateExpired {
                 continue;
             }
             let control: IAudioSessionControl2 = session.cast()?;
+            let process = control.GetProcessId().unwrap_or_default();
             let (name, path) = if control.IsSystemSoundsSession() == HRESULT(0) {
                 (SYSTEM_SOUNDS.to_owned(), String::new())
             } else {
-                match process_path(control.GetProcessId().unwrap_or_default()) {
+                match process_path(process) {
+                    Some(path) if PLUMBING.iter().any(|engine| path.ends_with(engine)) => continue,
                     Some(path) => (crate::apps::title(&path), path),
                     None => continue,
                 }
@@ -178,12 +211,23 @@ fn sessions(device: &IMMDevice) -> Result<Vec<AppSession>> {
             found.push(AppSession {
                 name,
                 path,
+                process,
+                active: state == AudioSessionStateActive,
                 volume: session.cast()?,
                 meter: session.cast().ok(),
             });
         }
         Ok(found)
     }
+}
+
+fn all_sessions() -> Result<Vec<AppSession>> {
+    let mut found = Vec::new();
+    for device in endpoints(eRender)? {
+        found.extend(sessions(&device)?);
+    }
+    found.sort_by_key(|session| !session.active);
+    Ok(found)
 }
 
 pub fn process_path(id: u32) -> Option<String> {
@@ -204,25 +248,34 @@ pub fn process_path(id: u32) -> Option<String> {
 }
 
 fn state() -> Result<Value> {
+    let policy = Policy::new().ok();
     let mut apps = BTreeMap::<String, Value>::new();
-    if let Ok(device) = default_device(eRender) {
-        for session in sessions(&device)? {
-            let (volume, muted) = unsafe {
-                (
-                    percent(session.volume.GetMasterVolume()?),
-                    session.volume.GetMute()?.as_bool(),
-                )
-            };
-            crate::apps::remember_program(&session.name, &session.path);
-            apps.entry(session.name.clone()).or_insert_with(|| {
-                json!({"name": session.name, "volume": volume, "muted": muted, "icon": !session.path.is_empty()})
-            });
-        }
+    for session in all_sessions()? {
+        let (volume, muted) = unsafe {
+            (
+                percent(session.volume.GetMasterVolume()?),
+                session.volume.GetMute()?.as_bool(),
+            )
+        };
+        crate::apps::remember_program(&session.name, &session.path);
+        apps.entry(session.name.clone()).or_insert_with(|| {
+            let moves = !session.path.is_empty();
+            json!({
+                "name": session.name,
+                "volume": volume,
+                "muted": muted,
+                "icon": moves,
+                "active": session.active,
+                "moves": moves && policy.is_some(),
+                "output": policy.as_ref().filter(|_| moves).and_then(|policy| policy.output(session.process)),
+            })
+        });
     }
     Ok(json!({
         "output": side(eRender),
         "input": side(eCapture),
         "apps": apps.into_values().collect::<Vec<_>>(),
+        "solo": SOLO.lock().unwrap().as_ref().map(|solo| solo.app.clone()),
     }))
 }
 
@@ -233,7 +286,6 @@ pub fn act(message: &Value) -> std::result::Result<Value, String> {
     } else {
         (eRender, "Sound")
     };
-    let failed = |error: windows::core::Error| error.message();
     let app = message["app"].as_str();
     match message["act"].as_str().unwrap_or_default() {
         "audio.volume" => {
@@ -248,6 +300,10 @@ pub fn act(message: &Value) -> std::result::Result<Value, String> {
             }
             .map(|()| Value::Null)
             .map_err(failed)
+        }
+        "audio.step" => {
+            let by = message["by"].as_f64().ok_or("a step is needed")?;
+            step(app, flow, side, by)
         }
         "audio.mute" => {
             let muted = Cell::new(None);
@@ -275,28 +331,184 @@ pub fn act(message: &Value) -> std::result::Result<Value, String> {
                 None => Err(format!("{name} makes no sound now")),
             }
         }
-        "audio.device" => {
-            let id = message["id"].as_str().ok_or("a device is needed")?;
-            let name = devices(flow)
-                .map_err(failed)?
-                .iter()
-                .find(|device| device["id"] == id)
-                .map(|device| device["name"].clone())
-                .ok_or("That device is gone")?;
-            set_default(id).map_err(failed)?;
-            let now = default_device(flow).and_then(|device| unsafe { device.GetId() });
-            if now.is_ok_and(|now| take(now) == id) {
-                Ok(name)
-            } else {
-                Err("Windows kept the old device".to_owned())
+        "audio.apps" => Ok(all_sessions()
+            .map_err(failed)?
+            .into_iter()
+            .map(|session| session.name)
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect()),
+        "audio.solo" => solo(app.ok_or("an app is needed")?),
+        "audio.route" => move_app(
+            app.ok_or("an app is needed")?,
+            message["id"].as_str().ok_or("a device is needed")?,
+        ),
+        "audio.device" => choose(flow, message["id"].as_str().ok_or("a device is needed")?),
+        "audio.swap" => {
+            let list = devices(flow).map_err(failed)?;
+            if list.len() < 2 {
+                return Err("Windows has no other device to swap to".to_owned());
             }
+            let now = current(flow).map_err(failed)?;
+            let next = list
+                .iter()
+                .position(|device| device["id"] == now.as_str())
+                .map_or(0, |at| (at + 1) % list.len());
+            choose(flow, list[next]["id"].as_str().unwrap_or_default())
         }
         other => Err(format!("unknown audio action {other}")),
     }
 }
 
+fn failed(error: windows::core::Error) -> String {
+    error.message()
+}
+
+fn current(flow: EDataFlow) -> Result<String> {
+    Ok(take(unsafe { default_device(flow)?.GetId()? }))
+}
+
+fn choose(flow: EDataFlow, id: &str) -> std::result::Result<Value, String> {
+    let name = devices(flow)
+        .map_err(failed)?
+        .iter()
+        .find(|device| device["id"] == id)
+        .and_then(|device| device["name"].as_str())
+        .map(str::to_owned)
+        .ok_or("That device is gone")?;
+    set_default(id).map_err(failed)?;
+    if current(flow).is_ok_and(|now| now == id) {
+        Ok(format!(
+            "{} is {name}",
+            if flow == eCapture {
+                "Microphone"
+            } else {
+                "Output"
+            }
+        )
+        .into())
+    } else {
+        Err("Windows kept the old device".to_owned())
+    }
+}
+
+fn step(
+    app: Option<&str>,
+    flow: EDataFlow,
+    side: &str,
+    by: f64,
+) -> std::result::Result<Value, String> {
+    let name = app.unwrap_or(side);
+    let read = || -> Result<Option<u32>> {
+        match app {
+            Some(app) => all_sessions()?
+                .iter()
+                .find(|session| session.name == app)
+                .map(|session| unsafe { session.volume.GetMasterVolume().map(percent) })
+                .transpose(),
+            None => Ok(Some(percent(unsafe {
+                endpoint(flow)?.GetMasterVolumeLevelScalar()?
+            }))),
+        }
+    };
+    let gone = || format!("{name} makes no sound now");
+    let before = read().map_err(failed)?.ok_or_else(gone)?;
+    let level = scalar(f64::from(before) + by);
+    match app {
+        Some(app) => each_session(app, |volume| unsafe {
+            volume.SetMasterVolume(level, std::ptr::null())
+        }),
+        None => endpoint(flow).and_then(|endpoint| unsafe {
+            endpoint.SetMasterVolumeLevelScalar(level, std::ptr::null())
+        }),
+    }
+    .map_err(failed)?;
+    let now = read().map_err(failed)?.ok_or_else(gone)?;
+    if now.abs_diff(percent(level)) > 1 {
+        return Err(format!("Windows left {name} at {now}%"));
+    }
+    Ok(format!("{name} is at {now}%").into())
+}
+
+fn solo(app: &str) -> std::result::Result<Value, String> {
+    let mut solo = SOLO.lock().unwrap();
+    let before = solo.take();
+    if let Some(solo) = &before {
+        for (name, muted) in &solo.before {
+            set_muted(name, *muted).map_err(failed)?;
+        }
+    }
+    if before.is_some_and(|before| before.app == app) {
+        return Ok("The other apps are back".into());
+    }
+    let mut apps = BTreeMap::new();
+    for session in all_sessions().map_err(failed)? {
+        let muted = unsafe { session.volume.GetMute() }.map_err(failed)?;
+        apps.entry(session.name).or_insert(muted.as_bool());
+    }
+    if !apps.contains_key(app) {
+        return Err(format!("{app} makes no sound now"));
+    }
+    let mut changed = Vec::new();
+    for (name, was) in apps {
+        let wanted = name != app;
+        if was != wanted {
+            set_muted(&name, wanted).map_err(failed)?;
+            changed.push((name, was));
+        }
+    }
+    *solo = Some(Solo {
+        app: app.to_owned(),
+        before: changed,
+    });
+    Ok(format!("Only {app} plays").into())
+}
+
+fn set_muted(app: &str, muted: bool) -> Result<()> {
+    each_session(app, |volume| unsafe {
+        volume.SetMute(muted, std::ptr::null())
+    })
+}
+
+fn move_app(app: &str, device: &str) -> std::result::Result<Value, String> {
+    let name = if device.is_empty() {
+        None
+    } else {
+        Some(
+            devices(eRender)
+                .map_err(failed)?
+                .iter()
+                .find(|known| known["id"] == device)
+                .and_then(|known| known["name"].as_str())
+                .map(str::to_owned)
+                .ok_or("That device is gone")?,
+        )
+    };
+    let processes = all_sessions()
+        .map_err(failed)?
+        .into_iter()
+        .filter(|session| session.name == app && !session.path.is_empty())
+        .map(|session| session.process)
+        .collect::<BTreeSet<_>>();
+    if processes.is_empty() {
+        return Err(format!("{app} makes no sound now"));
+    }
+    let policy = Policy::new().map_err(failed)?;
+    for process in processes {
+        policy.set_output(process, device).map_err(failed)?;
+        if policy.output(process).as_deref() != Some(device).filter(|device| !device.is_empty()) {
+            return Err(format!("Windows left {app} where it was"));
+        }
+    }
+    Ok(match name {
+        Some(name) => format!("{app} is set to {name}"),
+        None => format!("{app} follows the default output"),
+    }
+    .into())
+}
+
 fn each_session(app: &str, change: impl Fn(&ISimpleAudioVolume) -> Result<()>) -> Result<()> {
-    for session in sessions(&default_device(eRender)?)? {
+    for session in all_sessions()? {
         if session.name == app {
             change(&session.volume)?;
         }
@@ -322,6 +534,13 @@ fn set_default(id: &str) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore]
+    fn show_the_mixer() {
+        prepare();
+        println!("{:#}", state().unwrap());
+    }
 
     #[test]
     fn the_mixer_can_be_read() {

@@ -28,14 +28,17 @@ private val Topics.byKind
         Kind.PRIVACY to listOf(privacy),
         Kind.CLIPBOARD to listOf(clipboard),
         Kind.GAMES to listOf(games),
+        Kind.DISCORD to listOf(discord, discordLists),
+        Kind.STARTUP to listOf(startup),
+        Kind.MACHINE to listOf(machine),
     )
 
 fun Topics.glance(): Map<String, Int> =
     mapOf(pc.key to 3_000, media.key to 3_000, agents.key to 3_000, batteries.key to 180_000, weather.key to 900_000, calendar.key to 900_000)
 
-fun Topics.plan(tiles: List<Tile>, slow: Boolean, opened: List<Topic<*>> = emptyList()): Map<String, Int> {
+fun Topics.plan(tiles: List<Tile>, slow: Boolean, opened: List<String> = emptyList()): Map<String, Int> {
     val wanted = tiles.flatMap { tile -> byKind[tile.kind].orEmpty().map { it.key } + tile.keys.flatMap { key -> readyFor(key.action)?.topics?.invoke(this).orEmpty().map { it.key } } }
-    val keys = wanted.toSet() + opened.map { it.key } + pc.key + batteries.key - if (slow) setOf(peaks.key) else emptySet()
+    val keys = wanted.toSet() + opened + pc.key + batteries.key - if (slow) setOf(peaks.key) else emptySet()
     return keys.associateWith { key ->
         when (key) {
             peaks.key -> 66
@@ -46,6 +49,7 @@ fun Topics.plan(tiles: List<Tile>, slow: Boolean, opened: List<Topic<*>> = empty
             github.key -> 60_000
             monitors.key, network.key, games.key -> if (slow) 30_000 else 5_000
             docker.key, dockerStats.key, privacy.key -> if (slow) 10_000 else 2_000
+            startup.key, machine.key -> 60_000
             else -> if (slow) 3_000 else 1_000
         }
     }

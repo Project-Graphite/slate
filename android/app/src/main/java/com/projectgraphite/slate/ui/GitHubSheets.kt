@@ -10,8 +10,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.link.GitHub
 import com.projectgraphite.slate.link.Pull
-import com.projectgraphite.slate.link.Topic
-import com.projectgraphite.slate.link.Topics
 import com.projectgraphite.slate.widgets.GitHubList
 import com.projectgraphite.slate.widgets.GitHubRow
 import com.projectgraphite.slate.widgets.checksText
@@ -23,7 +21,7 @@ import com.projectgraphite.slate.widgets.since
 import kotlinx.serialization.json.put
 
 abstract class GitHubBackedSheet(title: String) : Sheet(title, wide = true) {
-    override fun topics(topics: Topics): List<Topic<*>> = listOf(topics.github)
+    override val topics = listOf("github")
 
     @Composable
     abstract fun ColumnScope.Shown(github: GitHub)

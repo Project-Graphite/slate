@@ -60,6 +60,7 @@ fun kindIcon(kind: Kind) = when (kind) {
     Kind.ROUTING -> "speaker"
     Kind.KEYS -> "keyboard"
     Kind.BATTERIES -> "battery"
+    Kind.DISCORD -> "message"
     Kind.AGENTS, Kind.LIMITS, Kind.TOKENS -> "sparkle"
     Kind.WINDOWS -> "windows"
     Kind.DOCKER -> "docker"
@@ -69,6 +70,8 @@ fun kindIcon(kind: Kind) = when (kind) {
     Kind.PRIVACY -> "mic"
     Kind.CLIPBOARD -> "clipboard"
     Kind.GAMES -> "game"
+    Kind.STARTUP -> "power"
+    Kind.MACHINE -> "monitor"
 }
 
 @Composable

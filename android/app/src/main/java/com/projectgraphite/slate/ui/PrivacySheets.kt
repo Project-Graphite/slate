@@ -17,7 +17,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.Slate
-import com.projectgraphite.slate.link.Topics
 import kotlinx.serialization.json.put
 
 private fun Slate.quieten(app: String, quiet: Boolean) = store.change {
@@ -46,7 +45,7 @@ private fun AppRow(app: String, detail: String) {
 }
 
 class PrivacySheet : Sheet("Microphone and camera") {
-    override fun topics(topics: Topics) = listOf(topics.privacy)
+    override val topics = listOf("privacy")
 
     @Composable
     override fun ColumnScope.Content() {
@@ -75,7 +74,7 @@ class PrivacySheet : Sheet("Microphone and camera") {
 }
 
 class PrivacyAppSheet(private val app: String) : Sheet(app) {
-    override fun topics(topics: Topics) = listOf(topics.privacy)
+    override val topics = listOf("privacy")
 
     @Composable
     override fun ColumnScope.Content() {
