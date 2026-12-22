@@ -1,3 +1,5 @@
+use crate::collect::audio;
+use crate::collect::lyrics::Song;
 use crate::hub::Hub;
 use crate::wait::until;
 use serde_json::{Value, json};
@@ -22,6 +24,8 @@ const ART_LIMIT: u64 = 3 * 1024 * 1024;
 #[derive(Default)]
 pub struct Media {
     manager: Mutex<Option<Manager>>,
+    chosen: Mutex<Option<String>>,
+    wake: Mutex<Option<Sender<()>>>,
 }
 
 struct Subscription {
@@ -67,7 +71,22 @@ impl Media {
         Ok(manager.clone().expect("the manager was just stored"))
     }
 
+    fn find(&self, id: &str) -> Result<Option<Session>> {
+        for session in self.manager()?.GetSessions()? {
+            if session.SourceAppUserModelId()? == id {
+                return Ok(Some(session));
+            }
+        }
+        Ok(None)
+    }
+
     fn session(&self) -> Result<Option<Session>> {
+        let chosen = self.chosen.lock().unwrap().clone();
+        if let Some(id) = chosen
+            && let Some(session) = self.find(&id)?
+        {
+            return Ok(Some(session));
+        }
         let manager = self.manager()?;
         for session in manager.GetSessions()? {
             if session.GetPlaybackInfo()?.PlaybackStatus()? == Status::Playing {
@@ -75,6 +94,37 @@ impl Media {
             }
         }
         Ok(manager.GetCurrentSession().ok())
+    }
+
+    pub fn song(&self) -> Option<Song> {
+        let session = self.session().ok()??;
+        let (state, key) = describe(&session).ok()?;
+        let text = |name: &str| state[name].as_str().unwrap_or_default().to_owned();
+        Some(Song {
+            key,
+            title: text("title"),
+            artist: text("artist"),
+            album: text("album"),
+            seconds: state["duration"].as_i64().unwrap_or_default() / 1_000,
+        })
+    }
+
+    fn players(&self) -> Result<Vec<Value>> {
+        self.manager()?
+            .GetSessions()?
+            .into_iter()
+            .map(|session| {
+                let id = session.SourceAppUserModelId()?.to_string();
+                let properties = session.TryGetMediaPropertiesAsync()?.join()?;
+                Ok(json!({
+                    "id": id,
+                    "app": app_name(&id),
+                    "title": properties.Title()?.to_string(),
+                    "artist": properties.Artist()?.to_string(),
+                    "playing": session.GetPlaybackInfo()?.PlaybackStatus()? == Status::Playing,
+                }))
+            })
+            .collect()
     }
 
     pub fn run(&self, hub: &Hub) {
@@ -94,6 +144,7 @@ impl Media {
     fn follow(&self, hub: &Hub) -> Result<()> {
         let manager = self.manager()?;
         let (changed, changes) = channel();
+        *self.wake.lock().unwrap() = Some(changed.clone());
         let sender = changed.clone();
         let sessions = manager.SessionsChanged(&TypedEventHandler::new(move |_, _| {
             let _ = sender.send(());
@@ -112,7 +163,9 @@ impl Media {
             }
             match self.session()? {
                 Some(session) => {
-                    if let Ok((state, key)) = describe(&session) {
+                    if let Ok((mut state, key)) = describe(&session) {
+                        state["players"] = self.players().unwrap_or_default().into();
+                        state["followed"] = self.chosen.lock().unwrap().is_none().into();
                         if key != art {
                             hub.publish("art", &json!({"key": key, "image": picture(&session)}));
                             art = key;
@@ -135,17 +188,62 @@ impl Media {
         manager.RemoveSessionsChanged(sessions)
     }
 
-    pub fn act(&self, action: &str, value: &Value) -> std::result::Result<String, String> {
-        let session = self
-            .session()
-            .map_err(|error| error.message())?
-            .ok_or("Nothing is playing")?;
+    fn choose(&self, id: Option<&str>) -> std::result::Result<String, String> {
+        let failed = |error: windows::core::Error| error.message();
+        let name = match id {
+            Some(id) => {
+                self.find(id)
+                    .map_err(failed)?
+                    .ok_or("That player is gone")?;
+                format!("Showing {}", app_name(id))
+            }
+            None => "Following what plays".to_owned(),
+        };
+        *self.chosen.lock().unwrap() = id.map(str::to_owned);
+        if let Some(wake) = &*self.wake.lock().unwrap() {
+            let _ = wake.send(());
+        }
+        Ok(name)
+    }
+
+    fn louder(&self, session: &Session, step: i64) -> std::result::Result<String, String> {
+        let id = session
+            .SourceAppUserModelId()
+            .map_err(|error| error.message())?;
+        audio::nudge(&app_name(&id.to_string()), step)
+    }
+
+    pub fn act(&self, action: &str, message: &Value) -> std::result::Result<String, String> {
+        if action == "choose" {
+            return self.choose(message["value"].as_str());
+        }
+        let session = match message["player"].as_str() {
+            Some(id) => self.find(id),
+            None => self.session(),
+        }
+        .map_err(|error| error.message())?
+        .ok_or("Nothing is playing")?;
+        if action == "volume" {
+            return self.louder(
+                &session,
+                message["step"].as_i64().ok_or("a step is needed")?,
+            );
+        }
         let now = || {
             describe(&session)
                 .map(|(state, _)| state)
                 .unwrap_or_default()
         };
         let before = now();
+        let value = match (action, &message["value"]) {
+            ("shuffle", Value::Null) => json!(before["shuffle"] != true),
+            ("repeat", Value::Null) => json!(match before["repeat"].as_str() {
+                Some("none") => "list",
+                Some("list") => "track",
+                _ => "none",
+            }),
+            (_, value) => value.clone(),
+        };
         let done = match action {
             "toggle" => session.TryTogglePlayPauseAsync(),
             "next" => session.TrySkipNextAsync(),
@@ -174,7 +272,7 @@ impl Media {
                     || state["position"].as_i64() < before["position"].as_i64()
             }
             "seek" => state["position"] != before["position"],
-            _ => state[action] == *value,
+            _ => state[action] == value,
         };
         let mut state = before.clone();
         if !until(PATIENCE, || {

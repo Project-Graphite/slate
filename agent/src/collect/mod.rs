@@ -3,11 +3,13 @@ pub mod audio;
 pub mod batteries;
 pub mod calendar;
 pub mod lattice;
+pub mod lyrics;
 pub mod media;
 pub mod processes;
 pub mod quotas;
 pub mod shadowplay;
 pub mod sonar;
+pub mod spotify;
 pub mod stats;
 pub mod weather;
 
@@ -84,6 +86,10 @@ pub fn start(hub: &Arc<Hub>, config: &Arc<Config>, actions: &Arc<Actions>) {
     );
     let shadowplay = actions.shadowplay.clone();
     spawn("capture", Box::new(move |hub| shadowplay.run(&hub)));
+    let spotify = actions.spotify.clone();
+    spawn("spotify", Box::new(move |hub| spotify.run(&hub)));
+    let media = actions.media.clone();
+    spawn("lyrics", Box::new(move |hub| lyrics::run(&hub, &media)));
     let media = actions.media.clone();
     spawn("media", Box::new(move |hub| media.run(&hub)));
     let config = config.clone();

@@ -1,6 +1,7 @@
 use crate::collect::media::Media;
 use crate::collect::shadowplay::ShadowPlay;
 use crate::collect::sonar::Sonar;
+use crate::collect::spotify::{self, Spotify};
 use crate::collect::{agents, audio, lattice, processes, weather};
 use crate::config::Config;
 use crate::hub::Hub;
@@ -27,6 +28,7 @@ pub struct Actions {
     config: Arc<Config>,
     pub media: Arc<Media>,
     pub sonar: Arc<Sonar>,
+    pub spotify: Arc<Spotify>,
     pub shadowplay: Arc<ShadowPlay>,
     locked: AtomicBool,
 }
@@ -38,6 +40,7 @@ impl Actions {
             config,
             media: Arc::default(),
             sonar: Arc::new(Sonar::new()),
+            spotify: Arc::new(spotify::stagehand()),
             shadowplay: Arc::new(ShadowPlay::new()),
             locked: AtomicBool::new(false),
         };
@@ -67,8 +70,9 @@ impl Actions {
         match family(message) {
             "media" => self
                 .media
-                .act(action.trim_start_matches("media."), &message["value"])
+                .act(action.trim_start_matches("media."), message)
                 .map(Value::from),
+            "spotify" => then_poke("spotify", self.spotify.act(message)),
             "audio" => then_poke("audio", audio::act(message)),
             "sonar" => then_poke("sonar", self.sonar.act(message)),
             "capture" => then_poke("capture", self.shadowplay.act(message)),
