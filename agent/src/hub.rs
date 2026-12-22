@@ -120,6 +120,7 @@ impl Hub {
             .unwrap()
             .clients
             .iter()
+            .filter(|client| !client.device.is_empty())
             .map(|client| client.name.clone())
             .collect()
     }
@@ -130,6 +131,7 @@ impl Hub {
             .unwrap()
             .clients
             .iter()
+            .filter(|client| !client.device.is_empty())
             .map(|client| client.device.clone())
             .collect()
     }

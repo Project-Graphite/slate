@@ -1,4 +1,4 @@
-use crate::collect::{calendar, discord, weather};
+use crate::collect::{calendar, discord, routines, weather};
 use crate::config::Command;
 use crate::local::{BEACON, LATTICE};
 use crate::server::{Server, computer_name};
@@ -37,6 +37,7 @@ pub fn state(server: &Server) -> Value {
             "code": asking.as_ref().map(|asking| &asking.1),
         },
         "done": server.window.state.lock().unwrap().done.clone(),
+        "rules": server.hub.last("rules"),
     })
 }
 
@@ -132,11 +133,10 @@ pub fn act(server: &Server, body: &Value) -> Result<Value, String> {
         "command.save" => {
             let name = text("name")?.to_owned();
             let old = body["old"].as_str();
-            let command = Command {
-                path: text("path")?.trim_matches('"').to_owned(),
-                args: serde_json::from_value(body["args"].clone())
-                    .map_err(|_| "The arguments must be a list of text".to_owned())?,
-            };
+            text("path")?;
+            let command = serde_json::from_value::<Command>(body.clone())
+                .map_err(|_| "The arguments must be a list of text".to_owned())
+                .and_then(routines::clean)?;
             if old != Some(name.as_str())
                 && server
                     .config
@@ -162,6 +162,15 @@ pub fn act(server: &Server, body: &Value) -> Result<Value, String> {
         "command.test" => {
             let done = server.actions.command(text("name")?).map(Value::from);
             server.window.record("command", &done);
+            return done;
+        }
+        "routine" => {
+            let message = &body["message"];
+            let done = server.actions.run(message, &mut Default::default());
+            server
+                .window
+                .record(message["act"].as_str().unwrap_or_default(), &done);
+            server.window.change(|state| state.pc += 1);
             return done;
         }
         "log" => {
