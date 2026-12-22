@@ -53,7 +53,7 @@ pub fn publish(hub: &Hub, change: impl FnOnce(&mut Pc)) {
     );
 }
 
-fn list() -> Vec<&'static str> {
+pub fn list() -> Vec<&'static str> {
     static DIMS: OnceLock<bool> = OnceLock::new();
     [
         ("sonar", under("ProgramData", r"SteelSeries\GG\apps\sonar")),

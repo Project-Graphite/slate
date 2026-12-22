@@ -1,5 +1,6 @@
 package com.projectgraphite.slate.board
 
+import com.projectgraphite.slate.tools.Tools
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -29,5 +30,6 @@ fun restored(text: String, current: Board): Restored {
     } catch (_: IllegalArgumentException) {
         throw Refused("That file is damaged")
     }
-    return Restored(board.copy(preferences = board.preferences.copy(kiosk = current.preferences.kiosk)), files)
+    val tools = if (backup.board.tools == Tools()) current.tools else board.tools
+    return Restored(board.copy(tools = tools, preferences = board.preferences.copy(kiosk = current.preferences.kiosk)), files)
 }

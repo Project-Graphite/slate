@@ -1,53 +1,103 @@
+use super::kinds::{self, Kind};
+use super::presets::presets;
 use super::rules::{self, Condition, Engine, Event, Rule, Step};
-use super::world::{self, World};
-use crate::actions::Actions;
-use crate::config::Config;
+use super::world::{self, Device, Power, World};
+use crate::actions::{Actions, family};
+use crate::collect::house;
+use crate::config::{self, Config};
 use crate::hub::Hub;
 use crate::input::Held;
 use crate::server::now_ms;
 use crate::tray;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
+use std::fs;
 use std::sync::mpsc::channel;
 use std::sync::{Arc, Condvar, LazyLock, Mutex, OnceLock};
 use std::time::Duration;
+use windows::Win32::Media::Audio::{PlaySoundW, SND_ALIAS, SND_ASYNC};
+use windows::core::w;
 
 const PAUSE_MS: u64 = 3_600_000;
+const HISTORY: &str = "ran.json";
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct Ran {
+    at: u64,
+    why: String,
+    failed: Option<String>,
+}
 
 #[derive(Default)]
 struct Shared {
     engine: Mutex<Engine>,
     changed: Condvar,
     actions: OnceLock<Arc<Actions>>,
+    hub: OnceLock<Arc<Hub>>,
+    power: Mutex<HashMap<String, Power>>,
+    ran: Mutex<HashMap<String, Ran>>,
 }
 
 static SHARED: LazyLock<Shared> = LazyLock::new(Shared::default);
 
 #[derive(Default)]
 struct Probes {
+    started: u64,
     running: Vec<String>,
     offline: bool,
     ticks: u64,
     fresh: u64,
 }
 
-fn perform(steps: &[Step]) -> Result<(), String> {
+fn filled(value: &Value, detail: &str) -> Value {
+    match value {
+        Value::String(text) => text.replace("{detail}", detail).into(),
+        Value::Object(map) => map
+            .iter()
+            .map(|(key, value)| (key.clone(), filled(value, detail)))
+            .collect::<Map<_, _>>()
+            .into(),
+        other => other.clone(),
+    }
+}
+
+fn request(step: &Step, detail: &str) -> Value {
+    let mut run = filled(&step.run, detail);
+    if run["act"] == "callout.send" && run["text"].is_null() {
+        run["text"] = detail.into();
+    }
+    run
+}
+
+fn chime() -> Result<(), String> {
+    unsafe { PlaySoundW(w!("SystemNotification"), None, SND_ALIAS | SND_ASYNC) }
+        .as_bool()
+        .then_some(())
+        .ok_or_else(|| "Windows could not play the sound".to_owned())
+}
+
+fn perform(steps: &[Step], detail: &str) -> Result<(), String> {
     let mut failed = Vec::new();
     for step in steps {
-        match step.kind.as_str() {
-            "notify" => tray::tell(&step.text),
-            "run" => {
-                let Some(actions) = SHARED.actions.get() else {
-                    continue;
-                };
-                let mut held = Held::default();
-                if let Err(why) = actions.run(&step.run, &mut held) {
-                    failed.push(why);
-                }
-                held.release();
+        let done = match step.kind.as_str() {
+            "notify" => {
+                tray::tell(&step.text.replace("{detail}", detail));
+                Ok(())
             }
-            _ => {}
-        }
+            "sound" if step.device == "pc" => chime(),
+            "run" => match SHARED.actions.get() {
+                Some(actions) => {
+                    let mut held = Held::default();
+                    let done = actions.run(&request(step, detail), &mut held);
+                    held.release();
+                    done.map(drop)
+                }
+                None => Ok(()),
+            },
+            _ => Ok(()),
+        };
+        failed.extend(done.err());
     }
     failed
         .is_empty()
@@ -55,11 +105,44 @@ fn perform(steps: &[Step]) -> Result<(), String> {
         .ok_or_else(|| failed.join(". "))
 }
 
+fn undone(rule: &Rule) -> Vec<Step> {
+    rule.then
+        .iter()
+        .filter(|step| rule.back && step.run["act"] == "pushed.set")
+        .map(|step| Step {
+            kind: "run".to_owned(),
+            run: json!({"act": "pushed.remove", "key": step.run["key"]}),
+            ..Step::default()
+        })
+        .collect()
+}
+
 fn follow(event: &Event) -> Result<(), String> {
-    match event {
-        Event::Started(rule) => perform(&rule.then),
-        Event::Ended(rule) => perform(&rule.after),
+    let (Event::Started(rule) | Event::Ended(rule)) = event;
+    let detail = SHARED.engine.lock().unwrap().detail(&rule.id).to_owned();
+    let done = match event {
+        Event::Started(rule) => perform(&rule.then, &detail),
+        Event::Ended(rule) => perform(&[undone(rule), rule.after.clone()].concat(), &detail),
+    };
+    if matches!(event, Event::Started(_)) {
+        let why = match detail.as_str() {
+            "test" => "Tested".to_owned(),
+            "" => rule
+                .when
+                .as_ref()
+                .map_or_else(|| "Switched on".to_owned(), Condition::says),
+            _ => detail,
+        };
+        SHARED.ran.lock().unwrap().insert(
+            rule.id.clone(),
+            Ran {
+                at: now_ms(),
+                why,
+                failed: done.clone().err(),
+            },
+        );
     }
+    done
 }
 
 fn report(event: &Event) {
@@ -70,43 +153,81 @@ fn report(event: &Event) {
     }
 }
 
-fn used(rules: &[Rule]) -> HashSet<String> {
-    let mut used = HashSet::new();
+fn keep_history(config: &Config, rules: &[Rule]) {
+    let mut ran = SHARED.ran.lock().unwrap();
+    ran.retain(|id, _| rules.iter().any(|rule| rule.id == *id));
+    let text = json!(*ran).to_string();
+    if let Err(error) = config::write(&config.folder().join(HISTORY), text.as_bytes()) {
+        crate::log::write(&format!("rules: the history was not kept: {error}"));
+    }
+}
+
+fn recall(config: &Config) {
+    let Ok(bytes) = fs::read(config.folder().join(HISTORY)) else {
+        return;
+    };
+    match serde_json::from_slice(&bytes) {
+        Ok(ran) => *SHARED.ran.lock().unwrap() = ran,
+        Err(error) => crate::log::write(&format!("rules: the history is unreadable: {error}")),
+    }
+}
+
+fn leaves(rules: &[Rule]) -> Vec<&Condition> {
+    let mut leaves = Vec::new();
     for condition in rules
         .iter()
         .filter(|rule| rule.on)
         .filter_map(|rule| rule.when.as_ref())
     {
-        condition.each(&mut |one: &Condition| {
-            used.insert(one.kind.clone());
-        });
+        condition.each(&mut |one| leaves.push(one));
     }
-    used
+    leaves
 }
 
-fn wanted(used: &HashSet<String>) -> Map<String, Value> {
-    let mut wanted = Map::new();
-    for id in used {
-        let Some(topic) = rules::kind(id).map(|kind| kind.topic) else {
-            continue;
-        };
-        if topic.is_empty() || topic == "pc" {
-            continue;
-        }
-        let pace = match topic {
-            "front" => 1_000,
-            "calendar" => 300_000,
-            "github" => 60_000,
-            "batteries" => 60_000,
-            _ => 3_000,
-        };
-        wanted.insert(topic.to_owned(), pace.into());
-    }
-    wanted
+fn kinds_of(leaves: &[&Condition]) -> impl Iterator<Item = &'static Kind> {
+    leaves.iter().filter_map(|one| kinds::kind(&one.kind))
 }
 
-fn gather(hub: &Hub, config: &Config, used: &HashSet<String>, probes: &mut Probes) -> World {
-    let has = |kind: &str| used.contains(kind);
+fn pace(topic: &str) -> u64 {
+    match topic {
+        "front" => 1_000,
+        "sessions" | "discord" | "devices" | "capture" => 5_000,
+        "network" => 10_000,
+        "printers" | "batteries" | "screentime" | "monitors" | "github" => 60_000,
+        "calendar" | "quotas" | "mail" | "trello" => 300_000,
+        "weather" => 900_000,
+        _ => 3_000,
+    }
+}
+
+fn wanted(leaves: &[&Condition]) -> Map<String, Value> {
+    kinds_of(leaves)
+        .flat_map(|kind| kind.topics)
+        .filter(|topic| !["home", "mqtt", "approvals"].contains(topic))
+        .map(|topic| ((*topic).to_owned(), pace(topic).into()))
+        .collect()
+}
+
+fn followed(leaves: &[&Condition], config: &Config, kind: &str) -> Vec<String> {
+    let mut names = leaves
+        .iter()
+        .filter(|one| one.kind == kind && config.allows(kind))
+        .map(|one| one.name.clone())
+        .collect::<Vec<_>>();
+    names.sort();
+    names.dedup();
+    names
+}
+
+fn read_back(names: &[String], read: fn(&str) -> Option<String>) -> HashMap<String, String> {
+    names
+        .iter()
+        .filter_map(|name| Some((name.clone(), read(name)?)))
+        .collect()
+}
+
+fn gather(hub: &Hub, config: &Config, leaves: &[&Condition], probes: &mut Probes) -> World {
+    let has = |kind: &str| leaves.iter().any(|one| one.kind == kind);
     let clock = world::clock();
     let idle = world::idle_seconds();
     if has("running") && probes.ticks.is_multiple_of(5) {
@@ -116,18 +237,12 @@ fn gather(hub: &Hub, config: &Config, used: &HashSet<String>, probes: &mut Probe
         probes.offline = world::offline();
     }
     probes.ticks += 1;
-    let mut topics = HashMap::new();
-    for topic in used
-        .iter()
-        .filter_map(|id| rules::kind(id))
-        .map(|kind| kind.topic)
-        .chain(["pc", "stats"])
-        .filter(|topic| !topic.is_empty())
-    {
-        if let Some(state) = hub.last(topic) {
-            topics.insert(topic, state);
-        }
-    }
+    let topics = kinds_of(leaves)
+        .flat_map(|kind| kind.topics)
+        .copied()
+        .chain(["pc"])
+        .filter_map(|topic| Some((topic, hub.last(topic)?)))
+        .collect::<HashMap<_, _>>();
     let now = now_ms();
     let locked = topics.get("pc").is_some_and(|pc| pc["locked"] == true);
     if has("newday")
@@ -141,9 +256,11 @@ fn gather(hub: &Hub, config: &Config, used: &HashSet<String>, probes: &mut Probe
         }
     }
     let (plugged, level) = world::power();
+    let power = SHARED.power.lock().unwrap().clone();
     World {
         topics,
         now,
+        started: probes.started,
         minute: clock.minute,
         weekday: clock.weekday,
         idle,
@@ -152,7 +269,111 @@ fn gather(hub: &Hub, config: &Config, used: &HashSet<String>, probes: &mut Probe
         offline: probes.offline,
         running: probes.running.clone(),
         new_day: now < probes.fresh,
+        home: read_back(&followed(leaves, config, "home"), house::home_state),
+        mqtt: read_back(&followed(leaves, config, "mqtt"), house::mqtt_value),
+        devices: hub
+            .present()
+            .into_iter()
+            .map(|(id, name)| Device {
+                power: power.get(&id).copied(),
+                name,
+            })
+            .collect(),
     }
+}
+
+fn unready(hub: &Hub, config: &Config, topic: &str) -> Option<String> {
+    let state = hub.last(topic)?;
+    let add = |what: &str| Some(format!("Add {what} in Slate on the PC, under Connections"));
+    let why = || state["why"].as_str().filter(|why| !why.is_empty());
+    match topic {
+        "mail" if state["state"] == "off" => add("a mail account"),
+        "trello" if state["state"] == "off" => add("your Trello key"),
+        "websites" if state["setup"] == false => add("a website"),
+        "printers" if config.accounts("printer").is_empty() => add("a printer"),
+        "weather" if state["place"].is_null() && state["days"].is_null() => {
+            Some("Choose a place for the weather in Slate on the PC".to_owned())
+        }
+        "screentime" if state["on"] == false => {
+            Some("Switch on computer time in Slate on the PC, under Routines".to_owned())
+        }
+        "home" | "mqtt" if state["state"] != "ok" && state["state"] != "connected" => {
+            why().map(str::to_owned)
+        }
+        "obs" if state["connected"] == false => why().map(str::to_owned),
+        _ => None,
+    }
+}
+
+fn blocked(hub: &Hub, config: &Config, actions: &Actions, rule: &Rule) -> Option<String> {
+    let mut leaves = Vec::new();
+    if let Some(condition) = &rule.when {
+        condition.each(&mut |one| leaves.push(one));
+    }
+    let waited = kinds_of(&leaves).find_map(|kind| {
+        let off = kind
+            .topics
+            .iter()
+            .map(|topic| actions.features.hides(topic))
+            .collect::<Vec<_>>();
+        if !off.is_empty() && off.iter().all(Option::is_some) {
+            off.into_iter().flatten().next()
+        } else {
+            unready(hub, config, kind.topics.first()?)
+        }
+    });
+    waited.or_else(|| {
+        rule.then
+            .iter()
+            .chain(&rule.after)
+            .filter(|step| step.kind == "run")
+            .find_map(|step| actions.features.refuses(family(&step.run)))
+    })
+}
+
+fn state(hub: &Hub, config: &Config, engine: &Engine, leaves: &[&Condition]) -> Value {
+    let (rules, devices) = config.read(|settings| {
+        (
+            settings.routines.rules.clone(),
+            settings
+                .devices
+                .iter()
+                .map(|device| json!({"id": device.id, "name": device.name}))
+                .collect::<Vec<_>>(),
+        )
+    });
+    let ran = SHARED.ran.lock().unwrap();
+    let power = leaves
+        .iter()
+        .any(|one| ["battery", "charging", "devicetemp"].contains(&one.kind.as_str()));
+    json!({
+        "paused": engine.paused,
+        "devices": devices,
+        "wants": power.then_some("power").into_iter().collect::<Vec<_>>(),
+        "holding": rules
+            .iter()
+            .filter_map(|rule| {
+                let held = engine.held(&rule.id)?;
+                Some(json!({"id": rule.id, "since": held.since, "fired": held.acted, "detail": held.detail}))
+            })
+            .collect::<Vec<_>>(),
+        "rules": rules
+            .iter()
+            .map(|rule| {
+                let mut shown = json!(rule);
+                shown["says"] = rule.says().into();
+                shown["ran"] = json!(ran.get(&rule.id));
+                shown["blocked"] = json!(
+                    SHARED
+                        .actions
+                        .get()
+                        .filter(|_| rule.on)
+                        .and_then(|actions| blocked(hub, config, actions, rule))
+                );
+                shown
+            })
+            .collect::<Vec<_>>(),
+    })
 }
 
 pub fn wake() {
@@ -161,29 +382,49 @@ pub fn wake() {
 
 pub fn run(hub: &Arc<Hub>, config: &Arc<Config>, actions: Arc<Actions>) -> ! {
     let _ = SHARED.actions.set(actions);
+    let _ = SHARED.hub.set(hub.clone());
+    recall(config);
     let listener = hub.join(String::new(), String::new(), channel().0);
     let mut watching = Map::new();
-    let mut probes = Probes::default();
+    let mut told = (Vec::new(), Vec::new());
+    let mut probes = Probes {
+        started: now_ms(),
+        ..Probes::default()
+    };
     loop {
         let saved = if config.allows("rules") {
             config.read(|settings| settings.routines.rules.clone())
         } else {
             Vec::new()
         };
-        let used = used(&saved);
-        let wanted = wanted(&used);
+        let leaves = leaves(&saved);
+        let wanted = wanted(&leaves);
         if wanted != watching {
             watching = wanted;
             hub.watch(listener, &Value::Object(watching.clone()));
         }
-        let world = gather(hub, config, &used, &mut probes);
+        let names = (
+            followed(&leaves, config, "home"),
+            followed(&leaves, config, "mqtt"),
+        );
+        if names != told {
+            told = names;
+            house::follow(told.0.clone(), told.1.clone());
+        }
+        let world = gather(hub, config, &leaves, &mut probes);
         let events = {
             let mut engine = SHARED.engine.lock().unwrap();
             engine.step(&saved, &world, world.now)
         };
         events.iter().for_each(report);
+        if events
+            .iter()
+            .any(|event| matches!(event, Event::Started(_)))
+        {
+            keep_history(config, &saved);
+        }
         let engine = SHARED.engine.lock().unwrap();
-        hub.publish("rules", &rules::state(config, &engine));
+        hub.publish("rules", &state(hub, config, &engine, &leaves));
         let timed = saved.iter().any(|rule| rule.on && rule.when.is_some()) || engine.busy();
         if timed {
             drop(SHARED.changed.wait_timeout(engine, Duration::from_secs(1)));
@@ -191,6 +432,34 @@ pub fn run(hub: &Arc<Hub>, config: &Arc<Config>, actions: Arc<Actions>) -> ! {
             drop(SHARED.changed.wait(engine));
         }
     }
+}
+
+fn report_power(message: &Value) -> Result<Value, String> {
+    let device = message["client"]
+        .as_u64()
+        .and_then(|client| SHARED.hub.get()?.who(client))
+        .ok_or("Only a device can report its battery")?;
+    let power = serde_json::from_value::<Power>(message.clone())
+        .ok()
+        .filter(|power| power.level <= 100)
+        .ok_or("That battery report is not complete")?;
+    SHARED.power.lock().unwrap().insert(device, power);
+    wake();
+    Ok(Value::Null)
+}
+
+fn offered() -> Value {
+    let actions = SHARED.actions.get();
+    ["obs", "sound", "radio", "device", "console", "midi", "osc"]
+        .iter()
+        .filter_map(|family| {
+            let asked = json!({"act": format!("{family}.keys")});
+            actions?.run(&asked, &mut Held::default()).ok()
+        })
+        .filter_map(|keys| keys.as_array().cloned())
+        .flatten()
+        .collect::<Vec<_>>()
+        .into()
 }
 
 pub fn act(config: &Config, message: &Value) -> Result<Value, String> {
@@ -212,7 +481,10 @@ pub fn act(config: &Config, message: &Value) -> Result<Value, String> {
         super::change(config, edit)
     };
     let said = match action {
-        "rules.kinds" => return Ok(json!(rules::KINDS)),
+        "rules.kinds" => return Ok(json!(kinds::KINDS)),
+        "rules.presets" => return Ok(json!(presets())),
+        "rules.actions" => return Ok(offered()),
+        "rules.power" => return report_power(message),
         "rules.save" => {
             let rule: Rule = serde_json::from_value(message["rule"].clone())
                 .map_err(|_| "That rule is not complete".to_owned())?;
@@ -278,6 +550,7 @@ pub fn act(config: &Config, message: &Value) -> Result<Value, String> {
         "rules.start" | "rules.stop" | "rules.toggle" | "rules.test" => {
             let rule = wanted()?;
             let now = now_ms();
+            let test = action == "rules.test";
             let event = {
                 let mut engine = SHARED.engine.lock().unwrap();
                 let stop = action == "rules.stop"
@@ -285,17 +558,23 @@ pub fn act(config: &Config, message: &Value) -> Result<Value, String> {
                 if stop {
                     engine.stop(&rule.id)
                 } else {
-                    let until = (action == "rules.test").then(|| now + rules::TESTED);
+                    let until = test.then(|| now + rules::TESTED);
                     engine.start(&rule, now, until)
                 }
             };
             let said = match &event {
+                Some(Event::Started(_)) if test => format!("Tried {}", rule.name),
                 Some(Event::Started(_)) => format!("{} is on", rule.name),
                 Some(Event::Ended(_)) => format!("{} is off", rule.name),
                 None => format!("{} already was", rule.name),
             };
             if let Some(event) = event {
-                follow(&event).map_err(|why| format!("{said}, but {why}"))?;
+                let done = follow(&event);
+                keep_history(
+                    config,
+                    &config.read(|settings| settings.routines.rules.clone()),
+                );
+                done.map_err(|why| format!("{said}, but {why}"))?;
             }
             said
         }
@@ -303,4 +582,64 @@ pub fn act(config: &Config, message: &Value) -> Result<Value, String> {
     };
     wake();
     Ok(said.into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_reason_goes_into_what_a_rule_runs_and_a_set_value_is_taken_back() {
+        let set = Step {
+            kind: "run".to_owned(),
+            run: json!({"act": "pushed.set", "key": "onair", "value": "{detail} on air"}),
+            ..Step::default()
+        };
+        assert_eq!(request(&set, "Teams")["value"], "Teams on air");
+        let call = Step {
+            run: json!({"act": "callout.send", "id": "a"}),
+            ..set.clone()
+        };
+        assert_eq!(request(&call, "Teams")["text"], "Teams");
+        let rule = Rule {
+            then: vec![set, call],
+            ..Rule::default()
+        };
+        assert_eq!(
+            undone(&rule)[0].run,
+            json!({"act": "pushed.remove", "key": "onair"})
+        );
+        assert_eq!(undone(&rule).len(), 1);
+        assert!(
+            undone(&Rule {
+                back: false,
+                ..rule
+            })
+            .is_empty()
+        );
+    }
+
+    #[test]
+    fn only_what_a_rule_that_is_on_waits_for_is_collected() {
+        let rule = |kind: &str, on: bool| Rule {
+            on,
+            when: Some(Condition {
+                kind: kind.to_owned(),
+                ..Condition::default()
+            }),
+            ..Rule::default()
+        };
+        let rules = [
+            rule("mail", true),
+            rule("cpu", false),
+            rule("agent", true),
+            rule("home", true),
+        ];
+        let wanted = wanted(&leaves(&rules));
+        assert_eq!(wanted["mail"], 300_000);
+        assert!(wanted.contains_key("sessions"));
+        for quiet in ["stats", "approvals", "home"] {
+            assert!(!wanted.contains_key(quiet), "{quiet}");
+        }
+    }
 }

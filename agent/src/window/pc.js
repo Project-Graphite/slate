@@ -21,12 +21,11 @@ export function tabletSettings() {
   return sheet("Device settings", () => {
     const tablet = current();
     const desk = tablet?.desk;
-    if (!desk) return h("p", { class: "hint" }, "These are kept on the phone or tablet. Connect it while this window is open to see them.");
-    const live = tablet.live;
+    if (!desk) return h("p", { class: "hint" }, "These appear once the phone or tablet has connected.");
     const groups = [...new Set(desk.settings.map((setting) => setting.group ?? ""))];
     const set = (key, value) => edit({ op: "setting", key, value });
     return [
-      live ? null : h("div", { class: "notice" }, `${tablet.name} is not connected. These are its last known settings, and changes wait until it is.`),
+      tablet.live ? null : h("div", { class: "notice" }, `${tablet.name} is not connected. Changes are kept on this PC and it gets them when it connects.`),
       groups.map((name) =>
         group(
           name,
@@ -34,10 +33,10 @@ export function tabletSettings() {
             .filter((setting) => (setting.group ?? "") === name)
             .map((setting) => {
               const control = setting.typed !== undefined
-                ? h("input", { type: "text", "data-key": setting.key, "aria-label": setting.title, disabled: !live, value: setting.value, defaultValue: setting.value, placeholder: setting.typed, onchange: (event) => set(setting.key, event.target.value) })
+                ? h("input", { type: "text", "data-key": setting.key, "aria-label": setting.title, value: setting.value, defaultValue: setting.value, placeholder: setting.typed, onchange: (event) => set(setting.key, event.target.value) })
                 : h(
                 "select",
-                { "data-key": setting.key, "aria-label": setting.title, disabled: !live, value: setting.value, onchange: (event) => set(setting.key, event.target.value) },
+                { "data-key": setting.key, "aria-label": setting.title, value: setting.value, onchange: (event) => set(setting.key, event.target.value) },
                 setting.choices.map(([value, label]) => h("option", { value }, label)),
               );
               return row(words(setting.title, setting.about), control);

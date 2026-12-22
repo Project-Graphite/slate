@@ -2,7 +2,7 @@ package com.projectgraphite.slate.board
 
 import com.projectgraphite.slate.link.PcApp
 
-private fun needs(kind: Kind): Set<String> = when (kind) {
+fun needs(kind: Kind): Set<String> = when (kind) {
     Kind.SONAR, Kind.ROUTING -> setOf("sonar")
     Kind.DISCORD -> setOf("discord")
     Kind.DOCKER -> setOf("docker")

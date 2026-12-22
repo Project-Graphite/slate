@@ -62,7 +62,7 @@ fun WebEvents(pages: List<Page>, current: String, goTo: (String) -> Unit) {
                 "page" -> pageFor(known, here, text("page"))?.let(goTo) ?: slate.notify("There is no page called ${text("page")}")
                 "banner" -> {
                     slate.notify(listOf(text("title"), text("text")).filter(String::isNotEmpty).joinToString(". "))
-                    if (call["sound"]?.jsonPrimitive?.booleanOrNull == true) slate.chime()
+                    if (call["sound"]?.jsonPrimitive?.booleanOrNull == true) slate.ding()
                 }
             }
         }

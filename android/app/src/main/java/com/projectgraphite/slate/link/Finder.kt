@@ -21,7 +21,7 @@ import java.net.NetworkInterface
 import java.net.SocketException
 import java.net.SocketTimeoutException
 
-const val PROTOCOL = 1
+const val PROTOCOL = 2
 const val PC_PORT = 47830
 private const val FINDER_PORT = 47831
 

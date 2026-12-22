@@ -128,7 +128,7 @@ private fun stagehandKey(label: String, icon: String, name: String, face: (Stage
     stagehand?.let(face)
 }
 
-private val stagehandKeys = listOf(
+val stagehandKeys = listOf(
     stagehandKey("Lights", "sun", "lights") { Face(on = it.lights, note = if (it.lights) "On" else "Off") },
     stagehandKey("Screens", "monitor", "screens") { Face(on = it.screens, note = if (it.screens) "On" else "Off") },
     stagehandKey("Everything off", "power", "everything") { if (it.everythingOff) Face(on = true, label = "Wake everything", note = "Everything is off") else null },

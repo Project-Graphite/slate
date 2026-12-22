@@ -193,7 +193,7 @@ private fun BoardScreen(board: Board, state: LinkState, power: Power, dimmed: Bo
     val step = drift[(rememberTick(60_000) / 60_000 % drift.size).toInt()]
     val shift = step.first * preferences.shift to step.second * preferences.shift
 
-    DeskShare(desk, board, board.pages[current].id, goTo)
+    DeskShare(desk, board, board.pages[current].id)
     WebEvents(board.pages, board.pages[current].id, goTo)
     if (night) return NightClock(preferences, shift)
     if (aod) return Looked(preferences.copy(theme = Theme.DARK, black = true)) { AlwaysOnDisplay(preferences, state is LinkState.Connected, power, shift) }

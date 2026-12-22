@@ -198,7 +198,7 @@ class Bridge(private val context: Context, private val slate: Slate) {
                 }
                 arrivals(known, notices.items).takeLast(3).forEach { notice ->
                     slate.notify(listOf(notice.app, notice.title).filter(String::isNotBlank).joinToString(": "))
-                    if (preferences.noticeAlert == NoticeAlert.SOUND) slate.chime()
+                    if (preferences.noticeAlert == NoticeAlert.SOUND) slate.ding()
                 }
                 known = known.orEmpty() + notices.items.map { it.id }
             }
