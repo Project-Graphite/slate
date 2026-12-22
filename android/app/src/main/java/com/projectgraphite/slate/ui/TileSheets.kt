@@ -1,0 +1,296 @@
+package com.projectgraphite.slate.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.projectgraphite.slate.LocalSlate
+import com.projectgraphite.slate.Slate
+import com.projectgraphite.slate.board.APP_ICON
+import com.projectgraphite.slate.board.COMMON
+import com.projectgraphite.slate.board.DeckKey
+import com.projectgraphite.slate.board.KeyAction
+import com.projectgraphite.slate.board.Kind
+import com.projectgraphite.slate.board.Page
+import com.projectgraphite.slate.board.Tile
+import com.projectgraphite.slate.board.get
+import com.projectgraphite.slate.board.newId
+import com.projectgraphite.slate.board.with
+import com.projectgraphite.slate.link.ActionFailed
+import com.projectgraphite.slate.link.FoundPlace
+import com.projectgraphite.slate.link.PcApp
+import com.projectgraphite.slate.link.wire
+import com.projectgraphite.slate.widgets.CalendarSources
+import com.projectgraphite.slate.widgets.KeyIcon
+import com.projectgraphite.slate.widgets.Ready
+import com.projectgraphite.slate.widgets.catalogue
+import com.projectgraphite.slate.widgets.cityName
+import com.projectgraphite.slate.widgets.soundChoices
+import java.util.TimeZone
+import kotlinx.coroutines.delay
+import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.put
+
+suspend inline fun <reified T> Slate.ask(action: String, noinline build: JsonObjectBuilder.() -> Unit = {}): List<T> = try {
+    wire.decodeFromJsonElement(link.act(action, build))
+} catch (error: ActionFailed) {
+    notify(error.message.orEmpty(), false)
+    emptyList()
+}
+
+class AddTileSheet(private val page: String) : Sheet("Add a widget") {
+    @Composable
+    override fun ColumnScope.Content() {
+        val store = LocalSlate.current.store
+        val sheets = LocalSheets.current
+        val goTo = LocalGoTo.current
+        val board by store.board.collectAsStateWithLifecycle()
+        val here = board.pages.firstOrNull { it.id == page } ?: return
+        Kind.entries.forEach { kind ->
+            val room = here.roomFor(kind)
+            Choice(kind.title, false, Modifier.fillMaxWidth(), if (room == null) "This page is full, so it opens on a new page" else kind.about) {
+                if (room == null) Page(name = kind.title, tiles = listOf(Tile(kind = kind, x = 0, y = 0))).let { added ->
+                    store.change { it.insert(added, after = page) }
+                    goTo(added.id)
+                }
+                else store.change { it.update(here.with(room)) }
+                sheets.close()
+            }
+        }
+    }
+}
+
+class PageSheet(private val id: String) : Sheet("Page") {
+    @Composable
+    override fun ColumnScope.Content() {
+        val store = LocalSlate.current.store
+        val sheets = LocalSheets.current
+        val goTo = LocalGoTo.current
+        val board by store.board.collectAsStateWithLifecycle()
+        val page = board.pages.firstOrNull { it.id == id } ?: return
+        val index = board.pages.indexOf(page)
+        var name by remember { mutableStateOf(page.name) }
+        val move = { to: Int -> store.change { known -> known.copy(pages = known.pages.toMutableList().apply { add(to, removeAt(index)) }) } }
+        TextBox(name, "Name") { typed ->
+            name = typed
+            if (typed.isNotBlank()) store.change { known -> known.update(known.pages.first { it.id == id }.copy(name = typed.trim())) }
+        }
+        Heading("Icon in the dock")
+        IconPicker(page.glyph()) { icon -> store.change { known -> known.update(known.pages.first { it.id == id }.copy(icon = icon)) } }
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+            TextButton("Earlier", Modifier.weight(1f), "back", enabled = index > 0) { move(index - 1) }
+            TextButton("Later", Modifier.weight(1f), "forward", enabled = index < board.pages.lastIndex) { move(index + 1) }
+        }
+        val insert = { added: Page ->
+            store.change { it.insert(added, after = id) }
+            goTo(added.id)
+            sheets.close()
+        }
+        TextButton("Add an empty page after this one", Modifier.fillMaxWidth(), "plus") { insert(Page(name = "Page ${board.pages.size + 1}")) }
+        TextButton("Duplicate this page", Modifier.fillMaxWidth(), "copy") { insert(page.copy(id = newId(), name = "${page.name} copy", tiles = page.tiles.map { it.copy(id = newId()) })) }
+        if (board.pages.size > 1) HoldButton("Hold to delete “${page.name}”", Modifier.fillMaxWidth(), "trash") {
+            store.change { known -> known.copy(pages = known.pages.filter { it.id != id }) }
+            sheets.close()
+        }
+    }
+}
+
+class TileSheet(private val id: String, kind: Kind) : Sheet(kind.title) {
+    @Composable
+    override fun ColumnScope.Content() {
+        val store = LocalSlate.current.store
+        val sheets = LocalSheets.current
+        val board by store.board.collectAsStateWithLifecycle()
+        val tile = board.pages.firstNotNullOfOrNull { page -> page.tiles.firstOrNull { it.id == id } } ?: return
+        when (tile.kind) {
+            Kind.WORLD_CLOCK -> ZonesContent(tile)
+            Kind.KEYS -> KeysContent(tile)
+            Kind.CALENDAR, Kind.AGENDA -> CalendarSources()
+            Kind.WEATHER -> TextButton("Choose the place", Modifier.fillMaxWidth(), "search") { sheets.open(PlacesSheet()) }
+            else -> Unit
+        }
+        (tile.kind.options + COMMON).forEach { option ->
+            Heading(option.title)
+            Options(option.choices.toList(), option.choices.first { it.first == tile[option] }, { it.second }) { (value, _) -> store.changeTile(id) { it.with(option, value) } }
+        }
+        Heading("Name")
+        TextBox(tile.name, tile.kind.title) { name -> store.changeTile(id) { it.copy(name = name) } }
+    }
+}
+
+class PlacesSheet : Sheet("Weather place") {
+    @Composable
+    override fun ColumnScope.Content() {
+        val slate = LocalSlate.current
+        val sheets = LocalSheets.current
+        var query by remember { mutableStateOf("") }
+        val places by produceState(emptyList<FoundPlace>(), query) {
+            if (query.length > 1) {
+                delay(350)
+                value = slate.ask("places") { put("query", query.trim()) }
+            }
+        }
+        TextBox(query, "City") { query = it }
+        places.forEach { place ->
+            Choice(place.name, false, Modifier.fillMaxWidth(), place.region) {
+                slate.act("place") { put("place", wire.encodeToJsonElement(FoundPlace.serializer(), place)) }
+                sheets.back()
+            }
+        }
+    }
+}
+
+@Composable
+private fun ZonesContent(tile: Tile) {
+    val store = LocalSlate.current.store
+    var query by remember { mutableStateOf("") }
+    val zones = remember { TimeZone.getAvailableIDs().filter { '/' in it && !it.startsWith("Etc/") && !it.startsWith("SystemV/") } }
+    tile.zones.forEach { zone ->
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Line(cityName(zone), Modifier.weight(1f))
+            GlyphButton("trash", "Remove ${cityName(zone)}") { store.changeTile(tile.id) { it.copy(zones = it.zones - zone) } }
+        }
+    }
+    TextBox(query, "Add a city") { query = it }
+    if (query.length > 1) zones.filter { it !in tile.zones && cityName(it).contains(query.trim(), ignoreCase = true) }.take(8).forEach { zone ->
+        Choice(cityName(zone), false, Modifier.fillMaxWidth(), zone.substringBefore('/')) {
+            store.changeTile(tile.id) { it.copy(zones = it.zones + zone) }
+            query = ""
+        }
+    }
+}
+
+@Composable
+private fun KeysContent(tile: Tile) {
+    val store = LocalSlate.current.store
+    val sheets = LocalSheets.current
+    val palette = LocalPalette.current
+    TextButton("Add a key", Modifier.fillMaxWidth(), "plus") { sheets.open(KeySheet(tile.id, null)) }
+    tile.keys.forEachIndexed { index, key ->
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            KeyIcon(key, 24.dp, false, palette.ink)
+            TextButton(key.label.ifEmpty { "Unnamed" }, Modifier.weight(1f)) { sheets.open(KeySheet(tile.id, key)) }
+            GlyphButton("arrowUp", "Move ${key.label} earlier", enabled = index > 0) {
+                store.changeTile(tile.id) { it.copy(keys = it.keys.toMutableList().apply { add(index - 1, removeAt(index)) }) }
+            }
+            GlyphButton("arrowDown", "Move ${key.label} later", enabled = index < tile.keys.lastIndex) {
+                store.changeTile(tile.id) { it.copy(keys = it.keys.toMutableList().apply { add(index + 1, removeAt(index)) }) }
+            }
+        }
+    }
+}
+
+private enum class KeyType(val title: String) { ACTION("Action"), APP("App"), HOTKEY("Hotkey"), LINK("Web link"), PAGE("Page") }
+
+class KeySheet(private val tile: String, private val known: DeckKey?) : Sheet(if (known == null) "New key" else "Edit key", scrolls = false) {
+    @Composable
+    override fun ColumnScope.Content() {
+        val store = LocalSlate.current.store
+        val sheets = LocalSheets.current
+        val board by store.board.collectAsStateWithLifecycle()
+        var draft by remember { mutableStateOf(known) }
+        var type by remember {
+            mutableStateOf(
+                when (known?.action) {
+                    is KeyAction.App -> KeyType.APP
+                    is KeyAction.Hotkey -> KeyType.HOTKEY
+                    is KeyAction.Link -> KeyType.LINK
+                    is KeyAction.Page -> KeyType.PAGE
+                    else -> KeyType.ACTION
+                },
+            )
+        }
+        val pick = { label: String, icon: String, action: KeyAction -> draft = draft?.copy(label = label, icon = icon, action = action) ?: DeckKey(label = label, icon = icon, action = action) }
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+            if (known != null) HoldButton("Hold to delete", Modifier.weight(1f), "trash") {
+                store.changeTile(tile) { it.copy(keys = it.keys.filter { key -> key.id != known.id }) }
+                sheets.back()
+            }
+            TextButton("Save", Modifier.weight(1f), strong = true, enabled = draft != null) {
+                draft?.let { key -> store.changeTile(tile) { it.copy(keys = if (known == null) it.keys + key else it.keys.map { old -> if (old.id == key.id) key else old }) } }
+                sheets.back()
+            }
+        }
+        draft?.let { key ->
+            TextBox(key.label, "Name") { draft = key.copy(label = it) }
+            if (key.action !is KeyAction.App || key.icon != APP_ICON) IconPicker(key.icon) { draft = key.copy(icon = it) }
+        }
+        Options(KeyType.entries, type, { it.title }) { type = it }
+        when (type) {
+            KeyType.APP -> AppPicker((draft?.action as? KeyAction.App)?.id) { pick(it.name, APP_ICON, KeyAction.App(it.id)) }
+            KeyType.HOTKEY -> HotkeyPicker((draft?.action as? KeyAction.Hotkey)?.keys.orEmpty()) { pick(draft?.label.orEmpty(), draft?.icon?.takeIf { icon -> icon != APP_ICON } ?: "keyboard", KeyAction.Hotkey(it)) }
+            KeyType.LINK -> TextBox((draft?.action as? KeyAction.Link)?.url.orEmpty(), "https://") { pick(draft?.label.orEmpty(), draft?.icon?.takeIf { icon -> icon != APP_ICON } ?: "link", KeyAction.Link(it)) }
+            KeyType.PAGE -> board.pages.forEach { page -> Choice(page.name, draft?.action == KeyAction.Page(page.id), Modifier.fillMaxWidth()) { pick(page.name, page.glyph(), KeyAction.Page(page.id)) } }
+            KeyType.ACTION -> ActionPicker(draft?.action) { pick(it.label, it.icon, it.action) }
+        }
+    }
+}
+
+@Composable
+private fun IconPicker(chosen: String, onChoose: (String) -> Unit) = LazyVerticalGrid(GridCells.Adaptive(48.dp), Modifier.fillMaxWidth().height(148.dp)) {
+    items(Icons.names) { GlyphButton(it, it, active = it == chosen) { onChoose(it) } }
+}
+
+@Composable
+private fun ColumnScope.AppPicker(chosen: String?, onChoose: (PcApp) -> Unit) {
+    val slate = LocalSlate.current
+    var query by remember { mutableStateOf("") }
+    val apps by produceState<List<PcApp>?>(null) { value = slate.ask("apps") }
+    TextBox(query, "Search the PC's apps") { query = it }
+    val shown = apps ?: return Line("Reading the PC's apps", color = LocalPalette.current.muted)
+    LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        items(shown.filter { it.name.contains(query.trim(), ignoreCase = true) }, { it.id }) { app ->
+            Choice(app.name, app.id == chosen, Modifier.fillMaxWidth()) { onChoose(app) }
+        }
+    }
+}
+
+@Composable
+private fun HotkeyPicker(keys: String, onChange: (String) -> Unit) {
+    val parts = keys.split('+').filter(String::isNotEmpty)
+    val modifiers = listOf("ctrl", "shift", "alt", "win")
+    val held = parts.filter { it in modifiers }
+    val last = parts.lastOrNull { it !in modifiers }.orEmpty()
+    val join = { all: List<String>, end: String -> onChange((modifiers.filter(all::contains) + end).filter(String::isNotEmpty).joinToString("+")) }
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+        modifiers.forEach { name ->
+            Choice(name.replaceFirstChar(Char::uppercase), name in held, Modifier.weight(1f)) { join(if (name in held) held - name else held + name, last) }
+        }
+    }
+    TextBox(last, "Key, such as s, f5, left or printscreen") { join(held, it.trim().lowercase()) }
+}
+
+@Composable
+private fun ColumnScope.ActionPicker(chosen: KeyAction?, onChoose: (Ready) -> Unit) {
+    val slate = LocalSlate.current
+    var query by remember { mutableStateOf("") }
+    val commands by produceState(emptyList<String>()) { value = slate.ask("commands") }
+    val choices = soundChoices()
+    TextBox(query, "Search actions") { query = it }
+    LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        (commands.map { Ready("Your commands", it, "keyboard", KeyAction.Command(it)) } + catalogue + choices)
+            .filter { it.label.contains(query.trim(), ignoreCase = true) || it.group.contains(query.trim(), ignoreCase = true) }
+            .groupBy(Ready::group).forEach { (group, found) ->
+                item(group) { Heading(group) }
+                items(found) { ready -> Choice(ready.label, ready.action == chosen, Modifier.fillMaxWidth()) { onChoose(ready) } }
+            }
+    }
+}

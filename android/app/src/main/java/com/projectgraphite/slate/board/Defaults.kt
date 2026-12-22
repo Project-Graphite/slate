@@ -10,6 +10,7 @@ fun defaultBoard() = Board(
     pages = listOf(
         Page(
             name = "Home",
+            icon = "home",
             tiles = listOf(
                 Tile(kind = Kind.CLOCK, x = 0, y = 0, w = 4, h = 3),
                 Tile(kind = Kind.MEDIA, x = 4, y = 0, w = 5, h = 5),
@@ -39,8 +40,8 @@ fun defaultBoard() = Board(
                         hotkey("Desktop right", "forward", "ctrl+win+right"),
                         hotkey("Clipboard", "clipboard", "win+v"),
                         hotkey("Displays", "screen", "win+p"),
-                        hotkey("Record", "record", "ctrl+/"),
-                        hotkey("Save clip", "download", "ctrl+'"),
+                        DeckKey(label = "Record", icon = "record", action = KeyAction.Do("capture.record")),
+                        DeckKey(label = "Save clip", icon = "download", action = KeyAction.Do("capture.clip")),
                         DeckKey(label = "Swap output", icon = "speaker", action = KeyAction.SonarSwap("output")),
                         DeckKey(label = "Swap mic", icon = "refresh", action = KeyAction.SonarSwap("mic")),
                         DeckKey(label = "Mic", icon = "mic", action = KeyAction.SonarMute("mic")),

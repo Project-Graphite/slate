@@ -2,6 +2,7 @@ package com.projectgraphite.slate.board
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 import java.util.UUID
 
 const val COLUMNS = 12
@@ -10,23 +11,31 @@ const val APP_ICON = "app"
 
 fun newId(): String = UUID.randomUUID().toString().take(8)
 
-enum class Kind(val title: String, val about: String, val width: Int, val height: Int, val minWidth: Int, val minHeight: Int) {
-    CLOCK("Clock", "Time and date", 4, 3, 2, 1),
+enum class Kind(
+    val title: String,
+    val about: String,
+    val width: Int,
+    val height: Int,
+    val minWidth: Int,
+    val minHeight: Int,
+    val options: List<Option> = emptyList(),
+) {
+    CLOCK("Clock", "Time and date", 4, 3, 2, 1, listOf(SECONDS, DATE)),
     WORLD_CLOCK("World clock", "Other cities at a glance", 4, 3, 2, 2),
     CALENDAR("Month", "This month, with a dot on busy days", 4, 4, 3, 3),
     AGENDA("Agenda", "Events and tasks from Google Calendar and Strata", 4, 6, 3, 2),
-    TIMER("Timer", "Countdown for focus or breaks", 3, 4, 2, 2),
+    TIMER("Timer", "Countdown for focus or breaks", 3, 4, 2, 2, listOf(MINUTES)),
     NOTE("Note", "Text kept on this tablet", 4, 4, 2, 2),
     WEATHER("Weather", "Now, the next hours and five days", 4, 4, 2, 2),
     MEDIA("Now playing", "Cover, position and controls", 5, 4, 3, 2),
-    STAT("Reading", "One number from the PC", 2, 2, 2, 1),
-    GRAPH("Graph", "One reading over the last minutes", 4, 3, 2, 2),
+    STAT("Reading", "One number from the PC", 2, 2, 2, 1, listOf(READING, BAR)),
+    GRAPH("Graph", "One reading over the last minutes", 4, 3, 2, 2, listOf(READING, FILL)),
     PROCESSES("Processes", "What uses the PC, with a way to end it", 5, 6, 3, 3),
     DRIVES("Disks", "Space and activity of each disk", 4, 3, 2, 2),
-    MIXER("Windows mixer", "A fader for every app", 8, 6, 3, 3),
-    SONAR("Sonar mixer", "SteelSeries Sonar's six channels", 7, 6, 4, 3),
+    MIXER("Windows mixer", "A fader for every app", 8, 6, 3, 3, listOf(APP_ORDER, METERS, MICROPHONE, SYSTEM_SOUNDS, COMPACT)),
+    SONAR("Sonar mixer", "SteelSeries Sonar's six channels", 7, 6, 4, 3, SONAR_CHANNELS.values + listOf(CHANNEL_APPS, PRESET_NAMES, CHAT_MIX, COMPACT)),
     ROUTING("Sonar routing", "Output, microphone and voice preset", 5, 6, 3, 3),
-    KEYS("Keys", "Apps, hotkeys, links and actions", 6, 4, 1, 1),
+    KEYS("Keys", "Apps, hotkeys, links and actions", 6, 4, 1, 1, listOf(KEY_NAMES, KEY_COLUMNS)),
     BATTERIES("Batteries", "Every wireless device, lowest first", 3, 4, 2, 2),
     AGENTS("Agents", "Approvals and every Claude Code, Codex and Antigravity session", 8, 8, 4, 3),
     LIMITS("Plan limits", "How much of each plan is used", 4, 4, 2, 2),
@@ -59,6 +68,7 @@ sealed interface KeyAction {
     @Serializable @SerialName("mute") data class WindowsMute(val side: String) : KeyAction
     @Serializable @SerialName("command") data class Command(val name: String) : KeyAction
     @Serializable @SerialName("page") data class Page(val page: String) : KeyAction
+    @Serializable @SerialName("do") data class Do(val act: String, val with: JsonObject = JsonObject(emptyMap())) : KeyAction
 }
 
 @Serializable
@@ -77,12 +87,14 @@ data class Tile(
     val text: String = "",
     val zones: List<String> = emptyList(),
     val minutes: Int = 25,
+    val name: String = "",
+    val options: Map<String, String> = emptyMap(),
 ) {
     fun overlaps(other: Tile) = id != other.id && x < other.x + other.w && other.x < x + w && y < other.y + other.h && other.y < y + h
 }
 
 @Serializable
-data class Page(val id: String = newId(), val name: String, val tiles: List<Tile> = emptyList()) {
+data class Page(val id: String = newId(), val name: String, val tiles: List<Tile> = emptyList(), val icon: String = "") {
     fun accepts(tile: Tile) = tile.x >= 0 && tile.y >= 0 && tile.w >= tile.kind.minWidth && tile.h >= tile.kind.minHeight &&
         tile.x + tile.w <= COLUMNS && tile.y + tile.h <= ROWS && tiles.none(tile::overlaps)
 
@@ -105,6 +117,14 @@ data class Page(val id: String = newId(), val name: String, val tiles: List<Tile
     }
 }
 
+enum class Accent(val title: String) { INK("White"), BLUE("Blue"), GREEN("Green"), AMBER("Amber"), ROSE("Rose"), VIOLET("Violet") }
+
+enum class Results(val title: String) { TABLET("On the tablet"), PC("On the PC"), BOTH("On both"), PROBLEMS("Only problems") }
+
+enum class LongText(val title: String) { SCROLL("Scrolls"), ONCE("Scrolls once"), CUT("Is cut off") }
+
+enum class Dock(val title: String) { BUBBLES("Bubbles"), NAMES("Names"), ICONS("Icons") }
+
 enum class Pace(val title: String) { AUTO("Slower on battery"), FAST("Always fast"), SAVER("Always slow") }
 
 enum class Awake(val title: String) { ALWAYS("Always"), CHARGING("While charging"), NEVER("Follow Android") }
@@ -120,6 +140,23 @@ data class Preferences(
     val sleepWithPc: Boolean = false,
     val lowBattery: Int = 20,
     val colour: Boolean = false,
+    val accent: Accent = Accent.INK,
+    val textSize: Int = 100,
+    val gap: Int = 10,
+    val corners: Int = 16,
+    val longText: LongText = LongText.SCROLL,
+    val dock: Dock = Dock.BUBBLES,
+    val swipes: Boolean = true,
+    val results: Results = Results.TABLET,
+    val resultSeconds: Int = 3,
+    val resultSound: Boolean = false,
+    val aodMusic: Boolean = true,
+    val aodWeather: Boolean = true,
+    val aodEvents: Boolean = true,
+    val aodAgents: Boolean = true,
+    val aodBatteries: Boolean = true,
+    val aodSize: Int = 100,
+    val kiosk: Boolean = false,
 )
 
 @Serializable
