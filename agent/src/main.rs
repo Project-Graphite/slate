@@ -40,6 +40,10 @@ fn run() -> Result<(), Box<dyn Error>> {
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
+            "hook" => {
+                collect::assistants::approvals::hook(args.next());
+                return Ok(());
+            }
             "--bind" => address = args.next().ok_or("--bind needs an address")?.parse()?,
             other => return Err(format!("unknown option {other}").into()),
         }

@@ -269,7 +269,69 @@ function services() {
   };
 }
 
+export function approvals() {
+  let known = null;
+  const view = sheet("Approvals", () => {
+    if (!known) return h("p", { class: "hint" }, "Looking for agents");
+    const change = async (body) => {
+      await pc(body);
+      load();
+    };
+    const card = (agent) => {
+      const save = (values) => change({ do: "approvals.save", agent: agent.id, ...values });
+      const check = (key, title, on) => row(words(title), toggle(`${agent.id} ${key}`, `${agent.name}: ${title}`, on, (value) => save({ [key]: value })));
+      const state = agent.beacon ? "Beacon answers these, so Slate leaves them to Beacon." : !agent.found && !agent.on ? "Not found on this PC." : `${agent.about}.`;
+      return group(
+        null,
+        row(
+          words(agent.name, state),
+          agent.on
+            ? button(`off ${agent.id}`, "Turn off", () => change({ do: "approvals.off", agent: agent.id }), "danger")
+            : h("button", { type: "button", "data-key": `on ${agent.id}`, class: "strong", disabled: agent.beacon || !agent.found, onclick: () => change({ do: "approvals.on", agent: agent.id }) }, "Turn on"),
+        ),
+        agent.files.length
+          ? row([
+              h("p", null, agent.on ? "Slate changed:" : "Turning it on changes:"),
+              agent.files.map((file) => h("p", { class: "hint" }, file)),
+              h("details", null, h("summary", null, "What Slate adds"), h("pre", null, agent.adds)),
+            ])
+          : null,
+        agent.on
+          ? [
+              row(
+                words("Seconds to answer", "After this the question goes back to the terminal."),
+                h("input", { type: "number", "data-key": `${agent.id} seconds`, "aria-label": `${agent.name}: seconds to answer`, min: 10, max: 3600, value: agent.seconds, onchange: (event) => save({ seconds: Number(event.target.value) }) }),
+              ),
+              check("away", "Only when I am away from the PC", agent.away),
+              agent.canReply ? check("reply", "Offer a reply when a turn ends", agent.reply) : null,
+              agent.canWsl ? check("wsl", "Also in running Linux distributions", agent.wsl) : null,
+            ]
+          : null,
+      );
+    };
+    return [
+      h("p", { class: "hint" }, "Answer agents from the tablet. Everything is off until you turn it on, one agent at a time. Settings files are copied first, and turning an agent off removes only what Slate added."),
+      known.agents.map(card),
+      known.remembered.length
+        ? group(
+            "Allowed without asking",
+            known.remembered.map(([folder, tool]) => row(words(tool, folder))),
+            row(words("Ask again for all of these"), button("forget remembered", "Forget", () => change({ do: "approvals.forget" }), "danger")),
+          )
+        : null,
+    ];
+  });
+  async function load() {
+    const reply = await pc({ do: "approvals.list" });
+    if (reply.ok) known = reply.v;
+    view.draw();
+  }
+  load();
+  return view;
+}
+
 const actionNames = {
+  approvals: "Approvals",
   media: "Media",
   audio: "Windows audio",
   sonar: "Sonar",

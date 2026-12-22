@@ -69,15 +69,7 @@ pub struct Config {
 
 impl Config {
     pub fn load() -> io::Result<Self> {
-        let folder = match env::var_os("SLATE_HOME") {
-            Some(home) => PathBuf::from(home),
-            None => PathBuf::from(
-                env::var_os("LOCALAPPDATA")
-                    .ok_or_else(|| io::Error::other("LOCALAPPDATA is not set"))?,
-            )
-            .join("Slate"),
-        };
-        Self::at(folder)
+        Self::at(folder()?)
     }
 
     pub fn at(folder: PathBuf) -> io::Result<Self> {
@@ -109,6 +101,17 @@ impl Config {
             &serde_json::to_vec_pretty(&*settings)?,
         )
     }
+}
+
+pub fn folder() -> io::Result<PathBuf> {
+    Ok(match env::var_os("SLATE_HOME") {
+        Some(home) => PathBuf::from(home),
+        None => PathBuf::from(
+            env::var_os("LOCALAPPDATA")
+                .ok_or_else(|| io::Error::other("LOCALAPPDATA is not set"))?,
+        )
+        .join("Slate"),
+    })
 }
 
 pub fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {

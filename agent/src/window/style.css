@@ -243,3 +243,8 @@ button.tile.moving { z-index: 2; cursor: grabbing; border: 2px solid var(--ink);
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
 }
+
+details pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

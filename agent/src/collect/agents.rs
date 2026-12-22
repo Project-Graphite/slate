@@ -114,7 +114,7 @@ fn refusal(session: &Value) -> Option<&'static str> {
     }
 }
 
-fn covered(pending: &Value) -> (Vec<Value>, Option<String>) {
+pub fn covered(pending: &Value) -> (Vec<Value>, Option<String>) {
     let (permissions, words): (Vec<_>, Vec<_>) = list(pending, "permission_suggestions")
         .filter_map(|suggestion| Some((suggestion.clone(), in_words(suggestion)?)))
         .unzip();
@@ -194,7 +194,7 @@ fn change(old: &str, new: &str) -> String {
     .join("\n")
 }
 
-fn blocks(pending: &Value) -> Vec<Value> {
+pub fn blocks(pending: &Value) -> Vec<Value> {
     let input = &pending["tool_input"];
     let block = |title: &str, text: &str, diff: bool| json!({"title": title, "text": whole(text), "diff": diff});
     let text = |key: &str| input[key].as_str();
@@ -269,7 +269,7 @@ fn blocks(pending: &Value) -> Vec<Value> {
     blocks
 }
 
-fn questions(pending: &Value) -> Vec<Value> {
+pub fn questions(pending: &Value) -> Vec<Value> {
     list(&pending["tool_input"], "questions")
         .map(|question| {
             json!({

@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.ui.AgentsSheet
 import com.projectgraphite.slate.ui.NewSessionSheet
+import com.projectgraphite.slate.ui.rememberRequests
 import com.projectgraphite.slate.ui.rememberTick
 import kotlinx.serialization.json.JsonPrimitive
 import java.time.Instant
@@ -15,18 +16,17 @@ private const val SNOOZE_MINUTES = 30
 
 fun clockTime(millis: Long): String = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).format(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()))
 
-private fun allow(vararg with: Pair<String, JsonPrimitive>) = does("agents.decide", "decision" to JsonPrimitive("allow"), *with)
+private fun allow(vararg with: Pair<String, JsonPrimitive>, action: String = "agents.decide") = does(action, "decision" to JsonPrimitive("allow"), *with)
 
 val agentKeys = listOf(
-    Ready("Agents", "Approve next request", "check", allow(), careful = true, topics = { listOf(agents) }) {
-        val agents by link.topics.agents.value.collectAsStateWithLifecycle()
-        val next = agents?.requests?.filter { it.kind == "tool" }?.minByOrNull { it.created }
+    Ready("Agents", "Approve next request", "check", allow(), careful = true, topics = { listOf(agents, approvals) }) {
+        val next = rememberRequests().filter { it.kind == "tool" }.minByOrNull { it.created }
         if (next == null) Face(note = "Nothing waiting")
-        else Face(on = true, note = next.tool, tap = allow("id" to JsonPrimitive(next.id), "session" to JsonPrimitive(next.session)))
+        else Face(on = true, note = next.tool, tap = allow("id" to JsonPrimitive(next.id), "session" to JsonPrimitive(next.session), action = if (next.own) "approvals.decide" else "agents.decide"))
     },
-    Ready("Agents", "Agents waiting", "bell", does("agents.show"), sheet = AgentsSheet(), topics = { listOf(agents, lattice) }) {
+    Ready("Agents", "Agents waiting", "bell", does("agents.show"), sheet = AgentsSheet(), topics = { listOf(agents, lattice, approvals) }) {
         val agents by link.topics.agents.value.collectAsStateWithLifecycle()
-        val waiting = agents?.let { known -> (known.requests.map { it.session } + known.sessions.filter { it.row().standing == Standing.NEEDS }.map { it.id }).toSet().size } ?: 0
+        val waiting = (rememberRequests().map { it.session } + agents?.sessions.orEmpty().filter { it.row().standing == Standing.NEEDS }.map { it.id }).toSet().size
         Face(on = waiting > 0, note = if (waiting > 0) "$waiting waiting" else "None")
     },
     Ready("Agents", "Snooze agents", "moon", does("agents.snooze", "minutes" to JsonPrimitive(SNOOZE_MINUTES)), topics = { listOf(agents) }) {

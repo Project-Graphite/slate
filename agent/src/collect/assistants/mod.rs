@@ -1,4 +1,4 @@
-mod approvals;
+pub mod approvals;
 mod hermes;
 mod models;
 mod sessions;

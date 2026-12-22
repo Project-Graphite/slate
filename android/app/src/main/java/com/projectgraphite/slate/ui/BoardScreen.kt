@@ -104,7 +104,7 @@ private fun BoardScreen(board: Board, state: LinkState, power: Power, dimmed: Bo
     }
     val watched by remember(board.pages, board.tools.rules, slow, aod) {
         derivedStateOf {
-            if (aod) slate.link.topics.glance()
+            if (aod) slate.link.topics.glance() + (slate.link.topics.approvals.key to 3_000)
             else setOf(pager.currentPage, pager.targetPage).mapNotNull(board.pages::getOrNull).flatMap { it.tiles }.let { slate.link.topics.plan(it, slow, sheets.stack.flatMap(Sheet::topics)) + slate.link.topics.always(board.tools) }
         }
     }
