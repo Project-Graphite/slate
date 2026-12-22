@@ -132,6 +132,16 @@ main:focus { outline: none; }
 .row .words strong { font-weight: 500; overflow-wrap: anywhere; }
 .row select { width: auto; min-width: 180px; }
 .row .entry { display: flex; gap: 8px; margin-top: 8px; }
+.list > .entry { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 11px 16px; }
+.list > .entry + .entry { border-top: 1px solid var(--outline); }
+.list > .entry > strong { flex-basis: 100%; font-weight: 500; }
+.editor > .entry { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.entry > input, .entry > select { flex: 1; min-width: 180px; }
+.entry > label { padding-inline: 4px; }
+.list > select { border-color: transparent; border-radius: var(--card); }
+.list > .entry + select { border-top: 1px solid var(--outline); border-top-left-radius: 0; border-top-right-radius: 0; }
+.list > .editor { border: 0; border-top: 1px solid var(--outline); border-radius: 0 0 var(--card) var(--card); }
+.row .chips button { padding-inline: 9px; }
 .hint { color: var(--muted); font-size: 13px; line-height: 18px; max-width: 64ch; }
 .empty { padding: 16px; color: var(--muted); font-size: 13px; }
 
@@ -163,6 +173,7 @@ main:focus { outline: none; }
 fieldset { border: 0; padding: 0; min-width: 0; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.actions > select { width: auto; }
 
 .board { display: grid; grid-template-columns: minmax(0, 1fr) 328px; height: 100%; }
 .stage { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 20px 24px 16px; gap: 14px; }

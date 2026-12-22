@@ -181,7 +181,10 @@ class Slate(context: Context, val scope: CoroutineScope) {
     fun pad(action: String, build: JsonObjectBuilder.() -> Unit = {}) {
         scope.launch {
             try {
-                link.act("pad.$action", build)
+                link.act("pad.$action") {
+                    build()
+                    put("pressed", true)
+                }
             } catch (error: ActionFailed) {
                 notify(if (link.state.value is LinkState.Connected) error.message.orEmpty() else CHANGES_NEED_THE_PC, false)
             }
@@ -197,6 +200,7 @@ class Slate(context: Context, val scope: CoroutineScope) {
         return try {
             val done = link.act(action) {
                 build()
+                put("pressed", true)
                 if (preferences.results == Results.PC || preferences.results == Results.BOTH) put("tell", true)
             }
             (done as? JsonPrimitive)?.contentOrNull?.let { notify(it, true) }

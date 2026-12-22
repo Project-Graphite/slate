@@ -49,6 +49,7 @@ class Bridge(private val context: Context, private val slate: Slate) {
     private val screen = context.getSystemService(PowerManager::class.java)
     private var fromPc: String? = null
     private var sent: String? = null
+    private var windows = 0
     private var kept = false
     private var slept = false
     private var listening = false
@@ -91,6 +92,7 @@ class Bridge(private val context: Context, private val slate: Slate) {
     }
 
     fun shown() {
+        if (windows++ > 0) return
         if (!kept) slate.link.start()
         kept = false
         slept = false
@@ -99,6 +101,8 @@ class Bridge(private val context: Context, private val slate: Slate) {
     }
 
     fun hidden() {
+        if (--windows > 0) return
+        slate.tabletSound.stop()
         slate.link.quiet(true)
         if (preferences.sleepWithPc && !screen.isInteractive) {
             kept = true

@@ -13,7 +13,6 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,7 +45,6 @@ import com.projectgraphite.slate.widgets.row
 import com.projectgraphite.slate.widgets.span
 import com.projectgraphite.slate.widgets.tokens
 import com.projectgraphite.slate.widgets.wants
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
@@ -102,7 +100,6 @@ class RequestSheet(private val id: Long) : Sheet("Approval", wide = true) {
         val sheets = LocalSheets.current
         val palette = LocalPalette.current
         val agents by slate.link.topics.agents.value.collectAsStateWithLifecycle()
-        val scope = rememberCoroutineScope()
         var busy by remember { mutableStateOf(false) }
         val request = rememberRequests().firstOrNull { it.id == id } ?: return Text("This request was answered or it expired.", color = palette.muted)
         val body = fetched(request.action("request"), id, build = { put("id", request.id); put("session", request.session) }) { it.read<RequestBody>() }
@@ -111,7 +108,7 @@ class RequestSheet(private val id: Long) : Sheet("Approval", wide = true) {
         val answer = { decision: String, extra: JsonObjectBuilder.() -> Unit ->
             if (!busy) {
                 busy = true
-                scope.launch(NonCancellable) {
+                slate.scope.launch {
                     val done = slate.perform(request.action("decide")) {
                         put("id", request.id)
                         put("session", request.session)
@@ -231,7 +228,6 @@ class SessionSheet(private val id: String) : Sheet("Session", wide = true) {
 
         var asked by remember { mutableStateOf(0) }
         var sending by remember { mutableStateOf(false) }
-        val scope = rememberCoroutineScope()
         val detail = session?.let {
             fetched("agents.detail", id, it.at, it.queued, asked, build = { put("session", id) }) { found -> found.read<SessionDetail>() }
         }
@@ -247,7 +243,7 @@ class SessionSheet(private val id: String) : Sheet("Session", wide = true) {
                 TextBox(text, "What should it do next", lines = 5) { text = it }
                 TextButton(if (row?.standing == Standing.WORKING) "Queue for when this turn ends" else "Send", Modifier.fillMaxWidth(), "send", strong = true, enabled = text.isNotBlank() && !sending) {
                     sending = true
-                    scope.launch(NonCancellable) {
+                    slate.scope.launch {
                         val sent = slate.perform("agents.prompt") {
                             put("session", id)
                             put("text", text.trim())

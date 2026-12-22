@@ -383,9 +383,11 @@ impl Server {
                     }
                     continue;
                 }
-                server
-                    .window
-                    .record(message["act"].as_str().unwrap_or_default(), &done);
+                if message["pressed"] == true {
+                    server
+                        .window
+                        .record(message["act"].as_str().unwrap_or_default(), &done);
+                }
                 if message["tell"] == true
                     && !server.config.read(|settings| settings.quiet)
                     && let Some(text) = done

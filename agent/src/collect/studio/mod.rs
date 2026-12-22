@@ -8,9 +8,11 @@ mod sounds;
 mod spectrum;
 mod store;
 
+use crate::actions::Actions;
 use crate::collect::audio;
 use crate::icons;
-use crate::mods::{Mod, SOUND};
+use crate::input::Held;
+use crate::mods::{Health, Mod, SOUND};
 use crate::registry::Registry;
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -26,7 +28,8 @@ static MODS: [Mod; 6] = [
         &["obs", "obslevels"],
         &["obs"],
     )
-    .services(&["obs"]),
+    .services(&["obs"])
+    .checked(|actions| answers(actions, "obs.keys")),
     Mod::new(
         SOUND,
         "outputs",
@@ -53,7 +56,8 @@ static MODS: [Mod; 6] = [
         icons::MIXER,
         &["console", "consolelevels"],
         &["console"],
-    ),
+    )
+    .checked(|actions| answers(actions, "console.keys")),
     Mod::new(
         SOUND,
         "players",
@@ -76,6 +80,13 @@ static MODS: [Mod; 6] = [
     .services(&["midi", "osc"])
     .needing(2),
 ];
+
+fn answers(actions: &Actions, act: &str) -> Health {
+    match actions.run(&json!({"act": act}), &mut Held::default()) {
+        Ok(_) => Health::Ready("Connected".to_owned()),
+        Err(why) => Health::Setup(why),
+    }
+}
 
 fn key(act: &str, with: Value) -> Value {
     json!({"act": act, "with": with})

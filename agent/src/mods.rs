@@ -12,6 +12,7 @@ use std::collections::{HashMap, HashSet};
 use std::os::windows::process::CommandExt;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
+use std::thread;
 use std::time::Duration;
 
 pub enum Health {
@@ -609,15 +610,19 @@ impl Mods {
             Some(id) => vec![self.find(id)?],
             None => self.all.clone(),
         };
-        for one in asked.into_iter().filter(|one| self.config.allows(one.id)) {
-            if only.is_some() {
-                actions.services.check_all(&self.config, one.services);
+        thread::scope(|scope| {
+            for one in asked.into_iter().filter(|one| self.config.allows(one.id)) {
+                scope.spawn(move || {
+                    if only.is_some() {
+                        actions.services.check_all(&self.config, one.services);
+                    }
+                    if let Some(check) = one.check {
+                        let health = check(actions);
+                        self.checked.lock().unwrap().insert(one.id, health);
+                    }
+                });
             }
-            if let Some(check) = one.check {
-                let health = check(actions);
-                self.checked.lock().unwrap().insert(one.id, health);
-            }
-        }
+        });
         Ok(())
     }
 
