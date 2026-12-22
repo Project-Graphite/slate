@@ -21,7 +21,7 @@ pub fn run(book: &Book, synced: &Receiver<()>) {
         let shown = ["notes", "habits"]
             .iter()
             .any(|topic| book.hub.watched(topic));
-        if on && (asked || shown) {
+        if on && (asked || shown) && book.kept_in_strata_allowed() {
             let done = match calendar::connection(&book.config) {
                 Some(strata) => pass(
                     &strata,

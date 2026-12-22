@@ -68,7 +68,7 @@ class MailSheet : Sheet("Mail", wide = true) {
         val now = rememberTick(60_000)
         val mail by slate.link.topics.people.mail.value.collectAsStateWithLifecycle()
         val known = mail ?: return Quiet("Reading your mail.")
-        if (known.state == "off") return Quiet("Add a mail account in Slate on the PC, under Connections.")
+        if (known.state == "off") return Quiet("Add a mail account in Slate on the PC, under Mods.")
         known.accounts.forEach { account ->
             Heading("${account.name}: ${account.unread} unread")
             account.error?.let { Problem(it) }
@@ -129,7 +129,7 @@ class SlackSheet : Sheet("Slack", wide = true) {
         val now = rememberTick(60_000)
         val slack by slate.link.topics.people.slack.value.collectAsStateWithLifecycle()
         val known = slack ?: return Quiet("Reading Slack.")
-        if (known.state == "off") return Quiet("Add your Slack token in Slate on the PC, under Connections.")
+        if (known.state == "off") return Quiet("Add your Slack token in Slate on the PC, under Mods.")
         known.error?.let { Problem(it) }
         if (known.team.isNotEmpty()) Quiet(known.team)
         if (known.items.isEmpty() && known.error == null) Quiet("Nothing unread.")
@@ -208,7 +208,7 @@ class TrelloSheet : Sheet("Trello", wide = true) {
         val now = rememberTick(60_000)
         val trello by slate.link.topics.people.trello.value.collectAsStateWithLifecycle()
         val known = trello ?: return Quiet("Reading Trello.")
-        if (known.state == "off") return Quiet("Add your Trello key and token in Slate on the PC, under Connections.")
+        if (known.state == "off") return Quiet("Add your Trello key and token in Slate on the PC, under Mods.")
         known.error?.let { Problem(it) }
         var boardId by remember { mutableStateOf<String?>(null) }
         var listId by remember { mutableStateOf<String?>(null) }
@@ -300,7 +300,7 @@ class FriendsSheet : Sheet("Steam friends", wide = true) {
         val now = rememberTick(60_000)
         val steam by slate.link.topics.people.steam.value.collectAsStateWithLifecycle()
         val known = steam ?: return Quiet("Asking Steam.")
-        if (known.state == "off") return Quiet("Add your Steam Web API key in Slate on the PC, under Connections.")
+        if (known.state == "off") return Quiet("Add your Steam Web API key in Slate on the PC, under Mods.")
         known.error?.let { Problem(it) }
         if (known.activity.isNotEmpty()) {
             Heading("Lately")
@@ -357,7 +357,7 @@ class WorkflowsSheet : Sheet("Workflows", wide = true) {
         val now = rememberTick(10_000)
         val workflows by slate.link.topics.people.workflows.value.collectAsStateWithLifecycle()
         val known = workflows ?: return Quiet("Reading your workflows.")
-        if (known.list.isEmpty()) return Quiet("Add a workflow in Slate on the PC, under Connections.")
+        if (known.list.isEmpty()) return Quiet("Add a workflow in Slate on the PC, under Mods.")
         known.list.forEach { workflow ->
             val state = workflow.error ?: workflow.run?.let { "${it.status.replaceFirstChar(Char::uppercase)}, started ${since(it.at, now)}" } ?: "Not run yet"
             Choice(workflow.name, false, Modifier.fillMaxWidth(), "${workflow.repo}, $state") { sheets.open(WorkflowSheet(workflow)) }

@@ -89,6 +89,10 @@ fn redirect() -> String {
     format!("http://127.0.0.1:{PORT}/spotify")
 }
 
+pub fn abandon_sign_in() {
+    SIGNING_IN.store(false, Ordering::Relaxed);
+}
+
 fn sign_in(account: Account) -> Result<(), String> {
     if SIGNING_IN.swap(true, Ordering::Relaxed) {
         return Ok(());
@@ -148,7 +152,7 @@ fn answered(request: &str, state: &str) -> Option<String> {
 
 fn code(listener: &TcpListener, state: &str) -> Option<String> {
     let until = Instant::now() + SIGN_IN;
-    while Instant::now() < until {
+    while Instant::now() < until && SIGNING_IN.load(Ordering::Relaxed) {
         let Ok((mut socket, _)) = listener.accept() else {
             thread::sleep(Duration::from_millis(200));
             continue;
@@ -423,6 +427,10 @@ impl Web {
         })
     }
 
+    pub fn allows(&self, id: &str) -> bool {
+        self.config.allows(id)
+    }
+
     pub fn signed_in(&self) -> bool {
         self.config
             .account("spotify")
@@ -433,7 +441,7 @@ impl Web {
         let account = self
             .config
             .account("spotify")
-            .ok_or("Add Spotify in Slate on the PC, under Connections")?;
+            .ok_or("Add Spotify in Slate on the PC, under Mods")?;
         self.session.request(&account, method, path, body)
     }
 

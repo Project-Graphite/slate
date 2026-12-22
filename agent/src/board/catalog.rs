@@ -19,6 +19,7 @@ pub struct Kind {
     pub topic: Option<String>,
     pub action: Option<String>,
     pub wants: Vec<String>,
+    pub uses: Vec<String>,
     pub options: Vec<Value>,
 }
 

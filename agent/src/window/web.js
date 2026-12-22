@@ -1,4 +1,4 @@
-import { store, h, redraw, pc, toast } from "/app.js";
+import { h, pc, toast } from "/app.js";
 
 const group = (title, ...rows) => h("section", { class: "group" }, title ? h("h3", null, title) : null, h("div", { class: "list" }, rows));
 
@@ -27,10 +27,9 @@ function examples(address, token) {
   ];
 }
 
-export function scripts() {
+export function scriptsPanel(draw) {
   let shown = null;
   let hidden = true;
-  const element = h("div", { class: "sheet" });
 
   async function load() {
     const reply = await pc({ do: "webhooks.show" });
@@ -53,7 +52,7 @@ export function scripts() {
     const token = shown.token ?? "";
     const pushed = Object.entries(shown.pushed ?? {});
     return [
-      h("p", { class: "hint" }, "Your scripts can send values and messages to the tablet. The port and the actions a script may run are set under Connections, Webhooks."),
+      h("p", { class: "hint" }, "Your scripts can send values and messages to the tablet. The port and the actions a script may run are set below, under Webhooks."),
       shown.trouble ? h("div", { class: "notice" }, shown.trouble) : null,
       group(
         "Webhooks",
@@ -97,17 +96,17 @@ export function scripts() {
             )
           : h("p", { class: "empty" }, "Nothing has been sent yet."),
       ),
-      group(
-        "Your own widgets",
-        row("Widgets folder", "One folder per widget, with index.html and slate.json. An example is made the first time", button("widgets folder", "Open the folder", () => pc({ do: "webhooks.folder" }))),
-      ),
     ];
   }
 
-  function draw() {
-    redraw(element, h("header", null, h("h1", null, "Scripts")), content());
-  }
-
   load();
-  return { element, draw: () => store.pc && draw() };
+  return content;
+}
+
+export function widgetsPanel() {
+  return () =>
+    group(
+      null,
+      row("Widgets folder", "One folder per widget, with index.html and slate.json. An example is made the first time", button("widgets folder", "Open the folder", () => pc({ do: "webhooks.folder" }))),
+    );
 }

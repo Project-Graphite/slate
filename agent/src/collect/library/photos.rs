@@ -354,7 +354,7 @@ impl Frames {
         let account = self
             .config
             .account("photos")
-            .ok_or("Set up the photo frame in Slate on the PC, under Connections")?;
+            .ok_or("Set up the photo frame in Slate on the PC, under Mods")?;
         let source = Source::of(&account)?;
         let mut library = self.library.lock().unwrap();
         let settings = account.values();

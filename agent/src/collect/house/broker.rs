@@ -16,7 +16,7 @@ const TOPIC: &str = "mqtt";
 const LARGEST_VALUE: usize = 64 * 1024;
 const READ_BACK: Duration = Duration::from_secs(3);
 const IDLE: Duration = Duration::from_secs(10);
-const SETUP: &str = "Add your MQTT broker in Slate on the PC, under Connections";
+const SETUP: &str = "Add your MQTT broker in Slate on the PC, under Mods";
 
 pub static BROKER: Service = Service {
     id: "mqtt",
@@ -488,7 +488,8 @@ impl Broker {
     }
 
     fn needed(&self, hub: &Hub) -> bool {
-        hub.watched(TOPIC) || !followed().mqtt.is_empty() || self.stays()
+        self.config.allows("mqtt")
+            && (hub.watched(TOPIC) || !followed().mqtt.is_empty() || self.stays())
     }
 
     pub fn value(&self, name: &str) -> Option<String> {
@@ -625,6 +626,10 @@ impl Broker {
         let mut published = Instant::now() - Duration::from_secs(1);
         let mut checked = Instant::now();
         loop {
+            if !self.config.allows("mqtt") {
+                self.seen.lock().unwrap().values.clear();
+                return client.disconnect();
+            }
             while let Ok((message, answer)) = inbox.try_recv() {
                 let done = client.publish(&message);
                 let lost = done.clone();
@@ -652,6 +657,7 @@ impl Broker {
     pub fn run(&self, hub: &Hub) -> ! {
         let mut wait = Duration::from_secs(5);
         loop {
+            self.config.wait_allowed("mqtt");
             hub.wait_for(TOPIC, IDLE, |watched| {
                 watched || !followed().mqtt.is_empty()
             });
@@ -850,5 +856,44 @@ mod tests {
         let wild = action("wild", &[("topic", "a/#"), ("tap", "yes")]);
         assert!(outgoing(&wild, None, &json!({})).is_err());
         assert!(filter("a/#").is_ok() && filter("a/#/b").is_err() && filter("a+/b").is_err());
+    }
+
+    #[test]
+    fn switching_mqtt_off_closes_the_connection_to_the_broker() {
+        use crate::collect::house::mqtt::tests::read_packet;
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port().to_string();
+        let folder = std::env::temp_dir().join(format!("slate-mqtt-off-{}", std::process::id()));
+        let config = Arc::new(Config::at(folder.clone()).unwrap());
+        config
+            .update(|settings| {
+                settings.services.insert(
+                    BROKER.id.to_owned(),
+                    vec![Entry {
+                        id: "off-test".to_owned(),
+                        values: [("address", "127.0.0.1"), ("port", port.as_str())]
+                            .map(|(key, value)| (key.to_owned(), value.to_owned()))
+                            .into(),
+                    }],
+                );
+            })
+            .unwrap();
+        let switched = config.clone();
+        let broker = std::thread::spawn(move || {
+            let mut stream = listener.accept().unwrap().0;
+            let mut buffer = Vec::new();
+            read_packet(&mut stream, &mut buffer);
+            std::io::Write::write_all(&mut stream, &[0x20, 2, 0, 0]).unwrap();
+            switched
+                .update(|settings| settings.switch("mqtt", false))
+                .unwrap();
+            read_packet(&mut stream, &mut buffer).0
+        });
+        let hub = Hub::default();
+        hub.watch(1, &json!({"mqtt": 1000}));
+        let (_send, inbox) = channel();
+        assert_eq!(Broker::new(config.clone()).listen(&hub, &inbox), Ok(()));
+        assert_eq!(broker.join().unwrap(), 0xe0);
+        std::fs::remove_dir_all(folder).unwrap();
     }
 }

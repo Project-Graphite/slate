@@ -249,17 +249,19 @@ impl Server {
         let writer = line.writer.clone();
         let of = hello["of"].as_str().unwrap_or_default();
         if permit(self.access(&device.id), &json!({"act": of})).is_ok()
-            && self.actions.features.refuses(of).is_none()
             && let Some(run) = self.actions.streams.get(of)
         {
-            run(
-                hello,
-                &mut Raw {
-                    server: self,
-                    line,
-                    device,
-                },
-            );
+            let mut pipe = Raw {
+                server: self,
+                line,
+                device,
+            };
+            match self.actions.mods.refuses(of) {
+                Some(why) => {
+                    let _ = pipe.send(format!("{}\n", json!({"ok": false, "say": why})).as_bytes());
+                }
+                None => run(hello, &mut pipe),
+            }
         }
         writer.close();
     }

@@ -107,7 +107,7 @@ fun PrintersWidget(tile: Tile) {
     val printers = known?.printers.orEmpty().filter { wanted.isEmpty() || it.name.equals(wanted, ignoreCase = true) }
     Card(title = "Printers", detail = printers.singleOrNull()?.let { PrinterSheet(it.id, it.name) } ?: PrintersSheet()) {
         if (known == null) return@Card Hint("Waiting for the PC")
-        if (printers.isEmpty()) return@Card Hint(if (wanted.isEmpty()) "Add a printer in Slate on the PC, under Connections" else "No printer is called $wanted")
+        if (printers.isEmpty()) return@Card Hint(if (wanted.isEmpty()) "Add a printer in Slate on the PC, under Mods" else "No printer is called $wanted")
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) {
             printers.forEach { printer ->
                 Column(
@@ -129,7 +129,7 @@ fun MqttWidget(tile: Tile) {
     val action = named(tile[MQTT_ACTIONS])
     Card(title = "MQTT", detail = MqttSheet()) {
         val mqtt = known ?: return@Card Hint("Waiting for the PC")
-        if (mqtt.state == "setup" || mqtt.values.isEmpty() && mqtt.actions.isEmpty()) return@Card Hint(mqtt.why.ifEmpty { "Add values and actions in Slate on the PC, under Connections" })
+        if (mqtt.state == "setup" || mqtt.values.isEmpty() && mqtt.actions.isEmpty()) return@Card Hint(mqtt.why.ifEmpty { "Add values and actions in Slate on the PC, under Mods" })
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
             if (tile.shows(MQTT_CONNECTION)) MqttStatus(mqtt)
             MqttValues(mqtt.values.filter { value(it.name) })

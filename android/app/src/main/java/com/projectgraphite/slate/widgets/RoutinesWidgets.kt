@@ -274,7 +274,7 @@ private fun JobsWidget() {
     val state by slate.link.topics.routines.jobs.value.collectAsStateWithLifecycle()
     Card(title = "Jobs", detail = JobsSheet()) {
         val known = state ?: return@Card Hint("Waiting for the PC")
-        if (known.jobs.isEmpty() && known.services.isEmpty() && known.projects.isEmpty()) return@Card Hint("Add jobs, services and projects in Slate on the PC, under Connections")
+        if (known.jobs.isEmpty() && known.services.isEmpty() && known.projects.isEmpty()) return@Card Hint("Add jobs, services and projects in Slate on the PC, under Mods")
         LazyColumn(Modifier.fillMaxSize()) {
             items(known.jobs, { "job ${it.id}" }) { job ->
                 StateRow(job.name, job.words(), job.running, job.state == "failed") { sheets.open(JobSheet(job.id, job.name)) }

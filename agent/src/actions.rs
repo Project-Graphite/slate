@@ -21,10 +21,10 @@ use crate::collect::{
     agents, audio, front, lattice, pad, process, processes, startup, stats, weather,
 };
 use crate::config::{Access, Config};
-use crate::features::Features;
 use crate::hub::Hub;
 use crate::input::{self, Held};
 use crate::local::BEACON;
+use crate::mods::Mods;
 use crate::registry::{Family, Registry, Stream};
 use crate::services::Services;
 use crate::wait::until;
@@ -52,7 +52,7 @@ pub struct Actions {
     pub sonar: Arc<Sonar>,
     pub spotify: Arc<Spotify>,
     pub shadowplay: Arc<ShadowPlay>,
-    power: Power,
+    power: Arc<Power>,
     pub windows: Arc<OpenWindows>,
     pub docker: Arc<Docker>,
     pub github: Arc<GitHub>,
@@ -64,7 +64,7 @@ pub struct Actions {
     pub discord: Arc<Discord>,
     pub quotas: Arc<Quotas>,
     pub services: Services,
-    pub features: Features,
+    pub mods: Mods,
     families: HashMap<&'static str, Family>,
     pub streams: HashMap<&'static str, Stream>,
 }
@@ -76,16 +76,30 @@ impl Actions {
             config,
             families,
             streams,
-            services,
-            features,
+            mut services,
+            mods,
+            mut switches,
             ..
         } = registry;
         let folder = config.folder().to_owned();
-        let features = Features::new(hub.clone(), config.clone(), features);
+        let discord = Arc::new(Discord::new(hub.clone(), config.clone()));
+        let power = Arc::new(Power::new(hub.clone()));
+        let (calls, plans) = (discord.clone(), power.clone());
+        switches.push(("discord", Box::new(move |_| calls.restart())));
+        switches.push((
+            "power",
+            Box::new(move |on| {
+                if !on {
+                    plans.drop_plan();
+                }
+            }),
+        ));
+        let mods = Mods::new(hub.clone(), config.clone(), mods, switches);
+        services.owners = mods.owners();
         let spotify = Arc::new(Spotify::with(Web::new(config.clone())));
         let actions = Self {
-            power: Power::new(hub.clone()),
-            discord: Arc::new(Discord::new(hub.clone(), config.clone())),
+            power,
+            discord,
             hub,
             windows: Arc::default(),
             docker: Arc::default(),
@@ -103,12 +117,16 @@ impl Actions {
             spotify,
             shadowplay: Arc::new(ShadowPlay::new()),
             services,
-            features,
+            mods,
             families,
             streams,
         };
         actions.set_locked(false);
         actions
+    }
+
+    pub fn config(&self) -> &Arc<Config> {
+        &self.config
     }
 
     pub fn set_locked(&self, locked: bool) {
@@ -140,11 +158,12 @@ impl Actions {
             done
         };
         if action != "talk.gone"
-            && let Some(why) = self.features.refuses(family(message))
+            && let Some(why) = self.mods.refuses(action)
         {
             return Err(why);
         }
         match family(message) {
+            "mods" => self.mod_request(message),
             "batteries" => then_poke("batteries", self.batteries.act(message)),
             "media" => then_poke(
                 "spotify",
@@ -225,6 +244,26 @@ impl Actions {
                 done
             }
         }
+    }
+
+    fn mod_request(&self, message: &Value) -> Result<Value, String> {
+        match message["act"].as_str().unwrap_or_default() {
+            "mods.list" => Ok(self.mods.state(&self.services)),
+            "mods.turn" => {
+                let id = message["id"].as_str().ok_or("mods.turn needs id")?;
+                let on = message["on"].as_bool().ok_or("mods.turn needs on")?;
+                self.turn(id, on)?;
+                Ok(self.mods.state(&self.services))
+            }
+            other => Err(format!("unknown mods action {other}")),
+        }
+    }
+
+    pub fn turn(&self, id: &str, on: bool) -> Result<(), String> {
+        self.mods.turn(id, on)?;
+        routines::wake();
+        pad::refresh();
+        Ok(())
     }
 
     fn system(&self, what: &str) -> Result<String, String> {
@@ -314,6 +353,7 @@ pub fn permit(access: Access, message: &Value) -> Result<(), String> {
             | "browse"
             | "browse.chat"
             | "browse.keys"
+            | "mods.list"
             | "calendars.range"
             | "camera.frame"
             | "clip.picture"

@@ -226,7 +226,7 @@ impl Slack {
         let account = self
             .config
             .account("slack")
-            .ok_or("Add Slack in Slate on the PC, under Connections")?;
+            .ok_or("Add Slack in Slate on the PC, under Mods")?;
         Ok((Client::of(&account)?, account))
     }
 

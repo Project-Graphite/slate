@@ -284,7 +284,7 @@ fn gather(hub: &Hub, config: &Config, leaves: &[&Condition], probes: &mut Probes
 
 fn unready(hub: &Hub, config: &Config, topic: &str) -> Option<String> {
     let state = hub.last(topic)?;
-    let add = |what: &str| Some(format!("Add {what} in Slate on the PC, under Connections"));
+    let add = |what: &str| Some(format!("Add {what} in Slate on the PC, under Mods"));
     let why = || state["why"].as_str().filter(|why| !why.is_empty());
     match topic {
         "mail" if state["state"] == "off" => add("a mail account"),
@@ -314,7 +314,7 @@ fn blocked(hub: &Hub, config: &Config, actions: &Actions, rule: &Rule) -> Option
         let off = kind
             .topics
             .iter()
-            .map(|topic| actions.features.hides(topic))
+            .map(|topic| actions.mods.hides(topic))
             .collect::<Vec<_>>();
         if !off.is_empty() && off.iter().all(Option::is_some) {
             off.into_iter().flatten().next()
@@ -327,7 +327,7 @@ fn blocked(hub: &Hub, config: &Config, actions: &Actions, rule: &Rule) -> Option
             .iter()
             .chain(&rule.after)
             .filter(|step| step.kind == "run")
-            .find_map(|step| actions.features.refuses(family(&step.run)))
+            .find_map(|step| actions.mods.refuses(family(&step.run)))
     })
 }
 

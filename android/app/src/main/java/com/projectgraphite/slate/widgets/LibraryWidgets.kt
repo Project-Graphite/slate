@@ -131,7 +131,7 @@ private fun ServerWidget(tile: Tile, colour: Boolean, server: String, name: Stri
     val state by topic.value.collectAsStateWithLifecycle()
     Card(detail = MediaServerSheet(server, name, topic, colour)) {
         val known = state ?: return@Card Hint("Waiting for the PC")
-        if (!known.ready) return@Card Hint(known.why.ifEmpty { "Set up $name under Services in the PC window" })
+        if (!known.ready) return@Card Hint(known.why.ifEmpty { "Set up $name in Slate on the PC, under Mods" })
         val playing = known.shownPlaying(tile[SERVER_PLAYER])
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val height = maxHeight
@@ -247,7 +247,7 @@ private fun CameraWidget(tile: Tile, colour: Boolean) {
         when {
             camera != null -> CameraView(camera.id, colour, every, Modifier.fillMaxSize())
             cameras == null -> Hint("Waiting for the PC")
-            wanted.isEmpty() -> Hint("Add a camera under Services in the PC window", Modifier.padding(16.dp))
+            wanted.isEmpty() -> Hint("Add a camera in Slate on the PC, under Mods", Modifier.padding(16.dp))
             else -> Hint("No camera is called $wanted", Modifier.padding(16.dp))
         }
     }

@@ -136,7 +136,7 @@ fun LimitsWidget() {
     }
     Card(title = "Plan limits", detail = LimitsSheet()) {
         if (plans == null) return@Card Hint("Waiting for the PC")
-        if (plans.isEmpty()) return@Card Hint("No plan limits yet. Sign in to an agent on the PC, or add a key in Slate on the PC, under Connections")
+        if (plans.isEmpty()) return@Card Hint("No plan limits yet. Sign in to an agent on the PC, or add a key in Slate on the PC, under Mods")
         Column(Modifier.fillMaxSize(), Arrangement.spacedBy(8.dp)) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), Arrangement.spacedBy(14.dp)) {
                 page(plans, size, first).forEach { PlanBlock(it, tile.shows(FORECAST), now, tile[LIMIT_LOOK] == "rings", tile.shows(LIMIT_DETAILS), tile[LIMIT_WINDOW]) }

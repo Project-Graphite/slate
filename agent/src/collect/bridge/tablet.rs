@@ -2,6 +2,8 @@ use super::codes;
 use crate::actions;
 use crate::collect::clipboard;
 use crate::config::Config;
+use crate::icons;
+use crate::mods::{DEVICES, Mod};
 use crate::registry::Registry;
 use crate::services::{Account, Ask, Field, Service};
 use crate::tray;
@@ -39,6 +41,28 @@ pub static CHARGER: Service = Service {
     topics: &[],
     check,
 };
+
+static TABLET_CHARGER: Mod = Mod::new(
+    DEVICES,
+    "charger",
+    "Battery care",
+    "Switches a smart plug so a device left plugged in keeps its battery healthy",
+    icons::BATTERY,
+    &[],
+    &["tablet.battery"],
+)
+.services(&["charger"])
+.needing(1);
+
+static DEVICE_NOTICES: Mod = Mod::new(
+    DEVICES,
+    "devicenotices",
+    "Device notifications",
+    "Shows on the PC what arrives on a device",
+    icons::PHONE,
+    &[],
+    &["tablet.notice"],
+);
 
 fn check(account: &Account) -> Result<String, String> {
     let how = account.secret("on").ok_or("Say how the power turns on")?;
@@ -127,9 +151,14 @@ fn decide(report: &Report, off: bool, since: Option<Duration>) -> Option<bool> {
 
 fn guard(config: Arc<Config>, charger: Arc<Mutex<Charger>>) {
     loop {
-        thread::sleep(Duration::from_secs(60));
+        if config.allows(TABLET_CHARGER.id) {
+            config.pause(TABLET_CHARGER.id, Duration::from_secs(60));
+        } else {
+            thread::sleep(Duration::from_secs(60));
+        }
         let mut known = charger.lock().unwrap();
-        if known.off && known.heard.is_none_or(|heard| heard.elapsed() > SILENT) {
+        let unheard = known.heard.is_none_or(|heard| heard.elapsed() > SILENT);
+        if known.off && (unheard || !config.allows(TABLET_CHARGER.id)) {
             match supply(&config, true) {
                 Ok(()) => known.off = false,
                 Err(why) => crate::log::write(&format!("charger: {why}")),
@@ -210,6 +239,8 @@ fn notice(message: &Value) -> Result<Value, String> {
 
 pub fn register(registry: &mut Registry) {
     registry.service(&CHARGER);
+    registry.integration(&TABLET_CHARGER);
+    registry.integration(&DEVICE_NOTICES);
     let config = registry.config.clone();
     let charger = Arc::new(Mutex::new(Charger::default()));
     registry.family("tablet", &[], move |message| {

@@ -316,7 +316,7 @@ pub fn state(config: &Arc<Config>) -> Value {
 pub fn act(config: &Config, message: &Value) -> Result<Value, String> {
     let account = config
         .account("gitea")
-        .ok_or("Add your Gitea server in Slate on the PC, under Connections")?;
+        .ok_or("Add your Gitea server in Slate on the PC, under Mods")?;
     Client::of(&account)?.act(message).map(Value::from)
 }
 

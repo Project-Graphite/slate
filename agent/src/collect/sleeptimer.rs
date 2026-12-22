@@ -32,6 +32,11 @@ impl Timer {
         hub.publish("sleeptimer", &json!({"ends": ends}));
     }
 
+    fn cancel(&self, hub: &Hub) {
+        self.turn.fetch_add(1, Ordering::Relaxed);
+        self.set(hub, None);
+    }
+
     fn wait(&self, turn: u64, until: Instant) -> bool {
         while Instant::now() < until {
             if self.turn.load(Ordering::Relaxed) != turn {
@@ -52,6 +57,12 @@ pub fn register(registry: &mut Registry) {
     let hub = registry.hub.clone();
     hub.know("sleeptimer");
     timer.set(&hub, None);
+    let (switching, told) = (timer.clone(), hub.clone());
+    registry.switched("media", move |on| {
+        if !on {
+            switching.cancel(&told);
+        }
+    });
     registry.family("sleeptimer", &["sleeptimer"], move |message| {
         act(&timer, &hub, message)
     });
@@ -64,8 +75,7 @@ fn act(timer: &Arc<Timer>, hub: &Arc<Hub>, message: &Value) -> Result<Value, Str
             .filter(|minutes| (1..=LONGEST).contains(minutes))
             .ok_or("Choose between 1 minute and 8 hours")?,
         "sleeptimer.cancel" => {
-            timer.turn.fetch_add(1, Ordering::Relaxed);
-            timer.set(hub, None);
+            timer.cancel(hub);
             return Ok("The sleep timer is off".into());
         }
         other => return Err(format!("Slate does not know {other}")),

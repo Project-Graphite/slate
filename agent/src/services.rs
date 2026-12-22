@@ -1,5 +1,6 @@
 use crate::config::Config;
 use crate::credentials;
+use crate::mods::Mod;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, HashMap};
@@ -132,6 +133,7 @@ impl Config {
 pub struct Services {
     pub all: Vec<&'static Service>,
     checked: Mutex<HashMap<String, Result<String, String>>>,
+    pub owners: HashMap<&'static str, &'static Mod>,
 }
 
 impl Services {
@@ -145,6 +147,34 @@ impl Services {
 
     pub fn topics(&self, id: &str) -> &'static [&'static str] {
         self.find(id).map_or(&[], |service| service.topics)
+    }
+
+    fn off(&self, config: &Config, service: &str) -> Option<&'static Mod> {
+        self.owners
+            .get(service)
+            .copied()
+            .filter(|one| !config.allows(one.id))
+    }
+
+    pub fn last(&self, config: &Config, ids: &[&str]) -> Option<Result<String, String>> {
+        let checked = self.checked.lock().unwrap();
+        let done = ids
+            .iter()
+            .flat_map(|id| config.accounts(id))
+            .filter_map(|account| checked.get(&account.id))
+            .collect::<Vec<_>>();
+        done.iter()
+            .find(|done| done.is_err())
+            .or(done.first())
+            .map(|done| (*done).clone())
+    }
+
+    pub fn check_all(&self, config: &Config, ids: &[&str]) {
+        for service in ids.iter().filter_map(|id| self.find(id).ok()) {
+            for account in config.accounts(service.id) {
+                let _ = self.check(service, &account);
+            }
+        }
     }
 
     pub fn state(&self, config: &Config) -> Value {
@@ -164,7 +194,10 @@ impl Services {
                     "entries": config
                         .accounts(service.id)
                         .iter()
-                        .map(|account| entry(service, account, checked.get(&account.id)))
+                        .map(|account| {
+                            let readable = self.off(config, service.id).is_none();
+                            entry(service, account, checked.get(&account.id), readable)
+                        })
                         .collect::<Vec<_>>(),
                 })
             })
@@ -181,7 +214,12 @@ impl Services {
         });
         match body["do"].as_str().unwrap_or_default() {
             "service.save" => self.save(config, service, known, &body["values"]),
-            "service.check" => self.check(service, &known.ok_or("That is no longer set up")?),
+            "service.check" => {
+                if let Some(one) = self.off(config, service.id) {
+                    return Err(format!("{} is switched off in Slate on the PC", one.name));
+                }
+                self.check(service, &known.ok_or("That is no longer set up")?)
+            }
             "service.remove" => {
                 let account = known.ok_or("That is no longer set up")?;
                 config
@@ -220,13 +258,19 @@ impl Services {
             id: account.id.clone(),
             values: account.values.clone(),
         };
+        let off = self.off(config, service.id);
+        let kept = off.is_some()
+            && config
+                .accounts(service.id)
+                .iter()
+                .any(|one| one.id == account.id);
         let mut secrets = Vec::new();
         for field in service.fields {
             let value = given[field.key].as_str().map(str::trim);
             if let Ask::Secret(_) = field.ask {
                 match value.filter(|value| !value.is_empty()) {
                     Some(value) => secrets.push((field.key, value)),
-                    None if field.needed && account.secret(field.key).is_none() => {
+                    None if field.needed && !kept && account.secret(field.key).is_none() => {
                         return Err(format!("Fill in {}", field.title));
                     }
                     None => {}
@@ -253,6 +297,9 @@ impl Services {
                 }
             })
             .map_err(|error| format!("The settings were not saved: {error}"))?;
+        if let Some(one) = off {
+            return Ok(format!("Saved. Switch {} on to use it", one.name));
+        }
         self.check(service, &account)
             .map_err(|why| format!("Saved, but it does not work yet. {why}"))
     }
@@ -295,11 +342,16 @@ fn shown(field: &Field) -> Value {
     json!({"key": field.key, "title": field.title, "kind": kind, "hint": hint, "choices": choices, "needed": field.needed})
 }
 
-fn entry(service: &Service, account: &Account, checked: Option<&Result<String, String>>) -> Value {
+fn entry(
+    service: &Service,
+    account: &Account,
+    checked: Option<&Result<String, String>>,
+    readable: bool,
+) -> Value {
     let secrets = service
         .fields
         .iter()
-        .filter(|field| matches!(field.ask, Ask::Secret(_)))
+        .filter(|field| readable && matches!(field.ask, Ask::Secret(_)))
         .map(|field| {
             (
                 field.key.to_owned(),

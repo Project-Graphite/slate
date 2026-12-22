@@ -1,8 +1,8 @@
 import { board } from "/board.js";
 import { routines } from "/routines.js";
+import { mods } from "/mods.js";
 import { pad } from "/pad.js";
-import { scripts } from "/web.js";
-import { tabletSettings, tablets, features, connections, approvals, actions, commands, thisPc } from "/pc.js";
+import { tabletSettings, tablets, actions, commands, thisPc } from "/pc.js";
 
 export const store = { pc: null, desks: [], device: null, picture: {} };
 
@@ -113,10 +113,7 @@ const sections = [
   ["board", "Board", "M5 4h4a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM15 4h4a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM15 12h4a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1zM5 16h4a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-2a1 1 0 0 1 1-1z", board],
   ["tablet", "Device settings", "M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4", tabletSettings],
   ["tablets", "Devices", "M5 3h14a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2", tablets],
-  ["features", "Features", "M8 6h8a4 4 0 0 1 0 8H8a4 4 0 0 1 0-8zM8 8.5v3M10 18h4", features],
-  ["connections", "Connections", "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1", connections],
-  ["scripts", "Scripts", "M9 8l-4 4 4 4M15 8l4 4-4 4", scripts],
-  ["approvals", "Approvals", "M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6zM9 12l2 2 4-4", approvals],
+  ["mods", "Mods", "M8 6h8a4 4 0 0 1 0 8H8a4 4 0 0 1 0-8zM8 8.5v3M10 18h4", mods],
   ["actions", "Action results", "M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 20.5a2 2 0 0 0 4 0", actions],
   ["commands", "Commands", "M4 6h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zM7 10l3 2-3 2M12.5 15h4", commands],
   ["routines", "Routines", "M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7", routines],
@@ -130,7 +127,7 @@ let view;
 let shown;
 
 function section() {
-  return sections.find(([id]) => id === location.hash.slice(1)) ?? sections[0];
+  return sections.find(([id]) => id === location.hash.slice(1).split("/")[0]) ?? sections[0];
 }
 
 function drawRail() {
@@ -152,11 +149,15 @@ export function render() {
     view = section()[3]();
     main.replaceChildren(view.element);
     main.scrollTop = 0;
+    view.enter?.();
   }
   if (store.pc) view.draw();
 }
 
-window.onhashchange = render;
+window.onhashchange = () => {
+  view?.route?.();
+  render();
+};
 
 await speak();
 const events = new EventSource("/events");

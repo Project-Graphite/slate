@@ -50,8 +50,21 @@ impl Spotify {
         hub.collect("spotify", Duration::from_secs(1), || Some(self.state()))
     }
 
+    fn allows(&self, id: &str) -> bool {
+        self.web.as_ref().is_none_or(|web| web.allows(id))
+    }
+
+    fn remote(&self) -> Option<Value> {
+        self.allows("stagehand")
+            .then(|| self.stagehand.get("spotify-remote"))
+            .flatten()
+    }
+
     fn state(&self) -> Value {
-        let mut state = match self.stagehand.get("spotify-remote") {
+        if !self.allows("spotify") {
+            return Value::Null;
+        }
+        let mut state = match self.remote() {
             Some(remote) => reduce(&remote),
             None => self.signed_in().map_or(Value::Null, |web| web.state()),
         };
@@ -67,15 +80,19 @@ impl Spotify {
     }
 
     fn signed_in(&self) -> Option<&Arc<Web>> {
-        self.web.as_ref().filter(|web| web.signed_in())
+        self.web
+            .as_ref()
+            .filter(|web| self.allows("spotify") && web.signed_in())
     }
 
     fn without_stagehand(&self) -> Option<&Arc<Web>> {
-        self.signed_in()
-            .filter(|_| self.stagehand.get("spotify-remote").is_none())
+        self.signed_in().filter(|_| self.remote().is_none())
     }
 
     fn ask(&self, request: Map<String, Value>) -> Result<Value, String> {
+        if !self.allows("stagehand") {
+            return Err("Stagehand is switched off in Slate on the PC".to_owned());
+        }
         self.stagehand
             .ask("spotify-request", Value::Object(request).to_string())
     }

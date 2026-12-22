@@ -39,7 +39,7 @@ static SERVICE: Service = Service {
     name: "Your own widgets",
     about: "Pages of your own from the widgets folder on this PC",
     group: "Web",
-    help: "A widget may only run the actions listed here, and only right after you touch it. Make the folder under Scripts",
+    help: "A widget may only run the actions listed here, and only right after you touch it. Make the folder with the button above",
     page: "",
     many: false,
     fields: &[Field {

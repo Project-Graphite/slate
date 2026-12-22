@@ -61,6 +61,10 @@ fn client(account: &Account) -> String {
     format!("slate-{}", account.id)
 }
 
+pub fn abandon_sign_in() {
+    SIGNING_IN.store(false, Ordering::Relaxed);
+}
+
 fn sign_in(account: Account) -> Result<(), String> {
     if SIGNING_IN.swap(true, Ordering::Relaxed) {
         return Ok(());
@@ -84,7 +88,7 @@ fn sign_in(account: Account) -> Result<(), String> {
     let id = started.inspect_err(|_| SIGNING_IN.store(false, Ordering::Relaxed))?;
     in_background("plex sign in", move || {
         let until = Instant::now() + SIGN_IN;
-        while Instant::now() < until {
+        while Instant::now() < until && SIGNING_IN.load(Ordering::Relaxed) {
             thread::sleep(Duration::from_secs(2));
             let pin = agent()
                 .get(format!("{CLOUD}/pins/{id}"))
@@ -116,7 +120,7 @@ impl Server {
     fn of(account: &Account) -> Result<Self, String> {
         let token = account
             .secret("token")
-            .ok_or("Sign in to Plex in Slate on the PC, under Connections")?;
+            .ok_or("Sign in to Plex in Slate on the PC, under Mods")?;
         let client = client(account);
         let address = if account.text("address").is_empty() {
             discover(&token, &client)?
@@ -703,7 +707,7 @@ fn server(config: &Config) -> Result<Server, String> {
     Server::of(
         &config
             .account("plex")
-            .ok_or("Add Plex in Slate on the PC, under Connections")?,
+            .ok_or("Add Plex in Slate on the PC, under Mods")?,
     )
 }
 

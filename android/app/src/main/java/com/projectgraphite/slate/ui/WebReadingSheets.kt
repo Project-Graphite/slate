@@ -55,7 +55,7 @@ class NewsSheet : Sheet("News", wide = true) {
         val sheets = LocalSheets.current
         val palette = LocalPalette.current
         val news by slate.link.topics.web.news.value.collectAsStateWithLifecycle()
-        val known = news?.takeIf { it.setup } ?: return Text("Add a feed in Slate on the PC, under Connections", color = palette.muted)
+        val known = news?.takeIf { it.setup } ?: return Text("Add a feed in Slate on the PC, under Mods", color = palette.muted)
         var chosen by remember { mutableStateOf("") }
         val sources = listOf("") + known.items.map { it.source }.distinct()
         Options(sources, chosen, { it.ifEmpty { "Everything" } }) { chosen = it }
@@ -136,7 +136,7 @@ class WebsitesSheet : Sheet("Websites") {
         val slate = LocalSlate.current
         val sheets = LocalSheets.current
         val websites by slate.link.topics.web.websites.value.collectAsStateWithLifecycle()
-        val known = websites?.takeIf { it.setup } ?: return Text("Add a site in Slate on the PC, under Connections", color = LocalPalette.current.muted)
+        val known = websites?.takeIf { it.setup } ?: return Text("Add a site in Slate on the PC, under Mods", color = LocalPalette.current.muted)
         TextButton("Check now", Modifier.fillMaxWidth(), "refresh") { slate.act("websites.check") }
         known.sites.forEach { site ->
             Row(

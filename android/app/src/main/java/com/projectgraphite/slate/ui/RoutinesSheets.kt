@@ -41,7 +41,7 @@ class JobsSheet : Sheet("Jobs", wide = true) {
         val state by slate.link.topics.routines.jobs.value.collectAsStateWithLifecycle()
         val known = state ?: return Text("Waiting for the PC", color = palette.muted)
         if (known.jobs.isEmpty() && known.services.isEmpty() && known.projects.isEmpty()) {
-            Text("Add jobs, servers, Windows services and projects in Slate on the PC, under Connections.", color = palette.muted)
+            Text("Add jobs, servers, Windows services and projects in Slate on the PC, under Mods.", color = palette.muted)
         }
         if (known.jobs.isNotEmpty()) Heading("Jobs and servers")
         known.jobs.forEach { job -> StateRow(job.name, job.words(), job.running, job.state == "failed") { sheets.open(JobSheet(job.id, job.name)) } }

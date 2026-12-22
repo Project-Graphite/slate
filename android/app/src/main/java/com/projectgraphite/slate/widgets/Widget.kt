@@ -31,7 +31,7 @@ fun Widget(tile: Tile, preferences: Preferences, tablet: Power) {
             val topics = LocalSlate.current.link.topics
             val off by topics.off.value.collectAsStateWithLifecycle()
             if (topics.offers(tile.kind, off)) Content(tile, shown, tablet)
-            else Card(title = tile.kind.title) { Hint("Turned off in Slate on the PC") }
+            else Card(title = tile.kind.title) { Hint("Switched off in Slate on the PC") }
         }
     }
     if (own.isEmpty()) body() else Looked(shown, body)

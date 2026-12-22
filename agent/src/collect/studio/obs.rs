@@ -115,8 +115,7 @@ impl Link {
         if wanted.is_object() {
             let password = password.ok_or_else(|| {
                 Failure::Refused(
-                    "OBS asks for a password. Add it in Slate on the PC, under Connections"
-                        .to_owned(),
+                    "OBS asks for a password. Add it in Slate on the PC, under Mods".to_owned(),
                 )
             })?;
             identify["authentication"] = answer(
@@ -480,7 +479,14 @@ impl Obs {
         done
     }
 
+    pub fn leave(&self) {
+        self.link.lock().unwrap().take();
+    }
+
     pub fn stop_camera(&self) -> Result<String, String> {
+        if !self.config.allows("obs") {
+            return Ok("OBS is switched off, so the camera was left alone".to_owned());
+        }
         self.with(|link| {
             if link.request("GetVirtualCamStatus", json!({}))?["outputActive"] != true {
                 return Ok("The OBS virtual camera was already off".to_owned());
@@ -892,5 +898,31 @@ mod tests {
         let event = json!({"eventData": {"inputs": [{"inputName": "Voice", "inputLevelsMul": [[0.0, 0.001, 0.0], [0.0, 1.0, 0.0]]}]}});
         assert_eq!(meters(&event), json!({"Voice": 100}));
         assert_eq!(fader(gain(70.)), 70);
+    }
+
+    #[test]
+    fn switching_obs_off_closes_the_link_and_leaves_the_camera_alone() {
+        let (open, closed) = std::sync::mpsc::channel::<()>();
+        let address = fake(move |_, _| {
+            let _ = &open;
+            Ok(Value::Null)
+        });
+        let folder = std::env::temp_dir().join(format!("slate-obs-off-{}", std::process::id()));
+        let config = Arc::new(Config::at(folder.clone()).unwrap());
+        let obs = Obs::new(config.clone());
+        *obs.link.lock().unwrap() = Some(Link::open(&address, Some("right"), 0).unwrap());
+        config
+            .update(|settings| settings.switch("obs", false))
+            .unwrap();
+        obs.leave();
+        assert_eq!(
+            closed.recv_timeout(Duration::from_secs(5)),
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected)
+        );
+        assert_eq!(
+            obs.stop_camera().unwrap(),
+            "OBS is switched off, so the camera was left alone"
+        );
+        std::fs::remove_dir_all(folder).unwrap();
     }
 }
