@@ -1,0 +1,52 @@
+package com.projectgraphite.slate.link
+
+import android.util.Log
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+
+class Topic<T : Any> internal constructor(val key: String, private val serializer: KSerializer<T>) {
+    private val current = MutableStateFlow<T?>(null)
+    val value: StateFlow<T?> = current
+
+    internal fun accept(element: JsonElement) {
+        current.value = if (element is JsonNull) null else try {
+            wire.decodeFromJsonElement(serializer, element)
+        } catch (error: SerializationException) {
+            Log.w("Slate", "topic $key was not understood", error)
+            return
+        }
+    }
+
+    internal fun clear() {
+        current.value = null
+    }
+}
+
+class Topics {
+    val pc = Topic("pc", PcState.serializer())
+    val stats = Topic("stats", Stats.serializer())
+    val drives = Topic("drives", ListSerializer(Drive.serializer()))
+    val processes = Topic("processes", ListSerializer(PcProcess.serializer()))
+    val media = Topic("media", Media.serializer())
+    val art = Topic("art", Art.serializer())
+    val sound = Topic("audio", Sound.serializer())
+    val peaks = Topic("peaks", Peaks.serializer())
+    val sonar = Topic("sonar", Sonar.serializer())
+    val batteries = Topic("batteries", ListSerializer(Battery.serializer()))
+    val agents = Topic("agents", Agents.serializer())
+    val plans = Topic("quotas", ListSerializer(Plan.serializer()))
+    val weather = Topic("weather", Weather.serializer())
+
+    private val all = listOf(pc, stats, drives, processes, media, art, sound, peaks, sonar, batteries, agents, plans, weather).associateBy { it.key }
+
+    internal fun accept(key: String, element: JsonElement) {
+        all[key]?.accept(element)
+    }
+
+    internal fun clear() = listOf(stats, processes, media, art, sound, peaks, sonar, agents).forEach { it.clear() }
+}

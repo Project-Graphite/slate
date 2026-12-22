@@ -1,0 +1,242 @@
+use serde_json::{Value, json};
+use std::ffi::{CStr, c_char, c_int, c_uint, c_void};
+use std::time::Instant;
+use windows::Win32::Foundation::{FILETIME, HMODULE};
+use windows::Win32::NetworkManagement::IpHelper::{
+    FreeMibTable, GetIfTable2, IF_TYPE_SOFTWARE_LOOPBACK, MIB_IF_TABLE2,
+};
+use windows::Win32::NetworkManagement::Ndis::IfOperStatusUp;
+use windows::Win32::Storage::FileSystem::{GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives};
+use windows::Win32::System::LibraryLoader::{
+    GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW,
+};
+use windows::Win32::System::SystemInformation::{
+    GetTickCount64, GlobalMemoryStatusEx, MEMORYSTATUSEX,
+};
+use windows::Win32::System::Threading::GetSystemTimes;
+use windows::core::{HSTRING, PCSTR, s, w};
+
+const DRIVE_FIXED: u32 = 3;
+const HARDWARE_INTERFACE: u8 = 1;
+
+type Device = *mut c_void;
+
+#[repr(C)]
+#[derive(Default)]
+struct Rates {
+    gpu: c_uint,
+    memory: c_uint,
+}
+
+#[repr(C)]
+#[derive(Default)]
+struct Memory {
+    total: u64,
+    free: u64,
+    used: u64,
+}
+
+struct Gpu {
+    library: HMODULE,
+    device: Device,
+    name: String,
+}
+
+impl Gpu {
+    fn open() -> Option<Self> {
+        unsafe {
+            let library =
+                LoadLibraryExW(w!("nvml.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32).ok()?;
+            let init: extern "C" fn() -> c_int =
+                std::mem::transmute(GetProcAddress(library, s!("nvmlInit_v2"))?);
+            let find: extern "C" fn(c_uint, *mut Device) -> c_int = std::mem::transmute(
+                GetProcAddress(library, s!("nvmlDeviceGetHandleByIndex_v2"))?,
+            );
+            let describe: extern "C" fn(Device, *mut c_char, c_uint) -> c_int =
+                std::mem::transmute(GetProcAddress(library, s!("nvmlDeviceGetName"))?);
+            let mut device = std::ptr::null_mut();
+            let mut name = [0 as c_char; 96];
+            if init() != 0
+                || find(0, &mut device) != 0
+                || describe(device, name.as_mut_ptr(), name.len() as c_uint) != 0
+            {
+                return None;
+            }
+            Some(Self {
+                library,
+                device,
+                name: CStr::from_ptr(name.as_ptr())
+                    .to_string_lossy()
+                    .replace("NVIDIA ", "")
+                    .replace("GeForce ", ""),
+            })
+        }
+    }
+
+    fn ask<T: Default>(&self, name: PCSTR) -> Option<T> {
+        unsafe {
+            let ask: extern "C" fn(Device, *mut T) -> c_int =
+                std::mem::transmute(GetProcAddress(self.library, name)?);
+            let mut value = T::default();
+            (ask(self.device, &mut value) == 0).then_some(value)
+        }
+    }
+
+    fn temperature(&self) -> Option<c_uint> {
+        unsafe {
+            let ask: extern "C" fn(Device, c_int, *mut c_uint) -> c_int = std::mem::transmute(
+                GetProcAddress(self.library, s!("nvmlDeviceGetTemperature"))?,
+            );
+            let mut value = 0;
+            (ask(self.device, 0, &mut value) == 0).then_some(value)
+        }
+    }
+
+    fn read(&self) -> Value {
+        let memory = self.ask::<Memory>(s!("nvmlDeviceGetMemoryInfo"));
+        json!({
+            "name": self.name,
+            "load": self.ask::<Rates>(s!("nvmlDeviceGetUtilizationRates")).map(|rates| rates.gpu),
+            "temp": self.temperature(),
+            "watts": self.ask::<c_uint>(s!("nvmlDeviceGetPowerUsage")).map(|power| power / 1_000),
+            "fan": self.ask::<c_uint>(s!("nvmlDeviceGetFanSpeed")),
+            "used": memory.as_ref().map(|memory| gigabytes(memory.used)),
+            "total": memory.as_ref().map(|memory| gigabytes(memory.total)),
+        })
+    }
+}
+
+pub struct Meter {
+    gpu: Option<Gpu>,
+    cpu: Option<(u64, u64)>,
+    net: Option<(Instant, u64, u64)>,
+}
+
+impl Meter {
+    pub fn new() -> Self {
+        Self {
+            gpu: Gpu::open(),
+            cpu: None,
+            net: None,
+        }
+    }
+
+    pub fn read(&mut self) -> Value {
+        let memory = unsafe {
+            let mut memory = MEMORYSTATUSEX {
+                dwLength: size_of::<MEMORYSTATUSEX>() as u32,
+                ..Default::default()
+            };
+            GlobalMemoryStatusEx(&mut memory).ok().map(|()| memory)
+        };
+        let (down, up) = self.network();
+        json!({
+            "cpu": self.processor(),
+            "used": memory.map(|memory| gigabytes(memory.ullTotalPhys - memory.ullAvailPhys)),
+            "total": memory.map(|memory| gigabytes(memory.ullTotalPhys)),
+            "gpu": self.gpu.as_ref().map(Gpu::read),
+            "down": down,
+            "up": up,
+            "uptime": unsafe { GetTickCount64() } / 60_000,
+        })
+    }
+
+    fn processor(&mut self) -> Option<f64> {
+        let (mut idle, mut kernel, mut user) = (
+            FILETIME::default(),
+            FILETIME::default(),
+            FILETIME::default(),
+        );
+        unsafe { GetSystemTimes(Some(&mut idle), Some(&mut kernel), Some(&mut user)) }.ok()?;
+        let now = (ticks(idle), ticks(kernel) + ticks(user));
+        let before = self.cpu.replace(now)?;
+        let total = now.1.checked_sub(before.1).filter(|total| *total > 0)?;
+        let busy = total.saturating_sub(now.0 - before.0);
+        Some(tenth(busy as f64 * 100. / total as f64))
+    }
+
+    fn network(&mut self) -> (Option<u64>, Option<u64>) {
+        let Some((received, sent)) = traffic() else {
+            return (None, None);
+        };
+        let now = Instant::now();
+        let Some((at, was_received, was_sent)) = self.net.replace((now, received, sent)) else {
+            return (None, None);
+        };
+        let seconds = (now - at).as_secs_f64();
+        let rate = |now: u64, before: u64| {
+            (seconds > 0.1)
+                .then(|| (now.saturating_sub(before) as f64 / seconds) as u64 / 1_000 * 1_000)
+        };
+        (rate(received, was_received), rate(sent, was_sent))
+    }
+}
+
+fn traffic() -> Option<(u64, u64)> {
+    unsafe {
+        let mut table: *mut MIB_IF_TABLE2 = std::ptr::null_mut();
+        GetIfTable2(&mut table).ok().ok()?;
+        let rows =
+            std::slice::from_raw_parts((*table).Table.as_ptr(), (*table).NumEntries as usize);
+        let total = rows
+            .iter()
+            .filter(|row| {
+                row.OperStatus == IfOperStatusUp
+                    && row.Type != IF_TYPE_SOFTWARE_LOOPBACK
+                    && row.InterfaceAndOperStatusFlags._bitfield & HARDWARE_INTERFACE != 0
+            })
+            .fold((0, 0), |sum, row| {
+                (sum.0 + row.InOctets, sum.1 + row.OutOctets)
+            });
+        FreeMibTable(table.cast());
+        Some(total)
+    }
+}
+
+pub fn drives() -> Value {
+    let present = unsafe { GetLogicalDrives() };
+    (0..26u8)
+        .filter(|index| present & (1 << index) != 0)
+        .filter_map(|index| {
+            let name = format!("{}:", char::from(b'A' + index));
+            let root = HSTRING::from(format!("{name}\\"));
+            let (mut free, mut total) = (0, 0);
+            unsafe {
+                if GetDriveTypeW(&root) != DRIVE_FIXED {
+                    return None;
+                }
+                GetDiskFreeSpaceExW(&root, None, Some(&mut total), Some(&mut free)).ok()?;
+            }
+            Some(json!({"name": name, "used": gigabytes(total - free).round(), "total": gigabytes(total).round()}))
+        })
+        .collect()
+}
+
+pub fn ticks(time: FILETIME) -> u64 {
+    u64::from(time.dwHighDateTime) << 32 | u64::from(time.dwLowDateTime)
+}
+
+fn gigabytes(bytes: u64) -> f64 {
+    tenth(bytes as f64 / 1_073_741_824.)
+}
+
+fn tenth(value: f64) -> f64 {
+    (value * 10.).round() / 10.
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn this_pc_reports_sensible_numbers() {
+        let mut meter = Meter::new();
+        meter.read();
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        let stats = meter.read();
+        assert!((0. ..=100.).contains(&stats["cpu"].as_f64().unwrap()));
+        assert!(stats["used"].as_f64().unwrap() < stats["total"].as_f64().unwrap());
+        assert!(stats["down"].is_u64());
+        assert!(!drives().as_array().unwrap().is_empty());
+    }
+}

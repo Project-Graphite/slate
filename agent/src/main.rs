@@ -1,0 +1,58 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod actions;
+mod apps;
+mod collect;
+mod config;
+mod discovery;
+mod hub;
+mod identity;
+mod keys;
+mod log;
+mod server;
+mod tray;
+
+use std::error::Error;
+use std::net::{IpAddr, Ipv4Addr};
+use std::sync::Arc;
+use std::thread;
+
+fn main() {
+    if let Err(error) = run() {
+        log::write(&format!("stopped: {error}"));
+        tray::alert(&format!("Slate could not start.\n\n{error}"));
+        std::process::exit(1);
+    }
+}
+
+fn run() -> Result<(), Box<dyn Error>> {
+    let mut address = IpAddr::V4(Ipv4Addr::UNSPECIFIED);
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--bind" => address = args.next().ok_or("--bind needs an address")?.parse()?,
+            other => return Err(format!("unknown option {other}").into()),
+        }
+    }
+    let Some(_only) = tray::claim_single_instance()? else {
+        return Ok(());
+    };
+    let config = Arc::new(config::Config::load()?);
+    log::open(config.folder());
+    let identity = identity::Identity::load(config.folder())?;
+    let hub = Arc::new(hub::Hub::default());
+    let actions = Arc::new(actions::Actions::new(hub.clone(), config.clone()));
+    collect::start(&hub, &config, &actions);
+    let server = Arc::new(server::Server::new(hub, config, actions, identity)?);
+    let listener = server::bind(address)?;
+    let accepting = server.clone();
+    thread::spawn(move || accepting.listen(listener));
+    let answering = server.clone();
+    thread::spawn(move || {
+        if let Err(error) = discovery::answer(address, answering) {
+            log::write(&format!("discovery is off: {error}"));
+        }
+    });
+    tray::run(server)?;
+    Ok(())
+}

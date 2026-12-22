@@ -1,0 +1,248 @@
+use crate::hub::Hub;
+use serde_json::{Value, json};
+use std::sync::Mutex;
+use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
+use std::time::Duration;
+use windows::Foundation::TypedEventHandler;
+use windows::Media::Control::{
+    GlobalSystemMediaTransportControlsSession as Session,
+    GlobalSystemMediaTransportControlsSessionManager as Manager,
+    GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status,
+};
+use windows::Media::MediaPlaybackAutoRepeatMode as Repeat;
+use windows::Storage::Streams::DataReader;
+use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
+use windows::core::Result;
+
+const TICKS_PER_MS: i64 = 10_000;
+const ART_LIMIT: u64 = 3 * 1024 * 1024;
+
+#[derive(Default)]
+pub struct Media {
+    manager: Mutex<Option<Manager>>,
+}
+
+struct Subscription {
+    session: Session,
+    tokens: [i64; 3],
+}
+
+impl Subscription {
+    fn new(session: Session, changed: &Sender<()>) -> Result<Self> {
+        let (a, b, c) = (changed.clone(), changed.clone(), changed.clone());
+        let tokens = [
+            session.MediaPropertiesChanged(&TypedEventHandler::new(move |_, _| {
+                let _ = a.send(());
+                Ok(())
+            }))?,
+            session.PlaybackInfoChanged(&TypedEventHandler::new(move |_, _| {
+                let _ = b.send(());
+                Ok(())
+            }))?,
+            session.TimelinePropertiesChanged(&TypedEventHandler::new(move |_, _| {
+                let _ = c.send(());
+                Ok(())
+            }))?,
+        ];
+        Ok(Self { session, tokens })
+    }
+}
+
+impl Drop for Subscription {
+    fn drop(&mut self) {
+        let _ = self.session.RemoveMediaPropertiesChanged(self.tokens[0]);
+        let _ = self.session.RemovePlaybackInfoChanged(self.tokens[1]);
+        let _ = self.session.RemoveTimelinePropertiesChanged(self.tokens[2]);
+    }
+}
+
+impl Media {
+    fn manager(&self) -> Result<Manager> {
+        let mut manager = self.manager.lock().unwrap();
+        if manager.is_none() {
+            *manager = Some(Manager::RequestAsync()?.join()?);
+        }
+        Ok(manager.clone().expect("the manager was just stored"))
+    }
+
+    fn session(&self) -> Result<Option<Session>> {
+        let manager = self.manager()?;
+        for session in manager.GetSessions()? {
+            if session.GetPlaybackInfo()?.PlaybackStatus()? == Status::Playing {
+                return Ok(Some(session));
+            }
+        }
+        Ok(manager.GetCurrentSession().ok())
+    }
+
+    pub fn run(&self, hub: &Hub) {
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        }
+        loop {
+            hub.wait_watched("media");
+            if let Err(error) = self.follow(hub) {
+                crate::log::write(&format!("media: {}", error.message()));
+                *self.manager.lock().unwrap() = None;
+                hub.rest("media", Duration::from_secs(10));
+            }
+        }
+    }
+
+    fn follow(&self, hub: &Hub) -> Result<()> {
+        let manager = self.manager()?;
+        let (changed, changes) = channel();
+        let sender = changed.clone();
+        let sessions = manager.SessionsChanged(&TypedEventHandler::new(move |_, _| {
+            let _ = sender.send(());
+            Ok(())
+        }))?;
+        let mut followed: Vec<Subscription> = Vec::new();
+        let mut art = String::new();
+        let mut resubscribe = true;
+        while hub.watched("media") {
+            if resubscribe {
+                followed = manager
+                    .GetSessions()?
+                    .into_iter()
+                    .filter_map(|session| Subscription::new(session, &changed).ok())
+                    .collect();
+            }
+            match self.session()? {
+                Some(session) => {
+                    if let Ok((state, key)) = describe(&session) {
+                        if key != art {
+                            hub.publish("art", &json!({"key": key, "image": picture(&session)}));
+                            art = key;
+                        }
+                        hub.publish("media", &state);
+                    }
+                }
+                None => hub.publish("media", &Value::Null),
+            }
+            match changes.recv_timeout(Duration::from_secs(5)) {
+                Ok(()) => {
+                    std::thread::sleep(Duration::from_millis(60));
+                    while changes.try_recv().is_ok() {}
+                }
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => break,
+            }
+            resubscribe = manager.GetSessions()?.Size()? as usize != followed.len();
+        }
+        manager.RemoveSessionsChanged(sessions)
+    }
+
+    pub fn act(&self, action: &str, value: &Value) -> std::result::Result<(), String> {
+        let session = self
+            .session()
+            .map_err(|error| error.message())?
+            .ok_or("Nothing is playing")?;
+        let done = match action {
+            "toggle" => session.TryTogglePlayPauseAsync(),
+            "next" => session.TrySkipNextAsync(),
+            "previous" => session.TrySkipPreviousAsync(),
+            "seek" => session.TryChangePlaybackPositionAsync(
+                value.as_i64().ok_or("seek needs a position")? * TICKS_PER_MS,
+            ),
+            "shuffle" => session
+                .TryChangeShuffleActiveAsync(value.as_bool().ok_or("shuffle needs on or off")?),
+            "repeat" => session.TryChangeAutoRepeatModeAsync(match value.as_str() {
+                Some("track") => Repeat::Track,
+                Some("list") => Repeat::List,
+                _ => Repeat::None,
+            }),
+            other => return Err(format!("unknown media action {other}")),
+        };
+        match done.and_then(|done| done.join()) {
+            Ok(true) => Ok(()),
+            Ok(false) => Err("The player refused".to_owned()),
+            Err(error) => Err(error.message()),
+        }
+    }
+}
+
+fn describe(session: &Session) -> Result<(Value, String)> {
+    let properties = session.TryGetMediaPropertiesAsync()?.join()?;
+    let playback = session.GetPlaybackInfo()?;
+    let timeline = session.GetTimelineProperties()?;
+    let controls = playback.Controls()?;
+    let (title, artist, album) = (
+        properties.Title()?.to_string(),
+        properties.Artist()?.to_string(),
+        properties.AlbumTitle()?.to_string(),
+    );
+    let app = session.SourceAppUserModelId()?.to_string();
+    let playing = playback.PlaybackStatus()? == Status::Playing;
+    let key = crate::server::hex(
+        &crate::identity::sha256(format!("{app}\n{artist}\n{album}\n{title}").as_bytes())[..8],
+    );
+    let position = timeline.Position()?.Duration / TICKS_PER_MS;
+    let updated = timeline.LastUpdatedTime()?.UniversalTime / TICKS_PER_MS - 11_644_473_600_000;
+    let state = json!({
+        "app": app_name(&app),
+        "title": title,
+        "artist": artist,
+        "album": album,
+        "playing": playing,
+        "position": position,
+        "updated": updated.max(0),
+        "duration": timeline.EndTime()?.Duration / TICKS_PER_MS,
+        "shuffle": playback.IsShuffleActive().and_then(|on| on.Value()).ok(),
+        "repeat": playback.AutoRepeatMode().and_then(|mode| mode.Value()).ok().map(|mode| match mode {
+            Repeat::Track => "track",
+            Repeat::List => "list",
+            _ => "off",
+        }),
+        "canSeek": controls.IsPlaybackPositionEnabled()?,
+        "canNext": controls.IsNextEnabled()?,
+        "canPrevious": controls.IsPreviousEnabled()?,
+        "art": key,
+    });
+    Ok((state, key))
+}
+
+fn picture(session: &Session) -> Option<String> {
+    let stream = session
+        .TryGetMediaPropertiesAsync()
+        .ok()?
+        .join()
+        .ok()?
+        .Thumbnail()
+        .ok()?
+        .OpenReadAsync()
+        .ok()?
+        .join()
+        .ok()?;
+    let size = stream
+        .Size()
+        .ok()
+        .filter(|size| (1..=ART_LIMIT).contains(size))?;
+    let reader = DataReader::CreateDataReader(&stream).ok()?;
+    reader.LoadAsync(size as u32).ok()?.join().ok()?;
+    let mut bytes = vec![0; size as usize];
+    reader.ReadBytes(&mut bytes).ok()?;
+    Some(crate::apps::base64(&bytes))
+}
+
+fn app_name(id: &str) -> String {
+    let name = id
+        .rsplit_once('!')
+        .map_or(id, |(_, name)| name)
+        .trim_end_matches(".exe");
+    match name.to_ascii_lowercase().as_str() {
+        "spotify" => "Spotify".to_owned(),
+        "chrome" => "Chrome".to_owned(),
+        "msedge" => "Edge".to_owned(),
+        "firefox" => "Firefox".to_owned(),
+        "app" => id
+            .split(['_', '!'])
+            .next()
+            .unwrap_or(id)
+            .rsplit('.')
+            .next()
+            .unwrap_or(id)
+            .to_owned(),
+        _ => name.to_owned(),
+    }
+}

@@ -1,0 +1,26 @@
+param([switch]$NoStart)
+
+$ErrorActionPreference = 'Stop'
+$root = Split-Path $PSScriptRoot
+$folder = Join-Path $env:LOCALAPPDATA 'Programs\Slate'
+$target = Join-Path $folder 'Slate.exe'
+
+cargo build --release --locked --manifest-path (Join-Path $root 'agent\Cargo.toml')
+if ($LASTEXITCODE -ne 0) { throw 'The build failed.' }
+
+$running = Get-Process Slate -ErrorAction SilentlyContinue | Where-Object Path -eq $target
+if ($running) {
+    $running | Stop-Process
+    $running | Wait-Process -Timeout 10
+}
+
+New-Item -ItemType Directory -Force $folder | Out-Null
+Copy-Item (Join-Path $root 'agent\target\release\Slate.exe') $target -Force
+
+$shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Programs')) 'Slate.lnk'))
+$shortcut.TargetPath = $target
+$shortcut.Description = 'Your PC on a tablet'
+$shortcut.Save()
+
+Write-Host "Installed $target"
+if (-not $NoStart) { Start-Process $target }

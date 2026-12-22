@@ -1,0 +1,85 @@
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::{env, fs, io};
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Device {
+    pub id: String,
+    pub name: String,
+    pub token_hash: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Place {
+    pub name: String,
+    pub latitude: f64,
+    pub longitude: f64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Command {
+    pub path: String,
+    #[serde(default)]
+    pub args: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    pub devices: Vec<Device>,
+    pub weather: Option<Place>,
+    pub commands: BTreeMap<String, Command>,
+}
+
+pub struct Config {
+    folder: PathBuf,
+    settings: Mutex<Settings>,
+}
+
+impl Config {
+    pub fn load() -> io::Result<Self> {
+        let folder = match env::var_os("SLATE_HOME") {
+            Some(home) => PathBuf::from(home),
+            None => PathBuf::from(
+                env::var_os("LOCALAPPDATA")
+                    .ok_or_else(|| io::Error::other("LOCALAPPDATA is not set"))?,
+            )
+            .join("Slate"),
+        };
+        fs::create_dir_all(&folder)?;
+        let settings = match fs::read(folder.join("config.json")) {
+            Ok(bytes) => serde_json::from_slice(&bytes)?,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Settings::default(),
+            Err(error) => return Err(error),
+        };
+        Ok(Self {
+            folder,
+            settings: Mutex::new(settings),
+        })
+    }
+
+    pub fn folder(&self) -> &Path {
+        &self.folder
+    }
+
+    pub fn read<T>(&self, pick: impl FnOnce(&Settings) -> T) -> T {
+        pick(&self.settings.lock().unwrap())
+    }
+
+    pub fn update(&self, change: impl FnOnce(&mut Settings)) -> io::Result<()> {
+        let mut settings = self.settings.lock().unwrap();
+        change(&mut settings);
+        write(
+            &self.folder.join("config.json"),
+            &serde_json::to_vec_pretty(&*settings)?,
+        )
+    }
+}
+
+pub fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let draft = path.with_extension("tmp");
+    fs::write(&draft, bytes)?;
+    fs::rename(draft, path)
+}

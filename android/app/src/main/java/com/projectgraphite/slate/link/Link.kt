@@ -1,0 +1,345 @@
+package com.projectgraphite.slate.link
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.util.Log
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
+import java.io.BufferedReader
+import java.io.IOException
+import java.net.InetSocketAddress
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.atomic.AtomicLong
+import javax.net.ssl.SSLHandshakeException
+import javax.net.ssl.SSLSocket
+
+sealed interface LinkState {
+    data object Unpaired : LinkState
+    data class Connecting(val pc: String) : LinkState
+    data class Connected(val pc: String) : LinkState
+    data class Away(val pc: String, val reason: String) : LinkState
+}
+
+sealed interface PairState {
+    data object Idle : PairState
+    data class Working(val pc: String) : PairState
+    data class Compare(val pc: String, val code: String) : PairState
+    data class Failed(val reason: String) : PairState
+}
+
+class ActionFailed(message: String) : Exception(message)
+
+class Link(context: Context, private val scope: CoroutineScope) {
+    val topics = Topics()
+    val trust = Trust(context)
+    val finder = Finder(context)
+    private val networks = context.getSystemService(ConnectivityManager::class.java)
+
+    private val currentState = MutableStateFlow<LinkState>(trust.load()?.let { LinkState.Connecting(it.name) } ?: LinkState.Unpaired)
+    val state: StateFlow<LinkState> = currentState
+    private val currentPairing = MutableStateFlow<PairState>(PairState.Idle)
+    val pairing: StateFlow<PairState> = currentPairing
+
+    private val waiting = ConcurrentHashMap<Long, CompletableDeferred<JsonElement>>()
+    private val nextId = AtomicLong()
+    private val wake = Channel<Unit>(Channel.CONFLATED)
+    private var running: Job? = null
+    private var pairJob: Job? = null
+
+    @Volatile private var session: Session? = null
+    @Volatile private var clockSkew = 0L
+    @Volatile private var watched: Map<String, Int> = emptyMap()
+
+    private val networkBack = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            wake.trySend(Unit)
+        }
+    }
+
+    fun start() {
+        if (running != null) return
+        networks.registerDefaultNetworkCallback(networkBack)
+        running = scope.launch(Dispatchers.IO) { keepConnected() }
+    }
+
+    fun stop() {
+        val job = running ?: return
+        running = null
+        networks.unregisterNetworkCallback(networkBack)
+        job.cancel()
+        session?.close()
+    }
+
+    fun watch(topics: Map<String, Int>) {
+        if (topics == watched) return
+        watched = topics
+        session?.watch(topics)
+    }
+
+    fun pcNow(): Long = System.currentTimeMillis() - clockSkew
+
+    fun retry() {
+        wake.trySend(Unit)
+    }
+
+    suspend fun act(action: String, build: JsonObjectBuilder.() -> Unit = {}): JsonElement {
+        val open = session ?: throw ActionFailed("The PC is not connected")
+        val id = nextId.incrementAndGet()
+        val answer = CompletableDeferred<JsonElement>()
+        waiting[id] = answer
+        try {
+            open.send(buildJsonObject {
+                put("t", "do")
+                put("id", id)
+                put("act", action)
+                build()
+            })
+            return withTimeoutOrNull(15_000) { answer.await() } ?: throw ActionFailed("The PC did not answer")
+        } finally {
+            waiting.remove(id)
+        }
+    }
+
+    fun forget() {
+        trust.forget()
+        topics.clear()
+        currentState.value = LinkState.Unpaired
+        session?.close()
+    }
+
+    fun pair(found: Found) {
+        val before = pairJob
+        pairJob = scope.launch(Dispatchers.IO) {
+            before?.cancelAndJoin()
+            currentPairing.value = PairState.Working(found.name)
+            val outcome = try {
+                val pc = exchange(found)
+                trust.save(pc)
+                currentState.value = LinkState.Connecting(pc.name)
+                wake.trySend(Unit)
+                PairState.Idle
+            } catch (error: IOException) {
+                PairState.Failed(error.message ?: "The PC could not be reached")
+            } catch (error: ActionFailed) {
+                PairState.Failed(error.message.orEmpty())
+            } catch (_: SerializationException) {
+                PairState.Failed("The PC sent something Slate does not understand")
+            }
+            ensureActive()
+            currentPairing.value = outcome
+        }
+    }
+
+    fun cancelPairing() {
+        pairJob?.cancel()
+        currentPairing.value = PairState.Idle
+    }
+
+    private suspend fun exchange(found: Found): Pc = coroutineScope {
+        val pin = Pin(null)
+        val open = Session(connect(found.host, found.port, pin))
+        val closer = launch { try { delay(Long.MAX_VALUE) } finally { open.close() } }
+        try {
+            val nonce = randomBytes(16)
+            open.send(buildJsonObject {
+                put("t", "pair")
+                put("v", PROTOCOL)
+                put("device", trust.deviceId)
+                put("name", trust.deviceName)
+                put("commit", hex(sha256(nonce)))
+            })
+            val theirs = unhex(expect(open.read(10_000), "nonce")["nonce"]?.jsonPrimitive?.contentOrNull.orEmpty())
+            open.send(buildJsonObject {
+                put("t", "reveal")
+                put("nonce", hex(nonce))
+            })
+            currentPairing.value = PairState.Compare(found.name, pairingCode(pin.seen, nonce, theirs))
+            val token = expect(open.read(120_000), "paired")["token"]?.jsonPrimitive?.contentOrNull ?: throw IOException("The PC sent no token")
+            Pc(found.name, found.host, found.port, hex(pin.seen), token)
+        } finally {
+            closer.cancel()
+        }
+    }
+
+    private fun expect(message: JsonObject, type: String): JsonObject {
+        if (message["t"]?.jsonPrimitive?.contentOrNull == type) return message
+        throw ActionFailed(
+            when (message["why"]?.jsonPrimitive?.contentOrNull) {
+                "closed" -> "Pairing is closed. Choose “Pair a tablet” from Slate's tray icon on the PC."
+                "declined" -> "The PC declined."
+                "busy" -> "The PC is already pairing another tablet."
+                "version" -> "The PC runs a different version of Slate."
+                else -> "The PC refused."
+            },
+        )
+    }
+
+    private suspend fun keepConnected() {
+        var failures = 0
+        while (currentCoroutineContext().isActive) {
+            val pc = trust.load()
+            if (pc == null) {
+                currentState.value = LinkState.Unpaired
+                wake.receive()
+                continue
+            }
+            if (failures == 0) currentState.value = LinkState.Connecting(pc.name)
+            val reason = try {
+                converse(pc) { failures = 0 }
+                "The PC closed the connection"
+            } catch (_: NotKnown) {
+                trust.forget()
+                topics.clear()
+                continue
+            } catch (_: SSLHandshakeException) {
+                "Another PC answered at ${pc.host}"
+            } catch (error: IOException) {
+                error.message ?: "The PC could not be reached"
+            } catch (_: SerializationException) {
+                "The PC sent something Slate does not understand"
+            } catch (error: ActionFailed) {
+                error.message.orEmpty()
+            }
+            currentCoroutineContext().ensureActive()
+            Log.i("Slate", "disconnected: $reason")
+            failures++
+            if (trust.load() == null) continue
+            if (failures > 1) currentState.value = LinkState.Away(pc.name, reason)
+            val seen = withTimeoutOrNull(2_500) { finder.search().first { it.fingerprint == pc.fingerprint } }
+            if (seen != null) trust.moved(seen.host, seen.port)
+            withTimeoutOrNull(if (seen != null) 1_000 else minOf(10_000, 1_000L * failures)) { wake.receive() }
+        }
+    }
+
+    private suspend fun converse(pc: Pc, connected: () -> Unit) = coroutineScope {
+        val open = Session(connect(pc.host, pc.port, Pin(pc.fingerprint)))
+        val closer = launch { try { delay(Long.MAX_VALUE) } finally { open.close() } }
+        try {
+            open.send(buildJsonObject {
+                put("t", "hello")
+                put("v", PROTOCOL)
+                put("device", trust.deviceId)
+                put("token", pc.token)
+            })
+            val welcome = open.read(10_000)
+            if (welcome["why"]?.jsonPrimitive?.contentOrNull == "unpaired") throw NotKnown()
+            clockSkew = expect(welcome, "welcome")["now"]?.jsonPrimitive?.longOrNull?.let { System.currentTimeMillis() - it } ?: 0
+            connected()
+            open.watch(watched)
+            session = open
+            if (open.asked != watched) open.watch(watched)
+            currentState.value = LinkState.Connected(pc.name)
+            launch {
+                while (isActive) {
+                    delay(20_000)
+                    open.send(buildJsonObject { put("t", "ping") })
+                }
+            }
+            while (isActive) receive(open.read(50_000))
+        } finally {
+            session = null
+            closer.cancel()
+            waiting.values.forEach { it.completeExceptionally(ActionFailed("The PC disconnected")) }
+        }
+    }
+
+    private fun receive(message: JsonObject) {
+        when (message["t"]?.jsonPrimitive?.contentOrNull) {
+            "topic" -> topics.accept(message["k"]?.jsonPrimitive?.contentOrNull.orEmpty(), message["v"] ?: JsonNull)
+            "done" -> {
+                val answer = message["id"]?.jsonPrimitive?.longOrNull?.let(waiting::get) ?: return
+                if (message["ok"]?.jsonPrimitive?.booleanOrNull == true) answer.complete(message["v"] ?: JsonNull)
+                else answer.completeExceptionally(ActionFailed(message["error"]?.jsonPrimitive?.contentOrNull ?: "The PC refused"))
+            }
+        }
+    }
+
+    private suspend fun connect(host: String, port: Int, pin: Pin): SSLSocket = withContext(Dispatchers.IO) {
+        val socket = pin.sockets.createSocket() as SSLSocket
+        try {
+            socket.tcpNoDelay = true
+            socket.connect(InetSocketAddress(host, port), 4_000)
+            socket.soTimeout = 8_000
+            socket.startHandshake()
+            socket
+        } catch (error: IOException) {
+            socket.close()
+            throw error
+        }
+    }
+
+    private class NotKnown : Exception()
+
+    private class Session(private val socket: SSLSocket) {
+        private val reader: BufferedReader = socket.inputStream.bufferedReader()
+
+        @Volatile
+        var asked: Map<String, Int> = emptyMap()
+            private set
+
+        private val outbox = LinkedBlockingQueue<ByteArray>()
+
+        init {
+            Thread({
+                try {
+                    generateSequence { outbox.take().takeIf { it.isNotEmpty() } }.forEach(socket.outputStream::write)
+                } catch (_: IOException) {
+                    close()
+                }
+            }, "slate-writer").start()
+        }
+
+        fun send(message: JsonObject) {
+            outbox.put("$message\n".toByteArray())
+        }
+
+        fun watch(topics: Map<String, Int>) {
+            asked = topics
+            send(buildJsonObject {
+                put("t", "watch")
+                putJsonObject("topics") { topics.forEach { (key, interval) -> put(key, interval) } }
+            })
+        }
+
+        suspend fun read(patience: Int): JsonObject = runInterruptible(Dispatchers.IO) {
+            socket.soTimeout = patience
+            wire.parseToJsonElement(reader.readLine() ?: throw IOException("The PC closed the connection")).jsonObject
+        }
+
+        fun close() {
+            outbox.put(ByteArray(0))
+            Thread({ try { socket.close() } catch (_: IOException) { } }, "slate-close").start()
+        }
+    }
+}

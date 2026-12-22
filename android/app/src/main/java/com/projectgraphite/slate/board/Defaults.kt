@@ -1,0 +1,97 @@
+package com.projectgraphite.slate.board
+
+import java.util.TimeZone
+
+private fun app(label: String, id: String) = DeckKey(label = label, icon = APP_ICON, action = KeyAction.App(id))
+
+private fun hotkey(label: String, icon: String, keys: String) = DeckKey(label = label, icon = icon, action = KeyAction.Hotkey(keys))
+
+fun defaultBoard() = Board(
+    pages = listOf(
+        Page(
+            name = "Home",
+            tiles = listOf(
+                Tile(kind = Kind.CLOCK, x = 0, y = 0, w = 4, h = 3),
+                Tile(kind = Kind.MEDIA, x = 4, y = 0, w = 5, h = 5),
+                Tile(kind = Kind.BATTERIES, x = 9, y = 0, w = 3, h = 5),
+                Tile(kind = Kind.WEATHER, x = 0, y = 3, w = 4, h = 5),
+                Tile(kind = Kind.STAT, x = 4, y = 5, w = 2, h = 3, reading = Reading.CPU),
+                Tile(kind = Kind.STAT, x = 6, y = 5, w = 2, h = 3, reading = Reading.GPU),
+                Tile(kind = Kind.STAT, x = 8, y = 5, w = 2, h = 3, reading = Reading.RAM),
+                Tile(kind = Kind.STAT, x = 10, y = 5, w = 2, h = 3, reading = Reading.DOWN),
+            ),
+        ),
+        Page(
+            name = "Deck",
+            tiles = listOf(
+                Tile(
+                    kind = Kind.KEYS, x = 0, y = 0, w = 12, h = 8,
+                    keys = listOf(
+                        app("Terminal", "Terminal"),
+                        app("Files", "Microsoft.Windows.Explorer"),
+                        app("VS Code", "Microsoft.VisualStudioCode"),
+                        app("Spotify", "Spotify"),
+                        hotkey("Snip", "scissors", "win+shift+s"),
+                        hotkey("Task manager", "dashboard", "ctrl+shift+esc"),
+                        hotkey("Show desktop", "monitor", "win+d"),
+                        hotkey("Task view", "copy", "win+tab"),
+                        hotkey("Desktop left", "back", "ctrl+win+left"),
+                        hotkey("Desktop right", "forward", "ctrl+win+right"),
+                        hotkey("Clipboard", "clipboard", "win+v"),
+                        hotkey("Displays", "screen", "win+p"),
+                        hotkey("Record", "record", "ctrl+/"),
+                        hotkey("Save clip", "download", "ctrl+'"),
+                        DeckKey(label = "Swap output", icon = "speaker", action = KeyAction.SonarSwap("output")),
+                        DeckKey(label = "Swap mic", icon = "refresh", action = KeyAction.SonarSwap("mic")),
+                        DeckKey(label = "Mic", icon = "mic", action = KeyAction.SonarMute("mic")),
+                        DeckKey(label = "Chat", icon = "message", action = KeyAction.SonarMute("chat")),
+                        DeckKey(label = "Game", icon = "game", action = KeyAction.SonarMute("game")),
+                        DeckKey(label = "Everything", icon = "volumeMute", action = KeyAction.WindowsMute("output")),
+                        DeckKey(label = "Previous", icon = "previous", action = KeyAction.Media("previous")),
+                        DeckKey(label = "Play", icon = "play", action = KeyAction.Media("toggle")),
+                        DeckKey(label = "Next", icon = "next", action = KeyAction.Media("next")),
+                        DeckKey(label = "Lock", icon = "lock", action = KeyAction.System("lock")),
+                    ),
+                ),
+            ),
+        ),
+        Page(
+            name = "Sonar",
+            tiles = listOf(
+                Tile(kind = Kind.SONAR, x = 0, y = 0, w = 8, h = 8),
+                Tile(kind = Kind.ROUTING, x = 8, y = 0, w = 4, h = 8),
+            ),
+        ),
+        Page(name = "Mixer", tiles = listOf(Tile(kind = Kind.MIXER, x = 0, y = 0, w = 12, h = 8))),
+        Page(
+            name = "System",
+            tiles = listOf(
+                Tile(kind = Kind.GRAPH, x = 0, y = 0, w = 4, h = 3, reading = Reading.CPU),
+                Tile(kind = Kind.GRAPH, x = 4, y = 0, w = 4, h = 3, reading = Reading.GPU),
+                Tile(kind = Kind.GRAPH, x = 0, y = 3, w = 4, h = 3, reading = Reading.RAM),
+                Tile(kind = Kind.GRAPH, x = 4, y = 3, w = 4, h = 3, reading = Reading.DOWN),
+                Tile(kind = Kind.STAT, x = 0, y = 6, w = 2, h = 2, reading = Reading.GPU_TEMP),
+                Tile(kind = Kind.STAT, x = 2, y = 6, w = 2, h = 2, reading = Reading.VRAM),
+                Tile(kind = Kind.DRIVES, x = 4, y = 6, w = 4, h = 2),
+                Tile(kind = Kind.PROCESSES, x = 8, y = 0, w = 4, h = 8),
+            ),
+        ),
+        Page(
+            name = "Agents",
+            tiles = listOf(
+                Tile(kind = Kind.AGENTS, x = 0, y = 0, w = 8, h = 8),
+                Tile(kind = Kind.LIMITS, x = 8, y = 0, w = 4, h = 8),
+            ),
+        ),
+        Page(
+            name = "Focus",
+            tiles = listOf(
+                Tile(kind = Kind.TIMER, x = 0, y = 0, w = 4, h = 5),
+                Tile(kind = Kind.NOTE, x = 4, y = 0, w = 4, h = 8),
+                Tile(kind = Kind.CALENDAR, x = 8, y = 0, w = 4, h = 5),
+                Tile(kind = Kind.WORLD_CLOCK, x = 0, y = 5, w = 4, h = 3, zones = listOf("UTC", "Europe/London", "America/New_York").filter { it != TimeZone.getDefault().id }),
+                Tile(kind = Kind.CLOCK, x = 8, y = 5, w = 4, h = 3),
+            ),
+        ),
+    ),
+)

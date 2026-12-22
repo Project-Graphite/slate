@@ -1,0 +1,133 @@
+use windows::Win32::UI::Input::KeyboardAndMouse::*;
+
+pub fn press(combo: &str) -> Result<(), String> {
+    let keys = combo
+        .split('+')
+        .map(|name| code(name.trim()).ok_or_else(|| format!("unknown key “{name}”")))
+        .collect::<Result<Vec<_>, _>>()?;
+    if keys.is_empty() || keys.len() > 6 {
+        return Err("a hotkey has one to six keys".to_owned());
+    }
+    let strokes = keys
+        .iter()
+        .map(|key| stroke(*key, false))
+        .chain(keys.iter().rev().map(|key| stroke(*key, true)))
+        .collect::<Vec<_>>();
+    if unsafe { SendInput(&strokes, size_of::<INPUT>() as i32) } as usize == strokes.len() {
+        Ok(())
+    } else {
+        Err("Windows blocked the keys. The app in front may be running as administrator".to_owned())
+    }
+}
+
+fn stroke(key: VIRTUAL_KEY, up: bool) -> INPUT {
+    let mut flags = KEYBD_EVENT_FLAGS(0);
+    if up {
+        flags |= KEYEVENTF_KEYUP;
+    }
+    if extended(key) {
+        flags |= KEYEVENTF_EXTENDEDKEY;
+    }
+    INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: key,
+                wScan: unsafe { MapVirtualKeyW(key.0.into(), MAPVK_VK_TO_VSC) } as u16,
+                dwFlags: flags,
+                ..Default::default()
+            },
+        },
+    }
+}
+
+fn extended(key: VIRTUAL_KEY) -> bool {
+    matches!(
+        key,
+        VK_LWIN
+            | VK_RMENU
+            | VK_INSERT
+            | VK_DELETE
+            | VK_HOME
+            | VK_END
+            | VK_PRIOR
+            | VK_NEXT
+            | VK_LEFT
+            | VK_RIGHT
+            | VK_UP
+            | VK_DOWN
+            | VK_SNAPSHOT
+    ) || (VK_BROWSER_BACK.0..=VK_LAUNCH_APP2.0).contains(&key.0)
+}
+
+fn code(name: &str) -> Option<VIRTUAL_KEY> {
+    let name = name.to_ascii_lowercase();
+    if let [letter] = name.as_bytes() {
+        if letter.is_ascii_alphanumeric() {
+            return Some(VIRTUAL_KEY(letter.to_ascii_uppercase().into()));
+        }
+        let typed = unsafe { VkKeyScanW((*letter).into()) };
+        return (typed != -1).then_some(VIRTUAL_KEY(typed as u16 & 0xff));
+    }
+    if let Some(number) = name
+        .strip_prefix('f')
+        .and_then(|number| number.parse::<u16>().ok())
+    {
+        return (1..=24)
+            .contains(&number)
+            .then(|| VIRTUAL_KEY(VK_F1.0 + number - 1));
+    }
+    Some(match name.as_str() {
+        "ctrl" => VK_CONTROL,
+        "alt" => VK_MENU,
+        "altgr" => VK_RMENU,
+        "shift" => VK_SHIFT,
+        "win" => VK_LWIN,
+        "enter" => VK_RETURN,
+        "esc" => VK_ESCAPE,
+        "tab" => VK_TAB,
+        "space" => VK_SPACE,
+        "backspace" => VK_BACK,
+        "delete" => VK_DELETE,
+        "insert" => VK_INSERT,
+        "home" => VK_HOME,
+        "end" => VK_END,
+        "pageup" => VK_PRIOR,
+        "pagedown" => VK_NEXT,
+        "left" => VK_LEFT,
+        "right" => VK_RIGHT,
+        "up" => VK_UP,
+        "down" => VK_DOWN,
+        "printscreen" => VK_SNAPSHOT,
+        "pause" => VK_PAUSE,
+        "plus" => VK_OEM_PLUS,
+        "playpause" => VK_MEDIA_PLAY_PAUSE,
+        "nexttrack" => VK_MEDIA_NEXT_TRACK,
+        "prevtrack" => VK_MEDIA_PREV_TRACK,
+        "volumeup" => VK_VOLUME_UP,
+        "volumedown" => VK_VOLUME_DOWN,
+        "volumemute" => VK_VOLUME_MUTE,
+        _ => return None,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_become_keys() {
+        assert_eq!(code("Ctrl"), Some(VK_CONTROL));
+        assert_eq!(code("f13"), Some(VK_F13));
+        assert_eq!(code("a"), Some(VK_A));
+        assert!(code("/").is_some() && code("'").is_some());
+        assert_eq!(code("f25"), None);
+        assert_eq!(code("hyper"), None);
+    }
+
+    #[test]
+    fn nonsense_is_refused_before_any_key_is_sent() {
+        assert!(press("ctrl+nope").is_err());
+        assert!(press("a+b+c+d+e+f+g").is_err());
+    }
+}

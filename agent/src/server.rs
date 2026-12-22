@@ -1,0 +1,416 @@
+use crate::actions::Actions;
+use crate::config::{Config, Device};
+use crate::hub::Hub;
+use crate::identity::{Identity, pairing_code, sha256, tls_config};
+use crate::tray;
+use ring::rand::{SecureRandom, SystemRandom};
+use rustls::{ServerConfig, ServerConnection};
+use serde_json::{Value, json};
+use std::io::{self, Read, Write};
+use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc::{Receiver, channel};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+pub const PORT: u16 = 47830;
+pub const VERSION: u64 = 1;
+const STRANGERS: usize = 8;
+const GREETING: Duration = Duration::from_secs(10);
+const SILENCE: Duration = Duration::from_secs(50);
+const LINE_LIMIT: usize = 64 * 1024;
+
+pub struct Server {
+    pub hub: Arc<Hub>,
+    pub config: Arc<Config>,
+    pub actions: Arc<Actions>,
+    pub fingerprint: [u8; 32],
+    tls: Arc<ServerConfig>,
+    strangers: AtomicUsize,
+    pairing_until: Mutex<Option<Instant>>,
+    asking: Mutex<()>,
+}
+
+impl Server {
+    pub fn new(
+        hub: Arc<Hub>,
+        config: Arc<Config>,
+        actions: Arc<Actions>,
+        identity: Identity,
+    ) -> Result<Self, rustls::Error> {
+        Ok(Self {
+            hub,
+            config,
+            actions,
+            fingerprint: identity.fingerprint,
+            tls: Arc::new(tls_config(identity)?),
+            strangers: AtomicUsize::new(0),
+            pairing_until: Mutex::new(None),
+            asking: Mutex::new(()),
+        })
+    }
+
+    pub fn open_pairing(&self) {
+        *self.pairing_until.lock().unwrap() = Some(Instant::now() + Duration::from_secs(180));
+    }
+
+    pub fn pairing_open(&self) -> bool {
+        self.config.read(|settings| settings.devices.is_empty())
+            || self
+                .pairing_until
+                .lock()
+                .unwrap()
+                .is_some_and(|until| Instant::now() < until)
+    }
+
+    pub fn listen(self: Arc<Self>, listener: TcpListener) {
+        for socket in listener.incoming() {
+            let Ok(socket) = socket else { continue };
+            if !socket.peer_addr().is_ok_and(|peer| is_local(peer.ip())) {
+                continue;
+            }
+            if self.strangers.fetch_add(1, Ordering::Relaxed) >= STRANGERS {
+                self.strangers.fetch_sub(1, Ordering::Relaxed);
+                continue;
+            }
+            let server = self.clone();
+            thread::spawn(move || {
+                let greeted = server.greet(socket);
+                server.strangers.fetch_sub(1, Ordering::Relaxed);
+                if let Ok(Some((mut line, device))) = greeted {
+                    server.serve(&mut line, device);
+                }
+            });
+        }
+    }
+
+    fn greet(&self, socket: TcpStream) -> io::Result<Option<(Line, Device)>> {
+        socket.set_nodelay(true)?;
+        socket.set_write_timeout(Some(GREETING))?;
+        let mut line = Line::new(socket, self.tls.clone())?;
+        let hello = line.read(GREETING)?;
+        match hello["t"].as_str() {
+            _ if hello["v"] != VERSION => {
+                line.write(&json!({"t": "denied", "why": "version"}))?;
+                Ok(None)
+            }
+            Some("hello") => {
+                let hash = hex(&sha256(
+                    hello["token"].as_str().unwrap_or_default().as_bytes(),
+                ));
+                let device = self.config.read(|settings| {
+                    settings
+                        .devices
+                        .iter()
+                        .find(|device| device.id == hello["device"] && device.token_hash == hash)
+                        .cloned()
+                });
+                match device {
+                    Some(device) => Ok(Some((line, device))),
+                    None => {
+                        line.write(&json!({"t": "denied", "why": "unpaired"}))?;
+                        Ok(None)
+                    }
+                }
+            }
+            Some("pair") => self.pair(line, &hello),
+            _ => Ok(None),
+        }
+    }
+
+    fn pair(&self, mut line: Line, request: &Value) -> io::Result<Option<(Line, Device)>> {
+        let (Some(id), Some(commit)) = (
+            request["device"].as_str().filter(|id| {
+                (16..=64).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_hexdigit())
+            }),
+            request["commit"].as_str(),
+        ) else {
+            return Ok(None);
+        };
+        if !self.pairing_open() {
+            line.write(&json!({"t": "denied", "why": "closed"}))?;
+            return Ok(None);
+        }
+        let Ok(_asking) = self.asking.try_lock() else {
+            line.write(&json!({"t": "denied", "why": "busy"}))?;
+            return Ok(None);
+        };
+        let nonce = random::<16>()?;
+        line.write(&json!({"t": "nonce", "nonce": hex(&nonce)}))?;
+        let reveal = line.read(GREETING)?;
+        let revealed = reveal["nonce"].as_str().and_then(unhex).unwrap_or_default();
+        if revealed.len() != 16 || hex(&sha256(&revealed)) != commit {
+            return Ok(None);
+        }
+        let name = tidy(request["name"].as_str().unwrap_or_default());
+        let code = pairing_code(&self.fingerprint, &revealed, &nonce);
+        if !tray::confirm_pairing(&name, &code) {
+            line.write(&json!({"t": "denied", "why": "declined"}))?;
+            return Ok(None);
+        }
+        let token = hex(&random::<32>()?);
+        let device = Device {
+            id: id.to_owned(),
+            name,
+            token_hash: hex(&sha256(token.as_bytes())),
+        };
+        line.write(&json!({"t": "paired", "token": token}))?;
+        self.config.update(|settings| {
+            settings.devices.retain(|known| known.id != device.id);
+            settings.devices.push(device.clone());
+        })?;
+        *self.pairing_until.lock().unwrap() = None;
+        Ok(Some((line, device)))
+    }
+
+    fn knows(&self, device: &Device) -> bool {
+        self.config.read(|settings| {
+            settings
+                .devices
+                .iter()
+                .any(|known| known.id == device.id && known.token_hash == device.token_hash)
+        })
+    }
+
+    fn serve(self: &Arc<Self>, line: &mut Line, device: Device) {
+        let (out, lines) = channel();
+        let writer = line.writer.clone();
+        let client = self
+            .hub
+            .join(device.id.clone(), device.name.clone(), out.clone());
+        tray::refresh();
+        let _ = out.send(
+            format!(
+                "{}\n",
+                json!({"t": "welcome", "pc": computer_name(), "v": VERSION, "now": now_ms()})
+            )
+            .into(),
+        );
+        thread::spawn(move || {
+            writer.pump(lines);
+            writer.close();
+        });
+        while let Ok(message) = line.read(SILENCE) {
+            if !self.knows(&device) {
+                break;
+            }
+            match message["t"].as_str() {
+                Some("watch") => self.hub.watch(client, &message["topics"]),
+                Some("ping") => {
+                    let _ = out.send("{\"t\":\"pong\"}\n".into());
+                }
+                Some("do") => {
+                    let (actions, out) = (self.actions.clone(), out.clone());
+                    thread::spawn(move || {
+                        let mut reply = match actions.run(&message) {
+                            Ok(value) => json!({"t": "done", "ok": true, "v": value}),
+                            Err(error) => json!({"t": "done", "ok": false, "error": error}),
+                        };
+                        reply["id"] = message["id"].clone();
+                        let _ = out.send(format!("{reply}\n").into());
+                    });
+                }
+                _ => {}
+            }
+        }
+        self.hub.leave(client);
+        tray::refresh();
+    }
+}
+
+struct Writer {
+    socket: TcpStream,
+    tls: Mutex<ServerConnection>,
+}
+
+impl Writer {
+    fn send(&self, bytes: &[u8]) -> io::Result<()> {
+        let mut tls = self.tls.lock().unwrap();
+        tls.writer().write_all(bytes)?;
+        self.flush(&mut tls)
+    }
+
+    fn flush(&self, tls: &mut ServerConnection) -> io::Result<()> {
+        while tls.wants_write() {
+            tls.write_tls(&mut &self.socket)?;
+        }
+        Ok(())
+    }
+
+    fn pump(&self, lines: Receiver<Arc<str>>) {
+        let mut batch = Vec::new();
+        while let Ok(line) = lines.recv() {
+            batch.clear();
+            batch.extend_from_slice(line.as_bytes());
+            for line in lines.try_iter() {
+                batch.extend_from_slice(line.as_bytes());
+            }
+            if self.send(&batch).is_err() {
+                return;
+            }
+        }
+    }
+
+    fn close(&self) {
+        let _ = self.socket.shutdown(std::net::Shutdown::Both);
+    }
+}
+
+struct Line {
+    writer: Arc<Writer>,
+    pending: Vec<u8>,
+}
+
+impl Line {
+    fn new(socket: TcpStream, config: Arc<ServerConfig>) -> io::Result<Self> {
+        let mut tls = ServerConnection::new(config).map_err(io::Error::other)?;
+        tls.set_buffer_limit(None);
+        Ok(Self {
+            writer: Arc::new(Writer {
+                socket,
+                tls: Mutex::new(tls),
+            }),
+            pending: Vec::new(),
+        })
+    }
+
+    fn write(&self, message: &Value) -> io::Result<()> {
+        self.writer.send(format!("{message}\n").as_bytes())
+    }
+
+    fn read(&mut self, patience: Duration) -> io::Result<Value> {
+        let deadline = Instant::now() + patience;
+        loop {
+            if let Some(end) = self.pending.iter().position(|byte| *byte == b'\n') {
+                let line = self.pending.drain(..=end).collect::<Vec<_>>();
+                return Ok(serde_json::from_slice(&line)?);
+            }
+            if self.pending.len() > LINE_LIMIT {
+                return Err(io::Error::other("the line is too long"));
+            }
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Err(io::ErrorKind::TimedOut.into());
+            }
+            self.receive(left)?;
+        }
+    }
+
+    fn receive(&mut self, patience: Duration) -> io::Result<()> {
+        let mut raw = [0; 16 * 1024];
+        let mut socket = &self.writer.socket;
+        socket.set_read_timeout(Some(patience))?;
+        let length = socket.read(&mut raw)?;
+        if length == 0 {
+            return Err(io::ErrorKind::UnexpectedEof.into());
+        }
+        let mut raw = &raw[..length];
+        let mut tls = self.writer.tls.lock().unwrap();
+        while !raw.is_empty() {
+            tls.read_tls(&mut raw)?;
+            let state = tls.process_new_packets().map_err(io::Error::other);
+            self.writer.flush(&mut tls)?;
+            let start = self.pending.len();
+            self.pending
+                .resize(start + state?.plaintext_bytes_to_read(), 0);
+            tls.reader().read_exact(&mut self.pending[start..])?;
+        }
+        Ok(())
+    }
+}
+
+pub fn is_local(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(ip) => {
+            ip.is_loopback()
+                || ip.is_private()
+                || ip.is_link_local()
+                || ip.octets()[0] == 100 && ip.octets()[1] & 0xc0 == 64
+        }
+        IpAddr::V6(ip) => ip.is_loopback() || ip.is_unique_local() || ip.is_unicast_link_local(),
+    }
+}
+
+pub fn bind(address: IpAddr) -> io::Result<TcpListener> {
+    TcpListener::bind(SocketAddr::new(address, PORT))
+}
+
+pub fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |time| time.as_millis() as u64)
+}
+
+pub fn computer_name() -> String {
+    std::env::var("COMPUTERNAME").unwrap_or_else(|_| "PC".to_owned())
+}
+
+fn tidy(name: &str) -> String {
+    let name = name
+        .chars()
+        .filter(|letter| !letter.is_control())
+        .take(40)
+        .collect::<String>();
+    if name.trim().is_empty() {
+        "Tablet".to_owned()
+    } else {
+        name.trim().to_owned()
+    }
+}
+
+fn random<const N: usize>() -> io::Result<[u8; N]> {
+    let mut bytes = [0; N];
+    SystemRandom::new()
+        .fill(&mut bytes)
+        .map_err(|_| io::Error::other("Windows gave no random bytes"))?;
+    Ok(bytes)
+}
+
+pub fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+fn unhex(text: &str) -> Option<Vec<u8>> {
+    (text.len().is_multiple_of(2) && text.is_ascii()).then_some(())?;
+    (0..text.len())
+        .step_by(2)
+        .map(|at| u8::from_str_radix(&text[at..at + 2], 16).ok())
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_nearby_addresses_are_answered() {
+        for near in [
+            "127.0.0.1",
+            "192.168.1.9",
+            "10.0.2.15",
+            "172.16.4.1",
+            "100.101.2.3",
+            "fe80::1",
+            "fd00::1",
+        ] {
+            assert!(is_local(near.parse().unwrap()), "{near}");
+        }
+        for far in ["8.8.8.8", "100.10.2.3", "172.32.0.1", "2606:4700::1111"] {
+            assert!(!is_local(far.parse().unwrap()), "{far}");
+        }
+    }
+
+    #[test]
+    fn hex_round_trips_and_rejects_nonsense() {
+        assert_eq!(unhex(&hex(&[0, 171, 255])), Some(vec![0, 171, 255]));
+        assert_eq!(unhex("abc"), None);
+        assert_eq!(unhex("zz"), None);
+    }
+
+    #[test]
+    fn device_names_cannot_carry_control_characters() {
+        assert_eq!(tidy(" Tab\r\nS9 "), "TabS9");
+        assert_eq!(tidy("\n"), "Tablet");
+    }
+}

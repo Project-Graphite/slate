@@ -1,0 +1,108 @@
+package com.projectgraphite.slate
+
+import android.net.wifi.WifiManager
+import android.os.Build
+import android.os.Bundle
+import android.view.MotionEvent
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.projectgraphite.slate.board.Awake
+import com.projectgraphite.slate.link.LinkState
+import com.projectgraphite.slate.ui.Root
+import com.projectgraphite.slate.ui.SlateTheme
+import kotlinx.coroutines.delay
+
+class MainActivity : ComponentActivity() {
+    private val slate by lazy { (application as App).slate }
+    private var touched by mutableLongStateOf(0L)
+    private var dimmed by mutableStateOf(false)
+    private var swallowing = false
+    private val fastWifi by lazy {
+        if (Build.VERSION.SDK_INT < 29) null
+        else applicationContext.getSystemService(WifiManager::class.java)?.createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, "slate:link")?.apply { setReferenceCounted(false) }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(WindowInsetsCompat.Type.systemBars())
+        }
+        val powers = power()
+        setContent {
+            val board by slate.store.board.collectAsStateWithLifecycle()
+            val power by powers.collectAsStateWithLifecycle(Power())
+            val state by slate.link.state.collectAsStateWithLifecycle()
+            val pc by slate.link.topics.pc.value.collectAsStateWithLifecycle()
+            val preferences = board.preferences
+            val pcResting = pc?.locked == true || state is LinkState.Away
+
+            LaunchedEffect(touched, preferences.dimAfter, pcResting) {
+                dim(false)
+                if (preferences.dimAfter > 0) {
+                    delay(if (pcResting) 20_000 else preferences.dimAfter * 60_000L)
+                    dim(true)
+                }
+            }
+            LaunchedEffect(preferences, power.plugged, pcResting) {
+                val wanted = when (preferences.awake) {
+                    Awake.ALWAYS -> true
+                    Awake.CHARGING -> power.plugged
+                    Awake.NEVER -> false
+                }
+                if (wanted && !(preferences.sleepWithPc && pcResting)) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
+            LaunchedEffect(power.plugged) {
+                if (power.plugged) fastWifi?.acquire() else fastWifi?.release()
+            }
+            SlateTheme(preferences.black) {
+                CompositionLocalProvider(LocalSlate provides slate) { Root(board, power, dimmed) }
+            }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        slate.link.start()
+    }
+
+    override fun onStop() {
+        slate.link.stop()
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        fastWifi?.release()
+        super.onDestroy()
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            swallowing = dimmed
+            touched = event.eventTime
+        }
+        return swallowing || super.dispatchTouchEvent(event)
+    }
+
+    private fun dim(on: Boolean) {
+        if (dimmed == on) return
+        dimmed = on
+        window.attributes = window.attributes.apply {
+            screenBrightness = if (on) 0.01f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        }
+    }
+}

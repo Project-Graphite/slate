@@ -1,0 +1,93 @@
+package com.projectgraphite.slate.ui
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.projectgraphite.slate.LocalSlate
+import com.projectgraphite.slate.link.Found
+import com.projectgraphite.slate.link.PC_PORT
+import com.projectgraphite.slate.link.PairState
+
+@Composable
+fun PairScreen() {
+    val link = LocalSlate.current.link
+    val pairing by link.pairing.collectAsStateWithLifecycle()
+    Box(Modifier.fillMaxSize().imePadding(), Alignment.Center) {
+        Column(
+            Modifier.widthIn(max = 520.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
+            Arrangement.spacedBy(16.dp),
+        ) {
+            when (val now = pairing) {
+                is PairState.Compare -> {
+                    Text("Does ${now.pc} show this code?", style = Type.title)
+                    Figure(now.code, Modifier.fillMaxWidth().height(120.dp))
+                    Text("Slate on the PC is asking whether to pair. If both codes match, choose OK there.", color = LocalPalette.current.muted)
+                    TextButton("Cancel", onClick = link::cancelPairing)
+                }
+                is PairState.Working -> {
+                    Text("Contacting ${now.pc}", style = Type.title)
+                    TextButton("Cancel", onClick = link::cancelPairing)
+                }
+                is PairState.Failed -> {
+                    Text("Not paired", style = Type.title)
+                    Text(now.reason, color = LocalPalette.current.muted)
+                    TextButton("Back", strong = true, onClick = link::cancelPairing)
+                }
+                PairState.Idle -> Search()
+            }
+        }
+    }
+}
+
+@Composable
+private fun Search() {
+    val link = LocalSlate.current.link
+    val context = LocalContext.current
+    val palette = LocalPalette.current
+    val found = remember { mutableStateMapOf<String, Found>() }
+    var address by rememberSaveable { mutableStateOf("") }
+    var allowed by remember { mutableIntStateOf(0) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed++ }
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= 37 && context.checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED) ask.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
+    }
+    LaunchedEffect(allowed) { link.finder.search().collect { found[it.fingerprint] = it } }
+    Text("Pair with your PC", style = Type.title)
+    Text("Start Slate on the PC and keep this tablet on the same Wi-Fi.", color = palette.muted)
+    if (found.isEmpty()) Line("Looking for a PC", color = palette.muted)
+    found.values.sortedBy { it.name }.forEach { pc ->
+        Choice(pc.name, false, Modifier.fillMaxWidth(), if (pc.pairing) pc.host else "Choose “Pair a tablet” from Slate's tray icon first") { link.pair(pc) }
+    }
+    Heading("Or enter the PC's address")
+    TextBox(address, "192.168.1.20", keyboard = KeyboardType.Uri) { address = it }
+    TextButton("Connect", enabled = address.isNotBlank()) { link.pair(Found(address.trim(), address.trim(), PC_PORT, "", true)) }
+}

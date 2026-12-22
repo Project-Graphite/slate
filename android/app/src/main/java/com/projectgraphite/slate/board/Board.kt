@@ -1,0 +1,154 @@
+package com.projectgraphite.slate.board
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import java.util.UUID
+
+const val COLUMNS = 12
+const val ROWS = 8
+const val APP_ICON = "app"
+
+fun newId(): String = UUID.randomUUID().toString().take(8)
+
+enum class Kind(val title: String, val about: String, val width: Int, val height: Int, val minWidth: Int, val minHeight: Int) {
+    CLOCK("Clock", "Time and date", 4, 3, 2, 1),
+    WORLD_CLOCK("World clock", "Other cities at a glance", 4, 3, 2, 2),
+    CALENDAR("Calendar", "This month", 4, 4, 3, 3),
+    TIMER("Timer", "Countdown for focus or breaks", 3, 4, 2, 2),
+    NOTE("Note", "Text kept on this tablet", 4, 4, 2, 2),
+    WEATHER("Weather", "Now, the next hours and five days", 4, 4, 2, 2),
+    MEDIA("Now playing", "Cover, position and controls", 5, 4, 3, 2),
+    STAT("Reading", "One number from the PC", 2, 2, 2, 1),
+    GRAPH("Graph", "One reading over the last minutes", 4, 3, 2, 2),
+    PROCESSES("Processes", "What uses the PC, with a way to end it", 5, 6, 3, 3),
+    DRIVES("Drives", "How full each drive is", 4, 3, 2, 2),
+    MIXER("Windows mixer", "A fader for every app", 8, 6, 3, 3),
+    SONAR("Sonar mixer", "SteelSeries Sonar's six channels", 7, 6, 4, 3),
+    ROUTING("Sonar routing", "Output, microphone and voice preset", 5, 6, 3, 3),
+    KEYS("Keys", "Apps, hotkeys, links and actions", 6, 4, 1, 1),
+    BATTERIES("Batteries", "Every wireless device, lowest first", 3, 4, 2, 2),
+    AGENTS("Agents", "Coding agents, with approvals", 8, 8, 4, 3),
+    LIMITS("Plan limits", "Claude and Codex usage", 4, 4, 2, 2),
+}
+
+enum class Reading(val title: String) {
+    CPU("Processor"),
+    GPU("Graphics"),
+    GPU_TEMP("Graphics temperature"),
+    GPU_POWER("Graphics power"),
+    VRAM("Graphics memory"),
+    RAM("Memory"),
+    DOWN("Download"),
+    UP("Upload"),
+    UPTIME("PC uptime"),
+}
+
+@Serializable
+sealed interface KeyAction {
+    @Serializable @SerialName("app") data class App(val id: String) : KeyAction
+    @Serializable @SerialName("link") data class Link(val url: String) : KeyAction
+    @Serializable @SerialName("keys") data class Hotkey(val keys: String) : KeyAction
+    @Serializable @SerialName("system") data class System(val what: String) : KeyAction
+    @Serializable @SerialName("media") data class Media(val what: String) : KeyAction
+    @Serializable @SerialName("sonar-mute") data class SonarMute(val channel: String) : KeyAction
+    @Serializable @SerialName("sonar-swap") data class SonarSwap(val side: String) : KeyAction
+    @Serializable @SerialName("mute") data class WindowsMute(val side: String) : KeyAction
+    @Serializable @SerialName("command") data class Command(val name: String) : KeyAction
+    @Serializable @SerialName("page") data class Page(val page: String) : KeyAction
+}
+
+@Serializable
+data class DeckKey(val id: String = newId(), val label: String, val icon: String = "sparkle", val action: KeyAction)
+
+@Serializable
+data class Tile(
+    val id: String = newId(),
+    val kind: Kind,
+    val x: Int,
+    val y: Int,
+    val w: Int = kind.width,
+    val h: Int = kind.height,
+    val reading: Reading = Reading.CPU,
+    val keys: List<DeckKey> = emptyList(),
+    val text: String = "",
+    val zones: List<String> = emptyList(),
+    val minutes: Int = 25,
+) {
+    fun overlaps(other: Tile) = id != other.id && x < other.x + other.w && other.x < x + w && y < other.y + other.h && other.y < y + h
+}
+
+@Serializable
+data class Page(val id: String = newId(), val name: String, val tiles: List<Tile> = emptyList()) {
+    fun accepts(tile: Tile) = tile.x >= 0 && tile.y >= 0 && tile.w >= tile.kind.minWidth && tile.h >= tile.kind.minHeight &&
+        tile.x + tile.w <= COLUMNS && tile.y + tile.h <= ROWS && tiles.none(tile::overlaps)
+
+    fun with(tile: Tile) = copy(tiles = tiles.filter { it.id != tile.id } + tile)
+
+    fun move(tile: Tile, x: Int, y: Int): Page? {
+        val moved = tile.copy(x = x, y = y)
+        val displaced = tiles.filter(moved::overlaps).map { it.copy(x = it.x + tile.x - x, y = it.y + tile.y - y) }
+        val next = (displaced + moved).fold(this, Page::with)
+        return next.takeIf { (displaced + moved).all(next::accepts) }
+    }
+
+    fun roomFor(kind: Kind): Tile? {
+        val sizes = generateSequence(kind.width to kind.height) { (w, h) ->
+            if (w == kind.minWidth && h == kind.minHeight) null else maxOf(w - 1, kind.minWidth) to maxOf(h - 1, kind.minHeight)
+        }
+        return sizes.firstNotNullOfOrNull { (w, h) ->
+            (0..ROWS - h).firstNotNullOfOrNull { y -> (0..COLUMNS - w).firstNotNullOfOrNull { x -> Tile(kind = kind, x = x, y = y, w = w, h = h).takeIf(::accepts) } }
+        }
+    }
+}
+
+enum class Pace(val title: String) { AUTO("Slower on battery"), FAST("Always fast"), SAVER("Always slow") }
+
+enum class Awake(val title: String) { ALWAYS("Always"), CHARGING("While charging"), NEVER("Follow Android") }
+
+@Serializable
+data class Preferences(
+    val black: Boolean = true,
+    val pace: Pace = Pace.AUTO,
+    val awake: Awake = Awake.CHARGING,
+    val dimAfter: Int = 5,
+    val sleepWithPc: Boolean = false,
+    val lowBattery: Int = 20,
+    val colour: Boolean = false,
+)
+
+@Serializable
+data class Board(val pages: List<Page>, val preferences: Preferences = Preferences()) {
+    fun update(page: Page) = copy(pages = pages.map { if (it.id == page.id) page else it })
+
+    fun insert(page: Page, after: String) = copy(pages = pages.flatMap { if (it.id == after) listOf(it, page) else listOf(it) })
+}
+
+data class Placed(val tile: Tile, val x: Int, val y: Int, val w: Int, val h: Int)
+
+data class Arrangement(val columns: Int, val rows: Int, val tiles: List<Placed>)
+
+fun Page.arrange(portrait: Boolean): Arrangement {
+    if (!portrait) return Arrangement(COLUMNS, ROWS, tiles.map { Placed(it, it.x, it.y, it.w, it.h) })
+    val columns = COLUMNS / 2
+    val taken = mutableSetOf<Pair<Int, Int>>()
+    val placed = tiles.sortedWith(compareBy(Tile::y, Tile::x)).map { tile ->
+        val w = if (tile.w > columns / 2) columns else maxOf(tile.w, tile.kind.minWidth.coerceAtMost(columns))
+        val (x, y) = generateSequence(0) { it + 1 }.firstNotNullOf { y ->
+            (0..columns - w).firstOrNull { x -> cells(x, y, w, tile.h).none(taken::contains) }?.let { it to y }
+        }
+        taken += cells(x, y, w, tile.h)
+        Placed(tile, x, y, w, tile.h)
+    }
+    val rows = maxOf(placed.maxOfOrNull { it.y + it.h } ?: 0, ROWS)
+    val grown = placed.map { tile ->
+        taken -= cells(tile.x, tile.y, tile.w, tile.h)
+        val free = { w: Int, h: Int -> tile.x + w <= columns && tile.y + h <= rows && cells(tile.x, tile.y, w, h).none(taken::contains) }
+        val w = generateSequence(tile.w) { it + 1 }.takeWhile { free(it, tile.h) }.last()
+        val h = generateSequence(tile.h) { it + 1 }.takeWhile { free(w, it) }.last()
+        taken += cells(tile.x, tile.y, w, h)
+        tile.copy(w = w, h = h)
+    }
+    return Arrangement(columns, rows, grown)
+}
+
+private fun cells(x: Int, y: Int, w: Int, h: Int) = (y until y + h).flatMap { row -> (x until x + w).map { it to row } }.toSet()
