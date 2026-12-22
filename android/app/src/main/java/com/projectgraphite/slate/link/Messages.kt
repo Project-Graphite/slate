@@ -27,6 +27,9 @@ data class PcState(
 data class Off(val topics: Set<String> = emptySet(), val actions: Set<String> = emptySet())
 
 @Serializable
+data class ModListed(val id: String, val group: String = "", val name: String = "", val on: Boolean = true, val state: String = "ready", val words: String = "")
+
+@Serializable
 data class Stagehand(@SerialName("Lights") val lights: Boolean = false, @SerialName("Screens") val screens: Boolean = false, @SerialName("EverythingOff") val everythingOff: Boolean = false)
 
 @Serializable

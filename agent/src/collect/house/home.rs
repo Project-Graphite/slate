@@ -68,14 +68,16 @@ impl Assistant {
             address: Address::parse(account.text("address"), 8123)?,
             token: account
                 .secret("token")
-                .ok_or("Add your Home Assistant token in Slate on the PC, under Connections")?,
+                .ok_or("Add your Home Assistant token in Slate on the PC, under Mods")?,
         })
     }
 
     fn configured(config: &Config) -> Result<Self, String> {
-        Self::of(&config.account(SERVICE.id).ok_or(
-            "Add your Home Assistant address and token in Slate on the PC, under Connections",
-        )?)
+        Self::of(
+            &config.account(SERVICE.id).ok_or(
+                "Add your Home Assistant address and token in Slate on the PC, under Mods",
+            )?,
+        )
     }
 
     fn request(&self, method: &str, path: &str, body: Option<&Value>) -> Result<Value, String> {
@@ -396,9 +398,13 @@ impl Home {
     pub fn run(&self, hub: &Hub) -> ! {
         let mut wait = Duration::from_secs(5);
         loop {
+            self.config.wait_allowed("home");
             hub.wait_for(TOPIC, Duration::from_secs(3_600), |watched| {
                 watched || !followed().home.is_empty()
             });
+            if !self.config.allows("home") {
+                continue;
+            }
             if !hub.watched(TOPIC) {
                 self.shown.lock().unwrap().clear();
                 if followed().home.is_empty() {
@@ -447,6 +453,11 @@ impl Home {
         let mut heard = Instant::now();
         let mut pinged = Instant::now();
         loop {
+            if !self.config.allows("home") {
+                self.shown.lock().unwrap().clear();
+                self.states.lock().unwrap().clear();
+                return Ok(());
+            }
             if !hub.watched(TOPIC) {
                 self.shown.lock().unwrap().clear();
                 if followed().home.is_empty() {
@@ -638,5 +649,33 @@ mod tests {
             .collect::<Vec<_>>()]);
         assert_eq!(points(&history).as_array().unwrap().len(), 100);
         assert_eq!(spoken(" turn\n on\tit "), "turn on it");
+    }
+
+    #[test]
+    fn home_assistant_is_neither_called_nor_reported_while_off() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let address = listener.local_addr().unwrap().to_string();
+        let folder = std::env::temp_dir().join(format!("slate-home-off-{}", std::process::id()));
+        let config = Arc::new(Config::at(folder).unwrap());
+        config
+            .update(|settings| {
+                settings.switch("home", false);
+                settings.services.insert(
+                    SERVICE.id.to_owned(),
+                    vec![crate::services::Entry {
+                        id: "off-test".to_owned(),
+                        values: [("address".to_owned(), address)].into(),
+                    }],
+                );
+            })
+            .unwrap();
+        let hub = Arc::new(Hub::default());
+        hub.watch(1, &json!({"home": 1000}));
+        let (watched, watching) = (hub.clone(), Home::new(config));
+        std::thread::spawn(move || watching.run(&watched));
+        std::thread::sleep(Duration::from_millis(400));
+        assert!(listener.accept().is_err());
+        assert!(hub.last("home").is_none());
     }
 }

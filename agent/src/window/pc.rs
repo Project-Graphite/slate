@@ -1,15 +1,11 @@
 use crate::collect::assistants::approvals;
 use crate::collect::bridge::{updates, usb};
 use crate::collect::sensors::helper;
-use crate::collect::{discord, looks, pad, routines, shadowplay, weather};
+use crate::collect::{discord, looks, pad, routines, weather};
 use crate::config::Command;
-use crate::local::{BEACON, LATTICE};
 use crate::server::{Server, computer_name};
 use crate::{actions, apps, tray};
 use serde_json::{Value, json};
-use std::os::windows::process::CommandExt;
-use std::path::Path;
-use std::time::Duration;
 
 pub fn state(server: &Server) -> Value {
     let connected = server.hub.devices();
@@ -30,7 +26,7 @@ pub fn state(server: &Server) -> Value {
         "weather": weather,
         "commands": commands,
         "services": server.actions.services.state(&server.config),
-        "features": server.actions.features.state(),
+        "mods": server.actions.mods.state(&server.actions.services),
         "tablets": devices
             .iter()
             .map(|device| json!({"id": device.id, "name": device.name, "access": device.access, "connected": connected.contains(&device.id)}))
@@ -63,7 +59,13 @@ pub fn act(server: &Server, body: &Value) -> Result<Value, String> {
             .map_err(|error| format!("The settings were not saved: {error}"))
     };
     let said = match body["do"].as_str().unwrap_or_default() {
-        "connections" => return Ok(connections(server)),
+        "mods.check" => {
+            server
+                .actions
+                .mods
+                .check(&server.actions, body["id"].as_str())?;
+            String::new()
+        }
         "webhooks.show" | "webhooks.token" | "webhooks.folder" | "pushed.remove" => {
             return crate::collect::web::window(server, body);
         }
@@ -116,6 +118,9 @@ pub fn act(server: &Server, body: &Value) -> Result<Value, String> {
             "The tablet is forgotten".to_owned()
         }
         "discord.connect" => {
+            if let Some(why) = server.actions.mods.refuses("discord") {
+                return Err(why);
+            }
             let source = if discord::set_up().is_some() {
                 discord::Source::Saved
             } else {
@@ -133,13 +138,9 @@ pub fn act(server: &Server, body: &Value) -> Result<Value, String> {
             save(&|settings| settings.quiet = quiet)?;
             String::new()
         }
-        "feature" => {
-            server
-                .actions
-                .features
-                .turn(text("id")?, body["on"] == true)?;
-            routines::wake();
-            pad::refresh();
+        "mod" => {
+            server.actions.turn(text("id")?, body["on"] == true)?;
+            server.window.change(|state| state.desk += 1);
             server.window.change(|state| state.desk += 1);
             String::new()
         }
@@ -149,15 +150,25 @@ pub fn act(server: &Server, body: &Value) -> Result<Value, String> {
             String::new()
         }
         request if request.starts_with("approvals.") => {
+            if request == "approvals.on"
+                && let Some(why) = server.actions.mods.refuses("approvals")
+            {
+                return Err(why);
+            }
             let answer = approvals::window(server.config.folder(), body)?;
             if request == "approvals.list" {
                 return Ok(answer);
             }
             server.hub.poke("approvals");
+            server.actions.mods.forget("approvals");
             answer.as_str().unwrap_or_default().to_owned()
         }
         request if request.starts_with("service.") => {
             let done = server.actions.services.act(&server.config, body);
+            server
+                .actions
+                .mods
+                .forget(body["service"].as_str().unwrap_or_default());
             for topic in server
                 .actions
                 .services
@@ -223,87 +234,4 @@ pub fn act(server: &Server, body: &Value) -> Result<Value, String> {
     };
     server.window.change(|state| state.pc += 1);
     Ok(said.into())
-}
-
-fn connections(server: &Server) -> Value {
-    let one = |id: &str, name: &str, about: &str, done: Result<(), String>| json!({"id": id, "name": name, "about": about, "ok": done.is_ok(), "why": done.err()});
-    let running = |found: bool, why: &str| found.then_some(()).ok_or_else(|| why.to_owned());
-    let signed_in = discord::set_up();
-    let mut voice = one(
-        "discord",
-        "Discord",
-        "Calls, people and voice settings",
-        match signed_in {
-            Some(true) => server.actions.discord.check(),
-            Some(false) => Err("Sign in again, then press Authorize in Discord".to_owned()),
-            None => Err("Not set up yet".to_owned()),
-        },
-    );
-    voice["saved"] = signed_in.is_some().into();
-    let github = std::process::Command::new("gh")
-        .args(["auth", "status", "--active"])
-        .creation_flags(0x0800_0000)
-        .output()
-        .map_err(|_| "The GitHub command line tool is not installed".to_owned())
-        .and_then(|done| {
-            running(
-                done.status.success(),
-                "Not signed in. Run gh auth login in a terminal",
-            )
-        });
-    json!([
-        voice,
-        one(
-            "github",
-            "GitHub",
-            "Through the GitHub command line tool",
-            github
-        ),
-        one(
-            "docker",
-            "Docker",
-            "Containers on this PC",
-            running(
-                Path::new(r"\\.\pipe\docker_engine").exists(),
-                "Docker Desktop is not running",
-            ),
-        ),
-        one(
-            "lattice",
-            "Lattice",
-            "Agent sessions",
-            running(LATTICE.running(), "Lattice is not running"),
-        ),
-        one(
-            "beacon",
-            "Beacon",
-            "Agent approvals",
-            running(BEACON.running(), "Beacon is not running"),
-        ),
-        if shadowplay::installed() {
-            one(
-                "nvidia",
-                "NVIDIA app",
-                "Recording, clips and screenshots",
-                server
-                    .actions
-                    .shadowplay
-                    .status(Duration::from_secs(1))
-                    .map(|_| ()),
-            )
-        } else {
-            one(
-                "gamebar",
-                "Xbox Game Bar",
-                "Recording, clips and screenshots",
-                Ok(()),
-            )
-        },
-        one(
-            "sonar",
-            "SteelSeries Sonar",
-            "Mixer and routing",
-            server.actions.sonar.address().map(|_| ()),
-        ),
-    ])
 }

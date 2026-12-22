@@ -58,7 +58,7 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 
-const val CONNECT = "Connect Strata or add a calendar link in Slate on the PC, under Connections"
+const val CONNECT = "Connect Strata or add a calendar link in Slate on the PC, under Mods"
 
 val StrataCalendar?.unconnected get() = this != null && strata == "off" && calendars.isEmpty()
 
@@ -183,7 +183,7 @@ fun CalendarSources() {
         known.goesTo.forEach { target -> Choice(target.name, target.default, Modifier.fillMaxWidth()) { slate.act("strata.default") { put("id", target.id) } } }
     }
     if (known.strata == "on" && !known.writable) Text(READ_ONLY, color = palette.muted)
-    if (known.strata == "off") Text("To show Strata, add it in Slate on the PC, under Connections.", color = palette.muted)
-    Text("For Outlook, iCloud or any other calendar, add its private ICS link in Slate on the PC, under Connections.", color = palette.muted)
+    if (known.strata == "off") Text("To show Strata, add it in Slate on the PC, under Mods.", color = palette.muted)
+    Text("For Outlook, iCloud or any other calendar, add its private ICS link in Slate on the PC, under Mods.", color = palette.muted)
     known.problems.forEach { Text(it, color = palette.danger) }
 }

@@ -2,8 +2,12 @@ use crate::hub::Hub;
 use serde_json::{Value, json};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufRead, BufReader, Write};
+use std::os::windows::io::AsRawHandle;
 use std::path::PathBuf;
+use std::thread;
 use std::time::Duration;
+use windows::Win32::Foundation::HANDLE;
+use windows::Win32::System::Pipes::PeekNamedPipe;
 
 pub struct App {
     name: &'static str,
@@ -85,6 +89,10 @@ impl App {
         let mut pipe = self.connect()?;
         send(&mut pipe, &json!({"op": "subscribe"}))?;
         while hub.watched(topic) {
+            if !arrived(&pipe)? {
+                thread::sleep(Duration::from_millis(200));
+                continue;
+            }
             let reply = receive(&mut pipe)?;
             if reply["ok"] != true {
                 return Err(io::ErrorKind::ConnectionRefused.into());
@@ -93,6 +101,13 @@ impl App {
         }
         Ok(())
     }
+}
+
+fn arrived(pipe: &BufReader<File>) -> io::Result<bool> {
+    let mut waiting = 0;
+    let handle = HANDLE(pipe.get_ref().as_raw_handle());
+    unsafe { PeekNamedPipe(handle, None, 0, None, Some(&mut waiting), None) }?;
+    Ok(waiting > 0 || !pipe.buffer().is_empty())
 }
 
 fn send(pipe: &mut BufReader<File>, request: &Value) -> io::Result<()> {

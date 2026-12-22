@@ -10,7 +10,6 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::thread;
 use std::time::Duration;
 
 const KEYS: usize = 200;
@@ -319,12 +318,13 @@ pub fn register(registry: &mut Registry, store: &Arc<Store>) {
         .map(Value::from)
     });
     let expiring = store.clone();
+    let config = registry.config.clone();
     registry.always("pushed", move |_| {
         loop {
             if let Err(why) = expiring.expire(now_ms()) {
                 log::write(&why);
             }
-            thread::sleep(Duration::from_secs(5));
+            config.pause("webhooks", Duration::from_secs(5));
         }
     });
 }

@@ -77,7 +77,7 @@ fun NewsWidget(tile: Tile) {
     val items = news?.let { newsShown(it.items, tile[NEWS_KIND], tile[NEWS_ONLY], tile[NEWS_UNREAD] == "unread") }
     Card(title = "News", detail = NewsSheet(), corner = items?.count { !it.read }?.takeIf { it > 0 }?.let { { Line("$it new", style = Type.small, color = palette.muted) } }) {
         val known = news ?: return@Card Hint("Waiting for the PC")
-        if (!known.setup) return@Card Hint("Add a feed in Slate on the PC, under Connections")
+        if (!known.setup) return@Card Hint("Add a feed in Slate on the PC, under Mods")
         if (items.isNullOrEmpty()) return@Card Hint(known.errors.firstOrNull() ?: "Nothing new")
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val wide = maxWidth > 320.dp
@@ -134,7 +134,7 @@ fun WebsitesWidget() {
     val websites by LocalSlate.current.link.topics.web.websites.value.collectAsStateWithLifecycle()
     Card(title = "Websites", detail = WebsitesSheet()) {
         val known = websites ?: return@Card Hint("Waiting for the PC")
-        if (!known.setup) return@Card Hint("Add a site in Slate on the PC, under Connections")
+        if (!known.setup) return@Card Hint("Add a site in Slate on the PC, under Mods")
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val wide = maxWidth > 280.dp
             LazyColumn(Modifier.fillMaxSize()) {

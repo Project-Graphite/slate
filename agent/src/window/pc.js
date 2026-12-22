@@ -53,11 +53,16 @@ const access = [
   ["look", "Only look"],
 ];
 
+export function usbPanel(draw) {
+  const folder = {};
+  return () => usbSection(folder, draw);
+}
+
 function usbSection(folder, draw) {
   const { usb } = store.pc;
   return group(
-    "Over a USB cable",
-    row(words("Connect over USB", usb.on ? usb.status || "Looking for the tablet" : "Works without Wi-Fi when USB debugging is allowed on the tablet."), toggle("usb on", "Connect over USB", usb.on, (on) => pc({ do: "usb.on", on }))),
+    null,
+    row(words(usb.status || "Looking for the device", "Works without Wi-Fi when USB debugging is allowed on the device.")),
     row(
       [
         words("Folder with adb", "Leave empty to use PATH or the Android SDK."),
@@ -90,7 +95,6 @@ function usbSection(folder, draw) {
 }
 
 export function tablets() {
-  const folder = {};
   let renaming = null;
   let asked = 0;
   let ticking;
@@ -156,77 +160,14 @@ export function tablets() {
           button("pair", "Pair a device", () => pc({ do: "pair" }), "strong"),
         ),
       ),
-      usbSection(folder, draw),
     ];
   });
 }
 
-export function connections() {
-  let found = null;
-  let secret = "";
-  const forms = services();
-  const view = sheet("Connections", (draw) => [
-    h("div", { class: "actions" }, button("check", found === false ? "Checking" : "Check again", check)),
-    found
-      ? group(
-          null,
-          found.map((one) =>
-            row(
-              [
-                words(one.name, one.ok ? `Connected. ${one.about}.` : `${one.why}.`, !one.ok),
-                one.id === "discord" && !one.saved
-                  ? h(
-                      "form",
-                      {
-                        class: "entry",
-                        onsubmit: async (event) => {
-                          event.preventDefault();
-                          if ((await pc({ do: "discord.connect", token: secret })).ok) {
-                            secret = "";
-                            check();
-                          }
-                        },
-                      },
-                      h("input", { type: "password", "data-key": "secret", "aria-label": "Discord client ID and secret", placeholder: "Client ID, a space, then the secret", autocomplete: "off", value: secret, oninput: (event) => (secret = event.target.value) }),
-                      h("button", { type: "submit", class: "strong", "data-key": "discord connect" }, "Connect"),
-                      button("discord page", "Get them", () => pc({ do: "discord.page" }), "quiet"),
-                    )
-                  : null,
-                one.id === "discord" && !one.saved
-                  ? h("p", null, "Create an application there and add the redirect http://127.0.0.1 under OAuth2.")
-                  : null,
-              ],
-              h("span", { class: one.ok ? "dot on" : "dot bad" }),
-              one.id === "discord" && !one.ok && one.saved
-                ? button("discord sign in", "Sign in", () => discord({ do: "discord.connect" }))
-                : null,
-              one.id === "discord" && one.saved ? button("discord disconnect", "Disconnect", () => discord({ do: "discord.disconnect" }), "danger") : null,
-            ),
-          ),
-        )
-      : h("p", { class: "hint" }, "Checking what Slate can reach on this PC."),
-    forms(draw),
-  ]);
-  async function discord(body) {
-    await pc(body);
-    check();
-  }
-  async function check() {
-    found = found ? found : false;
-    const reply = await pc({ do: "connections" });
-    found = reply.ok ? reply.v : null;
-    view.draw();
-  }
-  check();
-  return view;
-}
-
-function services() {
+export function serviceForms(ids) {
   let open = null;
-  let query = "";
   return (draw) => {
-    const text = query.trim().toLowerCase();
-    const all = store.pc.services.filter((service) => [service.name, service.about, service.group].some((words) => words.toLowerCase().includes(text)));
+    const all = store.pc.services.filter((service) => ids.includes(service.id));
     const edit = (service, entry) => {
       open = { service: service.id, id: entry?.id ?? null, values: { ...entry?.values }, secrets: entry?.secrets ?? {} };
       draw();
@@ -280,22 +221,47 @@ function services() {
         service.fields.map((one) => control(service, one)),
         h("div", { class: "actions" }, h("button", { type: "submit", class: "strong", "data-key": "service save" }, "Save"), button("service cancel", "Cancel", () => ((open = null), draw()), "quiet")),
       );
-    if (!store.pc.services.length) return null;
-    return [
-      h("input", { type: "search", "data-key": "find service", "aria-label": "Search services", placeholder: "Search services", value: query, oninput: (event) => ((query = event.target.value), draw()) }),
-      [...new Set(all.map((service) => service.group))].map((name) =>
-        group(
-          name,
-          all.filter((service) => service.group === name).map((service) => [service.entries.map((entry) => line(service, entry)), add(service)]),
-        ),
-      ),
-    ];
+    return h("div", { class: "list" }, all.map((service) => [service.entries.map((entry) => line(service, entry)), add(service)]));
   };
 }
 
-export function approvals() {
+export function discordPanel() {
+  let secret = "";
+  return () =>
+    h(
+      "div",
+      { class: "list" },
+      h(
+        "div",
+        { class: "row" },
+        h(
+          "div",
+          { class: "words" },
+          h("strong", null, "Discord application"),
+          h("p", null, "Create an application and add the redirect http://127.0.0.1 under OAuth2, then paste its client ID and secret."),
+          h(
+            "form",
+            {
+              class: "entry",
+              onsubmit: async (event) => {
+                event.preventDefault();
+                if ((await pc({ do: "discord.connect", token: secret })).ok) secret = "";
+                await pc({ do: "mods.check", id: "discord" });
+              },
+            },
+            h("input", { type: "password", "data-key": "secret", "aria-label": "Discord client ID and secret", placeholder: "Client ID, a space, then the secret", autocomplete: "off", value: secret, oninput: (event) => (secret = event.target.value) }),
+            h("button", { type: "submit", class: "strong", "data-key": "discord connect" }, "Connect"),
+          ),
+        ),
+        button("discord page", "Get them", () => pc({ do: "discord.page" }), "quiet"),
+        button("discord disconnect", "Disconnect", () => pc({ do: "discord.disconnect" }), "danger"),
+      ),
+    );
+}
+
+export function approvalsPanel(draw) {
   let known = null;
-  const view = sheet("Approvals", () => {
+  const content = () => {
     if (!known) return h("p", { class: "hint" }, "Looking for agents");
     const change = async (body) => {
       await pc(body);
@@ -334,7 +300,7 @@ export function approvals() {
       );
     };
     return [
-      h("p", { class: "hint" }, "Answer agents from the tablet. Everything is off until you turn it on, one agent at a time. Settings files are copied first, and turning an agent off removes only what Slate added."),
+      h("p", { class: "hint" }, "Answer agents from a device. Everything is off until you turn it on, one agent at a time. Settings files are copied first, and turning an agent off removes only what Slate added."),
       known.agents.map(card),
       known.remembered.length
         ? group(
@@ -344,14 +310,14 @@ export function approvals() {
           )
         : null,
     ];
-  });
+  };
   async function load() {
     const reply = await pc({ do: "approvals.list" });
     if (reply.ok) known = reply.v;
-    view.draw();
+    draw();
   }
   load();
-  return view;
+  return content;
 }
 
 const actionNames = {
@@ -367,7 +333,7 @@ const actionNames = {
 
 const actionName = (act) => {
   const family = act.split(".")[0];
-  return actionNames[family] ?? store.pc.features.find((one) => one.actions.includes(family))?.name ?? act;
+  return actionNames[family] ?? store.pc.mods.find((one) => one.actions.includes(family))?.name ?? act;
 };
 
 export function actions() {
@@ -386,21 +352,6 @@ export function actions() {
               ),
             )
           : h("p", { class: "empty" }, "Nothing yet. Actions from your devices appear here with what happened."),
-      ),
-    ];
-  });
-}
-
-export function features() {
-  return sheet("Features", () => {
-    const all = store.pc.features;
-    return [
-      h("p", { class: "hint" }, "Turn off what you don't use. The PC stops reading it, and its widgets and keys leave the tablet's lists. Widgets already on a page say they are off."),
-      [...new Set(all.map((one) => one.group))].map((name) =>
-        group(
-          name,
-          all.filter((one) => one.group === name).map((one) => row(words(one.name, one.about), toggle(`feature ${one.id}`, one.name, one.on, (on) => pc({ do: "feature", id: one.id, on })))),
-        ),
       ),
     ];
   });
@@ -526,76 +477,93 @@ function calendarSection(known, change) {
       ),
     ),
     known.problems.map((why) => row(words("Not read", why, true))),
-    known.calendars.length ? null : h("p", { class: "empty" }, "Add Strata or a calendar link under Connections."),
+    known.calendars.length ? null : h("p", { class: "empty" }, "Add Strata or a calendar link below."),
   );
 }
 
-export function thisPc() {
-  let query = "";
-  let places = null;
+export function calendarPanel(draw) {
   let calendars = null;
-  const calendar = async (message) => pc({ do: "calendar", message });
+  const calendar = (message) => pc({ do: "calendar", message });
   const load = async () => {
     const reply = await calendar({ act: "agenda.calendars" });
     calendars = reply.ok ? reply.v : null;
-    view.draw();
+    draw();
   };
   const change = async (message) => {
     await calendar(message);
     await load();
   };
-  const view = sheet("This PC", (draw) => {
-    const { version, startup, weather, sensors, update } = store.pc;
-    return [
-      group(
-        "Weather",
-        row([
-          words(weather ? weather.name : "No place yet", weather ? "Your devices show the weather for this place." : "Search for a place to show its weather on your devices."),
-          h(
-            "form",
-            {
-              class: "entry",
-              onsubmit: async (event) => {
-                event.preventDefault();
-                if (!query.trim()) return;
-                const reply = await pc({ do: "places", query });
-                places = reply.ok ? reply.v : null;
-                draw();
-              },
-            },
-            h("input", { type: "search", "data-key": "query", "aria-label": "Search for a place", placeholder: "City or town", value: query, oninput: (event) => (query = event.target.value) }),
-            h("button", { type: "submit", "data-key": "search" }, "Search"),
-          ),
-        ]),
-        places && !places.length ? h("p", { class: "empty" }, "No place has that name.") : null,
-        (places ?? []).map((place, index) =>
-          row(
-            words(place.name, place.region),
-            button(`place ${index}`, "Use", async () => {
-              if ((await pc({ do: "place", place: { name: place.name, latitude: place.latitude, longitude: place.longitude } })).ok) places = null;
+  load();
+  return () => calendarSection(calendars, change);
+}
+
+export function placePanel(draw) {
+  let query = "";
+  let places = null;
+  return () => {
+    const { weather } = store.pc;
+    return group(
+      null,
+      row([
+        words(weather ? weather.name : "No place yet", weather ? "Your devices show the weather for this place." : "Search for a place to show its weather on your devices."),
+        h(
+          "form",
+          {
+            class: "entry",
+            onsubmit: async (event) => {
+              event.preventDefault();
+              if (!query.trim()) return;
+              const reply = await pc({ do: "places", query });
+              places = reply.ok ? reply.v : null;
               draw();
-            }),
-          ),
+            },
+          },
+          h("input", { type: "search", "data-key": "query", "aria-label": "Search for a place", placeholder: "City or town", value: query, oninput: (event) => (query = event.target.value) }),
+          h("button", { type: "submit", "data-key": "search" }, "Search"),
         ),
-      ),
-      calendarSection(calendars, change),
-      group(
-        "CPU temperature",
+      ]),
+      places && !places.length ? h("p", { class: "empty" }, "No place has that name.") : null,
+      (places ?? []).map((place, index) =>
         row(
-          words(
-            sensors.on ? "On" : "Off",
-            sensors.on
-              ? "A small helper with administrator rights reads it, only while something shows it."
-              : sensors.driver
-                ? "Windows asks once for permission, then Slate reads it through a small helper."
-                : "First install the PawnIO driver, then switch this on. Not needed when LibreHardwareMonitor or MSI Afterburner already runs.",
-          ),
-          sensors.on || sensors.driver ? null : button("driver page", "Get PawnIO", () => pc({ do: "sensors.driver" })),
-          sensors.on
-            ? button("sensors off", "Switch off", () => pc({ do: "sensors.switch", on: false }), "danger")
-            : button("sensors on", "Switch on", () => pc({ do: "sensors.switch", on: true }), "strong"),
+          words(place.name, place.region),
+          button(`place ${index}`, "Use", async () => {
+            if ((await pc({ do: "place", place: { name: place.name, latitude: place.latitude, longitude: place.longitude } })).ok) places = null;
+            await pc({ do: "mods.check", id: "weather" });
+          }),
         ),
       ),
+    );
+  };
+}
+
+export function sensorsPanel() {
+  return () => {
+    const { sensors } = store.pc;
+    return group(
+      null,
+      row(
+        words(
+          sensors.on ? "CPU temperature is on" : "CPU temperature is off",
+          sensors.on
+            ? "A small helper with administrator rights reads it, only while something shows it."
+            : sensors.driver
+              ? "Windows asks once for permission, then Slate reads it through a small helper."
+              : "First install the PawnIO driver, then switch this on. Not needed when LibreHardwareMonitor or MSI Afterburner already runs.",
+        ),
+        sensors.on || sensors.driver ? null : button("driver page", "Get PawnIO", () => pc({ do: "sensors.driver" })),
+        sensors.on
+          ? button("sensors off", "Switch off", () => pc({ do: "sensors.switch", on: false }), "danger")
+          : button("sensors on", "Switch on", () => pc({ do: "sensors.switch", on: true }), "strong"),
+      ),
+    );
+  };
+}
+
+export function thisPc() {
+  const updates = serviceForms(["updates"]);
+  return sheet("This PC", (draw) => {
+    const { version, startup, update } = store.pc;
+    return [
       group(
         "Slate",
         row(words("Start with Windows", "Slate waits in the tray after you sign in."), toggle("startup", "Start with Windows", startup, (on) => pc({ do: "startup", on }))),
@@ -607,8 +575,7 @@ export function thisPc() {
           update ? button("update install", "Install", () => pc({ do: "update.install" }), "strong") : null,
         ),
       ),
+      h("section", { class: "group" }, h("h3", null, "Updates"), updates(draw)),
     ];
   });
-  load();
-  return view;
 }

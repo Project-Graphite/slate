@@ -34,7 +34,11 @@ pub fn now() -> Pc {
 }
 
 pub fn publish(hub: &Hub, change: impl FnOnce(&mut Pc)) {
-    let abilities = list();
+    let abilities = list(hub.last("off").is_none_or(|off| {
+        off["actions"]
+            .as_array()
+            .is_none_or(|actions| actions.iter().all(|action| action != "stagehand"))
+    }));
     let macs = network::macs();
     let mut now = NOW.lock().unwrap();
     change(&mut now);
@@ -51,7 +55,7 @@ pub fn publish(hub: &Hub, change: impl FnOnce(&mut Pc)) {
     );
 }
 
-pub fn list() -> Vec<&'static str> {
+pub fn list(stagehand: bool) -> Vec<&'static str> {
     static DIMS: OnceLock<bool> = OnceLock::new();
     [
         ("sonar", under("ProgramData", r"SteelSeries\GG\apps\sonar")),
@@ -59,7 +63,7 @@ pub fn list() -> Vec<&'static str> {
             "nvidia",
             under("ProgramFiles", r"NVIDIA Corporation\NVIDIA app"),
         ),
-        ("spotify", spotify()),
+        ("spotify", stagehand && spotify()),
         (
             "discord",
             ["discord", "discordptb", "discordcanary"]

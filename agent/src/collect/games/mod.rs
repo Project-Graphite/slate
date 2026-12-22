@@ -230,7 +230,7 @@ impl Games {
             })
             .map_err(|error| format!("The settings were not saved: {error}"))?;
         Ok(format!(
-            "{name} is hidden. Bring it back in Slate on the PC, under Connections"
+            "{name} is hidden. Bring it back in Slate on the PC, under Mods"
         ))
     }
 

@@ -27,6 +27,10 @@ struct Bench {
 
 impl Bench {
     fn new(name: &str) -> Self {
+        Self::with(name, |_| ())
+    }
+
+    fn with(name: &str, register: impl FnOnce(&mut Registry)) -> Self {
         let folder =
             std::env::temp_dir().join(format!("slate-window-{name}-{}", std::process::id()));
         let config = Arc::new(Config::at(folder.clone()).unwrap());
@@ -41,7 +45,9 @@ impl Bench {
             })
             .unwrap();
         let hub = Arc::new(Hub::default());
-        let actions = Arc::new(Actions::new(Registry::new(hub.clone(), config.clone())));
+        let mut registry = Registry::new(hub.clone(), config.clone());
+        register(&mut registry);
+        let actions = Arc::new(Actions::new(registry));
         let identity = Identity::load(&folder).unwrap();
         Self {
             server: Arc::new(Server::new(hub, config, actions, identity).unwrap()),
@@ -155,7 +161,10 @@ struct Paired {
 
 impl Paired {
     fn new(name: &str) -> Self {
-        let bench = Bench::new(name);
+        Self::over(Bench::new(name))
+    }
+
+    fn over(bench: Bench) -> Self {
         let (out, lines) = channel();
         let client =
             bench
@@ -413,7 +422,7 @@ fn a_feature_that_is_off_is_quiet_and_refuses() {
             .unwrap()
             .contains(r#""actions":[]"#)
     );
-    let turn = |id: &str, on: bool| pc::act(server, &json!({"do": "feature", "id": id, "on": on}));
+    let turn = |id: &str, on: bool| pc::act(server, &json!({"do": "mod", "id": id, "on": on}));
     let ask = |act: &str| {
         server
             .actions
@@ -432,7 +441,7 @@ fn a_feature_that_is_off_is_quiet_and_refuses() {
     assert!(!server.hub.watched("spotify"));
     assert_eq!(
         ask("spotify.wipe"),
-        Err("Spotify is turned off in Slate on the PC".to_owned())
+        Err("Spotify is switched off in Slate on the PC".to_owned())
     );
     assert!(
         fs::read_to_string(bench.folder.join("config.json"))
@@ -466,7 +475,13 @@ fn only_what_happened_is_logged() {
 #[test]
 #[ignore = "serves the window with made-up data for a browser to look at"]
 fn serve_made_up_data() {
-    let paired = Paired::new("made-up");
+    let paired = Paired::over(Bench::with("made-up", |registry| {
+        registry
+            .config
+            .update(|settings| settings.switch("calendar", false))
+            .unwrap();
+        crate::collect::register(registry);
+    }));
     let server = &paired.bench.server;
     server
         .config
@@ -506,4 +521,78 @@ fn serve_made_up_data() {
         .and_then(|seconds| seconds.parse().ok())
         .unwrap_or(300);
     thread::sleep(Duration::from_secs(seconds));
+}
+
+#[test]
+fn every_service_belongs_to_one_mod_and_a_mod_that_is_off_offers_nothing() {
+    let folder = std::env::temp_dir().join(format!("slate-window-mods-{}", std::process::id()));
+    let config = Arc::new(Config::at(folder.clone()).unwrap());
+    config
+        .update(|settings| settings.switch("calendar", false))
+        .unwrap();
+    let hub = Arc::new(Hub::default());
+    let mut registry = Registry::new(hub.clone(), config.clone());
+    crate::collect::register(&mut registry);
+    let actions = Actions::new(registry);
+    assert!(!config.allows("approvals") && config.allows("docker") && !config.allows("usb"));
+    for service in &actions.services.all {
+        let owners = actions
+            .mods
+            .all()
+            .iter()
+            .filter(|one| one.services.contains(&service.id))
+            .count();
+        assert_eq!(
+            owners,
+            usize::from(service.id != "updates"),
+            "{}",
+            service.id
+        );
+        assert_eq!(
+            actions
+                .services
+                .all
+                .iter()
+                .filter(|other| other.id == service.id)
+                .count(),
+            1,
+            "{}",
+            service.id
+        );
+    }
+    for one in actions.mods.all() {
+        actions.turn(one.id, false).unwrap();
+    }
+    for one in actions.mods.all() {
+        for topic in one.topics {
+            hub.watch(1, &json!({ *topic: 1000 }));
+            assert!(!hub.watched(topic), "{topic}");
+        }
+        for action in one.actions {
+            let refused = actions
+                .run(&json!({"act": action}), &mut Held::default())
+                .unwrap_err();
+            assert!(
+                refused.ends_with("is switched off in Slate on the PC"),
+                "{action}: {refused}"
+            );
+        }
+    }
+    let listed = actions
+        .run(&json!({"act": "mods.list"}), &mut Held::default())
+        .unwrap();
+    assert!(
+        listed
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|one| one["words"] == "Off")
+    );
+    assert!(
+        crate::actions::permit(crate::config::Access::Look, &json!({"act": "mods.list"})).is_ok()
+    );
+    assert!(
+        crate::actions::permit(crate::config::Access::Media, &json!({"act": "mods.turn"})).is_err()
+    );
+    fs::remove_dir_all(folder).unwrap();
 }

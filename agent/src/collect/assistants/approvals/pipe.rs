@@ -124,6 +124,9 @@ pub fn serve(folder: &Path, answer: Arc<Answer>) -> io::Result<()> {
     )?;
     loop {
         let _ = unsafe { ConnectNamedPipe(HANDLE(next.as_raw_handle()), None) };
+        if !folder.join(ENDPOINT).exists() {
+            return Ok(());
+        }
         let mut reader = BufReader::new(std::mem::replace(&mut next, instance(&name, false)?));
         let (token, answer) = (token.clone(), answer.clone());
         std::thread::spawn(move || {
@@ -147,6 +150,20 @@ pub fn serve(folder: &Path, answer: Arc<Answer>) -> io::Result<()> {
             );
         });
     }
+}
+
+pub fn close(folder: &Path) -> io::Result<()> {
+    let endpoint = folder.join(ENDPOINT);
+    let known = match fs::read_to_string(&endpoint) {
+        Ok(known) => known,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error),
+    };
+    fs::remove_file(endpoint)?;
+    if let Some(name) = known.lines().next() {
+        OpenOptions::new().read(true).write(true).open(name)?;
+    }
+    Ok(())
 }
 
 pub fn ask(folder: &Path, agent: &str, input: &Value) -> Option<Value> {

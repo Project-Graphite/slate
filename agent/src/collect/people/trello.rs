@@ -274,7 +274,7 @@ fn client(config: &Config) -> Result<Client, String> {
     Client::of(
         &config
             .account("trello")
-            .ok_or("Add Trello in Slate on the PC, under Connections")?,
+            .ok_or("Add Trello in Slate on the PC, under Mods")?,
     )
 }
 

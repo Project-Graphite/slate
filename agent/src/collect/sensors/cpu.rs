@@ -119,7 +119,7 @@ pub fn read(config: Option<&Arc<crate::config::Config>>) -> Cpu {
     if cpu.temp.is_some() {
         cpu.note = None;
     } else if cpu.note.is_none() {
-        cpu.note = Some("Switch on CPU temperature in Slate on the PC, under This PC".to_owned());
+        cpu.note = Some("Switch on CPU temperature in Slate on the PC, under Mods".to_owned());
     }
     sources.read = Some((Instant::now(), cpu.clone()));
     cpu

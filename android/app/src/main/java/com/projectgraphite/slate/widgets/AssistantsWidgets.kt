@@ -74,7 +74,7 @@ private fun ModelsWidget(tile: Tile) {
     val models by LocalSlate.current.link.topics.assistants.models.value.collectAsStateWithLifecycle()
     Card(title = "Local models", detail = ModelsSheet()) {
         val servers = models?.servers ?: return@Card Hint("Waiting for the PC")
-        if (servers.isEmpty()) return@Card Hint("Add llama-swap, Ollama or LM Studio in Slate on the PC, under Connections")
+        if (servers.isEmpty()) return@Card Hint("Add llama-swap, Ollama or LM Studio in Slate on the PC, under Mods")
         LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             servers.forEach { server ->
                 item(server.kind) { ServerHeading(server, tile.shows(MODEL_FIGURES)) }
@@ -149,7 +149,7 @@ private fun HermesWidget(tile: Tile) {
     val palette = LocalPalette.current
     Card(title = "Hermes", detail = HermesSheet(), corner = hermes?.takeIf { it.installed }?.let { { Line(if (it.gateway) "Gateway on" else "Gateway off", style = Type.small, color = palette.muted) } }) {
         val known = hermes ?: return@Card Hint("Waiting for the PC")
-        if (!known.installed) return@Card Hint("Hermes was not found on the PC. If it is somewhere else, add the folder in Slate on the PC, under Connections")
+        if (!known.installed) return@Card Hint("Hermes was not found on the PC. If it is somewhere else, add the folder in Slate on the PC, under Mods")
         val wanted = tile[HERMES_BOARDS].split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }
         LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (tile[HERMES_SHOWS] != "boards") items(known.profiles, { "profile ${it.name}" }) { ProfileRow(it, now) }

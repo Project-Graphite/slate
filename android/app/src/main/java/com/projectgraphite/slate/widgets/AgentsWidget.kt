@@ -70,7 +70,7 @@ fun AgentsWidget() {
         val requests = asked.filter { request -> filter == "all" || (request.provider ?: known.sessions.firstOrNull { it.id == request.session }?.provider) == filter }
         LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(requests, { "request-${it.id}" }) { request -> RequestCard(request, known.sessions.firstOrNull { it.id == request.session }?.title ?: request.folder?.let(::folderName)) }
-            if (!known.running && answerable?.on != true) item("approvals") { Line("Turn on approvals in Slate on the PC, under Approvals", style = Type.small, color = LocalPalette.current.muted) }
+            if (!known.running && answerable?.on != true) item("approvals") { Line("Turn on approvals in Slate on the PC, under Mods", style = Type.small, color = LocalPalette.current.muted) }
             groups.forEach { (standing, rows) ->
                 item(standing.name) { Line("${standing.title} (${rows.size})", Modifier.padding(top = 4.dp), Type.label, LocalPalette.current.muted) }
                 items(rows, { it.id }) { row -> SessionRow(row, tile[AGENT_ROWS] == "compact", now) { sheets.open(SessionSheet(row.id)) } }

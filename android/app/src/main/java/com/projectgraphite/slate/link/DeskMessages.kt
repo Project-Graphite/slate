@@ -16,6 +16,7 @@ import com.projectgraphite.slate.board.needs
 import com.projectgraphite.slate.board.screenSizes
 import com.projectgraphite.slate.board.shows
 import com.projectgraphite.slate.board.templates
+import com.projectgraphite.slate.board.uses
 import com.projectgraphite.slate.ui.Icons
 import com.projectgraphite.slate.widgets.Ready
 import com.projectgraphite.slate.widgets.catalogue
@@ -77,14 +78,15 @@ private fun unnamed(element: JsonElement): JsonElement = when (element) {
     else -> element
 }
 
-private fun ready(ready: Ready) = buildJsonObject {
+private fun ready(ready: Ready, topics: Topics) = buildJsonObject {
     put("group", ready.group)
     put("label", ready.label)
     put("icon", ready.icon)
     put("action", wire.encodeToJsonElement(ready.action))
+    put("uses", JsonArray(topics.uses(ready).map(::JsonPrimitive)))
 }
 
-fun readyKeys(keys: List<Ready>) = JsonArray(keys.map(::ready))
+fun readyKeys(keys: List<Ready>, topics: Topics = Topics()) = JsonArray(keys.map { ready(it, topics) })
 
 fun catalogue(zoneIds: List<String>): JsonObject = buildJsonObject {
     val zones = zoneIds.map { it to cityName(it) }
@@ -94,6 +96,7 @@ fun catalogue(zoneIds: List<String>): JsonObject = buildJsonObject {
             addJsonObject {
                 put("kind", kind.name)
                 put("title", kind.title)
+                put("uses", JsonArray(topics.uses(kind).map(::JsonPrimitive)))
                 put("about", kind.about)
                 put("group", kind.group.title)
                 put("icon", kind.icon)
@@ -158,5 +161,5 @@ fun catalogue(zoneIds: List<String>): JsonObject = buildJsonObject {
         }
     }
     putJsonObject("icons") { Icons.names.forEach { put(it, Icons.path(it)) } }
-    put("ready", readyKeys(catalogue - stagehandKeys.toSet()))
+    put("ready", readyKeys(catalogue - stagehandKeys.toSet(), topics))
 }

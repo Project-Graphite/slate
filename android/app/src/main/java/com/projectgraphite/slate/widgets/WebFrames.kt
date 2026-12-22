@@ -243,7 +243,7 @@ private class Bridge(private val slate: Slate, private val widget: OwnWidget, pr
         view.post {
             if (!gate.take()) return@post
             if (!permitted(widget.actions, action) || !permitted(widget.allowed, action)) {
-                slate.notify("$action is not allowed. Add it to slate.json and in Slate on the PC, under Connections, Your own widgets", false)
+                slate.notify("$action is not allowed. Add it to slate.json and in Slate on the PC, under Mods, Web pages and pictures", false)
                 return@post
             }
             val given = try {

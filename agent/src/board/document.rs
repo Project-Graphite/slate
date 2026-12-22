@@ -221,6 +221,7 @@ pub fn document(shown: &Shown, context: &Context) -> Value {
                 "kind": kind.kind,
                 "off": off("topics", &kind.topic) || off("actions", &kind.action),
                 "title": kind.title,
+                "uses": kind.uses,
                 "about": kind.about,
                 "group": kind.group,
                 "icon": kind.icon,

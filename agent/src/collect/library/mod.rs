@@ -8,60 +8,86 @@ mod sound;
 pub mod spotify_web;
 mod xml;
 
-use crate::features::{Feature, HOME, SOUND, feature};
+use crate::icons;
+use crate::mods::{HOME, Mod, SOUND};
 use crate::registry::Registry;
 use crate::services::Account;
 use serde_json::Value;
 use std::thread;
 use std::time::Duration;
 
-static FEATURES: [Feature; 5] = [
-    feature(
+static MODS: [Mod; 5] = [
+    Mod::new(
         SOUND,
         "plex",
         plex::SERVICE.name,
         plex::SERVICE.about,
+        icons::PLAY,
         &["plex"],
         &["plex"],
-    ),
-    feature(
+    )
+    .services(&["plex"])
+    .needing(1),
+    Mod::new(
         SOUND,
         "jellyfin",
         jellyfin::SERVICE.name,
         jellyfin::SERVICE.about,
+        icons::PLAY,
         &["jellyfin"],
         &["jellyfin"],
-    ),
-    feature(
+    )
+    .services(&["jellyfin"])
+    .needing(1),
+    Mod::new(
         SOUND,
         "tabletsound",
         sound::SERVICE.name,
         sound::SERVICE.about,
+        icons::SPEAKER,
         &[],
         &["listen", "microphone"],
-    ),
-    feature(
+    )
+    .services(&["tabletsound"])
+    .checked(sound::health),
+    Mod::new(
         HOME,
         "cameras",
         "Cameras",
         camera::SERVICE.about,
+        icons::CAMERA,
         &["cameras"],
         &["camera"],
-    ),
-    feature(
+    )
+    .services(&["camera"])
+    .needing(1),
+    Mod::new(
         HOME,
         "photos",
         photos::SERVICE.name,
         photos::SERVICE.about,
+        icons::IMAGE,
         &[],
         &["photos"],
-    ),
+    )
+    .services(&["photos"])
+    .needing(1),
 ];
 
 pub fn register(registry: &mut Registry) {
-    for feature in &FEATURES {
-        registry.feature(feature);
+    for one in &MODS {
+        registry.integration(one);
     }
+    registry.switched("plex", |on| {
+        if !on {
+            plex::abandon_sign_in();
+        }
+    });
+    registry.switched("spotify", |on| {
+        if !on {
+            spotify_web::abandon_sign_in();
+        }
+    });
     plex::register(registry);
     jellyfin::register(registry);
     photos::register(registry);

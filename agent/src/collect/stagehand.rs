@@ -1,18 +1,30 @@
-use crate::features::{CONTROL, Feature, feature};
+use crate::actions::Actions;
+use crate::icons;
+use crate::mods::{CONTROL, Health, Mod};
 use crate::registry::Registry;
 use serde_json::Value;
 use std::sync::Arc;
 use std::time::Duration;
 use ureq::Agent;
 
-static SHORTCUTS: Feature = feature(
+static SHORTCUTS: Mod = Mod::new(
     CONTROL,
     "stagehand",
     "Stagehand",
     "Lights, screens and everything off, when Stagehand runs on this PC",
+    icons::BOLT,
     &["stagehand"],
     &["stagehand"],
-);
+)
+.checked(health);
+
+fn health(_: &Actions) -> Health {
+    if Stagehand::default().get("shortcuts").is_some() {
+        Health::Ready("Connected".to_owned())
+    } else {
+        Health::Setup("Stagehand is not running on this PC".to_owned())
+    }
+}
 
 pub const ADDRESS: &str = "http://localhost:47820";
 
@@ -86,7 +98,7 @@ impl Stagehand {
 }
 
 pub fn register(registry: &mut Registry) {
-    registry.feature(&SHORTCUTS);
+    registry.integration(&SHORTCUTS);
     let stagehand = Arc::new(Stagehand::default());
     let watching = stagehand.clone();
     registry.topic("stagehand", move |hub| {

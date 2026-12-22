@@ -9,61 +9,72 @@ mod spectrum;
 mod store;
 
 use crate::collect::audio;
-use crate::features::{Feature, SOUND, feature};
+use crate::icons;
+use crate::mods::{Mod, SOUND};
 use crate::registry::Registry;
 use serde_json::{Value, json};
 use std::sync::Arc;
 use std::time::Duration;
 
-static FEATURES: [Feature; 6] = [
-    feature(
+static MODS: [Mod; 6] = [
+    Mod::new(
         SOUND,
         "obs",
         obs::SERVICE.name,
         obs::SERVICE.about,
+        icons::RECORD,
         &["obs", "obslevels"],
         &["obs"],
-    ),
-    feature(
+    )
+    .services(&["obs"]),
+    Mod::new(
         SOUND,
         "outputs",
         "Sound devices",
         "Every output and microphone, profiles, and lowering music while you talk",
+        icons::SPEAKER,
         &["devices", "devicepeaks"],
         &["device"],
     ),
-    feature(
+    Mod::new(
         SOUND,
         "spectrum",
         "Spectrum",
         "The sound the PC plays, as moving bars",
+        icons::SLIDERS,
         &["spectrum"],
         &[],
     ),
-    feature(
+    Mod::new(
         SOUND,
         "console",
         "Voicemeeter",
         "Strips and buses of Voicemeeter",
+        icons::MIXER,
         &["console", "consolelevels"],
         &["console"],
     ),
-    feature(
+    Mod::new(
         SOUND,
         "players",
         "Soundboard and radio",
         "Your own sounds and internet radio, played on the PC",
+        icons::RADIO,
         &["players"],
         &["sound", "radio"],
-    ),
-    feature(
+    )
+    .services(&["sound", "radio"]),
+    Mod::new(
         SOUND,
         "senders",
         "MIDI and OSC",
         "Messages to music programs, mixers and lights",
+        icons::MUSIC,
         &["senders"],
         &["midi", "osc"],
-    ),
+    )
+    .services(&["midi", "osc"])
+    .needing(2),
 ];
 
 fn key(act: &str, with: Value) -> Value {
@@ -72,8 +83,8 @@ fn key(act: &str, with: Value) -> Value {
 
 pub fn register(registry: &mut Registry) {
     let config = registry.config.clone();
-    for feature in &FEATURES {
-        registry.feature(feature);
+    for one in &MODS {
+        registry.integration(one);
     }
     let obs = Arc::new(obs::Obs::new(config.clone()));
     let store = Arc::new(store::Store::open(config.folder()));
@@ -113,6 +124,30 @@ pub fn register(registry: &mut Registry) {
     let held = config.clone();
     registry.always("ducking", move |_| own.run_ducking(&held));
 
+    let own = obs.clone();
+    registry.switched("obs", move |on| {
+        if !on {
+            own.leave();
+        }
+    });
+    let own = console.clone();
+    registry.switched("console", move |on| {
+        if !on {
+            own.leave();
+        }
+    });
+    let own = sounds.clone();
+    registry.switched("players", move |on| {
+        if !on {
+            own.hush();
+        }
+    });
+    let own = devices.clone();
+    registry.switched("outputs", move |on| {
+        if !on {
+            own.let_go();
+        }
+    });
     let own = obs.clone();
     registry.family("obs", &[], move |message| own.act(message));
     registry.family("device", &["devices"], move |message| devices.act(message));

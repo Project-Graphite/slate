@@ -35,7 +35,7 @@ import com.projectgraphite.slate.ui.Type
 import com.projectgraphite.slate.ui.rememberTick
 import kotlinx.serialization.json.put
 
-const val NOTICES_OFF = "Turn on PC notifications in Slate on the PC, under Connections"
+const val NOTICES_OFF = "Turn on PC notifications in Slate on the PC, under Mods"
 
 @Composable
 fun PcNoticesWidget(tile: Tile) {

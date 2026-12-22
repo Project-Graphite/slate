@@ -424,6 +424,14 @@ impl Devices {
         }
     }
 
+    pub fn let_go(&self) {
+        if let Some(hold) = self.hold.lock().unwrap().take()
+            && let Err(why) = release(&hold)
+        {
+            crate::log::write(&format!("talk: {why}"));
+        }
+    }
+
     fn drop_hold(&self) {
         self.hold.lock().unwrap().take();
     }
@@ -615,6 +623,9 @@ impl Devices {
         audio::prepare();
         let mut heard = None::<Instant>;
         loop {
+            if self.store.read(|kept| kept.lowered.is_empty()) {
+                config.wait_allowed("outputs");
+            }
             self.store.wait_for_work();
             let on = config.allows("outputs") && self.store.read(|kept| kept.duck.on);
             if on

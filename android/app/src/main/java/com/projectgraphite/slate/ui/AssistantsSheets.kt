@@ -18,7 +18,7 @@ class ModelsSheet : Sheet("Local models", wide = true) {
         Watching(3_000) { listOf(assistants.models) }
         val models by link.topics.assistants.models.value.collectAsStateWithLifecycle()
         val servers = models?.servers ?: return Text("Waiting for the PC.", color = LocalPalette.current.muted)
-        if (servers.isEmpty()) Text("Add llama-swap, Ollama or LM Studio in Slate on the PC, under Connections.", color = LocalPalette.current.muted)
+        if (servers.isEmpty()) Text("Add llama-swap, Ollama or LM Studio in Slate on the PC, under Mods.", color = LocalPalette.current.muted)
         servers.forEach { server ->
             ServerHeading(server, true)
             server.models.forEach { ModelRow(server, it) }
@@ -46,6 +46,6 @@ class HermesSheet : Sheet("Hermes", wide = true) {
                 Line(listOfNotNull(task.status.replace('_', ' ').replaceFirstChar(Char::uppercase), task.assignee).joinToString(", "), style = Type.small, color = palette.muted)
             }
         }
-        if (!known.titles && known.boards.isNotEmpty()) Line("Task titles are hidden. Turn them on in Slate on the PC, under Connections", style = Type.small, color = palette.muted)
+        if (!known.titles && known.boards.isNotEmpty()) Line("Task titles are hidden. Turn them on in Slate on the PC, under Mods", style = Type.small, color = palette.muted)
     }
 }

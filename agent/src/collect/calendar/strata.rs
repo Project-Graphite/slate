@@ -50,8 +50,8 @@ impl Refused {
 
     fn answered(status: u16, body: &Value) -> Self {
         let why = match status {
-            401 => "Strata did not accept the token. Make a new one and connect it on the PC, under Connections".to_owned(),
-            403 => "The Strata token can only read. Make one with items:write and connect it on the PC, under Connections".to_owned(),
+            401 => "Strata did not accept the token. Make a new one and connect it on the PC, under Mods".to_owned(),
+            403 => "The Strata token can only read. Make one with items:write and connect it on the PC, under Mods".to_owned(),
             404 => "Strata no longer has that item".to_owned(),
             _ => body["message"]
                 .as_str()

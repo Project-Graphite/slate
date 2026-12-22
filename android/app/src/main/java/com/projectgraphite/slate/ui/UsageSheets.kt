@@ -52,7 +52,7 @@ class LimitsSheet : Sheet("Plan limits") {
         }
         Line("A provider that asks for a pause is left alone until it ends", style = Type.small, color = palette.muted)
         val plans = allPlans(own, lattice, "all") ?: return Text("Waiting for the PC.", color = palette.muted)
-        if (plans.isEmpty()) Text("No plan limits yet. Sign in to an agent on the PC, or add a key in Slate on the PC, under Connections.", color = palette.muted)
+        if (plans.isEmpty()) Text("No plan limits yet. Sign in to an agent on the PC, or add a key in Slate on the PC, under Mods.", color = palette.muted)
         plans.forEach { plan ->
             Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
                 PlanBlock(plan, true, now)

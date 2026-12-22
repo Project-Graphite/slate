@@ -245,7 +245,7 @@ export function pad() {
         "Where they are kept",
         row(
           "Keep notes and habits in Strata too",
-          strata.problem || (strata.connected ? null : "Add your Strata access token under Connections first"),
+          strata.problem || (strata.connected ? null : "Add your Strata access token under Mods first"),
           toggle("strata", "Keep notes and habits in Strata too", strata.on, (on) => send("pad.strata", { on })),
         ),
       ),
@@ -322,7 +322,7 @@ export function pad() {
 
   function draw() {
     if (!state) return;
-    const off = (feature) => store.pc.features.some((known) => known.id === feature && !known.on);
+    const off = (feature) => store.pc.mods.some((known) => known.id === feature && !known.on);
     const kept = state.timers;
     redraw(
       element,

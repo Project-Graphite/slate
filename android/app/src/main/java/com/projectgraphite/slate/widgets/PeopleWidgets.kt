@@ -311,7 +311,7 @@ fun FriendRow(friend: SteamFriend, pictured: Boolean, now: Long) {
     }
 }
 
-private fun missing(service: String) = "Add $service in Slate on the PC, under Connections"
+private fun missing(service: String) = "Add $service in Slate on the PC, under Mods"
 
 @Composable
 fun PeopleWidgets(tile: Tile, preferences: Preferences) {

@@ -11,8 +11,9 @@ mod view;
 use crate::actions::Actions;
 use crate::collect::calendar;
 use crate::config::Config;
-use crate::features::{CONTROL, Feature, TIME, WORK, feature};
 use crate::hub::Hub;
+use crate::icons;
+use crate::mods::{CONTROL, Mod, TIME, WORK};
 use crate::registry::Registry;
 use crate::server::now_ms;
 use clock::Zone;
@@ -24,44 +25,49 @@ use std::sync::{Arc, Mutex, OnceLock};
 use windows::Win32::Foundation::HANDLE;
 use windows::Win32::System::Threading::{CreateEventW, SetEvent};
 
-static FEATURES: [Feature; 5] = [
-    feature(
+static MODS: [Mod; 5] = [
+    Mod::new(
         TIME,
         "timers",
         "Timers and alarms",
         "Timers, alarms, stopwatch, Pomodoro, meeting timers and days until",
+        icons::CLOCK,
         &["timers"],
         &[],
     ),
-    feature(
+    Mod::new(
         WORK,
         "notes",
         "Notes",
         "Notes and checklists, kept on this PC or in Strata",
+        icons::CLIPBOARD,
         &["notes"],
         &[],
     ),
-    feature(
+    Mod::new(
         TIME,
         "habits",
         "Habits and water",
         "Habits, water, counters and focus history",
+        icons::STAR,
         &["habits"],
         &[],
     ),
-    feature(
+    Mod::new(
         TIME,
         "prayer",
         "Prayer times",
         "Worked out on this PC, with a notice at each time",
+        icons::BELL,
         &["prayers"],
         &[],
     ),
-    feature(
+    Mod::new(
         CONTROL,
         "keyson",
         "On and off keys",
         "Which on and off keys are lit, the same on every device",
+        icons::BOLT,
         &["keyson"],
         &[],
     ),
@@ -92,7 +98,7 @@ fn feature_of(part: &str) -> Option<&'static str> {
 }
 
 fn unconnected() -> String {
-    "Add your Strata access token in Slate on the PC, under Connections".to_owned()
+    "Add your Strata access token in Slate on the PC, under Mods".to_owned()
 }
 
 impl Book {
@@ -141,6 +147,10 @@ impl Book {
         }
     }
 
+    fn kept_in_strata_allowed(&self) -> bool {
+        self.config.allows("notes") || self.config.allows("habits")
+    }
+
     fn views(&self, pad: &Pad) -> [(&'static str, Value); 5] {
         let place = self.place(pad);
         view::topics(
@@ -152,7 +162,8 @@ impl Book {
                 wake_problem: pad.wake.then(ring::wake_problem).flatten(),
                 strata: json!({
                     "on": pad.strata,
-                    "connected": calendar::connection(&self.config).is_some(),
+                    "connected": self.kept_in_strata_allowed()
+                        && calendar::connection(&self.config).is_some(),
                     "problem": *self.problem.lock().unwrap(),
                 }),
             },
@@ -217,11 +228,11 @@ impl Book {
             ));
         }
         if let Some(feature) = feature_of(part).filter(|feature| !self.config.allows(feature)) {
-            let name = FEATURES
+            let name = MODS
                 .iter()
                 .find(|known| known.id == feature)
                 .map_or(feature, |known| known.name);
-            return Err(format!("{name} is turned off in Slate on the PC"));
+            return Err(format!("{name} is switched off in Slate on the PC"));
         }
         let said = if part == "strata" {
             let on = message["on"].as_bool().ok_or("Say on or off")?;
@@ -276,12 +287,9 @@ pub fn run(hub: &Arc<Hub>, actions: &Arc<Actions>) {
 }
 
 pub fn register(registry: &mut Registry) {
-    FEATURES
-        .iter()
-        .for_each(|feature| registry.feature(feature));
-    FEATURES
-        .iter()
-        .flat_map(|feature| feature.topics)
+    MODS.iter().for_each(|one| registry.integration(one));
+    MODS.iter()
+        .flat_map(|one| one.topics)
         .for_each(|topic| registry.hub.know(topic));
     let (book, synced) = match Book::open(registry.config.clone(), registry.hub.clone()) {
         Ok(opened) => opened,

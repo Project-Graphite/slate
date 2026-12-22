@@ -221,7 +221,7 @@ impl Steam {
     fn account(&self) -> Result<Account, String> {
         self.config
             .account("steam")
-            .ok_or_else(|| "Add Steam in Slate on the PC, under Connections".to_owned())
+            .ok_or_else(|| "Add Steam in Slate on the PC, under Mods".to_owned())
     }
 
     pub fn state(&self) -> Value {
@@ -385,7 +385,7 @@ impl Steam {
     pub fn watch(&self, hub: &Hub) -> ! {
         let mut before = HashMap::<String, bool>::new();
         loop {
-            std::thread::sleep(WATCH);
+            self.config.pause("steam", WATCH);
             let Some(account) = self.account().ok().filter(|_| self.config.allows("steam")) else {
                 before.clear();
                 continue;

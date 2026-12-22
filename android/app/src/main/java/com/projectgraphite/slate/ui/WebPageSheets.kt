@@ -47,7 +47,7 @@ class WebPageSheet(private val tileId: String) : Sheet("Web page") {
         }
         Heading("Your own widgets")
         val known = widgets ?: return Text(why ?: "Asking the PC", color = palette.muted)
-        if (known.isEmpty()) Text("Make one in Slate on the PC, under Scripts", color = palette.muted)
+        if (known.isEmpty()) Text("Make one in Slate on the PC, under Mods", color = palette.muted)
         if (folder.isNotEmpty()) Choice("Use the address instead", false, Modifier.fillMaxWidth()) { slate.store.changeTile(tileId) { it.with(PAGE_FOLDER, "") } }
         known.forEach { widget ->
             Choice(widget.name, widget.folder == folder, Modifier.fillMaxWidth(), widget.why) { slate.store.changeTile(tileId) { it.with(PAGE_FOLDER, widget.folder) } }
