@@ -309,6 +309,10 @@ impl Door<'_> {
                 done(self.turn(&asked("page").map_or_else(|| page.clone(), Value::from)))
             }
             ("POST", ["act"]) => self.act(body),
+            ("POST", ["refresh"]) => {
+                self.hub.refresh();
+                ("200 OK", json!({"ok": true, "message": "Reading everything again"}))
+            }
             _ => refuse("404 Not Found", "There is nothing at that address"),
         }
     }
@@ -661,6 +665,8 @@ mod tests {
             assert_eq!(ask("POST /push/cpu", &extra, "1").0, "403 Forbidden");
         }
         assert_eq!(ask("OPTIONS /push/cpu", key, "").0, "403 Forbidden");
+        assert_eq!(ask("POST /refresh", key, "").0, "200 OK");
+        assert_eq!(ask("POST /refresh", "", "").0, "401 Unauthorized");
         assert_eq!(
             ask(
                 "POST /act",
