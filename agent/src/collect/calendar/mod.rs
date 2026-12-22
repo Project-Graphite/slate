@@ -631,6 +631,18 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "reads the connected Strata account"]
+    fn prints_the_live_agenda() {
+        let value = Book::new(Arc::new(Config::load().unwrap())).value(Duration::ZERO);
+        println!(
+            "{} writable {} entries {}",
+            value["strata"],
+            value["writable"],
+            value["events"].as_array().map_or(0, Vec::len)
+        );
+    }
+
+    #[test]
     fn calendar_settings_are_kept_on_the_pc_and_checked() {
         let folder = std::env::temp_dir().join(format!("slate-calendar-{}", std::process::id()));
         let book = Book::new(Arc::new(Config::at(folder.clone()).unwrap()));
