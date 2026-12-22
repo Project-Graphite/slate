@@ -205,7 +205,7 @@ fun PrayerWidget(tile: Tile) {
     val weather by slate.link.topics.weather.value.collectAsStateWithLifecycle()
     val here = weather?.places?.firstOrNull { it.name == weather?.place }?.let { "${it.latitude}, ${it.longitude}, ${it.name}" }
     LaunchedEffect(here) {
-        if (here != null && tile.options[SEEN_PLACE] != here) slate.store.changeTile(tile.id) { it.copy(options = it.options + (SEEN_PLACE to here)) }
+        if (here != null && tile.options[SEEN_PLACE] != here && slate.link.synced) slate.store.changeTile(tile.id) { it.copy(options = it.options + (SEEN_PLACE to here)) }
     }
     val place = tile.prayerPlace()
     val now = rememberNowAt(30_000)

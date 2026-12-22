@@ -10,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -80,8 +81,9 @@ class Link(context: Context, private val scope: CoroutineScope) {
     val adding: StateFlow<Boolean> = another
     private val asked = MutableStateFlow(false)
     val sharing: StateFlow<Boolean> = asked
-    private val changes = MutableSharedFlow<JsonObject>(extraBufferCapacity = 16)
-    val edits: SharedFlow<JsonObject> = changes
+    private val news = Channel<JsonObject>(Channel.UNLIMITED)
+    val boardNews: ReceiveChannel<JsonObject> = news
+    @Volatile var synced = false
     private val called = MutableSharedFlow<JsonObject>(extraBufferCapacity = 16)
     val calls: SharedFlow<JsonObject> = called
     val trust = Trust(context)
@@ -398,6 +400,7 @@ class Link(context: Context, private val scope: CoroutineScope) {
             while (isActive) receive(open.read(50_000))
         } finally {
             session = null
+            synced = false
             asked.value = false
             closer.cancel()
             waiting.values.forEach { it.completeExceptionally(ActionFailed("The PC disconnected")) }
@@ -408,7 +411,7 @@ class Link(context: Context, private val scope: CoroutineScope) {
         when (message["t"]?.jsonPrimitive?.contentOrNull) {
             "topic" -> topics.accept(message["k"]?.jsonPrimitive?.contentOrNull.orEmpty(), message["v"] ?: JsonNull)
             "share" -> asked.value = message["on"]?.jsonPrimitive?.booleanOrNull == true
-            "edit" -> changes.tryEmit(message)
+            "board.hello", "board", "board.kept", "file.need", "file" -> news.trySend(message)
             "page", "banner" -> called.tryEmit(message)
             "done" -> {
                 val answer = message["ask"]?.jsonPrimitive?.longOrNull?.let(waiting::get) ?: return
