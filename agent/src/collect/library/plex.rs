@@ -120,7 +120,7 @@ impl Server {
     fn of(account: &Account) -> Result<Self, String> {
         let token = account
             .secret("token")
-            .ok_or("Sign in to Plex in Slate on the PC, under Connections")?;
+            .ok_or("Sign in to Plex in Slate on the PC, under Mods")?;
         let client = client(account);
         let address = if account.text("address").is_empty() {
             discover(&token, &client)?
@@ -707,7 +707,7 @@ fn server(config: &Config) -> Result<Server, String> {
     Server::of(
         &config
             .account("plex")
-            .ok_or("Add Plex in Slate on the PC, under Connections")?,
+            .ok_or("Add Plex in Slate on the PC, under Mods")?,
     )
 }
 

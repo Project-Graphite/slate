@@ -180,7 +180,7 @@ fn act(config: &Config, message: &Value) -> Result<Value, String> {
     let account = config
         .account(NOTICES.id)
         .filter(|account| account.on("on"))
-        .ok_or("PC notifications are off. Turn them on in Slate on the PC, under Connections")?;
+        .ok_or("PC notifications are off. Turn them on in Slate on the PC, under Mods")?;
     let id = || {
         message["id"]
             .as_u64()

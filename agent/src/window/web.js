@@ -96,13 +96,17 @@ export function scriptsPanel(draw) {
             )
           : h("p", { class: "empty" }, "Nothing has been sent yet."),
       ),
-      group(
-        "Your own widgets",
-        row("Widgets folder", "One folder per widget, with index.html and slate.json. An example is made the first time", button("widgets folder", "Open the folder", () => pc({ do: "webhooks.folder" }))),
-      ),
     ];
   }
 
   load();
   return content;
+}
+
+export function widgetsPanel() {
+  return () =>
+    group(
+      null,
+      row("Widgets folder", "One folder per widget, with index.html and slate.json. An example is made the first time", button("widgets folder", "Open the folder", () => pc({ do: "webhooks.folder" }))),
+    );
 }

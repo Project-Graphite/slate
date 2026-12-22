@@ -68,13 +68,13 @@ impl Assistant {
             address: Address::parse(account.text("address"), 8123)?,
             token: account
                 .secret("token")
-                .ok_or("Add your Home Assistant token in Slate on the PC, under Connections")?,
+                .ok_or("Add your Home Assistant token in Slate on the PC, under Mods")?,
         })
     }
 
     fn configured(config: &Config) -> Result<Self, String> {
         Self::of(&config.account(SERVICE.id).ok_or(
-            "Add your Home Assistant address and token in Slate on the PC, under Connections",
+            "Add your Home Assistant address and token in Slate on the PC, under Mods",
         )?)
     }
 

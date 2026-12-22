@@ -446,7 +446,7 @@ fn server(config: &Config) -> Result<Server, String> {
     Server::of(
         &config
             .account("jellyfin")
-            .ok_or("Add Jellyfin in Slate on the PC, under Connections")?,
+            .ok_or("Add Jellyfin in Slate on the PC, under Mods")?,
     )
 }
 

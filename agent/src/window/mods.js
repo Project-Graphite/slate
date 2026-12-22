@@ -1,6 +1,6 @@
 import { store, h, glyph, redraw, pc, current } from "/app.js";
 import { serviceForms, approvalsPanel, calendarPanel, discordPanel, placePanel, sensorsPanel, usbPanel } from "/pc.js";
-import { scriptsPanel } from "/web.js";
+import { scriptsPanel, widgetsPanel } from "/web.js";
 
 const filters = [
   ["all", "All", () => true],
@@ -22,6 +22,7 @@ const extras = {
   usb: usbPanel,
   approvals: approvalsPanel,
   webhooks: scriptsPanel,
+  pages: widgetsPanel,
   commands: elsewhere("Commands", "The programs and scripts a key can run.", "commands"),
   rules: elsewhere("Routines", "Rules, what starts them and what they do.", "routines"),
   screentime: elsewhere("Routines", "Switch computer time on and choose what it leaves out.", "routines"),

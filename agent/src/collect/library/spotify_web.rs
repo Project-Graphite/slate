@@ -441,7 +441,7 @@ impl Web {
         let account = self
             .config
             .account("spotify")
-            .ok_or("Add Spotify in Slate on the PC, under Connections")?;
+            .ok_or("Add Spotify in Slate on the PC, under Mods")?;
         self.session.request(&account, method, path, body)
     }
 

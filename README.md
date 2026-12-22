@@ -30,15 +30,17 @@ To add another tablet later, choose **Pair a tablet** from the tray icon first. 
 
 ## The window on the PC
 
-Click the tray icon, or start Slate again from the Start menu, to open its window. It shows the device's screen live, or draws any page at another screen size, and you can move, resize, add and set up widgets there, edit pages and keys, undo, and export or import the whole layout. It also pairs, renames and forgets tablets, shows what Slate is connected to and what the last actions did, edits your own commands, and sets the weather place and start with Windows.
+Click the tray icon, or start Slate again from the Start menu, to open its window. It shows the device's screen live, or draws any page at another screen size, and you can move, resize, add and set up widgets there, edit pages and keys, undo, and export or import the whole layout. It also pairs, renames and forgets tablets, holds every integration under **Mods**, shows what the last actions did, edits your own commands, and sets the weather place and start with Windows.
 
 **Screen sizes.** The grid follows the window. On a screen too small or the wrong way round for a page, Slate arranges its widgets into fewer or more columns and scrolls when needed. The saved page stays as it is until you edit it at that size, and that arrangement is then kept beside it. A phone starts with its own first layout. The size picker in the window shows and edits these arrangements.
 
 The window is a Microsoft Edge app window on a page that Slate serves to this PC only, and only while the window is open. The tablet sends its board and pictures of its screen only during that time.
 
-### Features
+### Mods
 
-**Features** in the window turns off what you don't use. A feature that is off costs nothing: the PC stops reading it and refuses its actions, and its widgets and keys leave the lists on the tablet. A widget already on a page says it is off, and works again when you turn the feature back on.
+Every integration is a mod: one row under **Mods** with its state in plain words and a switch. Open a mod to connect its accounts, change its settings, check that it works and see the widgets, keys and rule values it adds. A mod that is off costs nothing: the PC stops reading it, closes its connections and refuses its actions, and its widgets and keys leave the lists on your devices. A widget already on a page says it is switched off, and works again when you switch the mod back on.
+
+Settings on a device also has **Mods**, to see each state and switch one on or off. That needs full access for the device. Accounts are set up on the PC. Approval hooks change how other programs behave, so that mod is off until you switch it on. Mods that need an account show **Not set up** until they have one.
 
 ## Widgets
 
@@ -111,7 +113,7 @@ Slate copies itself into Program Files and adds a scheduled task that runs that 
 
 Spotify control beyond play, pause and skip goes through Stagehand on the same PC. A Stagehand without it still shows the next songs and likes the current one; what it cannot do is not shown.
 
-Without Stagehand, set up Spotify under Services in the PC window with the client ID of your own app from the Spotify developer dashboard. Slate then uses the Spotify Web API for volume, like, playlists, queue and search, signs in with PKCE and keeps the token in Windows Credential Manager. Spotify allows some of these only with Premium.
+Without Stagehand, set up Spotify in the PC window, under Mods with the client ID of your own app from the Spotify developer dashboard. Slate then uses the Spotify Web API for volume, like, playlists, queue and search, signs in with PKCE and keeps the token in Windows Credential Manager. Spotify allows some of these only with Premium.
 
 Lyrics come from [LRCLIB](https://lrclib.net). The PC asks only while a tablet shows lyrics, sends the song's title, artist, album and length, and names itself `Slate`, nothing else.
 
@@ -119,15 +121,15 @@ Lyrics come from [LRCLIB](https://lrclib.net). The PC asks only while a tablet s
 
 The PC is the only source. The tablet shows what the PC reads and asks the PC to change it; it uses none of its own calendars and asks for no calendar permission.
 
-- **Strata** is added in the window on the PC, under Connections. Make an access token in Strata under Settings, Developer, with `items:read` to show calendars and tasks and `items:write` to change them. Windows Credential Manager keeps the token. An address is needed only for your own Strata server.
+- **Strata** is added in the window on the PC, under Mods, Calendar. Make an access token in Strata under Settings, Developer, with `items:read` to show calendars and tasks and `items:write` to change them. Windows Credential Manager keeps the token. An address is needed only for your own Strata server.
 - **Google Calendar** is connected inside Strata. New events are copied to the Google calendar chosen there, which **Calendars and reminders** can change.
-- **Any other calendar** (Google, Outlook, iCloud and others) comes from its private ICS link, added under Connections. These are read only, as are the calendars Strata follows.
+- **Any other calendar** (Google, Outlook, iCloud and others) comes from its private ICS link, added under Mods, Calendar. These are read only, as are the calendars Strata follows.
 
 **Calendars and reminders** in the month sheet, or **This PC** in the window, chooses the calendars that show and their colours, how long before an event to be reminded and whether it makes a sound. These are kept on the PC. The PC reminds once, on Windows and on every connected tablet.
 
 Strata has no way to answer an invitation, to change one time of a repeating event, or to move an event to another calendar.
 
-- **GitHub workflows** that have `workflow_dispatch` can be added under Connections too, then started from the GitHub sheet or a key.
+- **GitHub workflows** that have `workflow_dispatch` can be added under Mods too, then started from the GitHub sheet or a key.
 
 An event that is in two calendars is shown once.
 
@@ -175,7 +177,7 @@ Record, Save clip, Instant replay, Screenshot and Performance overlay drive NVID
 
 Without the NVIDIA app, Record, Save clip and Screenshot use the Windows Game Bar, and the keys say so. Game Bar records an app or a game, not the desktop, and Save clip needs background recording, switched on in Windows Settings under Gaming, Captures. Instant replay and Performance overlay are only there with NVIDIA.
 
-**Games** lists what is installed on the PC: a game whose files are gone is not shown. Games from outside a store come from the NVIDIA app's library: to add one, add it there. Hide or rename an entry in Slate on the PC, under Connections. Last played comes from Steam, the NVIDIA app and Windows, and otherwise from what Slate has seen running or started.
+**Games** lists what is installed on the PC: a game whose files are gone is not shown. Games from outside a store come from the NVIDIA app's library: to add one, add it there. Hide or rename an entry in Slate on the PC, under Mods, Games. Last played comes from Steam, the NVIDIA app and Windows, and otherwise from what Slate has seen running or started.
 
 ## Hands-on tools
 
@@ -192,11 +194,11 @@ The PC releases held keys and mouse buttons when the tablet disconnects or stops
 
 Each of these is off until you turn it on.
 
-- **PC notifications** are switched on in the window on the PC, under **Connections**, where you can also hide apps or show titles only. Dismissing on the tablet dismisses on the PC.
+- **PC notifications** are switched on in the window on the PC, under **Mods**, where you can also hide apps or show titles only. Dismissing on the tablet dismisses on the PC.
 - **The tablet's notifications on the PC.** In the tablet's settings, under **PC and tablet**. Android asks you to allow Slate to read them, you choose the apps, and login codes can go to the PC's clipboard.
 - **Clipboard.** Send either way by button, or by itself when switched on. What an app marks as private is not sent.
 - **Following the PC.** The tablet can turn its screen off or dim when the PC locks, sleeps or is idle, come back with it, and wake a sleeping PC over the network.
-- **USB cable.** Turn it on in the window on the PC, under **Tablets**. With `adb` installed and USB debugging on, Slate forwards the connection over the cable, falls back to Wi-Fi by itself, and can install `Slate.apk` from the folder of `Slate.exe` on the chosen tablet.
+- **USB cable.** Switch on **USB cable** in the window on the PC, under **Mods**. With `adb` installed and USB debugging on, Slate forwards the connection over the cable, falls back to Wi-Fi by itself, and can install `Slate.apk` from the folder of `Slate.exe` on the chosen tablet.
 - **Charging.** For a tablet that is always plugged in, Slate reminds you to unplug and plug it in at the levels you choose, or switches a smart charger through two web addresses or commands set on the PC.
 - **What a tablet may do.** Under **Tablets**, each one may do everything, control only media and sound, or only look.
 - **Updates.** When switched on, Slate looks at its releases once a day, and installs one only when you choose to, after checking the file's SHA-256.
@@ -234,7 +236,7 @@ When an action fails, `slate.log` in the settings folder keeps the reason too.
 
 ## Sound and pictures on the tablet
 
-Listening and the tablet microphone use a second connection to the PC that pairs and encrypts like the first, and they stop when Slate leaves the screen. The PC sound is heard only after **Let tablets hear this PC** is on under Tablet sound in the PC window. Windows has no virtual microphone, so the microphone plays into the output you choose there, usually the input of a virtual audio cable.
+Listening and the tablet microphone use a second connection to the PC that pairs and encrypts like the first, and they stop when Slate leaves the screen. The PC sound is heard only after **Let tablets hear this PC** is on under Mods, Tablet sound, in the PC window. Windows has no virtual microphone, so the microphone plays into the output you choose there, usually the input of a virtual audio cable.
 
 A camera's address and login stay on the PC, except for an RTSP camera when no ffmpeg is found: then the tablet plays the stream itself and is given the address with the login.
 

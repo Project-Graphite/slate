@@ -16,7 +16,7 @@ const TOPIC: &str = "mqtt";
 const LARGEST_VALUE: usize = 64 * 1024;
 const READ_BACK: Duration = Duration::from_secs(3);
 const IDLE: Duration = Duration::from_secs(10);
-const SETUP: &str = "Add your MQTT broker in Slate on the PC, under Connections";
+const SETUP: &str = "Add your MQTT broker in Slate on the PC, under Mods";
 
 pub static BROKER: Service = Service {
     id: "mqtt",

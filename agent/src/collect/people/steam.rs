@@ -221,7 +221,7 @@ impl Steam {
     fn account(&self) -> Result<Account, String> {
         self.config
             .account("steam")
-            .ok_or_else(|| "Add Steam in Slate on the PC, under Connections".to_owned())
+            .ok_or_else(|| "Add Steam in Slate on the PC, under Mods".to_owned())
     }
 
     pub fn state(&self) -> Value {

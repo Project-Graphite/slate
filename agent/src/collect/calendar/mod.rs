@@ -489,7 +489,7 @@ fn is_colour(text: &str) -> bool {
 }
 
 fn unconnected() -> String {
-    "Strata is not connected. Add it in Slate on the PC, under Connections".to_owned()
+    "Strata is not connected. Add it in Slate on the PC, under Mods".to_owned()
 }
 
 fn now() -> i64 {
