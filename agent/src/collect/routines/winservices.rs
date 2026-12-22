@@ -20,7 +20,7 @@ const NEEDS_ADMIN: &str =
 pub static SERVICE: Service = Service {
     id: "winservice",
     name: "Windows service",
-    about: "Start, stop and restart a service from the tablet",
+    about: "Start, stop and restart a service from the device",
     group: "Routines",
     help: "Most services need an administrator. Slate says so when Windows refuses.",
     page: "",

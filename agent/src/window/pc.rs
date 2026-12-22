@@ -100,13 +100,14 @@ pub fn act(server: &Server, body: &Value) -> Result<Value, String> {
             tray::answer_pairing(body["accept"] == true)?;
             String::new()
         }
+        "devices.rest" => server.rest_devices()?,
         "tablet.rename" => {
             server.rename(text("id")?, text("name")?)?;
             "Renamed".to_owned()
         }
         "tablet.access" => {
             let access = serde_json::from_value(body["access"].clone())
-                .map_err(|_| "Choose what the tablet may do".to_owned())?;
+                .map_err(|_| "Choose what the device may do".to_owned())?;
             server.allow(text("id")?, access)?;
             "Saved".to_owned()
         }
@@ -115,7 +116,7 @@ pub fn act(server: &Server, body: &Value) -> Result<Value, String> {
         "update.install" => updates::install()?,
         "tablet.forget" => {
             server.forget(text("id")?)?;
-            "The tablet is forgotten".to_owned()
+            "The device is forgotten".to_owned()
         }
         "discord.connect" => {
             if let Some(why) = server.actions.mods.refuses("discord") {

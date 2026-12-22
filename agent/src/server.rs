@@ -93,10 +93,22 @@ impl Server {
         Ok(())
     }
 
+    pub fn rest_devices(&self) -> Result<String, String> {
+        if let Some(why) = self.actions.mods.refuses("devices.rest") {
+            return Err(why);
+        }
+        if self.hub.devices().is_empty() {
+            return Err("No device is connected".to_owned());
+        }
+        self.hub
+            .broadcast(format!("{}\n", json!({"t": "rest"})).into());
+        Ok("Asked the devices to rest their screens".to_owned())
+    }
+
     pub fn forget(&self, id: &str) -> Result<(), String> {
         self.config
             .update(|settings| settings.devices.retain(|known| known.id != id))
-            .map_err(|error| format!("The tablet was not forgotten: {error}"))?;
+            .map_err(|error| format!("The device was not forgotten: {error}"))?;
         self.hub.drop_device(id);
         self.window.tablets_changed();
         tray::refresh();

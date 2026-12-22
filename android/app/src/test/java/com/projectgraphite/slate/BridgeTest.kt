@@ -9,7 +9,6 @@ import com.projectgraphite.slate.board.keySets
 import com.projectgraphite.slate.board.keysOf
 import com.projectgraphite.slate.link.PcNotice
 import com.projectgraphite.slate.link.arrivals
-import com.projectgraphite.slate.link.punctuated
 import com.projectgraphite.slate.ui.moved
 import com.projectgraphite.slate.widgets.aimed
 import kotlinx.serialization.json.jsonPrimitive
@@ -20,13 +19,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BridgeTest {
-    @Test
-    fun spokenPunctuationBecomesMarks() {
-        assertEquals("hello, world. Again?", punctuated("hello comma world full stop again question mark"))
-        assertEquals("one\nTwo \"three\" (four)", punctuated("one new line two open quote three close quote open bracket four close bracket"))
-        assertEquals("the periodic table", punctuated("the periodic table"))
-    }
-
     @Test
     fun onlyNewNotificationsAreAnnounced() {
         val items = listOf(PcNotice(id = 2, at = 20), PcNotice(id = 1, at = 10))

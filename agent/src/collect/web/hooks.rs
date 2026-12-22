@@ -36,7 +36,7 @@ static TROUBLE: Mutex<String> = Mutex::new(String::new());
 pub static SERVICE: Service = Service {
     id: "webhooks",
     name: "Webhooks",
-    about: "Lets your own scripts send values and messages to the tablet",
+    about: "Lets your own scripts send values and messages to the device",
     group: "Web",
     help: "Off until switched on. Every request needs the token. Examples are below",
     page: "",
@@ -309,6 +309,13 @@ impl Door<'_> {
                 done(self.turn(&asked("page").map_or_else(|| page.clone(), Value::from)))
             }
             ("POST", ["act"]) => self.act(body),
+            ("POST", ["refresh"]) => {
+                self.hub.refresh();
+                (
+                    "200 OK",
+                    json!({"ok": true, "message": "Reading everything again"}),
+                )
+            }
             _ => refuse("404 Not Found", "There is nothing at that address"),
         }
     }
@@ -327,7 +334,7 @@ impl Door<'_> {
         }
         self.hub
             .broadcast(format!("{}\n", json!({"t": "page", "page": page})).into());
-        Ok(format!("Asked the tablet to show {page}"))
+        Ok(format!("Asked the device to show {page}"))
     }
 
     fn act(&self, mut body: Value) -> Reply {
@@ -661,6 +668,8 @@ mod tests {
             assert_eq!(ask("POST /push/cpu", &extra, "1").0, "403 Forbidden");
         }
         assert_eq!(ask("OPTIONS /push/cpu", key, "").0, "403 Forbidden");
+        assert_eq!(ask("POST /refresh", key, "").0, "200 OK");
+        assert_eq!(ask("POST /refresh", "", "").0, "401 Unauthorized");
         assert_eq!(
             ask(
                 "POST /act",

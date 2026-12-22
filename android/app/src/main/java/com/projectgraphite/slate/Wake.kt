@@ -22,14 +22,14 @@ fun sameSubnet(one: ByteArray, other: ByteArray, prefix: Int) =
 
 suspend fun wakePc(macs: List<String>, host: String): String = withContext(Dispatchers.IO) {
     val packets = macs.mapNotNull(::macBytes).map(::magicPacket)
-    if (packets.isEmpty()) throw ActionFailed("Connect to the PC once so the tablet learns how to wake it")
+    if (packets.isEmpty()) throw ActionFailed("Connect to the PC once so the device learns how to wake it")
     try {
         val pc = InetAddress.getByName(host).address
         val link = NetworkInterface.getNetworkInterfaces().toList()
             .filter { it.isUp && !it.isLoopback }
             .flatMap { it.interfaceAddresses }
             .firstOrNull { it.address is Inet4Address && it.broadcast != null && sameSubnet(it.address.address, pc, it.networkPrefixLength.toInt()) }
-            ?: throw ActionFailed("The tablet is not on the PC's network")
+            ?: throw ActionFailed("The device is not on the PC's network")
         DatagramSocket(0, link.address).use { socket ->
             socket.broadcast = true
             repeat(3) {

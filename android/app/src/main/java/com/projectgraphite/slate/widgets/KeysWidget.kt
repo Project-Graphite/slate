@@ -90,7 +90,7 @@ fun KeyButton(key: DeckKey, named: Boolean, colour: Boolean, icon: Dp, modifier:
     val own = key.label != ready?.label
     val careful = ready?.careful == true && confirmed
     val run = rememberPress { ready?.sheet?.let(sheets::open) ?: slate.run(face.tap ?: key.action, goTo) }
-    val hold = rememberPress { slate.run((if (careful) null else ready?.held) ?: face.tap ?: key.action, goTo) }
+    val hold = rememberPress { slate.run((if (careful) null else key.held ?: ready?.held) ?: face.tap ?: key.action, goTo) }
     val label = if (own) key.label else face.label ?: key.label
     var down by remember { mutableStateOf(false) }
     val lit = face.on || down
@@ -104,7 +104,7 @@ fun KeyButton(key: DeckKey, named: Boolean, colour: Boolean, icon: Dp, modifier:
                 else if (key.action == MIC_TALK) Modifier.holdToTalk(talking(true), talking(false))
                 else Modifier.combinedClickable(
                     role = Role.Button,
-                    onLongClick = hold.takeIf { careful || ready?.held != null },
+                    onLongClick = hold.takeIf { careful || key.held != null || ready?.held != null },
                     onClick = if (careful) ({ slate.notify("Hold “$label” to run it") }) else run,
                 ),
             ),
@@ -114,7 +114,7 @@ fun KeyButton(key: DeckKey, named: Boolean, colour: Boolean, icon: Dp, modifier:
             if (named && label.isNotEmpty()) Line(label, style = Type.label, color = ink)
             (face.since?.let { elapsed(slate.link.pcNow() - it) } ?: face.note)?.let { Line(it, style = Type.small, color = if (lit) ink else palette.muted) }
         }
-        if (ready?.held != null) Glyph("more", Modifier.align(Alignment.TopEnd).padding(8.dp), if (lit) ink else palette.faint, 14.dp)
+        if (key.held != null || ready?.held != null) Glyph("more", Modifier.align(Alignment.TopEnd).padding(8.dp), if (lit) ink else palette.faint, 14.dp)
     }
 }
 

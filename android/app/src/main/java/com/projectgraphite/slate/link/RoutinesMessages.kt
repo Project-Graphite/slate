@@ -24,6 +24,7 @@ data class PcStep(
     val kind: String = "",
     val label: String = "",
     val text: String = "",
+    val level: String = "",
     val page: String = "",
     val device: String = "",
     val run: JsonElement? = null,

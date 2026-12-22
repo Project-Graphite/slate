@@ -115,9 +115,9 @@ class NewsItemSheet(private val id: String) : Sheet("Reading", wide = true) {
                     try {
                         context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
                     } catch (_: ActivityNotFoundException) {
-                        throw ActionFailed("This tablet has no browser")
+                        throw ActionFailed("This device has no browser")
                     }
-                    "Opened on the tablet"
+                    "Opened on the device"
                 }
             }
         }

@@ -93,7 +93,7 @@ pub static SOUND: Service = Service {
 pub static RADIO: Service = Service {
     id: "radio",
     name: "Radio station",
-    about: "Internet radio played on this PC. You can also search for stations on the tablet",
+    about: "Internet radio played on this PC. You can also search for stations on the device",
     group: "Studio",
     help: "Give the address of the audio stream itself, not of a web page.",
     page: "https://www.radio-browser.info",

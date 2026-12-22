@@ -29,12 +29,15 @@ import com.projectgraphite.slate.ui.Type
 import com.projectgraphite.slate.ui.rememberTick
 import kotlinx.serialization.json.put
 
-val POWERS = listOf(Triple("sleep", "Sleep", "moon"), Triple("restart", "Restart", "refresh"), Triple("shutdown", "Shut down", "power"), Triple("signout", "Sign out", "lock"))
+val POWERS = listOf(Triple("sleep", "Sleep", "moon"), Triple("hibernate", "Hibernate", "moon"), Triple("restart", "Restart", "refresh"), Triple("shutdown", "Shut down", "power"), Triple("signout", "Sign out", "lock"))
+
+fun powers(abilities: Set<String>) = POWERS.filter { it.first != "hibernate" || "hibernate" in abilities }
 
 fun Slate.plan(what: String, seconds: Int) = act("power.plan") { put("what", what); put("after", seconds) }
 
 fun PowerPlan.words() = when (what) {
     "sleep" -> "Sleeps"
+    "hibernate" -> "Hibernates"
     "restart" -> "Restarts"
     "shutdown" -> "Shuts down"
     else -> "Signs out"
@@ -63,17 +66,19 @@ fun PowerBubble() {
 fun PowerWidget() = Card(title = "Power", detail = PowerSheet()) {
     val slate = LocalSlate.current
     val plan = rememberPlan()
+    val pc by slate.link.topics.pc.value.collectAsStateWithLifecycle()
+    val choices = powers(pc?.abilities.orEmpty().toSet()).dropLast(1)
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth > 360.dp
-        val shown = if (maxHeight > 220.dp || wide) 3 else (maxHeight / 56.dp).toInt().coerceIn(1, 3)
+        val shown = if (maxHeight > 56.dp * choices.size + 52.dp || wide) choices.size else (maxHeight / 56.dp).toInt().coerceIn(1, choices.size)
         Column(Modifier.fillMaxSize(), Arrangement.spacedBy(8.dp, Alignment.CenterVertically)) {
             if (plan != null) {
                 Line("${plan.words()} in", style = Type.label, color = LocalPalette.current.muted)
                 Figure(left(plan), Modifier.weight(1f).fillMaxWidth())
                 TextButton("Cancel", Modifier.fillMaxWidth(), "close", strong = true) { slate.act("power.cancel") }
             } else if (wide) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-                POWERS.take(3).forEach { (what, name, icon) -> HoldButton(name, Modifier.weight(1f), icon.takeIf { this@BoxWithConstraints.maxWidth > 480.dp }) { slate.plan(what, 10) } }
-            } else POWERS.take(shown).forEach { (what, name, icon) -> HoldButton(name, Modifier.fillMaxWidth(), icon) { slate.plan(what, 10) } }
+                choices.forEach { (what, name, icon) -> HoldButton(name, Modifier.weight(1f), icon.takeIf { this@BoxWithConstraints.maxWidth > 480.dp }) { slate.plan(what, 10) } }
+            } else choices.take(shown).forEach { (what, name, icon) -> HoldButton(name, Modifier.fillMaxWidth(), icon) { slate.plan(what, 10) } }
         }
     }
 }

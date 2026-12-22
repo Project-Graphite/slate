@@ -1,7 +1,5 @@
 package com.projectgraphite.slate.calendar
 
-import android.content.Context
-import android.media.RingtoneManager
 import com.projectgraphite.slate.link.ReminderRing
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -10,7 +8,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import java.time.ZoneId
 
-class Reminders(context: Context, scope: CoroutineScope, rings: Flow<ReminderRing>, say: (String, Boolean) -> Unit) {
+class Reminders(scope: CoroutineScope, rings: Flow<ReminderRing>, say: (String, Boolean) -> Unit, chime: () -> Unit) {
     private val current = MutableStateFlow<Event?>(null)
     val ringing: StateFlow<Event?> = current
 
@@ -23,7 +21,7 @@ class Reminders(context: Context, scope: CoroutineScope, rings: Flow<ReminderRin
                 }
                 val zone = ZoneId.systemDefault()
                 current.value = ring.entry?.toEvent(zone) ?: ring.feed?.toEvent(zone) ?: return@collect
-                if (ring.sound) RingtoneManager.getRingtone(context, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION))?.play()
+                if (ring.sound) chime()
             }
         }
     }

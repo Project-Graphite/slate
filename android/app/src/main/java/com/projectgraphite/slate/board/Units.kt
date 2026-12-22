@@ -19,6 +19,8 @@ enum class Rain(val title: String) { AUTO("Region"), MM("mm"), INCH("Inches") }
 
 enum class Pressure(val title: String) { AUTO("Region"), HPA("hPa"), INHG("inHg"), MMHG("mmHg") }
 
+enum class Traffic(val title: String) { BYTES("Bytes per second"), BITS("Bits per second") }
+
 private val imperial = setOf("US", "LR", "MM")
 private val fahrenheit = imperial + setOf("BS", "KY", "PW", "FM", "MH")
 
@@ -33,6 +35,7 @@ data class Units(
     val wind: Wind = Wind.AUTO,
     val rain: Rain = Rain.AUTO,
     val pressure: Pressure = Pressure.AUTO,
+    val network: Traffic = Traffic.BYTES,
 ) {
     fun inFahrenheit(country: String = Locale.getDefault().country) = degrees == Degrees.FAHRENHEIT || degrees == Degrees.AUTO && american(fahrenheit, country)
 

@@ -297,6 +297,18 @@ impl Actions {
                 });
                 Ok("The PC is going to sleep".to_owned())
             }
+            "hibernate" => {
+                if !abilities::hibernates() {
+                    return Err("Hibernation is off in Windows on this PC".to_owned());
+                }
+                std::thread::spawn(|| {
+                    std::thread::sleep(Duration::from_millis(500));
+                    if let Err(error) = hibernate() {
+                        crate::log::write(&error);
+                    }
+                });
+                Ok("The PC is going to hibernate".to_owned())
+            }
             "restart" => shutdown(&["/r", "/t", GRACE])
                 .map(|()| format!("The PC restarts in {GRACE} seconds")),
             "shutdown" => shutdown(&["/s", "/t", GRACE])
@@ -325,6 +337,12 @@ pub fn sleep() -> Result<(), String> {
     unsafe { SetSuspendState(false, false, false) }
         .then_some(())
         .ok_or_else(|| "Windows refused to sleep".to_owned())
+}
+
+pub fn hibernate() -> Result<(), String> {
+    unsafe { SetSuspendState(true, false, false) }
+        .then_some(())
+        .ok_or_else(|| "Windows refused to hibernate".to_owned())
 }
 
 pub fn shutdown(arguments: &[&str]) -> Result<(), String> {
@@ -429,9 +447,9 @@ pub fn permit(access: Access, message: &Value) -> Result<(), String> {
             Ok(())
         }
         Access::Media => {
-            Err("This tablet may only control media and sound. Change that on the PC".to_owned())
+            Err("This device may only control media and sound. Change that on the PC".to_owned())
         }
-        Access::Look => Err("This tablet may only look. Change that on the PC".to_owned()),
+        Access::Look => Err("This device may only look. Change that on the PC".to_owned()),
     }
 }
 

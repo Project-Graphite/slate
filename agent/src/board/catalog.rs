@@ -94,6 +94,8 @@ pub struct Catalog {
     pub settings: Vec<Setting>,
     pub preferences: Map<String, Value>,
     pub looks: Vec<String>,
+    #[serde(default)]
+    pub styles: Vec<Value>,
     pub templates: Vec<Template>,
     pub defaults: Defaults,
     pub sets: Vec<KeySet>,

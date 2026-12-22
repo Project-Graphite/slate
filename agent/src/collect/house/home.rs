@@ -41,8 +41,8 @@ pub static SERVICE: Service = Service {
         },
         Field {
             key: "tablet",
-            title: "another address for the tablet",
-            ask: Ask::Text("Only if the tablet needs a different one"),
+            title: "another address for the device",
+            ask: Ask::Text("Only if the device needs a different one"),
             needed: false,
         },
     ],

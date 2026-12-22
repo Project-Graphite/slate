@@ -1,5 +1,6 @@
 package com.projectgraphite.slate.link
 
+import com.projectgraphite.slate.board.STYLES
 import com.projectgraphite.slate.board.COMMON
 import com.projectgraphite.slate.board.Kind
 import com.projectgraphite.slate.board.Option
@@ -126,6 +127,14 @@ fun catalogue(zoneIds: List<String>): JsonObject = buildJsonObject {
     }
     put("preferences", whole.encodeToJsonElement(Preferences()))
     put("looks", JsonArray(PAGE_LOOKS.map { JsonPrimitive(it.key) }))
+    putJsonArray("styles") {
+        STYLES.forEach { (title, look) ->
+            addJsonObject {
+                put("title", title)
+                put("set", JsonObject(look.mapValues { JsonPrimitive(it.value) }))
+            }
+        }
+    }
     putJsonArray("templates") {
         templates.forEach { template ->
             addJsonObject {

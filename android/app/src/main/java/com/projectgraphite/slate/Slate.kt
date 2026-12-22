@@ -11,10 +11,13 @@ import com.projectgraphite.slate.tools.padAdopted
 import com.projectgraphite.slate.tools.padOffer
 import com.projectgraphite.slate.tools.attempt
 import com.projectgraphite.slate.tools.runs
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import android.os.SystemClock
 import androidx.compose.runtime.staticCompositionLocalOf
+import com.projectgraphite.slate.board.Buzz
+import com.projectgraphite.slate.board.KeyAction
 import com.projectgraphite.slate.board.BoardStore
 import com.projectgraphite.slate.board.DeckKey
 import com.projectgraphite.slate.board.Tile
@@ -77,8 +80,12 @@ class Slate(context: Context, val scope: CoroutineScope) {
     val store: BoardStore = BoardStore(context.filesDir, scope) { sync.put(it) }
     val icons = AppIcons(context.cacheDir, link)
     val sheets = Sheets()
+    val reverting = mutableMapOf<KeyAction.Toggle, Job>()
     val kiosk = Kiosk(context)
-    val reminders = Reminders(context, scope, link.reminders, ::hear)
+    val reminders = Reminders(scope, link.reminders, ::hear) {
+        chime()
+        ding()
+    }
     val bridge = Bridge(context, this)
     val tabletSound = TabletSound(scope, link, ::notify)
     val pictures = Pictures(File(context.filesDir, "pictures"))
@@ -221,7 +228,14 @@ class Slate(context: Context, val scope: CoroutineScope) {
         said.update { known -> (known + Notice(text, worked)).takeLast(50) }
         val preferences = store.board.value.preferences
         if (worked == null) { if (sound) signal(preferences.toneMessage) }
-        else if (preferences.resultSound) scope.launch { play(if (worked) preferences.toneDone else preferences.toneFailed, preferences.volume) }
+        else if (sound && preferences.resultSound) scope.launch { play(if (worked) preferences.toneDone else preferences.toneFailed, preferences.volume) }
+    }
+
+    fun announce(text: String, level: String) {
+        if (level != "urgent") return notify(text, sound = level != "quiet")
+        notify(text, worked = false, sound = false)
+        app.buzz(Buzz.LONG)
+        scope.launch { play(Tone.DINGDONG, store.board.value.preferences.volume) }
     }
 
     fun chime() = signal(store.board.value.preferences.toneMessage)

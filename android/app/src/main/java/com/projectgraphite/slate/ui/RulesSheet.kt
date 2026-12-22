@@ -75,7 +75,7 @@ private fun Slate.mine(step: PcStep) = step.device.isEmpty() || step.device == l
 
 private fun Slate.perform(steps: List<PcStep>, detail: String, goTo: (String) -> Unit) = steps.filter(::mine).forEach { step ->
     when (step.kind) {
-        "message" -> notify(step.text.replace("{detail}", detail))
+        "message" -> announce(step.text.replace("{detail}", detail), step.level)
         "sound" -> chime()
         "key" -> step.key?.let { run(wire.decodeFromJsonElement(KeyAction.serializer(), it), goTo) }
     }
@@ -395,6 +395,7 @@ private fun StepList(steps: List<PcStep>, devices: List<RuleDevice>, onChange: (
         if (step.kind == "page") {
             Options(pages.map { it.id }, step.page, { id -> pages.firstOrNull { it.id == id }?.name.orEmpty() }) { id -> change(step.copy(page = id, label = pages.first { it.id == id }.name)) }
         }
+        if (step.kind == "message") Options(listOf("quiet", "", "urgent"), step.level, { if (it == "quiet") "Quiet" else if (it == "urgent") "Urgent" else "Normal" }) { change(step.copy(level = it)) }
         if (step.kind in listOf("page", "message", "dim", "sound", "key")) {
             val where = listOf("") + devices.map { it.id } + listOfNotNull("pc".takeIf { step.kind == "sound" })
             Options(where, step.device, { id -> if (id.isEmpty()) "Every device" else if (id == "pc") "This PC" else devices.firstOrNull { it.id == id }?.name ?: "Not paired" }) { change(step.copy(device = it)) }

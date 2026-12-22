@@ -17,7 +17,7 @@ pub static SERVICE: Service = Service {
     name: "GitHub workflows",
     about: "Start a workflow and follow it",
     group: "Work and people",
-    help: "The workflow must have workflow_dispatch in its on: section. Slate uses the GitHub CLI's sign-in on this PC (gh auth login). Give inputs one per line as name=value. You can change them on the tablet before starting.",
+    help: "The workflow must have workflow_dispatch in its on: section. Slate uses the GitHub CLI's sign-in on this PC (gh auth login). Give inputs one per line as name=value. You can change them on the device before starting.",
     page: "",
     many: true,
     fields: &[

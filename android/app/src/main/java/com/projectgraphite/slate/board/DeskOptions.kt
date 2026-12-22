@@ -14,7 +14,7 @@ val NOTE_SIZE = Option("size", "Note text", "15" to "Normal", "13" to "Small", "
 val NOTE_ALIGN = Option("align", "Alignment", "start" to "Left", "center" to "Centre", "end" to "Right")
 val WEATHER_VIEW = Option("view", "Shows", "all" to "What fits", "hours" to "Hours", "days" to "Days")
 val WEATHER_DETAILS = switch("details", "Wind, pressure, UV and air", on = false)
-val STAT_LOOK = Option("gauge", "Looks like", "number" to "Number", "ring" to "Ring gauge", "line" to "Sparkline")
+val STAT_LOOK = Option("gauge", "Looks like", "number" to "Number", "ring" to "Ring gauge", "line" to "Sparkline", "graphics" to "Every graphics figure")
 val STAT_LIMIT = Option("limit", "Turn red from", "0" to "Never", "60" to "60%", "70" to "70%", "80" to "80%", "90" to "90%", "95" to "95%")
 val STAT_MORE = (1..3).map { Option("also$it", "Also show ($it)", "" to "Nothing", *Reading.entries.map { reading -> reading.name to reading.title }.toTypedArray()) }
 
@@ -24,6 +24,7 @@ val WORD_DATE = switch("date", "Date")
 val PROGRESS_ROWS = listOf("day" to "Day", "week" to "Week", "month" to "Month", "year" to "Year").map { (key, title) -> switch(key, title) }
 val NEXT_ALL_DAY = switch("allDay", "All day events", on = false)
 val PRAYER_SUNRISE = switch("sunrise", "Sunrise", on = false)
+val MOON_SUN = switch("sun", "Sunrise and sunset", on = false)
 val MOON_VIEW = Option("view", "Seen from", "north" to "The north", "south" to "The south")
 val COUNTER_STEP = Option("step", "Step", "1" to "1", "2" to "2", "5" to "5", "10" to "10", "100" to "100")
 val COUNTER_TARGET = typed("target", "Target", "8")
@@ -33,6 +34,7 @@ val QUOTE_EVERY = Option("every", "A new one every", "30" to "30 min", "5" to "5
 val QUOTE_FROM = Option("from", "Quotes", "both" to "Built in and yours", "built" to "Built in", "own" to "Only yours")
 val PET_CAPTION = switch("caption", "What it is doing")
 val PET_COLOUR = Option("colour", "Colour", "" to "Plain", "8FB8F6" to "Blue", "82D1A4" to "Green", "E5BC71" to "Amber", "F0A5B8" to "Rose", "BBA9F4" to "Violet")
+val PET_SOUNDS = switch("sounds", "Sounds", on = false)
 val PET_AGENTS = Option("agents", "Reacts to agents", "yes" to "Yes", "no" to "No")
 val PET_LOAD = Option("load", "Reacts to the PC", "yes" to "Yes", "no" to "No")
 val PET_CPU = Option("cpu", "Too hot from", "85" to "85% processor", "70" to "70% processor", "95" to "95% processor")

@@ -282,14 +282,14 @@ private fun MicrophoneWidget(tile: Tile) {
     val level by sound.level.collectAsStateWithLifecycle()
     val start = { sound.speak(tile) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) start() else slate.notify("Slate may not use the microphone. Allow it in the tablet's settings for Slate", false)
+        if (granted) start() else slate.notify("Slate may not use the microphone. Allow it in the device's settings for Slate", false)
     }
     Card {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val tall = maxHeight > 130.dp
             Column(Modifier.fillMaxSize(), Arrangement.Center, Alignment.CenterHorizontally) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    GlyphButton("mic", if (on) "Stop the microphone" else "Use this tablet as the PC microphone", size = 64.dp, glyph = 34.dp, active = on) {
+                    GlyphButton("mic", if (on) "Stop the microphone" else "Use this device as the PC microphone", size = 64.dp, glyph = 34.dp, active = on) {
                         if (on) sound.stopSpeaking()
                         else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) start()
                         else ask.launch(Manifest.permission.RECORD_AUDIO)

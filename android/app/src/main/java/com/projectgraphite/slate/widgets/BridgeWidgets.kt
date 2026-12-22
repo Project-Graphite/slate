@@ -10,11 +10,11 @@ import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.ui.PcNoticesSheet
 
 val bridgeKeys = listOf(
-    Ready("PC and tablet", "Voice typing", "mic", does("dictation.toggle"), topics = { listOf(bridge.dictation) }) {
+    Ready("PC and device", "Voice typing", "mic", does("dictation.toggle"), topics = { listOf(bridge.dictation) }) {
         val dictation by link.topics.bridge.dictation.value.collectAsStateWithLifecycle()
         Face(on = dictation?.running == true)
     },
-    Ready("PC and tablet", "PC notifications", "bell", KeyAction.Do("bridge.notices"), sheet = PcNoticesSheet()),
+    Ready("PC and device", "PC notifications", "bell", KeyAction.Do("bridge.notices"), sheet = PcNoticesSheet()),
 )
 
 @Composable

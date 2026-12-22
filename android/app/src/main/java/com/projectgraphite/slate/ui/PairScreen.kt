@@ -87,7 +87,7 @@ private fun Search() {
     Text("Start Slate on the PC and keep this device on the same Wi-Fi.", color = palette.muted)
     if (found.isEmpty()) Line("Looking for a PC", color = palette.muted)
     found.values.sortedBy { it.name }.forEach { pc ->
-        Choice(pc.name, false, Modifier.fillMaxWidth(), if (pc.pairing) pc.host else "Choose “Pair a tablet” from Slate's tray icon first") { link.pair(pc) }
+        Choice(pc.name, false, Modifier.fillMaxWidth(), if (pc.pairing) pc.host else "Choose “Pair a device” from Slate's tray icon first") { link.pair(pc) }
     }
     Heading("Or enter the PC's address")
     TextBox(address, "192.168.1.20", keyboard = KeyboardType.Uri) { address = it }

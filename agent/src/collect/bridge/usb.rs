@@ -219,18 +219,28 @@ fn cabled(listing: &str) -> Vec<Tablet> {
         .collect()
 }
 
+fn ignore(usb: &mut Usb, serial: &str, on: bool) {
+    usb.ignored.retain(|held| held != serial);
+    if on {
+        usb.ignored.push(serial.to_owned());
+        if usb.serial == serial {
+            usb.serial.clear();
+        }
+    }
+}
+
 fn ready(adb: &Adb, serial: &str) -> Result<(), String> {
     if serial.is_empty() {
-        return Err("Choose which tablet first".to_owned());
+        return Err("Choose which device first".to_owned());
     }
     let found = listed(&adb(&["devices", "-l"])?)
         .into_iter()
         .find(|tablet| tablet.serial == serial)
-        .ok_or("The chosen tablet is not connected")?;
+        .ok_or("The chosen device is not connected")?;
     match found.state.as_str() {
         "device" => Ok(()),
         "unauthorized" => Err("Allow USB debugging on the tablet".to_owned()),
-        state => Err(format!("The tablet is {state}")),
+        state => Err(format!("The device is {state}")),
     }
 }
 
@@ -273,7 +283,20 @@ fn install(adb: &Adb, serial: &str, package: &Path) -> Result<(), String> {
     let said = adb(&["-s", serial, "install", "-r", package])?;
     said.contains("Success")
         .then_some(())
-        .ok_or_else(|| "The tablet did not install Slate".to_owned())
+        .ok_or_else(|| "The device did not install Slate".to_owned())
+}
+
+fn open(adb: &Adb, serial: &str) -> Result<(), String> {
+    adb(&[
+        "-s",
+        serial,
+        "shell",
+        "am",
+        "start",
+        "-n",
+        "com.projectgraphite.slate/.MainActivity",
+    ])
+    .map(drop)
 }
 
 fn pause(changes: u64, time: Option<Duration>) {
@@ -313,9 +336,18 @@ fn keep(config: &Config) -> ! {
                     &|arguments: &[&str]| run(&path, arguments, EVERY),
                     &usb.serial,
                 )?;
+                if usb.open && linked.is_none() {
+                    open(
+                        &|arguments: &[&str]| run(&path, arguments, EVERY),
+                        &usb.serial,
+                    )?;
+                }
                 linked = Some((path, usb.serial.clone()));
                 Ok(())
             });
+            if done.is_err() {
+                linked = None;
+            }
             done.map_or_else(|why| why, |()| "Connected through adb".to_owned())
         };
         STATE.lock().unwrap().status = status;
@@ -329,9 +361,20 @@ fn changed() {
 }
 
 pub fn state(config: &Config) -> Value {
-    let Usb { on, adb, serial } = config.read(|settings| settings.usb.clone());
+    let Usb {
+        on,
+        adb,
+        serial,
+        ignored,
+        open,
+    } = config.read(|settings| settings.usb.clone());
     let state = STATE.lock().unwrap();
-    json!({"on": on, "adb": adb, "serial": serial, "status": state.status, "found": state.found})
+    let found = state
+        .found
+        .iter()
+        .filter(|found| !ignored.iter().any(|serial| found["serial"] == **serial))
+        .collect::<Vec<_>>();
+    json!({"on": on, "adb": adb, "serial": serial, "ignored": ignored, "open": open, "status": state.status, "found": found})
 }
 
 pub fn window(config: &Config, body: &Value) -> Result<String, String> {
@@ -357,6 +400,21 @@ pub fn window(config: &Config, body: &Value) -> Result<String, String> {
             save(&|usb| usb.serial.clone_from(&serial))?;
             Ok("Chosen".to_owned())
         }
+        "usb.ignore" => {
+            let serial = body["serial"].as_str().ok_or("usb.ignore needs serial")?;
+            save(&|usb| ignore(usb, serial, true))?;
+            Ok("Ignored".to_owned())
+        }
+        "usb.heed" => {
+            let serial = body["serial"].as_str().ok_or("usb.heed needs serial")?;
+            save(&|usb| ignore(usb, serial, false))?;
+            Ok("Shown again".to_owned())
+        }
+        "usb.open" => {
+            let wanted = body["open"].as_bool().ok_or("usb.open needs open")?;
+            save(&|usb| usb.open = wanted)?;
+            Ok("Saved".to_owned())
+        }
         "usb.find" => {
             let path = started(config)?;
             let found = cabled(&run(&path, &["devices", "-l"], EVERY)?)
@@ -364,7 +422,7 @@ pub fn window(config: &Config, body: &Value) -> Result<String, String> {
                 .map(|tablet| json!({"serial": tablet.serial, "model": tablet.model, "state": tablet.state}))
                 .collect::<Vec<_>>();
             let said = if found.is_empty() {
-                "No tablet is connected by USB. Turn on USB debugging on it".to_owned()
+                "No device is connected by USB. Turn on USB debugging on it".to_owned()
             } else {
                 format!("Found {}", found.len())
             };
@@ -400,7 +458,7 @@ pub fn window(config: &Config, body: &Value) -> Result<String, String> {
                 &config.read(|settings| settings.usb.serial.clone()),
                 &program.with_file_name(PACKAGE),
             )?;
-            Ok("Slate is installed on the tablet".to_owned())
+            Ok("Slate is installed on the device".to_owned())
         }
         other => Err(format!("unknown USB request {other}")),
     }
@@ -451,6 +509,35 @@ mod tests {
                 _ => return Err(format!("unexpected {line}")),
             })
         }
+    }
+
+    #[test]
+    fn an_ignored_device_is_never_the_chosen_one() {
+        let mut usb = Usb {
+            serial: "TAB1".to_owned(),
+            ..Usb::default()
+        };
+        ignore(&mut usb, "TAB1", true);
+        assert!(usb.serial.is_empty() && usb.ignored == ["TAB1"]);
+        ignore(&mut usb, "TAB1", false);
+        assert!(usb.ignored.is_empty());
+    }
+
+    #[test]
+    fn opening_asks_adb_to_start_the_app() {
+        let asked = RefCell::new(String::new());
+        open(
+            &|arguments: &[&str]| {
+                *asked.borrow_mut() = arguments.join(" ");
+                Ok(String::new())
+            },
+            "TAB1",
+        )
+        .unwrap();
+        assert_eq!(
+            *asked.borrow(),
+            "-s TAB1 shell am start -n com.projectgraphite.slate/.MainActivity"
+        );
     }
 
     #[test]

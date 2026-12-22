@@ -197,7 +197,7 @@ impl Store {
 
     fn reached(&self, said: &str) -> String {
         if self.hub.devices().is_empty() {
-            "Slate keeps it. No tablet is connected".to_owned()
+            "Slate keeps it. No device is connected".to_owned()
         } else {
             said.to_owned()
         }
@@ -220,7 +220,7 @@ impl Store {
         let entry = entry(body, state.pushed.get(key), ttl);
         state.pushed.insert(key.to_owned(), entry);
         self.keep_pushed(&state)?;
-        Ok(self.reached(&format!("{key} is on the tablet")))
+        Ok(self.reached(&format!("{key} is on the device")))
     }
 
     pub fn remove(&self, key: &str) -> Result<String, String> {
@@ -273,7 +273,7 @@ impl Store {
             )
             .into(),
         );
-        Ok(self.reached("The message is on the tablet"))
+        Ok(self.reached("The message is on the device"))
     }
 
     fn clear(&self, id: Option<u64>) -> Result<String, String> {

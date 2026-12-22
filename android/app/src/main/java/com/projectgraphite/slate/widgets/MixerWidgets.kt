@@ -62,6 +62,7 @@ import com.projectgraphite.slate.board.CHAT_MIX
 import com.projectgraphite.slate.board.COMPACT
 import com.projectgraphite.slate.board.METERS
 import com.projectgraphite.slate.board.MICROPHONE
+import com.projectgraphite.slate.board.ONE_APP
 import com.projectgraphite.slate.board.PRESET_NAMES
 import com.projectgraphite.slate.board.SONAR_CHANNELS
 import com.projectgraphite.slate.board.SYSTEM_SOUNDS
@@ -193,8 +194,9 @@ fun MixerWidget(colour: Boolean) {
         ) { Glyph(if (output) "speaker" else "mic") }
     }
     val hidden = tile.hiddenApps
+    val only = tile[ONE_APP].trim()
     val apps = known.apps
-        .filter { it.name !in hidden && (tile.shows(SYSTEM_SOUNDS) || it.name != "System sounds") }
+        .filter { if (only.isEmpty()) it.name !in hidden && (tile.shows(SYSTEM_SOUNDS) || it.name != "System sounds") else it.name.equals(only, ignoreCase = true) }
         .sortedWith(compareByDescending<SoundApp> { (heard[it.name] ?: 0f).roundToInt() / 10 }.thenBy { it.name.lowercase() })
         .map { app ->
             Strip(
@@ -212,10 +214,10 @@ fun MixerWidget(colour: Boolean) {
                 if (app.icon) AppIcon("program", app.name, Modifier.size(28.dp), colour, plain) else plain()
             }
         }
-    val strips = sides + apps
+    val strips = if (only.isEmpty()) sides + apps else apps
     val compact = tile.shows(COMPACT)
     Card(detail = MixerSheet(tile.id)) {
-        if (strips.isEmpty()) return@Card Hint("The PC has no sound device")
+        if (strips.isEmpty()) return@Card Hint(if (only.isEmpty()) "The PC has no sound device" else "$only is not playing sound")
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val width = columnWidth(maxWidth, strips.size, compact)
             val scroll = rememberLazyListState()

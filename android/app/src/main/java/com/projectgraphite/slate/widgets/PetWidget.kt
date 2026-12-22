@@ -43,6 +43,8 @@ import com.projectgraphite.slate.board.PET_CPU
 import com.projectgraphite.slate.board.PET_LOAD
 import com.projectgraphite.slate.board.PET_MUSIC
 import com.projectgraphite.slate.board.PET_QUOTA
+import com.projectgraphite.slate.board.PET_SOUNDS
+import com.projectgraphite.slate.tools.chirp
 import com.projectgraphite.slate.board.PET_SLEEP
 import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.board.shows
@@ -127,6 +129,12 @@ fun PetWidget(tile: Tile) {
         quiet = quiet,
     )
     val current = mood(signals)
+    var heard by remember { mutableStateOf(current) }
+    LaunchedEffect(current) {
+        if (current == heard) return@LaunchedEffect
+        heard = current
+        if (shown && tile.shows(PET_SOUNDS)) chirp(current, slate.store.board.value.preferences.volume)
+    }
     LaunchedEffect(signals.copy(quiet = false), tile.options[PET_SLEEP.key]) {
         quiet = false
         delay(tile[PET_SLEEP].toLong() * 60_000)

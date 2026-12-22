@@ -27,7 +27,7 @@ for ($try = 1; ; $try++) {
 
 $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Programs')) 'Slate.lnk'))
 $shortcut.TargetPath = $target
-$shortcut.Description = 'Your PC on a tablet'
+$shortcut.Description = 'Your PC on a phone or tablet'
 $shortcut.Save()
 
 Write-Host "Installed $target"

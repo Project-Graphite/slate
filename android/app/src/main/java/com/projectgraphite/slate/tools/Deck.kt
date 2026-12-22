@@ -15,6 +15,7 @@ import com.projectgraphite.slate.ui.toolSheet
 import com.projectgraphite.slate.widgets.does
 import com.projectgraphite.slate.widgets.readyFor
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.put
 import com.projectgraphite.slate.link.wire
@@ -78,6 +79,12 @@ suspend fun Slate.attempt(action: KeyAction, goTo: (String) -> Unit): String? {
             pad("key") {
                 put("action", wire.encodeToJsonElement(KeyAction.serializer(), action))
                 put("on", !on)
+            }
+            reverting.remove(action)?.cancel()
+            if (!on && action.back > 0) reverting[action] = scope.launch {
+                delay(action.back * 1_000L)
+                reverting.remove(action)
+                if (isOn(action)) attempt(action, goTo)?.let { notify(it, false) }
             }
         }
         is KeyAction.Steps -> action.steps.forEachIndexed { index, step ->

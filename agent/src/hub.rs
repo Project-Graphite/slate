@@ -327,6 +327,20 @@ impl Hub {
         self.changed.notify_all();
     }
 
+    pub fn refresh(&self) {
+        let mut state = self.state.lock().unwrap();
+        let watched = state
+            .clients
+            .iter()
+            .flat_map(|client| client.watch.keys().copied())
+            .collect::<HashSet<_>>();
+        for topic in watched {
+            *state.pokes.entry(topic).or_default() += 1;
+        }
+        drop(state);
+        self.changed.notify_all();
+    }
+
     pub fn rest(&self, topic: &str, time: Duration) {
         let until = Instant::now() + time;
         let mut state = self.state.lock().unwrap();

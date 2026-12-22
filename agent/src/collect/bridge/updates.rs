@@ -36,7 +36,7 @@ pub static UPDATES: Service = Service {
     id: "updates",
     name: "Updates",
     about: "Says when a newer Slate is published",
-    group: "Tablet and PC",
+    group: "Device and PC",
     help: "Once a day Slate asks GitHub for the newest release. Nothing is installed until you choose it under This PC.",
     page: "",
     many: false,

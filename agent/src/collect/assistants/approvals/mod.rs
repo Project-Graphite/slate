@@ -113,7 +113,7 @@ fn tool_server(request: &Value, ask: impl Fn(&Value) -> Option<Value>) -> Option
         }),
         "tools/list" => json!({"tools": [{
             "name": "ask_on_tablet",
-            "description": "Ask the user one question on their tablet and wait for the answer. It cannot grant permissions.",
+            "description": "Ask the user one question on their device and wait for the answer. It cannot grant permissions.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -126,7 +126,7 @@ fn tool_server(request: &Value, ask: impl Fn(&Value) -> Option<Value>) -> Option
         "tools/call" => {
             json!({"content": [{"type": "text", "text": ask(&request["params"]["arguments"])
             .and_then(|answer| answer.as_str().map(str::to_owned))
-            .unwrap_or_else(|| "No answer from the tablet. Ask in the chat instead.".to_owned())}]})
+            .unwrap_or_else(|| "No answer from the device. Ask in the chat instead.".to_owned())}]})
         }
         "ping" => json!({}),
         other => {

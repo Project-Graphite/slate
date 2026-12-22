@@ -50,7 +50,7 @@ enum class Kind(
     GRAPH(Group.PC, "dashboard", "Graph", "One reading over the last minutes", 4, 3, 2, 2, listOf(READING, FILL, graphSpan)),
     PROCESSES(Group.PC, "dashboard", "Processes", "What uses the PC, with a way to end it", 5, 6, 3, 3),
     DRIVES(Group.PC, "folder", "Disks", "Space and activity of each disk", 4, 3, 2, 2),
-    MIXER(Group.SOUND, "mixer", "Windows mixer", "A fader for every app", 8, 6, 3, 3, listOf(APP_ORDER, METERS, MICROPHONE, SYSTEM_SOUNDS, COMPACT)),
+    MIXER(Group.SOUND, "mixer", "Windows mixer", "A fader for every app", 8, 6, 3, 3, listOf(ONE_APP, APP_ORDER, METERS, MICROPHONE, SYSTEM_SOUNDS, COMPACT)),
     SONAR(Group.SOUND, "headphones", "Sonar mixer", "SteelSeries Sonar's six channels", 7, 6, 4, 3, SONAR_CHANNELS.values + listOf(CHANNEL_APPS, PRESET_NAMES, CHAT_MIX, COMPACT)),
     ROUTING(Group.SOUND, "speaker", "Sonar routing", "Output, microphone and voice preset", 5, 6, 3, 3),
     KEYS(Group.CONTROL, "keyboard", "Keys", "Apps, hotkeys, links and actions", 6, 4, 1, 1, listOf(KEY_NAMES, KEY_COLUMNS)),
@@ -129,14 +129,14 @@ enum class Kind(
     PROGRESS(Group.TIME, "calendar", "Time gone", "How much of the day, week, month and year has passed", 4, 3, 2, 1, PROGRESS_ROWS),
     NEXT_UP(Group.TIME, "calendar", "Next up", "Your next event, large, with a countdown", 4, 2, 2, 1, listOf(NEXT_ALL_DAY)),
     PRAYER(Group.TIME, "clock", "Prayer times", "Today's times, worked out on the PC", 3, 5, 2, 2, listOf(PRAYER_SUNRISE)),
-    MOON(Group.TIME, "moon", "Moon", "Tonight's moon, and the next full and new one", 3, 3, 2, 2, listOf(MOON_VIEW)),
+    MOON(Group.TIME, "moon", "Moon", "Tonight's moon, and the next full and new one", 3, 3, 2, 2, listOf(MOON_VIEW, MOON_SUN)),
     FOCUS(Group.TIME, "clock", "Focus history", "Minutes of focus on each day of the week", 4, 3, 2, 2),
     WATER(Group.PERSONAL, "check", "Water", "What you drank today, with reminders", 3, 3, 2, 2),
     COUNTER(Group.PERSONAL, "plus", "Counter", "Tap to count anything", 2, 2, 1, 1, listOf(COUNTER_STEP, COUNTER_TARGET)),
     HABITS(Group.PERSONAL, "check", "Habits", "Tick what you did today", 3, 4, 2, 2),
     BREATHE(Group.PERSONAL, "sparkle", "Breathe", "Slow breathing to follow", 3, 3, 2, 2, listOf(BREATHE_RHYTHM, BREATHE_OWN)),
     QUOTE(Group.PERSONAL, "note", "Quotes", "One quote at a time, or your own", 4, 2, 2, 1, listOf(QUOTE_EVERY, QUOTE_FROM)),
-    PET(Group.PERSONAL, "sparkle", "Pet", "A small companion that reacts to your PC and your agents", 3, 3, 2, 2, listOf(PET_CAPTION, PET_COLOUR, PET_AGENTS, PET_LOAD, PET_CPU, PET_CHECKS, PET_QUOTA, PET_MUSIC, PET_SLEEP)),
+    PET(Group.PERSONAL, "sparkle", "Pet", "A small companion that reacts to your PC and your agents", 3, 3, 2, 2, listOf(PET_CAPTION, PET_COLOUR, PET_SOUNDS, PET_AGENTS, PET_LOAD, PET_CPU, PET_CHECKS, PET_QUOTA, PET_MUSIC, PET_SLEEP)),
     TITLE(Group.LAYOUT, "note", "Title", "A heading for part of a page", 4, 1, 1, 1, listOf(TITLE_WORDS, TITLE_ALIGN, TITLE_SIZE)),
     STACK(Group.LAYOUT, "copy", "Stack", "Several widgets in one place, turning by themselves", 4, 4, 2, 2, listOf(STACK_TURN, STACK_ORDER, STACK_DOTS)),
     PAGES(Group.LAYOUT, "dashboard", "Page buttons", "Buttons that open your pages", 6, 1, 1, 1, listOf(PAGE_LABELS, PAGE_ONLY)),
@@ -176,7 +176,7 @@ sealed interface KeyAction {
     @Serializable @SerialName("do") data class Do(val act: String, val with: JsonObject = JsonObject(emptyMap())) : KeyAction
     @Serializable @SerialName("text") data class Text(val text: String) : KeyAction
     @Serializable @SerialName("steps") data class Steps(val steps: List<Step>) : KeyAction
-    @Serializable @SerialName("toggle") data class Toggle(val on: KeyAction, val off: KeyAction) : KeyAction
+    @Serializable @SerialName("toggle") data class Toggle(val on: KeyAction, val off: KeyAction, val back: Int = 0) : KeyAction
     @Serializable @SerialName("hold") data class Hold(val keys: String) : KeyAction
     @Serializable @SerialName("folder") data class Folder(val keys: List<DeckKey>) : KeyAction
     @Serializable @SerialName("tool") data class Tool(val what: String) : KeyAction
@@ -186,7 +186,7 @@ sealed interface KeyAction {
 data class Step(val action: KeyAction, val wait: Int = 0)
 
 @Serializable
-data class DeckKey(val id: String = newId(), val label: String, val icon: String = "sparkle", val action: KeyAction, val set: String = "", val dial: String = "")
+data class DeckKey(val id: String = newId(), val label: String, val icon: String = "sparkle", val action: KeyAction, val set: String = "", val dial: String = "", val held: KeyAction? = null)
 
 @Serializable
 data class Tile(

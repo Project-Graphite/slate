@@ -26,6 +26,7 @@ pub struct Step {
     pub kind: String,
     pub label: String,
     pub text: String,
+    pub level: String,
     pub page: String,
     pub device: String,
     pub run: Value,

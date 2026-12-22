@@ -28,8 +28,22 @@ private fun notes(tone: Tone) = when (tone) {
     Tone.BELL -> Notes(listOf(1047), 0.9, 0.9)
 }
 
-fun wave(tone: Tone, volume: Int): ShortArray {
-    val notes = notes(tone) ?: return ShortArray(0)
+private fun chirps(mood: Mood) = when (mood) {
+    Mood.IDLE -> null
+    Mood.HAPPY -> listOf(880, 1175)
+    Mood.WAITING -> listOf(660, 880)
+    Mood.SAD -> listOf(440, 330)
+    Mood.TIRED -> listOf(392, 330)
+    Mood.HOT -> listOf(1047, 1047, 1047)
+    Mood.BUSY -> listOf(523, 659)
+    Mood.MUSIC -> listOf(659, 784, 988)
+    Mood.SLEEPY -> listOf(330, 262)
+}?.let { Notes(it, 0.12, 0.14) }
+
+fun wave(tone: Tone, volume: Int) = wave(notes(tone), volume)
+
+private fun wave(notes: Notes?, volume: Int): ShortArray {
+    if (notes == null) return ShortArray(0)
     val samples = ShortArray((((notes.pitches.size - 1) * notes.step + notes.length) * RATE).toInt())
     notes.pitches.forEachIndexed { note, pitch ->
         val start = (note * notes.step * RATE).toInt()
@@ -44,8 +58,11 @@ fun wave(tone: Tone, volume: Int): ShortArray {
     return samples
 }
 
-suspend fun play(tone: Tone, volume: Int, usage: Int = AudioAttributes.USAGE_NOTIFICATION) = withContext(Dispatchers.IO) {
-    val samples = wave(tone, volume)
+suspend fun play(tone: Tone, volume: Int, usage: Int = AudioAttributes.USAGE_NOTIFICATION) = sound(wave(tone, volume), usage)
+
+suspend fun chirp(mood: Mood, volume: Int) = sound(wave(chirps(mood), volume), AudioAttributes.USAGE_NOTIFICATION)
+
+private suspend fun sound(samples: ShortArray, usage: Int) = withContext(Dispatchers.IO) {
     if (samples.isEmpty()) return@withContext
     val track = AudioTrack.Builder()
         .setAudioAttributes(AudioAttributes.Builder().setUsage(usage).build())

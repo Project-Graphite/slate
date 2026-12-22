@@ -36,6 +36,8 @@ import com.projectgraphite.slate.link.LinkState
 import com.projectgraphite.slate.ui.Root
 import com.projectgraphite.slate.ui.SlateTheme
 import kotlinx.coroutines.delay
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
 
 private const val WOKEN_FOR = 30_000L
 
@@ -69,6 +71,9 @@ class MainActivity : ComponentActivity() {
             val preferences = board.preferences
             val pcResting = pc?.resting == true || state is LinkState.Away
             val chargerOff by slate.bridge.chargerOff.collectAsStateWithLifecycle()
+            LaunchedEffect(Unit) {
+                slate.link.calls.collect { if (it["t"]?.jsonPrimitive?.contentOrNull == "rest") resting = true }
+            }
 
             val away = state is LinkState.Away
             LaunchedEffect(touched, preferences.dimAfter, pcResting, resting) {

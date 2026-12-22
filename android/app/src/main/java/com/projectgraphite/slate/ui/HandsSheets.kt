@@ -31,7 +31,7 @@ import com.projectgraphite.slate.board.Kind
 import com.projectgraphite.slate.tools.typed
 import com.projectgraphite.slate.widgets.MediaKeys
 import com.projectgraphite.slate.widgets.MouseButtons
-import com.projectgraphite.slate.widgets.POWERS
+import com.projectgraphite.slate.widgets.powers
 import com.projectgraphite.slate.widgets.PadSurface
 import com.projectgraphite.slate.widgets.PressKey
 import com.projectgraphite.slate.widgets.SendKey
@@ -142,7 +142,8 @@ class PowerSheet : Sheet("Power") {
         Heading("After")
         Options(listOf(10, 300, 900, 1_800, 3_600, 7_200), delay, { if (it < 60) "$it s" else "${it / 60} min" }) { delay = it }
         Heading("Hold to plan")
-        POWERS.forEach { (what, name, icon) -> HoldButton(name, Modifier.fillMaxWidth(), icon) { slate.plan(what, delay) } }
+        val pc by slate.link.topics.pc.value.collectAsStateWithLifecycle()
+        powers(pc?.abilities.orEmpty().toSet()).forEach { (what, name, icon) -> HoldButton(name, Modifier.fillMaxWidth(), icon) { slate.plan(what, delay) } }
     }
 }
 

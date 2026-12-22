@@ -23,15 +23,15 @@ const REFUSED: &str = "Windows does not let Slate read notifications. Turn it on
 pub static NOTICES: Service = Service {
     id: "notices",
     name: "PC notifications",
-    about: "What Windows apps tell you, on the tablet",
-    group: "Tablet and PC",
-    help: "Slate reads the notifications Windows keeps and shows them on paired tablets. Nothing is stored or logged.",
+    about: "What Windows apps tell you, on the device",
+    group: "Device and PC",
+    help: "Slate reads the notifications Windows keeps and shows them on paired devices. Nothing is stored or logged.",
     page: "",
     many: false,
     fields: &[
         Field {
             key: "on",
-            title: "Show this PC's notifications on tablets",
+            title: "Show this PC's notifications on devices",
             ask: Ask::Switch,
             needed: false,
         },
@@ -257,7 +257,7 @@ static MOD: Mod = Mod::new(
     PC,
     "notices",
     "PC notifications",
-    "What the apps on this PC tell you, on the tablet",
+    "What the apps on this PC tell you, on the device",
     icons::BELL,
     &["notices"],
     &["notices"],

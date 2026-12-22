@@ -206,7 +206,7 @@ fun Context.installedApps(): List<TabletApp> = packageManager.queryIntentActivit
 
 fun Tile.favourites() = options[FAVOURITES].orEmpty().split(',').filter(String::isNotEmpty)
 
-fun launchRefusal(locked: Boolean, app: String) = if (locked) "This tablet is locked to Slate. Turn off Lock to Slate in Settings to open $app" else null
+fun launchRefusal(locked: Boolean, app: String) = if (locked) "This device is locked to Slate. Turn off Lock to Slate in Settings to open $app" else null
 
 fun Slate.openApp(context: Context, app: TabletApp) {
     launchRefusal(store.board.value.preferences.kiosk, app.name)?.let { return notify(it, false) }

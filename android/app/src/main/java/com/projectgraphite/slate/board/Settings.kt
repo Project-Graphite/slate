@@ -110,6 +110,7 @@ val settings = listOf(
     choice(UNITS, "degrees", "Temperature", Degrees.entries, { it.title }, { it.units.degrees }) { copy(units = units.copy(degrees = it)) },
     choice(UNITS, "wind", "Wind", Wind.entries, { it.title }, { it.units.wind }) { copy(units = units.copy(wind = it)) },
     choice(UNITS, "rain", "Rain and volume", Rain.entries, { it.title }, { it.units.rain }) { copy(units = units.copy(rain = it)) },
+    choice(UNITS, "network", "Network speed", Traffic.entries, { it.title }, { it.units.network }) { copy(units = units.copy(network = it)) },
     choice(UNITS, "pressure", "Pressure", Pressure.entries, { it.title }, { it.units.pressure }) { copy(units = units.copy(pressure = it)) },
     toggle(REST, "aod", "When nobody touches it, show", "Always-on display", "The page, dimmed", { it.aod }) { copy(aod = it) },
     number(REST, "dimAfter", "After", listOf(1 to "1 min", 5 to "5 min", 15 to "15 min", 0 to "Never"), { it.dimAfter }) { copy(dimAfter = it) },
@@ -140,7 +141,17 @@ val settings = listOf(
     setting("Language", "language", "Language", listOf("auto" to "As the device") + Languages.all, { it.language }) { copy(language = it) },
 )
 
-private val looks = setOf("font", "accent", "edges", "corners", "inner", "opacity", "textSize", "gap", "margin", "wallpaper", "wallpaperDim", "wallpaperBlur")
+private fun style(edges: Edges, corners: Int, opacity: Int, gap: Int, margin: Int) =
+    mapOf("edges" to edges.name, "corners" to "$corners", "opacity" to "$opacity", "inner" to "16", "gap" to "$gap", "margin" to "$margin")
+
+val STYLES = listOf(
+    "Rounded" to style(Edges.BORDER, 28, 100, 10, 14),
+    "Flat" to style(Edges.NONE, 16, 100, 10, 14),
+    "Content only" to style(Edges.NONE, 4, 0, 10, 14),
+    "Seamless" to style(Edges.BORDER, 4, 100, 0, 0),
+)
+
+private val looks = setOf("font", "accent", "edges", "corners", "inner", "opacity", "textSize", "gap", "margin", "wallpaper", "wallpaperDim", "wallpaperBlur", "homeAfter")
 
 val PAGE_LOOKS get() = settings.filter { it.key in looks }
 
