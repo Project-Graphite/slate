@@ -7,6 +7,7 @@ import android.os.SystemClock
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.projectgraphite.slate.board.BoardStore
+import com.projectgraphite.slate.calendar.TabletCalendar
 import com.projectgraphite.slate.link.ActionFailed
 import com.projectgraphite.slate.link.Link
 import com.projectgraphite.slate.link.Stats
@@ -21,6 +22,8 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 val LocalSlate = staticCompositionLocalOf<Slate> { error("Slate is not provided") }
 
@@ -39,6 +42,7 @@ class Slate(context: Context, private val scope: CoroutineScope) {
     val store = BoardStore(context.filesDir, scope)
     val icons = AppIcons(context.cacheDir, link)
     val timers = Timers(context, scope)
+    val calendar = TabletCalendar(context, scope)
 
     private val samples = MutableStateFlow<List<Sample>>(emptyList())
     val history: StateFlow<List<Sample>> = samples
@@ -57,7 +61,7 @@ class Slate(context: Context, private val scope: CoroutineScope) {
     fun act(action: String, build: JsonObjectBuilder.() -> Unit = {}) {
         scope.launch {
             try {
-                link.act(action, build)
+                (link.act(action, build) as? JsonPrimitive)?.contentOrNull?.let(::notify)
             } catch (error: ActionFailed) {
                 notify(error.message)
             }
@@ -74,6 +78,8 @@ class Timers(private val context: Context, private val scope: CoroutineScope) {
     private val jobs = mutableMapOf<String, Job>()
 
     operator fun get(id: String): Countdown? = running[id]
+
+    fun nextEnd(): Long? = running.values.filter { it.running }.minOfOrNull { System.currentTimeMillis() + it.endsAt - SystemClock.elapsedRealtime() }
 
     fun start(id: String, millis: Long) {
         running[id] = Countdown(SystemClock.elapsedRealtime() + millis, millis, true)

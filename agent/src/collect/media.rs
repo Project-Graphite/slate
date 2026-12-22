@@ -192,7 +192,7 @@ fn describe(session: &Session) -> Result<(Value, String)> {
         "repeat": playback.AutoRepeatMode().and_then(|mode| mode.Value()).ok().map(|mode| match mode {
             Repeat::Track => "track",
             Repeat::List => "list",
-            _ => "off",
+            _ => "none",
         }),
         "canSeek": controls.IsPlaybackPositionEnabled()?,
         "canNext": controls.IsNextEnabled()?,

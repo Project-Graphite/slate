@@ -11,6 +11,7 @@ fun Widget(tile: Tile, preferences: Preferences, tablet: Power, goTo: (String) -
     Kind.CLOCK -> ClockWidget()
     Kind.WORLD_CLOCK -> WorldClockWidget(tile)
     Kind.CALENDAR -> CalendarWidget()
+    Kind.AGENDA -> AgendaWidget()
     Kind.TIMER -> TimerWidget(tile)
     Kind.NOTE -> NoteWidget(tile)
     Kind.WEATHER -> WeatherWidget()
@@ -26,4 +27,5 @@ fun Widget(tile: Tile, preferences: Preferences, tablet: Power, goTo: (String) -
     Kind.BATTERIES -> BatteriesWidget(tablet, preferences.lowBattery)
     Kind.AGENTS -> AgentsWidget()
     Kind.LIMITS -> LimitsWidget()
+    Kind.TOKENS -> TokensWidget()
 }

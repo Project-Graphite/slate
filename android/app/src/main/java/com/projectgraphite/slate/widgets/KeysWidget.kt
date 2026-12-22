@@ -105,7 +105,6 @@ private fun isOn(slate: Slate, action: KeyAction): Boolean = when (action) {
 }
 
 fun Slate.run(action: KeyAction, goTo: (String) -> Unit) {
-    val topics = link.topics
     when (action) {
         is KeyAction.App -> act("open") { put("app", action.id) }
         is KeyAction.Link -> act("link") { put("url", action.url) }
@@ -114,21 +113,8 @@ fun Slate.run(action: KeyAction, goTo: (String) -> Unit) {
         is KeyAction.Media -> act("media.${action.what}")
         is KeyAction.Command -> act("command") { put("name", action.name) }
         is KeyAction.Page -> goTo(action.page)
-        is KeyAction.SonarMute -> {
-            val channel = topics.sonar.value.value?.channels?.firstOrNull { it.id == action.channel } ?: return notify("Sonar is not running on the PC")
-            act("sonar.mute") { put("channel", channel.id); put("value", !channel.muted) }
-        }
-        is KeyAction.SonarSwap -> {
-            val sonar = topics.sonar.value.value?.takeIf { it.running } ?: return notify("Sonar is not running on the PC")
-            val devices = if (action.side == "mic") sonar.inputs else sonar.outputs
-            if (devices.size < 2) return notify("Sonar has no other device to swap to")
-            val next = devices[(devices.indexOfFirst { it.id == sonar.routes[if (action.side == "mic") "mic" else "game"] } + 1) % devices.size]
-            act("sonar.route") { put("channel", action.side); put("id", next.id) }
-            notify(next.name)
-        }
-        is KeyAction.WindowsMute -> {
-            val side = topics.sound.value.value?.let { if (action.side == "input") it.input else it.output } ?: return notify("The PC has no such device")
-            act("audio.mute") { put("side", action.side); put("value", !side.muted) }
-        }
+        is KeyAction.SonarMute -> act("sonar.mute") { put("channel", action.channel) }
+        is KeyAction.SonarSwap -> act("sonar.swap") { put("channel", action.side) }
+        is KeyAction.WindowsMute -> act("audio.mute") { put("side", action.side) }
     }
 }

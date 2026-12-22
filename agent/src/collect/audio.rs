@@ -1,5 +1,6 @@
 use crate::hub::Hub;
 use serde_json::{Value, json};
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::ffi::c_void;
 use std::time::Duration;
@@ -244,16 +245,22 @@ pub fn act(message: &Value) -> std::result::Result<(), String> {
                 }),
             }
         }
-        "audio.mute" => {
-            let muted = message["value"].as_bool().ok_or("mute needs on or off")?;
-            match message["app"].as_str() {
-                Some(app) => each_session(app, |volume| unsafe {
-                    volume.SetMute(muted, std::ptr::null())
-                }),
-                None => endpoint(flow)
-                    .and_then(|endpoint| unsafe { endpoint.SetMute(muted, std::ptr::null()) }),
+        "audio.mute" => match message["app"].as_str() {
+            Some(app) => {
+                let muted = Cell::new(None);
+                each_session(app, |volume| unsafe {
+                    let next = match muted.get() {
+                        Some(next) => next,
+                        None => !volume.GetMute()?.as_bool(),
+                    };
+                    muted.set(Some(next));
+                    volume.SetMute(next, std::ptr::null())
+                })
             }
-        }
+            None => endpoint(flow).and_then(|endpoint| unsafe {
+                endpoint.SetMute(!endpoint.GetMute()?.as_bool(), std::ptr::null())
+            }),
+        },
         "audio.device" => {
             let id = message["id"].as_str().ok_or("a device is needed")?;
             let known = devices(flow).map_err(|error| error.message())?;

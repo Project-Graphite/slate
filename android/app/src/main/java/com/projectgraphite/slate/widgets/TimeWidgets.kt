@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -21,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -102,6 +105,8 @@ fun CalendarWidget() {
     val today = Instant.ofEpochMilli(rememberTick(60_000)).atZone(ZoneId.systemDefault()).toLocalDate()
     val weeks = WeekFields.of(Locale.getDefault())
     val first = today.withDayOfMonth(1).with(weeks.dayOfWeek(), 1)
+    val events = rememberAgenda()
+    val busy = remember(events, first) { (0L..41L).map(first::plusDays).filter { day -> events.any { it.covers(day) } }.toSet() }
     Card(title = DateTimeFormatter.ofPattern("MMMM yyyy").format(today)) {
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth()) {
@@ -113,7 +118,7 @@ fun CalendarWidget() {
             }
             generateSequence(first) { it.plusWeeks(1) }.takeWhile { it <= today.with(java.time.temporal.TemporalAdjusters.lastDayOfMonth()) }.forEach { week ->
                 Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                    (0L..6L).forEach { day -> Day(week.plusDays(day), today, Modifier.weight(1f)) }
+                    (0L..6L).forEach { day -> week.plusDays(day).let { Day(it, today, it in busy, Modifier.weight(1f)) } }
                 }
             }
         }
@@ -121,11 +126,12 @@ fun CalendarWidget() {
 }
 
 @Composable
-private fun Day(date: LocalDate, today: LocalDate, modifier: Modifier) {
+private fun Day(date: LocalDate, today: LocalDate, busy: Boolean, modifier: Modifier) {
     val palette = LocalPalette.current
     Box(modifier, Alignment.Center) {
         Box(Modifier.sizeIn(30.dp, 30.dp, 30.dp, 30.dp).background(if (date == today) palette.ink else palette.surface, CircleShape), Alignment.Center) {
             Line("${date.dayOfMonth}", style = Type.small, color = if (date == today) palette.onInk else if (date.month == today.month) palette.ink else palette.faint)
+            if (busy) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp).size(4.dp).background(if (date == today) palette.onInk else palette.muted, CircleShape))
         }
     }
 }

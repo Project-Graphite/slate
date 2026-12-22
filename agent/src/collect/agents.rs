@@ -1,91 +1,13 @@
-use crate::hub::Hub;
+use crate::local::BEACON;
 use serde_json::{Value, json};
-use std::fs::{self, File, OpenOptions};
-use std::io::{self, BufRead, BufReader, Write};
-use std::path::PathBuf;
-use std::time::Duration;
 
-const PIPE: &str = r"\\.\pipe\";
 const SHOWN: usize = 30;
-
-fn home() -> Option<PathBuf> {
-    std::env::var_os("BEACON_HOME")
-        .map(PathBuf::from)
-        .or_else(|| Some(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("Beacon")))
-}
-
-fn connect() -> io::Result<BufReader<File>> {
-    let missing = || io::Error::from(io::ErrorKind::NotFound);
-    let endpoint = fs::read_to_string(home().ok_or_else(missing)?.join("endpoint"))?;
-    let mut lines = endpoint.lines().map(str::trim);
-    let (Some(name), Some(token)) = (lines.next(), lines.next()) else {
-        return Err(missing());
-    };
-    if !name.starts_with(PIPE) || token.len() != 64 {
-        return Err(missing());
-    }
-    let mut pipe = OpenOptions::new().read(true).write(true).open(name)?;
-    pipe.write_all(format!("BCC1{token}").as_bytes())?;
-    Ok(BufReader::new(pipe))
-}
-
-fn send(pipe: &mut BufReader<File>, request: &Value) -> io::Result<()> {
-    pipe.get_mut().write_all(format!("{request}\n").as_bytes())
-}
-
-fn receive(pipe: &mut BufReader<File>) -> io::Result<Value> {
-    let mut line = String::new();
-    if pipe.read_line(&mut line)? == 0 {
-        return Err(io::ErrorKind::UnexpectedEof.into());
-    }
-    Ok(serde_json::from_str(&line)?)
-}
-
-pub fn ask(request: &Value) -> Result<Value, String> {
-    let reply = connect()
-        .and_then(|mut pipe| {
-            send(&mut pipe, request)?;
-            receive(&mut pipe)
-        })
-        .map_err(|error| format!("Beacon did not answer: {error}"))?;
-    if reply["ok"] == true {
-        Ok(reply)
-    } else {
-        Err(reply["error"]
-            .as_str()
-            .unwrap_or("Beacon refused")
-            .to_owned())
-    }
-}
-
-pub fn run(hub: &Hub) -> ! {
-    loop {
-        hub.wait_watched("agents");
-        if follow(hub).is_err() {
-            hub.publish("agents", &json!({"running": false}));
-            hub.rest("agents", Duration::from_secs(10));
-        }
-    }
-}
-
-fn follow(hub: &Hub) -> io::Result<()> {
-    let mut pipe = connect()?;
-    send(&mut pipe, &json!({"op": "subscribe"}))?;
-    while hub.watched("agents") {
-        let reply = receive(&mut pipe)?;
-        if reply["ok"] != true {
-            return Err(io::ErrorKind::ConnectionRefused.into());
-        }
-        hub.publish("agents", &reduce(&reply["snapshot"]));
-    }
-    Ok(())
-}
 
 fn list<'a>(from: &'a Value, key: &str) -> impl Iterator<Item = &'a Value> {
     from[key].as_array().into_iter().flatten()
 }
 
-fn reduce(snapshot: &Value) -> Value {
+pub fn reduce(snapshot: &Value) -> Value {
     let requests = list(snapshot, "pending")
         .map(|pending| {
             json!({
@@ -163,7 +85,9 @@ pub fn decide(message: &Value) -> Result<(), String> {
         }
         _ => return Err("unknown decision".to_owned()),
     };
-    ask(&json!({"op": "decide", "id": id, "decision": decision})).map(|_| ())
+    BEACON
+        .ask(&json!({"op": "decide", "id": id, "decision": decision}))
+        .map(|_| ())
 }
 
 #[cfg(test)]

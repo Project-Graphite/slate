@@ -1,4 +1,4 @@
-use crate::actions::Actions;
+use crate::actions::{Actions, family, superseded};
 use crate::config::{Config, Device};
 use crate::hub::Hub;
 use crate::identity::{Identity, pairing_code, sha256, tls_config};
@@ -6,10 +6,11 @@ use crate::tray;
 use ring::rand::{SecureRandom, SystemRandom};
 use rustls::{ServerConfig, ServerConnection};
 use serde_json::{Value, json};
+use std::collections::{HashMap, VecDeque};
 use std::io::{self, Read, Write};
 use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::mpsc::{Receiver, channel};
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -191,6 +192,7 @@ impl Server {
             writer.pump(lines);
             writer.close();
         });
+        let mut lanes = HashMap::<String, Sender<Value>>::new();
         while let Ok(message) = line.read(SILENCE) {
             if !self.knows(&device) {
                 break;
@@ -201,21 +203,42 @@ impl Server {
                     let _ = out.send("{\"t\":\"pong\"}\n".into());
                 }
                 Some("do") => {
-                    let (actions, out) = (self.actions.clone(), out.clone());
-                    thread::spawn(move || {
-                        let mut reply = match actions.run(&message) {
-                            Ok(value) => json!({"t": "done", "ok": true, "v": value}),
-                            Err(error) => json!({"t": "done", "ok": false, "error": error}),
-                        };
-                        reply["id"] = message["id"].clone();
-                        let _ = out.send(format!("{reply}\n").into());
-                    });
+                    let lane = lanes
+                        .entry(family(&message).to_owned())
+                        .or_insert_with(|| self.lane(out.clone()));
+                    let _ = lane.send(message);
                 }
                 _ => {}
             }
         }
         self.hub.leave(client);
         tray::refresh();
+    }
+
+    fn lane(&self, out: Sender<Arc<str>>) -> Sender<Value> {
+        let (lane, messages) = channel::<Value>();
+        let actions = self.actions.clone();
+        thread::spawn(move || {
+            let mut waiting = VecDeque::new();
+            while let Some(message) = waiting.pop_front().or_else(|| messages.recv().ok()) {
+                waiting.extend(messages.try_iter());
+                let done = if superseded(&message, &waiting) {
+                    Ok(Value::Null)
+                } else {
+                    actions.run(&message)
+                };
+                let mut reply = match done {
+                    Ok(value) => json!({"t": "done", "ok": true, "v": value}),
+                    Err(error) => {
+                        crate::log::write(&format!("{} failed: {error}", message["act"]));
+                        json!({"t": "done", "ok": false, "error": error})
+                    }
+                };
+                reply["id"] = message["id"].clone();
+                let _ = out.send(format!("{reply}\n").into());
+            }
+        });
+        lane
     }
 }
 

@@ -45,10 +45,11 @@ import com.projectgraphite.slate.board.ROWS
 import com.projectgraphite.slate.board.Tile
 import kotlin.math.roundToInt
 
-private val configurable = setOf(Kind.STAT, Kind.GRAPH, Kind.KEYS, Kind.TIMER, Kind.WORLD_CLOCK, Kind.WEATHER)
+private val configurable = setOf(Kind.STAT, Kind.GRAPH, Kind.KEYS, Kind.TIMER, Kind.WORLD_CLOCK, Kind.WEATHER, Kind.CALENDAR, Kind.AGENDA)
 
 private fun kindIcon(kind: Kind) = when (kind) {
-    Kind.CLOCK, Kind.WORLD_CLOCK, Kind.CALENDAR, Kind.TIMER -> "bell"
+    Kind.CLOCK, Kind.WORLD_CLOCK, Kind.TIMER -> "bell"
+    Kind.CALENDAR, Kind.AGENDA -> "calendar"
     Kind.NOTE -> "edit"
     Kind.WEATHER -> "partCloud"
     Kind.MEDIA -> "music"
@@ -58,7 +59,7 @@ private fun kindIcon(kind: Kind) = when (kind) {
     Kind.ROUTING -> "headphones"
     Kind.KEYS -> "keyboard"
     Kind.BATTERIES -> "battery"
-    Kind.AGENTS, Kind.LIMITS -> "sparkle"
+    Kind.AGENTS, Kind.LIMITS, Kind.TOKENS -> "sparkle"
 }
 
 @Composable

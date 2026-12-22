@@ -46,8 +46,11 @@ import com.projectgraphite.slate.link.FoundPlace
 import com.projectgraphite.slate.link.LinkState
 import com.projectgraphite.slate.link.PcApp
 import com.projectgraphite.slate.link.wire
+import com.projectgraphite.slate.widgets.CalendarSources
 import com.projectgraphite.slate.widgets.DeviceChoices
 import com.projectgraphite.slate.widgets.KeyIcon
+import com.projectgraphite.slate.widgets.NewSessionContent
+import com.projectgraphite.slate.widgets.SessionContent
 import com.projectgraphite.slate.widgets.cityName
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonObjectBuilder
@@ -83,6 +86,8 @@ fun SheetContent(sheet: Sheet, board: Board, current: Int, goTo: (String) -> Uni
                 }
             }
         }
+        Sheet.NewSession -> SheetFrame("New session", onClose) { NewSessionContent(onClose) }
+        is Sheet.Session -> SheetFrame("Session", onClose) { SessionContent(sheet.id, onClose) }
         is Sheet.Devices -> SheetFrame(if (sheet.side == "output") "Output device" else "Input device", onClose) {
             val sound by slate.link.topics.sound.value.collectAsStateWithLifecycle()
             val side = if (sheet.side == "output") sound?.output else sound?.input
@@ -108,8 +113,12 @@ private fun SettingsContent(preferences: Preferences) {
     Options(Pace.entries, preferences.pace, { it.title }) { change { copy(pace = it) } }
     Heading("Keep the screen on")
     Options(Awake.entries, preferences.awake, { it.title }) { change { copy(awake = it) } }
-    Heading("Dim when untouched for")
+    Heading("When nobody touches it, show")
+    Options(listOf(true, false), preferences.aod, { if (it) "Always-on display" else "The page, dimmed" }) { change { copy(aod = it) } }
+    Heading("After")
     Options(listOf(1, 5, 15, 0), preferences.dimAfter, { if (it == 0) "Never" else "$it min" }) { change { copy(dimAfter = it) } }
+    Heading("Brightness then")
+    Options(listOf(1, 8, 25), preferences.dimTo, { "$it%" }) { change { copy(dimTo = it) } }
     Heading("When the PC is locked or away")
     Options(listOf(false, true), preferences.sleepWithPc, { if (it) "Let the screen turn off" else "Only dim" }) { change { copy(sleepWithPc = it) } }
     Heading("Warn when a battery is at or below")
@@ -182,6 +191,7 @@ private fun TileContent(tile: Tile) {
         Kind.TIMER -> Options(listOf(5, 10, 25, 50), tile.minutes, { "$it min" }) { minutes -> store.changeTile(tile.id) { it.copy(minutes = minutes) } }
         Kind.WORLD_CLOCK -> ZonesContent(tile)
         Kind.KEYS -> KeysContent(tile)
+        Kind.CALENDAR, Kind.AGENDA -> CalendarSources()
         else -> Unit
     }
 }

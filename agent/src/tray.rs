@@ -1,4 +1,6 @@
+use crate::collect::calendar;
 use crate::server::Server;
+use crate::{clipboard, credentials};
 use std::sync::atomic::{AtomicIsize, Ordering};
 use std::sync::{Arc, OnceLock};
 use windows::Win32::Foundation::{
@@ -25,6 +27,7 @@ const PAIR: usize = 1;
 const STARTUP: usize = 2;
 const FOLDER: usize = 3;
 const QUIT: usize = 4;
+const STRATA: usize = 5;
 const FORGET: usize = 100;
 const RUN_KEY: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Run");
 
@@ -215,6 +218,12 @@ unsafe fn show_menu(window: HWND) {
                 add(MF_POPUP, forget.0 as usize, "Forget");
             }
         }
+        let strata = if calendar::connected() {
+            "Disconnect Strata"
+        } else {
+            "Connect Strata"
+        };
+        add(MF_STRING, STRATA, strata);
         let checked = if starts_with_windows() {
             MF_CHECKED
         } else {
@@ -246,16 +255,10 @@ fn choose(window: HWND, item: usize) {
                 crate::log::write(&format!("start with Windows: {error}"));
             }
         }
-        FOLDER => unsafe {
-            ShellExecuteW(
-                None,
-                w!("open"),
-                &HSTRING::from(server.config.folder()),
-                None,
-                None,
-                SW_SHOWNORMAL,
-            );
-        },
+        STRATA => {
+            std::thread::spawn(|| connect_strata(server));
+        }
+        FOLDER => open(&HSTRING::from(server.config.folder())),
         QUIT => unsafe {
             let _ = DestroyWindow(window);
         },
@@ -277,6 +280,32 @@ fn choose(window: HWND, item: usize) {
         }
         _ => {}
     }
+}
+
+fn open(target: &HSTRING) {
+    unsafe {
+        ShellExecuteW(None, w!("open"), target, None, None, SW_SHOWNORMAL);
+    }
+}
+
+fn connect_strata(server: &Server) {
+    if calendar::connected() {
+        if let Err(error) = credentials::delete() {
+            alert(&error.message());
+        }
+    } else {
+        match calendar::connect(&clipboard::text().unwrap_or_default()) {
+            Ok(true) => alert_info("Strata is connected. Its calendar is on the tablet now."),
+            Ok(false) => {
+                open(&HSTRING::from(calendar::token_page()));
+                alert_info(
+                    "Create an access token that can read items on the page that just opened and copy it.\n\nThen choose Connect Strata here again.",
+                );
+            }
+            Err(problem) => alert(&problem),
+        }
+    }
+    server.hub.poke("calendar");
 }
 
 fn alert_info(text: &str) {

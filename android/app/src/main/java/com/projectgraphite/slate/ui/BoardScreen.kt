@@ -53,6 +53,7 @@ import com.projectgraphite.slate.board.Pace
 import com.projectgraphite.slate.board.Page
 import com.projectgraphite.slate.board.Preferences
 import com.projectgraphite.slate.board.arrange
+import com.projectgraphite.slate.board.glance
 import com.projectgraphite.slate.board.plan
 import com.projectgraphite.slate.link.LinkState
 import com.projectgraphite.slate.widgets.Widget
@@ -64,32 +65,34 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 val GAP = 10.dp
-private val onTablet = setOf(Kind.CLOCK, Kind.WORLD_CLOCK, Kind.CALENDAR, Kind.TIMER, Kind.NOTE, Kind.BATTERIES)
-private val drift = listOf(0 to 0, 2 to 0, 2 to 2, 0 to 2, -2 to 2, -2 to 0, -2 to -2, 0 to -2)
+private val onTablet = setOf(Kind.CLOCK, Kind.WORLD_CLOCK, Kind.CALENDAR, Kind.AGENDA, Kind.TIMER, Kind.NOTE, Kind.BATTERIES)
+val drift = listOf(0 to 0, 2 to 0, 2 to 2, 0 to 2, -2 to 2, -2 to 0, -2 to -2, 0 to -2)
 
 @Composable
-fun Root(board: Board, power: Power, dimmed: Boolean) {
+fun Root(board: Board, power: Power, dimmed: Boolean, onRest: () -> Unit) {
     val state by LocalSlate.current.link.state.collectAsStateWithLifecycle()
     Box(Modifier.fillMaxSize().background(LocalPalette.current.background).windowInsetsPadding(WindowInsets.displayCutout)) {
-        if (state is LinkState.Unpaired) PairScreen() else BoardScreen(board, state, power, dimmed)
+        if (state is LinkState.Unpaired) PairScreen() else BoardScreen(board, state, power, dimmed, onRest)
     }
 }
 
 @Composable
-private fun BoardScreen(board: Board, state: LinkState, power: Power, dimmed: Boolean) {
+private fun BoardScreen(board: Board, state: LinkState, power: Power, dimmed: Boolean, onRest: () -> Unit) {
     val slate = LocalSlate.current
     val scope = rememberCoroutineScope()
     val pager = rememberPagerState { board.pages.size }
     var editing by rememberSaveable { mutableStateOf(false) }
     var sheet by remember { mutableStateOf<Sheet?>(null) }
+    val aod = dimmed && board.preferences.aod && sheet == null && !editing
     val slow = dimmed || when (board.preferences.pace) {
         Pace.AUTO -> !power.plugged
         Pace.FAST -> false
         Pace.SAVER -> true
     }
-    val watched by remember(board.pages, slow) {
+    val watched by remember(board.pages, slow, aod) {
         derivedStateOf {
-            setOf(pager.currentPage, pager.targetPage).mapNotNull(board.pages::getOrNull).flatMap { it.tiles }.let { slate.link.topics.plan(it, slow) }
+            if (aod) slate.link.topics.glance()
+            else setOf(pager.currentPage, pager.targetPage).mapNotNull(board.pages::getOrNull).flatMap { it.tiles }.let { slate.link.topics.plan(it, slow) }
         }
     }
     LaunchedEffect(watched) { slate.link.watch(watched) }
@@ -103,6 +106,7 @@ private fun BoardScreen(board: Board, state: LinkState, power: Power, dimmed: Bo
     }
     val shift = drift[(rememberTick(60_000) / 60_000 % drift.size).toInt()]
 
+    if (aod) return AlwaysOnDisplay(board.preferences, state is LinkState.Connected, power, shift)
     CompositionLocalProvider(LocalOpenSheet provides { sheet = it }) {
         Column(Modifier.fillMaxSize().offset(shift.first.dp, shift.second.dp).padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 4.dp)) {
             Box(Modifier.weight(1f)) {
@@ -113,7 +117,7 @@ private fun BoardScreen(board: Board, state: LinkState, power: Power, dimmed: Bo
                 }
             }
             if (editing) EditBar(board, pager.currentPage, goTo) { editing = false }
-            else BottomBar(board, pager.targetPage, state, power, goTo) { editing = true }
+            else BottomBar(board, pager.targetPage, state, power, goTo, onRest) { editing = true }
         }
         sheet?.let { SheetContent(it, board, pager.currentPage, goTo) { sheet = null } }
         Notice(Modifier.fillMaxSize())
@@ -140,7 +144,7 @@ fun Modifier.cell(x: Int, y: Int, w: Int, h: Int, cellWidth: Dp, cellHeight: Dp)
     offset(cellWidth * x, cellHeight * y).size(cellWidth * w - GAP, cellHeight * h - GAP)
 
 @Composable
-private fun BottomBar(board: Board, current: Int, state: LinkState, power: Power, goTo: (String) -> Unit, onEdit: () -> Unit) {
+private fun BottomBar(board: Board, current: Int, state: LinkState, power: Power, goTo: (String) -> Unit, onRest: () -> Unit, onEdit: () -> Unit) {
     val slate = LocalSlate.current
     val palette = LocalPalette.current
     val open = LocalOpenSheet.current
@@ -162,6 +166,7 @@ private fun BottomBar(board: Board, current: Int, state: LinkState, power: Power
             is LinkState.Connecting -> Line("Connecting to ${state.pc}", style = Type.label, color = palette.muted)
             else -> Unit
         }
+        GlyphButton("moon", "Always-on display", onClick = onRest)
         GlyphButton("edit", "Edit this page", onClick = onEdit)
         GlyphButton("settings", "Settings") { open(Sheet.Settings) }
     }

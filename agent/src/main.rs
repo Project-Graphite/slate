@@ -2,12 +2,15 @@
 
 mod actions;
 mod apps;
+mod clipboard;
 mod collect;
 mod config;
+mod credentials;
 mod discovery;
 mod hub;
 mod identity;
 mod keys;
+mod local;
 mod log;
 mod server;
 mod tray;

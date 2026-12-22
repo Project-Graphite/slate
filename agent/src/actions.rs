@@ -1,10 +1,11 @@
 use crate::collect::media::Media;
 use crate::collect::sonar::Sonar;
-use crate::collect::{agents, audio, processes, weather};
+use crate::collect::{agents, audio, lattice, processes, weather};
 use crate::config::Config;
 use crate::hub::Hub;
 use crate::{apps, keys, server};
 use serde_json::{Value, json};
+use std::collections::VecDeque;
 use std::os::windows::process::CommandExt;
 use std::sync::Arc;
 use windows::Win32::Foundation::{LPARAM, WPARAM};
@@ -49,7 +50,7 @@ impl Actions {
                 .as_str()
                 .ok_or_else(|| format!("{action} needs {key}"))
         };
-        match action.split('.').next().unwrap_or_default() {
+        match family(message) {
             "media" => self
                 .media
                 .act(action.trim_start_matches("media."), &message["value"])?,
@@ -58,8 +59,9 @@ impl Actions {
                 self.hub.poke("audio");
             }
             "sonar" => {
-                self.sonar.act(message)?;
+                let done = self.sonar.act(message);
                 self.hub.poke("sonar");
+                return done;
             }
             "keys" => keys::press(text("keys")?)?,
             "open" => apps::open(text("app")?)?,
@@ -67,6 +69,7 @@ impl Actions {
             "command" => self.command(text("name")?)?,
             "system" => system(text("what")?)?,
             "agents" => agents::decide(message)?,
+            "lattice" => lattice::act(message)?,
             "end" => {
                 let id = message["pid"].as_u64().ok_or("a process is needed")? as u32;
                 let born = text("born")?.parse().map_err(|_| "a process is needed")?;
@@ -104,6 +107,22 @@ impl Actions {
     }
 }
 
+pub fn family(message: &Value) -> &str {
+    let action = message["act"].as_str().unwrap_or_default();
+    action.split_once('.').map_or(action, |(family, _)| family)
+}
+
+pub fn superseded(message: &Value, waiting: &VecDeque<Value>) -> bool {
+    message["act"]
+        .as_str()
+        .is_some_and(|action| action.ends_with(".volume"))
+        && waiting.iter().any(|later| {
+            ["act", "app", "channel", "side"]
+                .iter()
+                .all(|key| later[key] == message[key])
+        })
+}
+
 fn system(what: &str) -> Result<(), String> {
     unsafe {
         match what {
@@ -120,5 +139,20 @@ fn system(what: &str) -> Result<(), String> {
                 .ok_or_else(|| "Windows refused to sleep".to_owned()),
             other => Err(format!("unknown system action {other}")),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_newer_volume_for_the_same_fader_replaces_one() {
+        let volume = |channel: &str| json!({"act": "sonar.volume", "channel": channel, "value": 5});
+        let mute = json!({"act": "sonar.mute", "channel": "game"});
+        let waiting = VecDeque::from([mute.clone(), volume("game")]);
+        assert!(superseded(&volume("game"), &waiting));
+        assert!(!superseded(&volume("chat"), &waiting));
+        assert!(!superseded(&mute, &waiting));
     }
 }

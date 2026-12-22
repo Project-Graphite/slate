@@ -25,6 +25,9 @@ data class GpuStats(
 )
 
 @Serializable
+data class Disk(val name: String, val read: Long = 0, val write: Long = 0, val busy: Double = 0.0)
+
+@Serializable
 data class Stats(
     val cpu: Double? = null,
     val used: Double? = null,
@@ -32,6 +35,7 @@ data class Stats(
     val gpu: GpuStats? = null,
     val down: Long? = null,
     val up: Long? = null,
+    val disks: List<Disk> = emptyList(),
     val uptime: Long = 0,
 )
 
@@ -140,7 +144,36 @@ data class LimitWindow(val name: String, val used: Double, val resets: JsonEleme
 data class Plan(val name: String, val windows: List<LimitWindow> = emptyList())
 
 @Serializable
-data class WeatherHour(val time: String, val temp: Double, val code: Int)
+data class LatticeSession(
+    val id: String,
+    val agent: String? = null,
+    val title: String = "",
+    val folder: String? = null,
+    val branch: String? = null,
+    val model: String? = null,
+    val state: String? = null,
+    val doing: String? = null,
+    val at: Long = 0,
+    val pinned: Boolean = false,
+    val resumable: Boolean = false,
+)
+
+@Serializable
+data class ModelUse(val agent: String, val name: String, val tokens: Long)
+
+@Serializable
+data class Lattice(
+    val running: Boolean = false,
+    val sessions: List<LatticeSession> = emptyList(),
+    val folders: List<String> = emptyList(),
+    val agents: List<String> = emptyList(),
+    val days: List<List<Long>> = emptyList(),
+    val models: List<ModelUse> = emptyList(),
+    val limits: List<Plan> = emptyList(),
+)
+
+@Serializable
+data class WeatherHour(val time: String, val temp: Double, val code: Int, val day: Int = 1)
 
 @Serializable
 data class WeatherDay(val date: String, val code: Int, val high: Double, val low: Double)
@@ -157,6 +190,19 @@ data class Weather(
     val hours: List<WeatherHour> = emptyList(),
     val days: List<WeatherDay> = emptyList(),
 )
+
+@Serializable
+data class StrataEntry(
+    val title: String,
+    val kind: String = "event",
+    val allDay: Boolean = false,
+    val start: String,
+    val end: String? = null,
+    val location: String? = null,
+)
+
+@Serializable
+data class StrataCalendar(val strata: String = "off", val events: List<StrataEntry> = emptyList())
 
 @Serializable
 data class PcApp(val name: String, val id: String)

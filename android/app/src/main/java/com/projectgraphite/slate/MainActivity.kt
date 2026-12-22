@@ -28,6 +28,7 @@ class MainActivity : ComponentActivity() {
     private val slate by lazy { (application as App).slate }
     private var touched by mutableLongStateOf(0L)
     private var dimmed by mutableStateOf(false)
+    private var resting by mutableStateOf(false)
     private var swallowing = false
     private val fastWifi by lazy {
         if (Build.VERSION.SDK_INT < 29) null
@@ -50,27 +51,31 @@ class MainActivity : ComponentActivity() {
             val preferences = board.preferences
             val pcResting = pc?.locked == true || state is LinkState.Away
 
-            LaunchedEffect(touched, preferences.dimAfter, pcResting) {
-                dim(false)
-                if (preferences.dimAfter > 0) {
+            LaunchedEffect(touched, preferences.dimAfter, preferences.dimTo, pcResting, resting) {
+                dim(resting, preferences.dimTo)
+                if (!resting && preferences.dimAfter > 0) {
                     delay(if (pcResting) 20_000 else preferences.dimAfter * 60_000L)
-                    dim(true)
+                    dim(true, preferences.dimTo)
                 }
             }
-            LaunchedEffect(preferences, power.plugged, pcResting) {
-                val wanted = when (preferences.awake) {
-                    Awake.ALWAYS -> true
-                    Awake.CHARGING -> power.plugged
-                    Awake.NEVER -> false
+            LaunchedEffect(preferences, power, pcResting, resting) {
+                val wanted = when {
+                    resting -> power.plugged || power.level > preferences.lowBattery
+                    preferences.sleepWithPc && pcResting -> false
+                    else -> when (preferences.awake) {
+                        Awake.ALWAYS -> true
+                        Awake.CHARGING -> power.plugged
+                        Awake.NEVER -> false
+                    }
                 }
-                if (wanted && !(preferences.sleepWithPc && pcResting)) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                if (wanted) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             }
-            LaunchedEffect(power.plugged) {
-                if (power.plugged) fastWifi?.acquire() else fastWifi?.release()
+            LaunchedEffect(power.plugged, dimmed) {
+                if (power.plugged && !dimmed) fastWifi?.acquire() else fastWifi?.release()
             }
             SlateTheme(preferences.black) {
-                CompositionLocalProvider(LocalSlate provides slate) { Root(board, power, dimmed) }
+                CompositionLocalProvider(LocalSlate provides slate) { Root(board, power, dimmed) { resting = true } }
             }
         }
     }
@@ -93,16 +98,17 @@ class MainActivity : ComponentActivity() {
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
             swallowing = dimmed
+            resting = false
             touched = event.eventTime
         }
         return swallowing || super.dispatchTouchEvent(event)
     }
 
-    private fun dim(on: Boolean) {
+    private fun dim(on: Boolean, percent: Int) {
         if (dimmed == on) return
         dimmed = on
         window.attributes = window.attributes.apply {
-            screenBrightness = if (on) 0.01f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+            screenBrightness = if (on) percent / 100f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
         }
     }
 }

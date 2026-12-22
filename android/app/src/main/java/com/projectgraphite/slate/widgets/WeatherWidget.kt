@@ -55,7 +55,7 @@ private fun weatherName(code: Int) = when (code) {
     else -> "Rain"
 }
 
-private fun degrees(value: Double?) = value?.let { "${it.roundToInt()}°" } ?: "–"
+fun degrees(value: Double?) = value?.let { "${it.roundToInt()}°" } ?: "–"
 
 @Composable
 fun WeatherWidget() {
@@ -91,7 +91,7 @@ private fun Forecast(weather: Weather) = BoxWithConstraints(Modifier.fillMaxSize
             weather.hours.drop(1).take(hours).forEach {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Line(clock.format(LocalDateTime.parse(it.time)), style = Type.small, color = palette.muted)
-                    Glyph(weatherIcon(it.code), size = 20.dp)
+                    Glyph(weatherIcon(it.code, it.day == 1), size = 20.dp)
                     Line(degrees(it.temp), style = Type.label)
                 }
             }

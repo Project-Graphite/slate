@@ -5,6 +5,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.snapping.SnapPosition
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -17,16 +19,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -133,26 +136,39 @@ private fun Position(media: Media) {
 
 private fun duration(millis: Long) = "%d:%02d".format(Locale.ROOT, millis / 60_000, millis / 1_000 % 60)
 
+private class Strip(
+    val key: String,
+    val name: String,
+    val volume: Int,
+    val muted: Boolean,
+    val detail: String? = null,
+    val muteIcon: String = "volumeMute",
+    val peak: () -> Int = { 0 },
+    val onMute: () -> Unit,
+    val onVolume: (Int) -> Unit,
+    val icon: @Composable () -> Unit,
+)
+
 @Composable
-private fun FaderColumn(
-    name: String,
-    volume: Int,
-    muted: Boolean,
-    modifier: Modifier = Modifier,
-    detail: String? = null,
-    muteIcon: String = "volumeMute",
-    peak: () -> Int = { 0 },
-    onMute: () -> Unit,
-    onVolume: (Int) -> Unit,
-    icon: @Composable () -> Unit,
-) = Column(modifier.fillMaxHeight(), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
-    val palette = LocalPalette.current
-    icon()
-    Line(name, style = Type.label)
-    Fader(volume, muted, name, Modifier.weight(1f).fillMaxWidth(), peak, onVolume)
-    Line("$volume", style = Type.strong, color = if (muted) palette.muted else palette.ink)
-    GlyphButton(muteIcon, if (muted) "Unmute $name" else "Mute $name", active = muted, onClick = onMute)
-    if (detail != null) Line(detail, style = Type.small, color = palette.muted)
+private fun FaderColumn(strip: Strip, modifier: Modifier) = Column(modifier.fillMaxHeight(), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+    Box(Modifier.size(40.dp), Alignment.Center) { strip.icon() }
+    Line(strip.name, style = Type.label)
+    Fader(strip.volume, strip.muted, strip.name, Modifier.weight(1f), strip.peak, strip.onVolume)
+    GlyphButton(strip.muteIcon, if (strip.muted) "Unmute ${strip.name}" else "Mute ${strip.name}", active = strip.muted, onClick = strip.onMute)
+    if (strip.detail != null) Line(strip.detail, style = Type.small, color = LocalPalette.current.muted)
+}
+
+@Composable
+private fun Faders(strips: List<Strip>) = BoxWithConstraints(Modifier.fillMaxSize()) {
+    val room = (maxWidth / 92.dp).toInt()
+    val width = (maxWidth + 8.dp) / (if (strips.size > room) room - 0.5f else strips.size.toFloat()) - 8.dp
+    val scroll = rememberLazyListState()
+    Row(Modifier.fillMaxSize(), Arrangement.spacedBy(8.dp)) {
+        FaderColumn(strips.first(), Modifier.width(width))
+        LazyRow(Modifier.weight(1f).fillMaxHeight(), scroll, horizontalArrangement = Arrangement.spacedBy(8.dp), flingBehavior = rememberSnapFlingBehavior(scroll, SnapPosition.Start)) {
+            items(strips.drop(1), Strip::key) { FaderColumn(it, Modifier.width(width).animateItem()) }
+        }
+    }
 }
 
 @Composable
@@ -161,52 +177,36 @@ fun MixerWidget(colour: Boolean) {
     val sound by slate.link.topics.sound.value.collectAsStateWithLifecycle()
     val peaks = slate.link.topics.peaks.value.collectAsStateWithLifecycle()
     val open = LocalOpenSheet.current
-    var first by remember { mutableIntStateOf(0) }
     val known = sound ?: return Card { Hint("Waiting for the PC") }
-    Card {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            val room = (maxWidth / 92.dp).toInt().coerceAtLeast(3)
-            val sides = listOfNotNull(known.output?.let { "output" to it }, known.input?.let { "input" to it }.takeIf { room > 3 })
-            val fits = room - sides.size
-            val paged = known.apps.size > fits
-            val start = if (first < known.apps.size) first else 0
-            Row(Modifier.fillMaxSize(), Arrangement.spacedBy(8.dp)) {
-                sides.forEach { (side, level) ->
-                    FaderColumn(
-                        name = if (side == "output") "Volume" else "Microphone",
-                        volume = level.volume,
-                        muted = level.muted,
-                        modifier = Modifier.weight(1f),
-                        muteIcon = if (side == "output") "volumeMute" else "mic",
-                        peak = { if (side == "output") peaks.value?.output ?: 0 else 0 },
-                        onMute = { slate.act("audio.mute") { put("side", side); put("value", !level.muted) } },
-                        onVolume = { slate.act("audio.volume") { put("side", side); put("value", it) } },
-                    ) {
-                        GlyphButton(if (side == "output") "speaker" else "mic", "Choose the $side device", size = 40.dp) { open(Sheet.Devices(side)) }
-                    }
-                }
-                known.apps.drop(start).take(if (paged) fits - 1 else fits).forEach { app ->
-                    FaderColumn(
-                        name = app.name,
-                        volume = app.volume,
-                        muted = app.muted,
-                        modifier = Modifier.weight(1f),
-                        peak = { peaks.value?.apps?.get(app.name) ?: 0 },
-                        onMute = { slate.act("audio.mute") { put("app", app.name); put("value", !app.muted) } },
-                        onVolume = { slate.act("audio.volume") { put("app", app.name); put("value", it) } },
-                    ) {
-                        Box(Modifier.size(40.dp), Alignment.Center) {
-                            val plain = @Composable { Glyph("volumeUp") }
-                            if (app.icon) AppIcon("program", app.name, Modifier.size(28.dp), colour, plain) else plain()
-                        }
-                    }
-                }
-                if (paged) Box(Modifier.weight(1f).fillMaxHeight(), Alignment.Center) {
-                    GlyphButton("more", "Show more apps", size = 56.dp) { first = if (start + fits - 1 < known.apps.size) start + fits - 1 else 0 }
-                }
-            }
+    val sides = listOfNotNull(known.output?.let { "output" to it }, known.input?.let { "input" to it }).map { (side, level) ->
+        Strip(
+            key = "side $side",
+            name = if (side == "output") "Volume" else "Microphone",
+            volume = level.volume,
+            muted = level.muted,
+            muteIcon = if (side == "output") "volumeMute" else "mic",
+            peak = { if (side == "output") peaks.value?.output ?: 0 else 0 },
+            onMute = { slate.act("audio.mute") { put("side", side) } },
+            onVolume = { slate.act("audio.volume") { put("side", side); put("value", it) } },
+        ) {
+            GlyphButton(if (side == "output") "speaker" else "mic", "Choose the $side device", size = 40.dp) { open(Sheet.Devices(side)) }
         }
     }
+    val apps = known.apps.map { app ->
+        Strip(
+            key = app.name,
+            name = app.name,
+            volume = app.volume,
+            muted = app.muted,
+            peak = { peaks.value?.apps?.get(app.name) ?: 0 },
+            onMute = { slate.act("audio.mute") { put("app", app.name) } },
+            onVolume = { slate.act("audio.volume") { put("app", app.name); put("value", it) } },
+        ) {
+            val plain = @Composable { Glyph("volumeUp") }
+            if (app.icon) AppIcon("program", app.name, Modifier.size(28.dp), colour, plain) else plain()
+        }
+    }
+    Card { if (sides.isEmpty() && apps.isEmpty()) Hint("The PC has no sound device") else Faders(sides + apps) }
 }
 
 private fun channelIcon(id: String) = when (id) {
@@ -226,20 +226,18 @@ fun SonarWidget() {
     Card {
         if (known == null) return@Card Hint("Waiting for the PC")
         if (!known.running) return@Card Hint("Sonar is not running on the PC")
-        Row(Modifier.fillMaxSize(), Arrangement.spacedBy(8.dp)) {
-            known.channels.forEach { channel ->
-                FaderColumn(
-                    name = channel.name,
-                    volume = channel.volume.roundToInt(),
-                    muted = channel.muted,
-                    modifier = Modifier.weight(1f),
-                    detail = channel.preset.orEmpty(),
-                    muteIcon = if (channel.id == "mic") "mic" else "volumeMute",
-                    onMute = { slate.act("sonar.mute") { put("channel", channel.id); put("value", !channel.muted) } },
-                    onVolume = { slate.act("sonar.volume") { put("channel", channel.id); put("value", it) } },
-                ) { Box(Modifier.size(40.dp), Alignment.Center) { Glyph(channelIcon(channel.id)) } }
-            }
-        }
+        Faders(known.channels.map { channel ->
+            Strip(
+                key = channel.id,
+                name = channel.name,
+                volume = channel.volume.roundToInt(),
+                muted = channel.muted,
+                detail = channel.preset.orEmpty(),
+                muteIcon = if (channel.id == "mic") "mic" else "volumeMute",
+                onMute = { slate.act("sonar.mute") { put("channel", channel.id) } },
+                onVolume = { slate.act("sonar.volume") { put("channel", channel.id); put("value", it) } },
+            ) { Glyph(channelIcon(channel.id)) }
+        })
     }
 }
 

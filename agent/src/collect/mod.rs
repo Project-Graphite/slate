@@ -1,6 +1,8 @@
 pub mod agents;
 pub mod audio;
 pub mod batteries;
+pub mod calendar;
+pub mod lattice;
 pub mod media;
 pub mod processes;
 pub mod quotas;
@@ -11,6 +13,7 @@ pub mod weather;
 use crate::actions::Actions;
 use crate::config::Config;
 use crate::hub::Hub;
+use crate::local::{BEACON, LATTICE};
 use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
@@ -55,10 +58,21 @@ pub fn start(hub: &Arc<Hub>, config: &Arc<Config>, actions: &Arc<Actions>) {
             })
         }),
     );
-    spawn("agents", Box::new(|hub| agents::run(&hub)));
+    spawn(
+        "agents",
+        Box::new(|hub| BEACON.run(&hub, "agents", agents::reduce)),
+    );
+    spawn(
+        "lattice",
+        Box::new(|hub| LATTICE.run(&hub, "lattice", lattice::reduce)),
+    );
     spawn(
         "quotas",
         Box::new(|hub| hub.collect("quotas", Duration::from_secs(30), quotas::read)),
+    );
+    spawn(
+        "calendar",
+        Box::new(|hub| hub.collect("calendar", Duration::from_secs(300), calendar::read)),
     );
     let sonar = actions.sonar.clone();
     spawn(

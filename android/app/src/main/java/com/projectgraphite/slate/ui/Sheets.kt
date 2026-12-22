@@ -37,6 +37,8 @@ sealed interface Sheet {
     data object Settings : Sheet
     data object AddTile : Sheet
     data object Places : Sheet
+    data object NewSession : Sheet
+    data class Session(val id: String) : Sheet
     data class Devices(val side: String) : Sheet
     data class PageName(val page: String) : Sheet
     data class TileSettings(val tile: String) : Sheet

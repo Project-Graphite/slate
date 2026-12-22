@@ -1,12 +1,18 @@
 use serde_json::{Value, json};
+use std::collections::HashMap;
 use std::ffi::{CStr, c_char, c_int, c_uint, c_void};
 use std::time::Instant;
-use windows::Win32::Foundation::{FILETIME, HMODULE};
+use windows::Win32::Foundation::{CloseHandle, FILETIME, HMODULE};
 use windows::Win32::NetworkManagement::IpHelper::{
     FreeMibTable, GetIfTable2, IF_TYPE_SOFTWARE_LOOPBACK, MIB_IF_TABLE2,
 };
 use windows::Win32::NetworkManagement::Ndis::IfOperStatusUp;
-use windows::Win32::Storage::FileSystem::{GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives};
+use windows::Win32::Storage::FileSystem::{
+    CreateFileW, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE, GetDiskFreeSpaceExW,
+    GetDriveTypeW, GetLogicalDrives, OPEN_EXISTING,
+};
+use windows::Win32::System::IO::DeviceIoControl;
+use windows::Win32::System::Ioctl::{DISK_PERFORMANCE, IOCTL_DISK_PERFORMANCE};
 use windows::Win32::System::LibraryLoader::{
     GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW,
 };
@@ -110,6 +116,7 @@ pub struct Meter {
     gpu: Option<Gpu>,
     cpu: Option<(u64, u64)>,
     net: Option<(Instant, u64, u64)>,
+    disks: HashMap<String, DISK_PERFORMANCE>,
 }
 
 impl Meter {
@@ -118,6 +125,7 @@ impl Meter {
             gpu: Gpu::open(),
             cpu: None,
             net: None,
+            disks: HashMap::new(),
         }
     }
 
@@ -137,6 +145,7 @@ impl Meter {
             "gpu": self.gpu.as_ref().map(Gpu::read),
             "down": down,
             "up": up,
+            "disks": self.disks(),
             "uptime": unsafe { GetTickCount64() } / 60_000,
         })
     }
@@ -153,6 +162,28 @@ impl Meter {
         let total = now.1.checked_sub(before.1).filter(|total| *total > 0)?;
         let busy = total.saturating_sub(now.0 - before.0);
         Some(tenth(busy as f64 * 100. / total as f64))
+    }
+
+    fn disks(&mut self) -> Vec<Value> {
+        fixed_drives()
+            .filter_map(|name| {
+                let now = activity(&name)?;
+                let before = self.disks.insert(name.clone(), now)?;
+                let time = (now.QueryTime - before.QueryTime) as f64;
+                let rate = |now: i64, before: i64| {
+                    ((now - before) as f64 / (time / 1e7)) as u64 / 1_000 * 1_000
+                };
+                (time > 1e6).then(|| {
+                    let idle = (now.IdleTime - before.IdleTime) as f64 / time;
+                    json!({
+                        "name": name,
+                        "read": rate(now.BytesRead, before.BytesRead),
+                        "write": rate(now.BytesWritten, before.BytesWritten),
+                        "busy": tenth(((1. - idle) * 100.).clamp(0., 100.)),
+                    })
+                })
+            })
+            .collect()
     }
 
     fn network(&mut self) -> (Option<u64>, Option<u64>) {
@@ -193,20 +224,48 @@ fn traffic() -> Option<(u64, u64)> {
     }
 }
 
-pub fn drives() -> Value {
+fn fixed_drives() -> impl Iterator<Item = String> {
     let present = unsafe { GetLogicalDrives() };
     (0..26u8)
-        .filter(|index| present & (1 << index) != 0)
-        .filter_map(|index| {
-            let name = format!("{}:", char::from(b'A' + index));
+        .filter(move |index| present & (1 << index) != 0)
+        .map(|index| format!("{}:", char::from(b'A' + index)))
+        .filter(|name| unsafe { GetDriveTypeW(&HSTRING::from(format!("{name}\\"))) == DRIVE_FIXED })
+}
+
+fn activity(drive: &str) -> Option<DISK_PERFORMANCE> {
+    unsafe {
+        let volume = CreateFileW(
+            &HSTRING::from(format!(r"\\.\{drive}")),
+            0,
+            FILE_SHARE_READ | FILE_SHARE_WRITE,
+            None,
+            OPEN_EXISTING,
+            FILE_FLAGS_AND_ATTRIBUTES(0),
+            None,
+        )
+        .ok()?;
+        let mut counters = DISK_PERFORMANCE::default();
+        let asked = DeviceIoControl(
+            volume,
+            IOCTL_DISK_PERFORMANCE,
+            None,
+            0,
+            Some((&raw mut counters).cast()),
+            size_of::<DISK_PERFORMANCE>() as u32,
+            Some(&mut 0),
+            None,
+        );
+        let _ = CloseHandle(volume);
+        asked.ok().map(|()| counters)
+    }
+}
+
+pub fn drives() -> Value {
+    fixed_drives()
+        .filter_map(|name| {
             let root = HSTRING::from(format!("{name}\\"));
             let (mut free, mut total) = (0, 0);
-            unsafe {
-                if GetDriveTypeW(&root) != DRIVE_FIXED {
-                    return None;
-                }
-                GetDiskFreeSpaceExW(&root, None, Some(&mut total), Some(&mut free)).ok()?;
-            }
+            unsafe { GetDiskFreeSpaceExW(&root, None, Some(&mut total), Some(&mut free)) }.ok()?;
             Some(json!({"name": name, "used": gigabytes(total - free).round(), "total": gigabytes(total).round()}))
         })
         .collect()
@@ -237,6 +296,13 @@ mod tests {
         assert!((0. ..=100.).contains(&stats["cpu"].as_f64().unwrap()));
         assert!(stats["used"].as_f64().unwrap() < stats["total"].as_f64().unwrap());
         assert!(stats["down"].is_u64());
+        let disks = stats["disks"].as_array().unwrap();
+        assert!(!disks.is_empty());
+        assert!(
+            disks
+                .iter()
+                .all(|disk| (0. ..=100.).contains(&disk["busy"].as_f64().unwrap()))
+        );
         assert!(!drives().as_array().unwrap().is_empty());
     }
 }

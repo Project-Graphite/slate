@@ -15,7 +15,15 @@ if ($running) {
 }
 
 New-Item -ItemType Directory -Force $folder | Out-Null
-Copy-Item (Join-Path $root 'agent\target\release\Slate.exe') $target -Force
+for ($try = 1; ; $try++) {
+    try {
+        Copy-Item (Join-Path $root 'agent\target\release\Slate.exe') $target -Force -ErrorAction Stop
+        break
+    } catch [System.IO.IOException] {
+        if ($try -eq 20) { throw }
+        Start-Sleep -Milliseconds 250
+    }
+}
 
 $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Programs')) 'Slate.lnk'))
 $shortcut.TargetPath = $target

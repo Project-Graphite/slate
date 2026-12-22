@@ -13,7 +13,8 @@ fun newId(): String = UUID.randomUUID().toString().take(8)
 enum class Kind(val title: String, val about: String, val width: Int, val height: Int, val minWidth: Int, val minHeight: Int) {
     CLOCK("Clock", "Time and date", 4, 3, 2, 1),
     WORLD_CLOCK("World clock", "Other cities at a glance", 4, 3, 2, 2),
-    CALENDAR("Calendar", "This month", 4, 4, 3, 3),
+    CALENDAR("Month", "This month, with a dot on busy days", 4, 4, 3, 3),
+    AGENDA("Agenda", "Events and tasks from Google Calendar and Strata", 4, 6, 3, 2),
     TIMER("Timer", "Countdown for focus or breaks", 3, 4, 2, 2),
     NOTE("Note", "Text kept on this tablet", 4, 4, 2, 2),
     WEATHER("Weather", "Now, the next hours and five days", 4, 4, 2, 2),
@@ -21,26 +22,29 @@ enum class Kind(val title: String, val about: String, val width: Int, val height
     STAT("Reading", "One number from the PC", 2, 2, 2, 1),
     GRAPH("Graph", "One reading over the last minutes", 4, 3, 2, 2),
     PROCESSES("Processes", "What uses the PC, with a way to end it", 5, 6, 3, 3),
-    DRIVES("Drives", "How full each drive is", 4, 3, 2, 2),
+    DRIVES("Disks", "Space and activity of each disk", 4, 3, 2, 2),
     MIXER("Windows mixer", "A fader for every app", 8, 6, 3, 3),
     SONAR("Sonar mixer", "SteelSeries Sonar's six channels", 7, 6, 4, 3),
     ROUTING("Sonar routing", "Output, microphone and voice preset", 5, 6, 3, 3),
     KEYS("Keys", "Apps, hotkeys, links and actions", 6, 4, 1, 1),
     BATTERIES("Batteries", "Every wireless device, lowest first", 3, 4, 2, 2),
-    AGENTS("Agents", "Coding agents, with approvals", 8, 8, 4, 3),
-    LIMITS("Plan limits", "Claude and Codex usage", 4, 4, 2, 2),
+    AGENTS("Agents", "Approvals and every Claude Code, Codex and Antigravity session", 8, 8, 4, 3),
+    LIMITS("Plan limits", "How much of each plan is used", 4, 4, 2, 2),
+    TOKENS("Tokens", "What each agent and model used in 30 days", 4, 4, 3, 3),
 }
 
+@Serializable
 enum class Reading(val title: String) {
-    CPU("Processor"),
-    GPU("Graphics"),
-    GPU_TEMP("Graphics temperature"),
-    GPU_POWER("Graphics power"),
-    VRAM("Graphics memory"),
+    CPU("CPU"),
+    GPU("GPU"),
+    GPU_TEMP("GPU temperature"),
+    GPU_POWER("GPU power"),
+    VRAM("VRAM"),
     RAM("Memory"),
-    DOWN("Download"),
+    DISK("Disk"),
+    @SerialName("DOWN") NETWORK("Network"),
     UP("Upload"),
-    UPTIME("PC uptime"),
+    UPTIME("Uptime"),
 }
 
 @Serializable
@@ -111,6 +115,8 @@ data class Preferences(
     val pace: Pace = Pace.AUTO,
     val awake: Awake = Awake.CHARGING,
     val dimAfter: Int = 5,
+    val dimTo: Int = 8,
+    val aod: Boolean = true,
     val sleepWithPc: Boolean = false,
     val lowBattery: Int = 20,
     val colour: Boolean = false,

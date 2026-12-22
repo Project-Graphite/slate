@@ -4,11 +4,13 @@ import com.projectgraphite.slate.board.COLUMNS
 import com.projectgraphite.slate.board.Kind
 import com.projectgraphite.slate.board.Page
 import com.projectgraphite.slate.board.ROWS
+import com.projectgraphite.slate.board.Reading
 import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.board.arrange
 import com.projectgraphite.slate.board.decodeBoard
 import com.projectgraphite.slate.board.defaultBoard
 import com.projectgraphite.slate.board.encodeBoard
+import com.projectgraphite.slate.board.glance
 import com.projectgraphite.slate.board.plan
 import com.projectgraphite.slate.link.Topics
 import com.projectgraphite.slate.widgets.columnsFor
@@ -30,6 +32,12 @@ class BoardTest {
 
     @Test
     fun aBoardSurvivesBeingSaved() = defaultBoard().let { assertEquals(it, decodeBoard(encodeBoard(it))) }
+
+    @Test
+    fun aSavedDownloadTileIsNowTheNetworkOne() {
+        val saved = """{"pages":[{"id":"p","name":"Home","tiles":[{"id":"t","kind":"STAT","x":0,"y":0,"reading":"DOWN"}]}]}"""
+        assertEquals(Reading.NETWORK, decodeBoard(saved).pages.single().tiles.single().reading)
+    }
 
     @Test
     fun aTileDroppedOnAnotherTradesPlaces() {
@@ -72,6 +80,13 @@ class BoardTest {
         assertEquals(setOf("pc", "batteries"), topics.plan(listOf(left), slow = false).keys)
         val deck = defaultBoard().pages.first { it.name == "Deck" }.tiles
         assertEquals(setOf("pc", "batteries", "audio", "sonar", "media"), topics.plan(deck, slow = false).keys)
+    }
+
+    @Test
+    fun theAlwaysOnDisplayAsksForLessThanAnyPage() {
+        val glance = Topics().glance()
+        assertEquals(setOf("pc", "media", "agents", "batteries", "weather", "calendar"), glance.keys)
+        assertTrue(glance.values.all { it >= 3_000 })
     }
 
     @Test

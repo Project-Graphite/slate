@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -28,6 +29,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -40,6 +42,7 @@ import com.projectgraphite.slate.Power
 import com.projectgraphite.slate.board.Reading
 import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.link.Battery
+import com.projectgraphite.slate.link.Disk
 import com.projectgraphite.slate.link.LimitWindow
 import com.projectgraphite.slate.link.PcProcess
 import com.projectgraphite.slate.link.Stats
@@ -61,7 +64,7 @@ import java.time.OffsetDateTime
 import java.util.Locale
 import kotlin.math.roundToInt
 
-data class Shown(val value: String, val unit: String, val level: Double, val top: Double?, val detail: String = "")
+data class Shown(val value: String, val unit: String, val level: Double, val top: Double?, val detail: String = "", val second: Double? = null)
 
 fun Stats.shown(reading: Reading): Shown? = when (reading) {
     Reading.CPU -> cpu?.let { Shown("${it.roundToInt()}", "%", it, 100.0) }
@@ -70,18 +73,26 @@ fun Stats.shown(reading: Reading): Shown? = when (reading) {
     Reading.GPU_POWER -> gpu?.watts?.let { Shown("$it", "W", it.toDouble(), null, gpu.name) }
     Reading.VRAM -> share(gpu?.used, gpu?.total)
     Reading.RAM -> share(used, total)
-    Reading.DOWN -> down?.let(::speed)
+    Reading.DISK -> disks.takeIf { it.isNotEmpty() }?.let { all ->
+        val busy = all.maxOf(Disk::busy)
+        Shown("${busy.roundToInt()}", "%", busy, 100.0, traffic(all.sumOf(Disk::read), all.sumOf(Disk::write)))
+    }
+    Reading.NETWORK -> down?.let { speed(it).copy(detail = "Up ${speed(up ?: 0).text}", second = up?.toDouble()) }
     Reading.UP -> up?.let(::speed)
     Reading.UPTIME -> Shown(if (uptime < 1_440) "${uptime / 60}:${"%02d".format(Locale.ROOT, uptime % 60)}" else "${uptime / 1_440}", if (uptime < 1_440) "h" else "days", uptime.toDouble(), null)
 }
 
-private fun share(used: Double?, total: Double?) = if (used == null || total == null) null else Shown("%.1f".format(Locale.ROOT, used), "GB", used, total, "of ${total.roundToInt()} GB")
+private fun share(used: Double?, total: Double?) = if (used == null || total == null) null else Shown("%.1f".format(Locale.ROOT, used), "GB", used, total, "${total.roundToInt()} GB total")
 
-fun speed(bytes: Long): Shown {
-    val (divisor, unit) = if (bytes < 1_000_000) 1e3 to "KB/s" else 1e6 to "MB/s"
+fun speed(bytes: Long, scale: Long = bytes): Shown {
+    val (divisor, unit) = if (scale < 1_000_000) 1e3 to "KB/s" else 1e6 to "MB/s"
     val value = bytes / divisor
     return Shown(if (value < 10 && unit == "MB/s") "%.1f".format(Locale.ROOT, value) else "${value.roundToInt()}", unit, bytes.toDouble(), null)
 }
+
+val Shown.text get() = "$value $unit"
+
+private fun traffic(read: Long, write: Long) = if (read + write == 0L) "Idle" else "Read ${speed(read, maxOf(read, write)).value}, write ${speed(write, maxOf(read, write)).text}"
 
 @Composable
 fun StatWidget(tile: Tile) {
@@ -90,6 +101,7 @@ fun StatWidget(tile: Tile) {
     Card(title = tile.reading.title) {
         Column(Modifier.fillMaxSize(), Arrangement.spacedBy(8.dp)) {
             Figure(shown?.value ?: "–", Modifier.weight(1f).fillMaxWidth(), shown?.unit.orEmpty(), 72.dp)
+            if (tile.h > 1 && !shown?.detail.isNullOrEmpty()) Line(shown.detail, style = Type.small, color = LocalPalette.current.muted)
             if (shown?.top != null) Bar((shown.level / shown.top).toFloat(), Modifier.fillMaxWidth().height(4.dp))
         }
     }
@@ -101,31 +113,35 @@ fun GraphWidget(tile: Tile) {
     val history by LocalSlate.current.history.collectAsStateWithLifecycle()
     val points = history.mapNotNull { sample -> sample.stats.shown(tile.reading)?.let { sample.at to it } }
     val latest = points.lastOrNull()?.second
-    val top = latest?.top ?: (points.maxOfOrNull { it.second.level }?.times(1.15)?.coerceAtLeast(if (tile.reading == Reading.GPU_POWER) 100.0 else 1e6) ?: 1.0)
+    val top = latest?.top ?: (points.maxOfOrNull { (_, shown) -> maxOf(shown.level, shown.second ?: 0.0) }?.times(1.15)?.coerceAtLeast(if (tile.reading == Reading.GPU_POWER) 100.0 else 1e6) ?: 1.0)
     Card {
         Column(Modifier.fillMaxSize(), Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-                Line(tile.reading.title, Modifier.weight(1f).alignByBaseline(), Type.label, palette.muted)
-                if (latest != null) Line("${latest.value} ${latest.unit}", Modifier.alignByBaseline(), Type.headline)
+                Line(tile.reading.title, Modifier.alignByBaseline(), Type.label)
+                Line(latest?.detail.orEmpty(), Modifier.weight(1f).alignByBaseline(), Type.small, palette.muted)
+                if (latest != null) Line(latest.text, Modifier.alignByBaseline(), Type.headline)
             }
             Spacer(
                 Modifier.weight(1f).fillMaxWidth().drawBehind {
                     listOf(0f, 0.5f, 1f).forEach { drawLine(palette.outline, Offset(0f, size.height * it), Offset(size.width, size.height * it), 1.dp.toPx()) }
                     val now = SystemClock.elapsedRealtime()
-                    val line = Path()
-                    var before: Long? = null
-                    points.forEach { (at, shown) ->
-                        val x = size.width * (1 - (now - at).toFloat() / HISTORY_MILLIS)
-                        val y = size.height * (1 - (shown.level / top).toFloat().coerceIn(0f, 1f))
-                        if (before.let { it == null || at - it > 8_000 }) line.moveTo(x, y) else line.lineTo(x, y)
-                        before = at
+                    listOf<Pair<Color, (Shown) -> Double?>>(palette.faint to { it.second }, palette.ink to { it.level }).forEach { (color, level) ->
+                        val line = Path()
+                        var before: Long? = null
+                        points.forEach { (at, shown) ->
+                            val height = level(shown) ?: return@forEach
+                            val x = size.width * (1 - (now - at).toFloat() / HISTORY_MILLIS)
+                            val y = size.height * (1 - (height / top).toFloat().coerceIn(0f, 1f))
+                            if (before.let { it == null || at - it > 8_000 }) line.moveTo(x, y) else line.lineTo(x, y)
+                            before = at
+                        }
+                        drawPath(line, color, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
                     }
-                    drawPath(line, palette.ink, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
                 },
             )
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                 Line("3 min ago", style = Type.small, color = palette.muted)
-                Line("Top ${if (latest?.top != null) "${top.roundToInt()} ${latest.unit}" else if (tile.reading == Reading.GPU_POWER) "${top.roundToInt()} W" else speed(top.toLong()).run { "$value $unit" }}", style = Type.small, color = palette.muted)
+                Line("Top ${if (latest?.top != null) "${top.roundToInt()} ${latest.unit}" else if (tile.reading == Reading.GPU_POWER) "${top.roundToInt()} W" else speed(top.toLong()).text}", style = Type.small, color = palette.muted)
                 Line("Now", style = Type.small, color = palette.muted)
             }
         }
@@ -144,7 +160,7 @@ fun ProcessesWidget() {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Line("Processes", Modifier.weight(1f), Type.label, palette.muted)
                 Line(
-                    if (byMemory) "By memory" else "By processor",
+                    if (byMemory) "By memory" else "By CPU",
                     Modifier.clip(ControlShape).clickable { byMemory = !byMemory }.padding(horizontal = 12.dp, vertical = 12.dp),
                     Type.label,
                 )
@@ -175,7 +191,7 @@ private fun ProcessRow(process: PcProcess, open: Boolean, onOpen: () -> Unit, on
     Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         Line(if (process.count > 1) "$name (${process.count})" else name, Modifier.weight(1f))
         Line("%.1f%%".format(Locale.ROOT, process.cpu), style = Type.label)
-        Line(if (process.mb < 1_024) "${process.mb} MB" else "%.1f GB".format(Locale.ROOT, process.mb / 1_024.0), Modifier.width(66.dp), Type.small, palette.muted)
+        Line(if (process.mb < 1_024) "${process.mb} MB" else "%.1f GB".format(Locale.ROOT, process.mb / 1_024.0), Modifier.width(66.dp).wrapContentWidth(Alignment.End), Type.small, palette.muted)
     }
     if (open) {
         if (process.safe) HoldButton("Hold to end $name", Modifier.fillMaxWidth().padding(bottom = 8.dp), "close", onEnd)
@@ -185,15 +201,17 @@ private fun ProcessRow(process: PcProcess, open: Boolean, onOpen: () -> Unit, on
 
 @Composable
 fun DrivesWidget() {
-    val drives by LocalSlate.current.link.topics.drives.value.collectAsStateWithLifecycle()
-    Card(title = "Drives") {
+    val topics = LocalSlate.current.link.topics
+    val drives by topics.drives.value.collectAsStateWithLifecycle()
+    val stats by topics.stats.value.collectAsStateWithLifecycle()
+    Card(title = "Disks") {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val columns = if (maxWidth > 320.dp) 2 else 1
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
                 drives.orEmpty().chunked(columns).forEach { row ->
                     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(20.dp)) {
                         row.forEach { drive ->
-                            Meter(drive.name, "${(drive.total - drive.used).roundToInt()} GB free", (drive.used / drive.total).toFloat(), drive.used / drive.total > 0.9, Modifier.weight(1f))
+                            Meter(drive.name, "${(drive.total - drive.used).roundToInt()} GB free", (drive.used / drive.total).toFloat(), drive.used / drive.total > 0.9, stats?.disks?.firstOrNull { it.name == drive.name }?.let { traffic(it.read, it.write) }.orEmpty(), Modifier.weight(1f))
                         }
                         if (row.size < columns) Spacer(Modifier.weight(1f))
                     }
@@ -204,13 +222,14 @@ fun DrivesWidget() {
 }
 
 @Composable
-private fun Meter(name: String, detail: String, fraction: Float, warn: Boolean, modifier: Modifier) = Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+private fun Meter(name: String, detail: String, fraction: Float, warn: Boolean, note: String, modifier: Modifier) = Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
     val palette = LocalPalette.current
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
         Line(name, Modifier.weight(1f).alignByBaseline(), Type.label)
         Line(detail, Modifier.alignByBaseline(), Type.small, if (warn) palette.danger else palette.muted)
     }
     Bar(fraction, Modifier.fillMaxWidth().height(4.dp), if (warn) palette.danger else palette.ink)
+    if (note.isNotEmpty()) Line(note, style = Type.small, color = palette.muted)
 }
 
 fun batteryIcon(kind: String) = when (kind) {
@@ -263,7 +282,10 @@ fun ago(millis: Long): String {
 @Composable
 fun LimitsWidget() {
     val palette = LocalPalette.current
-    val plans by LocalSlate.current.link.topics.plans.value.collectAsStateWithLifecycle()
+    val topics = LocalSlate.current.link.topics
+    val own by topics.plans.value.collectAsStateWithLifecycle()
+    val lattice by topics.lattice.value.collectAsStateWithLifecycle()
+    val plans = lattice?.limits?.takeIf { it.isNotEmpty() } ?: own
     val now = rememberTick(60_000)
     Card(title = "Plan limits") {
         if (plans?.isEmpty() == true) Hint("No Claude or Codex usage was found on the PC")

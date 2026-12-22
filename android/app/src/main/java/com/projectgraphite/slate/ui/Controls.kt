@@ -1,8 +1,13 @@
 package com.projectgraphite.slate.ui
 
 import android.view.HapticFeedbackConstants
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -18,6 +23,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -63,12 +69,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 val CardShape = RoundedCornerShape(16.dp)
 val ControlShape = RoundedCornerShape(12.dp)
 private const val HOLD_MILLIS = 650
+private val GRIP = 26.dp
 
 @Composable
 fun Glyph(name: String, modifier: Modifier = Modifier, tint: Color = LocalContentColor.current, size: Dp = 22.dp, description: String? = null) =
@@ -96,13 +104,15 @@ fun Hint(text: String, modifier: Modifier = Modifier) = Box(modifier.fillMaxSize
 fun GlyphButton(icon: String, description: String, modifier: Modifier = Modifier, size: Dp = 48.dp, glyph: Dp = 22.dp, enabled: Boolean = true, active: Boolean = false, onClick: () -> Unit) {
     val palette = LocalPalette.current
     val press = rememberPress(onClick)
+    val back by animateColorAsState(if (active) palette.ink else palette.ink.copy(alpha = 0f), tween(150))
+    val tint by animateColorAsState(if (active) palette.onInk else if (enabled) palette.ink else palette.faint, tween(150))
     Box(
         modifier.size(size).clip(ControlShape)
-            .background(if (active) palette.ink else Color.Transparent)
+            .background(back)
             .clickable(enabled = enabled, role = Role.Button, onClickLabel = description, onClick = press),
         Alignment.Center,
     ) {
-        Glyph(icon, tint = if (active) palette.onInk else if (enabled) palette.ink else palette.faint, size = glyph, description = description)
+        Glyph(icon, tint = tint, size = glyph, description = description)
     }
 }
 
@@ -186,13 +196,18 @@ fun Fader(value: Int, muted: Boolean, name: String, modifier: Modifier = Modifie
     val palette = LocalPalette.current
     val send by rememberUpdatedState(onChange)
     val latest by rememberUpdatedState(value)
+    val loudness by rememberUpdatedState(peak)
     var held by remember { mutableStateOf(false) }
+    var moved by remember { mutableStateOf(false) }
     var level by remember { mutableFloatStateOf(value.toFloat()) }
+    val loud = remember { Animatable(0f) }
+    val grip by animateFloatAsState(if (held) 1f else 0f, spring(stiffness = Spring.StiffnessMedium))
+    val ink by animateColorAsState(if (muted) palette.faint else palette.ink, tween(150))
     LaunchedEffect(value, held) {
-        if (!held) {
-            if (level.roundToInt() != value) delay(700)
-            level = latest.toFloat()
-        }
+        if (held) return@LaunchedEffect
+        if (moved) delay(700)
+        moved = false
+        animate(level, value.toFloat(), animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) { now, _ -> level = now }
     }
     LaunchedEffect(Unit) {
         snapshotFlow { if (held) level.roundToInt() else null }.collect { wanted ->
@@ -202,43 +217,48 @@ fun Fader(value: Int, muted: Boolean, name: String, modifier: Modifier = Modifie
             }
         }
     }
-    Box(
-        modifier
-            .semantics {
-                contentDescription = name
-                progressBarRangeInfo = ProgressBarRangeInfo(value.toFloat(), 0f..100f)
-                setProgress { send(it.roundToInt().coerceIn(0, 100)); true }
-            }
-            .pointerInput(Unit) {
-                detectVerticalDragGestures(
-                    onDragStart = { held = true },
-                    onDragEnd = { send(level.roundToInt()); held = false },
-                    onDragCancel = { held = false },
-                ) { change, amount ->
-                    change.consume()
-                    level = (level - amount * 100f / size.height).coerceIn(0f, 100f)
+    LaunchedEffect(Unit) { snapshotFlow { loudness() }.collectLatest { loud.animateTo(it.toFloat(), tween(80, easing = LinearEasing)) } }
+    Column(modifier, Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+        Box(
+            Modifier.weight(1f).fillMaxWidth()
+                .semantics {
+                    contentDescription = name
+                    progressBarRangeInfo = ProgressBarRangeInfo(value.toFloat(), 0f..100f)
+                    setProgress { send(it.roundToInt().coerceIn(0, 100)); true }
                 }
-            }
-            .drawBehind {
-                val track = 4.dp.toPx()
-                val cap = Size(minOf(size.width, 52.dp.toPx()), 26.dp.toPx())
-                val top = cap.height / 2
-                val length = size.height - cap.height
-                val x = size.width / 2
-                val y = top + length * (1 - level / 100f)
-                val ink = if (muted) palette.faint else palette.ink
-                drawRoundRect(palette.outline, Offset(x - track / 2, top), Size(track, length), CornerRadius(track / 2))
-                drawRoundRect(ink, Offset(x - track / 2, y), Size(track, top + length - y), CornerRadius(track / 2))
-                val loud = if (muted) 0 else peak()
-                if (loud > 0) {
-                    val height = length * loud / 100f
-                    drawRoundRect(palette.muted, Offset(x + 14.dp.toPx(), top + length - height), Size(track, height), CornerRadius(track / 2))
+                .pointerInput(Unit) {
+                    detectVerticalDragGestures(
+                        onDragStart = { held = true; moved = true },
+                        onDragEnd = { send(level.roundToInt()); held = false },
+                        onDragCancel = { held = false },
+                    ) { change, amount ->
+                        change.consume()
+                        level = (level - amount * 100f / (size.height - GRIP.toPx())).coerceIn(0f, 100f)
+                    }
                 }
-                drawRoundRect(ink, Offset(x - cap.width / 2, y - cap.height / 2), cap, CornerRadius(8.dp.toPx()))
-                drawRoundRect(palette.surface, Offset(x - cap.width * 0.28f, y - 1.dp.toPx()), Size(cap.width * 0.56f, 2.dp.toPx()), CornerRadius(1.dp.toPx()))
-            },
-    )
+                .drawBehind {
+                    val track = (4 + 4 * grip).dp.toPx()
+                    val cap = Size(minOf(size.width, (52 + 8 * grip).dp.toPx()), GRIP.toPx())
+                    val top = cap.height / 2
+                    val length = size.height - cap.height
+                    val x = size.width / 2
+                    val y = top + length * (1 - level / 100f)
+                    drawRoundRect(palette.outline, Offset(x - track / 2, top), Size(track, length), CornerRadius(track / 2))
+                    drawRoundRect(ink, Offset(x - track / 2, y), Size(track, top + length - y), CornerRadius(track / 2))
+                    if (loud.value > 0 && !muted) {
+                        val height = length * loud.value / 100f
+                        drawRoundRect(palette.muted, Offset(x + 14.dp.toPx(), top + length - height), Size(4.dp.toPx(), height), CornerRadius(2.dp.toPx()))
+                    }
+                    drawRoundRect(ink, Offset(x - cap.width / 2, y - cap.height / 2), cap, CornerRadius(8.dp.toPx()))
+                    drawRoundRect(palette.surface, Offset(x - cap.width * 0.28f, y - 1.dp.toPx()), Size(cap.width * 0.56f, 2.dp.toPx()), CornerRadius(1.dp.toPx()))
+                },
+        )
+        Amount({ level }, if (muted) palette.muted else palette.ink)
+    }
 }
+
+@Composable
+private fun Amount(level: () -> Float, color: Color) = Line("${level().roundToInt()}", style = Type.strong, color = color)
 
 @Composable
 fun Bar(fraction: Float, modifier: Modifier = Modifier, color: Color = LocalPalette.current.ink) {

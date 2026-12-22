@@ -76,6 +76,8 @@ fn take(text: PWSTR) -> String {
     }
 }
 
+static KNOWN: Mutex<Value> = Mutex::new(Value::Null);
+
 pub fn list() -> Result<Value> {
     crate::collect::audio::prepare();
     unsafe {
@@ -95,23 +97,28 @@ pub fn list() -> Result<Value> {
             ));
         }
         found.sort_by_key(|(name, _)| name.to_lowercase());
-        Ok(found
+        let apps = found
             .into_iter()
             .map(|(name, id)| json!({"name": name, "id": id}))
-            .collect())
+            .collect::<Value>();
+        *KNOWN.lock().unwrap() = apps.clone();
+        Ok(apps)
     }
 }
 
 fn installed(wanted: &str) -> std::result::Result<String, String> {
-    let apps = list().map_err(|error| error.message())?;
-    let find = |key: &str| {
-        apps.as_array()?.iter().find(|app| app[key] == wanted)?["id"]
-            .as_str()
-            .map(str::to_owned)
-    };
-    find("id")
-        .or_else(|| find("name"))
+    if let Some(id) = find(&KNOWN.lock().unwrap(), wanted) {
+        return Ok(id);
+    }
+    find(&list().map_err(|error| error.message())?, wanted)
         .ok_or_else(|| format!("{wanted} is not installed on this PC"))
+}
+
+fn find(apps: &Value, wanted: &str) -> Option<String> {
+    let by = |key: &str| apps.as_array()?.iter().find(|app| app[key] == wanted);
+    by("id").or_else(|| by("name"))?["id"]
+        .as_str()
+        .map(str::to_owned)
 }
 
 pub fn open(app: &str) -> std::result::Result<(), String> {

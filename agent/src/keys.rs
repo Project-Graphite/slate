@@ -60,14 +60,24 @@ fn extended(key: VIRTUAL_KEY) -> bool {
     ) || (VK_BROWSER_BACK.0..=VK_LAUNCH_APP2.0).contains(&key.0)
 }
 
+fn layouts() -> impl Iterator<Item = HKL> {
+    let mut installed = [HKL::default(); 16];
+    unsafe {
+        let count = GetKeyboardLayoutList(Some(&mut installed)) as usize;
+        std::iter::once(GetKeyboardLayout(0)).chain(installed.into_iter().take(count))
+    }
+}
+
 fn code(name: &str) -> Option<VIRTUAL_KEY> {
     let name = name.to_ascii_lowercase();
     if let [letter] = name.as_bytes() {
         if letter.is_ascii_alphanumeric() {
             return Some(VIRTUAL_KEY(letter.to_ascii_uppercase().into()));
         }
-        let typed = unsafe { VkKeyScanW((*letter).into()) };
-        return (typed != -1).then_some(VIRTUAL_KEY(typed as u16 & 0xff));
+        return layouts()
+            .map(|layout| unsafe { VkKeyScanExW((*letter).into(), layout) })
+            .find(|typed| (0..=0xff).contains(typed))
+            .map(|typed| VIRTUAL_KEY(typed as u16));
     }
     if let Some(number) = name
         .strip_prefix('f')
@@ -123,6 +133,15 @@ mod tests {
         assert!(code("/").is_some() && code("'").is_some());
         assert_eq!(code("f25"), None);
         assert_eq!(code("hyper"), None);
+    }
+
+    #[test]
+    fn punctuation_is_found_whichever_layout_is_active() {
+        for layout in layouts() {
+            unsafe { ActivateKeyboardLayout(layout, ACTIVATE_KEYBOARD_LAYOUT_FLAGS(0)) }.unwrap();
+            assert_eq!(code("/"), Some(VK_OEM_2));
+            assert_eq!(code("'"), Some(VK_OEM_7));
+        }
     }
 
     #[test]
