@@ -48,7 +48,7 @@ class Ready(
 
 fun does(act: String, vararg with: Pair<String, JsonPrimitive>) = KeyAction.Do(act, JsonObject(with.toMap()))
 
-fun readyFor(action: KeyAction): Ready? = catalogue.firstOrNull { it.action == action } ?: (action as? KeyAction.Do)?.let { soundReady(it) ?: routineReady(it) } ?: chosenDiscordKey(action) ?: houseReady(action) ?: chosenWorkflowKey(action)
+fun readyFor(action: KeyAction): Ready? = catalogue.firstOrNull { it.action == action } ?: (action as? KeyAction.Do)?.let { soundReady(it) ?: routineReady(it) ?: studioReady(it) } ?: chosenDiscordKey(action) ?: houseReady(action) ?: chosenWorkflowKey(action)
 
 private fun musicKey(label: String, icon: String, what: String) = Ready("Music", label, icon, KeyAction.Media(what), topics = { listOf(media) })
 
@@ -148,7 +148,7 @@ fun offeredKeys(): List<Ready> {
     val off by topics.off.value.collectAsStateWithLifecycle()
     val stagehand by topics.stagehand.value.collectAsStateWithLifecycle()
     val asked by produceState(emptyList<Ready>()) { value = slate.discordChoices() + slate.houseChoices() }
-    val ready = (if (stagehand == null) catalogue - stagehandKeys else catalogue) + routineChoices() + soundChoices() + playlistKeys() + workflowKeys() + asked
+    val ready = (if (stagehand == null) catalogue - stagehandKeys else catalogue) + routineChoices() + soundChoices() + studioChoices() + playlistKeys() + workflowKeys() + asked
     return ready.filter { topics.offers(it, off) }
 }
 

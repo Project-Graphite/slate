@@ -101,6 +101,7 @@ fun KeyButton(key: DeckKey, named: Boolean, colour: Boolean, icon: Dp, modifier:
             .then(
                 if (key.action is KeyAction.Hold) Modifier.held(slate, key.action.keys) { down = it }
                 else if (key.action == TALK) Modifier.holdToTalk()
+                else if (key.action == MIC_TALK) Modifier.holdToTalk(talking(true), talking(false))
                 else Modifier.combinedClickable(
                     role = Role.Button,
                     onLongClick = hold.takeIf { careful || ready?.held != null },
@@ -120,6 +121,10 @@ fun KeyButton(key: DeckKey, named: Boolean, colour: Boolean, icon: Dp, modifier:
 @Composable
 private fun elapsed(millis: Long): String {
     rememberTick(1_000)
+    return runningTime(millis)
+}
+
+fun runningTime(millis: Long): String {
     val seconds = millis.coerceAtLeast(0) / 1_000
     return if (seconds < 3_600) "%d:%02d".format(Locale.ROOT, seconds / 60, seconds % 60) else "%d:%02d:%02d".format(Locale.ROOT, seconds / 3_600, seconds / 60 % 60, seconds % 60)
 }
