@@ -45,18 +45,19 @@ import com.projectgraphite.slate.board.ROWS
 import com.projectgraphite.slate.board.Tile
 import kotlin.math.roundToInt
 
-private val configurable = setOf(Kind.STAT, Kind.GRAPH, Kind.KEYS, Kind.TIMER, Kind.WORLD_CLOCK, Kind.WEATHER, Kind.CALENDAR, Kind.AGENDA)
+fun Page.glyph(first: Boolean = false) = icon.ifEmpty { if (first) "home" else tiles.maxByOrNull { it.w * it.h }?.let { kindIcon(it.kind) } ?: "dashboard" }
 
-private fun kindIcon(kind: Kind) = when (kind) {
-    Kind.CLOCK, Kind.WORLD_CLOCK, Kind.TIMER -> "bell"
+fun kindIcon(kind: Kind) = when (kind) {
+    Kind.CLOCK, Kind.WORLD_CLOCK, Kind.TIMER -> "clock"
     Kind.CALENDAR, Kind.AGENDA -> "calendar"
-    Kind.NOTE -> "edit"
+    Kind.NOTE -> "note"
     Kind.WEATHER -> "partCloud"
     Kind.MEDIA -> "music"
     Kind.STAT, Kind.GRAPH, Kind.PROCESSES -> "dashboard"
     Kind.DRIVES -> "folder"
-    Kind.MIXER, Kind.SONAR -> "volumeUp"
-    Kind.ROUTING -> "headphones"
+    Kind.MIXER -> "mixer"
+    Kind.SONAR -> "headphones"
+    Kind.ROUTING -> "speaker"
     Kind.KEYS -> "keyboard"
     Kind.BATTERIES -> "battery"
     Kind.AGENTS, Kind.LIMITS, Kind.TOKENS -> "sparkle"
@@ -72,11 +73,12 @@ fun PageEditor(page: Page) {
             (if (maxHeight > maxWidth) Modifier.fillMaxWidth().aspectRatio(COLUMNS / ROWS.toFloat()) else Modifier.fillMaxSize())
                 .clickable(remember { MutableInteractionSource() }, null) { selected = null },
         ) {
-            val cellWidth = (maxWidth + GAP) / COLUMNS
-            val cellHeight = (maxHeight + GAP) / ROWS
+            val gap = GAP
+            val cellWidth = (maxWidth + gap) / COLUMNS
+            val cellHeight = (maxHeight + gap) / ROWS
             Box(
                 Modifier.fillMaxSize().drawBehind {
-                    for (x in 0..COLUMNS) for (y in 0..ROWS) drawCircle(palette.faint, 1.5.dp.toPx(), Offset(cellWidth.toPx() * x - GAP.toPx() / 2, cellHeight.toPx() * y - GAP.toPx() / 2))
+                    for (x in 0..COLUMNS) for (y in 0..ROWS) drawCircle(palette.faint, 1.5.dp.toPx(), Offset(cellWidth.toPx() * x - gap.toPx() / 2, cellHeight.toPx() * y - gap.toPx() / 2))
                 },
             )
             page.tiles.forEach { tile ->
@@ -91,7 +93,7 @@ fun PageEditor(page: Page) {
 @Composable
 private fun EditableTile(page: Page, tile: Tile, selected: Boolean, cellWidth: Dp, cellHeight: Dp, onSelect: () -> Unit, onChange: (Page) -> Unit) {
     val palette = LocalPalette.current
-    val open = LocalOpenSheet.current
+    val sheets = LocalSheets.current
     val slate = LocalSlate.current
     val latestPage by rememberUpdatedState(page)
     val latestTile by rememberUpdatedState(tile)
@@ -138,12 +140,12 @@ private fun EditableTile(page: Page, tile: Tile, selected: Boolean, cellWidth: D
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Glyph(kindIcon(tile.kind), tint = palette.muted)
-                Line(if (tile.kind == Kind.STAT || tile.kind == Kind.GRAPH) tile.reading.title else tile.kind.title, style = Type.label)
+                Line(tile.name.ifEmpty { if (tile.kind == Kind.STAT || tile.kind == Kind.GRAPH) tile.reading.title else tile.kind.title }, style = Type.label)
             }
         }
         if (selected) {
             Row(Modifier.align(Alignment.TopEnd)) {
-                if (tile.kind in configurable) GlyphButton("settings", "Set up ${tile.kind.title}") { open(if (tile.kind == Kind.WEATHER) Sheet.Places else Sheet.TileSettings(tile.id)) }
+                GlyphButton("settings", "Set up ${tile.kind.title}") { sheets.open(TileSheet(tile.id, tile.kind)) }
                 GlyphButton("trash", "Remove ${tile.kind.title}") { onChange(page.copy(tiles = page.tiles.filter { it.id != tile.id })) }
             }
             Box(
@@ -175,17 +177,11 @@ private fun ResizeMark(color: Color) = Box(
 
 @Composable
 fun EditBar(board: Board, current: Int, goTo: (String) -> Unit, onDone: () -> Unit) {
-    val store = LocalSlate.current.store
-    val open = LocalOpenSheet.current
-    val index = current.coerceAtMost(board.pages.lastIndex)
-    val page = board.pages[index]
-    val shift = { by: Int -> store.change { known -> known.copy(pages = known.pages.toMutableList().apply { add(index + by, removeAt(index)) }) }; goTo(page.id) }
-    Row(Modifier.fillMaxWidth().height(60.dp).padding(bottom = 6.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-        PageTabs(board, index, goTo, Modifier.weight(1f))
-        GlyphButton("back", "Move this page left", enabled = index > 0) { shift(-1) }
-        GlyphButton("forward", "Move this page right", enabled = index < board.pages.lastIndex) { shift(1) }
-        TextButton("Page") { open(Sheet.PageName(page.id)) }
-        TextButton("Widget", icon = "plus") { open(Sheet.AddTile) }
-        TextButton("Done", strong = true, onClick = onDone)
+    val sheets = LocalSheets.current
+    val page = board.pages[current.coerceAtMost(board.pages.lastIndex)]
+    DockBar(board, current, goTo) {
+        Bubble("Page", "edit", named = true) { sheets.open(PageSheet(page.id)) }
+        Bubble("Widget", "plus", named = true) { sheets.open(AddTileSheet(page.id)) }
+        Bubble("Done", "check", named = true, active = true, onClick = onDone)
     }
 }

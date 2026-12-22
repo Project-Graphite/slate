@@ -1,0 +1,64 @@
+package com.projectgraphite.slate
+
+import android.app.Activity
+import android.app.ActivityManager
+import android.app.admin.DeviceAdminReceiver
+import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.content.edit
+import com.projectgraphite.slate.link.hex
+import com.projectgraphite.slate.link.randomBytes
+import com.projectgraphite.slate.link.sha256
+
+class Keeper : DeviceAdminReceiver()
+
+class Kiosk(private val context: Context) {
+    private val policy = context.getSystemService(DevicePolicyManager::class.java)
+    private val keeper = ComponentName(context, Keeper::class.java)
+    private val home = ComponentName(context, "${context.packageName}.Home")
+    private val saved = context.getSharedPreferences("kiosk", Context.MODE_PRIVATE)
+
+    val hasPin get() = saved.contains("pin")
+
+    val complete get() = policy.isProfileOwnerApp(context.packageName) || policy.isDeviceOwnerApp(context.packageName)
+
+    fun apply(activity: Activity, on: Boolean) {
+        if (on == (context.getSystemService(ActivityManager::class.java).lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE)) return
+        context.packageManager.setComponentEnabledSetting(
+            home,
+            if (on) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DEFAULT,
+            PackageManager.DONT_KILL_APP,
+        )
+        if (complete) {
+            policy.clearPackagePersistentPreferredActivities(keeper, context.packageName)
+            if (on) {
+                policy.setLockTaskPackages(keeper, arrayOf(context.packageName))
+                if (Build.VERSION.SDK_INT >= 28) policy.setLockTaskFeatures(keeper, DevicePolicyManager.LOCK_TASK_FEATURE_NONE)
+                policy.addPersistentPreferredActivity(
+                    keeper,
+                    IntentFilter(Intent.ACTION_MAIN).apply {
+                        addCategory(Intent.CATEGORY_HOME)
+                        addCategory(Intent.CATEGORY_DEFAULT)
+                    },
+                    home,
+                )
+            }
+        }
+        if (on) activity.startLockTask() else activity.stopLockTask()
+    }
+
+    fun setPin(pin: String) = saved.edit {
+        if (pin.isEmpty()) remove("pin") else hex(randomBytes(16)).let { salt -> putString("pin", salt + seal(salt, pin)) }
+    }
+
+    fun unlocks(pin: String) = saved.getString("pin", null)?.let { it.drop(32) == seal(it.take(32), pin) } == true
+
+    private fun seal(salt: String, pin: String) = hex(sha256((salt + pin).toByteArray()))
+
+    fun giveUp() = policy.clearProfileOwner(keeper)
+}
