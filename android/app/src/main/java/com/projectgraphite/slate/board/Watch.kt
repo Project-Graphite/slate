@@ -8,7 +8,8 @@ private val Topics.byKind
         Kind.CALENDAR to listOf(calendar),
         Kind.AGENDA to listOf(calendar),
         Kind.WEATHER to listOf(weather),
-        Kind.MEDIA to listOf(media, art),
+        Kind.MEDIA to listOf(media, art, sound, spotify),
+        Kind.LYRICS to listOf(media, lyrics),
         Kind.STAT to listOf(stats),
         Kind.GRAPH to listOf(stats),
         Kind.PROCESSES to listOf(processes),
@@ -27,9 +28,9 @@ private val Topics.byKind
 fun Topics.glance(): Map<String, Int> =
     mapOf(pc.key to 3_000, media.key to 3_000, agents.key to 3_000, batteries.key to 180_000, weather.key to 900_000, calendar.key to 900_000)
 
-fun Topics.plan(tiles: List<Tile>, slow: Boolean): Map<String, Int> {
+fun Topics.plan(tiles: List<Tile>, slow: Boolean, opened: List<String> = emptyList()): Map<String, Int> {
     val wanted = tiles.flatMap { tile -> byKind[tile.kind].orEmpty().map { it.key } + tile.keys.flatMap { key -> readyFor(key.action)?.topics?.invoke(this).orEmpty().map { it.key } } }
-    val keys = wanted.toSet() + pc.key + batteries.key - if (slow) setOf(peaks.key) else emptySet()
+    val keys = wanted.toSet() + opened + pc.key + batteries.key - if (slow) setOf(peaks.key) else emptySet()
     return keys.associateWith { key ->
         when (key) {
             peaks.key -> 66

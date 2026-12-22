@@ -64,48 +64,12 @@ data class Media(
     val canNext: Boolean = false,
     val canPrevious: Boolean = false,
     val art: String = "",
+    val players: List<Player> = emptyList(),
+    val followed: Boolean = true,
 )
 
 @Serializable
 data class Art(val key: String = "", val image: String? = null)
-
-@Serializable
-data class SoundDevice(val id: String, val name: String)
-
-@Serializable
-data class SoundSide(val id: String, val volume: Int, val muted: Boolean, val devices: List<SoundDevice> = emptyList())
-
-@Serializable
-data class SoundApp(val name: String, val volume: Int, val muted: Boolean, val icon: Boolean = false)
-
-@Serializable
-data class Sound(val output: SoundSide? = null, val input: SoundSide? = null, val apps: List<SoundApp> = emptyList())
-
-@Serializable
-data class Peaks(val output: Int = 0, val apps: Map<String, Int> = emptyMap())
-
-@Serializable
-data class SonarPreset(val id: String, val name: String, val favorite: Boolean = false)
-
-@Serializable
-data class SonarChannel(
-    val id: String,
-    val name: String,
-    val volume: Double = 0.0,
-    val muted: Boolean = false,
-    val preset: String? = null,
-    val presetId: String? = null,
-    val presets: List<SonarPreset> = emptyList(),
-)
-
-@Serializable
-data class Sonar(
-    val running: Boolean = false,
-    val channels: List<SonarChannel> = emptyList(),
-    val outputs: List<SoundDevice> = emptyList(),
-    val inputs: List<SoundDevice> = emptyList(),
-    val routes: Map<String, String> = emptyMap(),
-)
 
 @Serializable
 data class Battery(

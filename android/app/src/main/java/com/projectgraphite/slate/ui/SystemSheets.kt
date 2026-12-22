@@ -160,7 +160,7 @@ class ReadingSheet(private val reading: Reading, private val start: String = "3"
                     Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
                         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                             Line("Thread ${index + 1}", style = Type.small, color = LocalPalette.current.muted)
-                            Line("${core.load}%  %.2f GHz".format(Locale.ROOT, core.mhz / 1_000.0), style = Type.small)
+                            Line("%d%%  %.2f GHz".format(Locale.ROOT, core.load, core.mhz / 1_000.0), style = Type.small)
                         }
                         Bar(core.load / 100f, Modifier.fillMaxWidth().height(4.dp))
                     }

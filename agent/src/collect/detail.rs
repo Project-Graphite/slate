@@ -72,10 +72,10 @@ impl Cores {
             .collect::<Vec<_>>();
         cores.sort_by_key(|core| core.0);
         Some(json!({
-            "base": base.values().fold(0f64, |top, mhz| top.max(*mhz)).round(),
+            "base": base.values().fold(0f64, |top, mhz| top.max(*mhz)) as u32,
             "cores": cores
                 .iter()
-                .map(|(_, load, clock)| json!({"load": load.min(100.).round(), "mhz": (clock / 10.).round() * 10.}))
+                .map(|(_, load, clock)| json!({"load": load.min(100.).round() as u32, "mhz": (clock / 10.).round() as u32 * 10}))
                 .collect::<Vec<_>>(),
         }))
     }

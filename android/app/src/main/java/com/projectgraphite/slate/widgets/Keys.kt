@@ -36,7 +36,7 @@ class Ready(
 
 fun does(act: String, vararg with: Pair<String, JsonPrimitive>) = KeyAction.Do(act, JsonObject(with.toMap()))
 
-fun readyFor(action: KeyAction): Ready? = catalogue.firstOrNull { it.action == action } ?: chosenDiscordKey(action)
+fun readyFor(action: KeyAction): Ready? = catalogue.firstOrNull { it.action == action } ?: (action as? KeyAction.Do)?.let(::soundReady) ?: chosenDiscordKey(action)
 
 private fun musicKey(label: String, icon: String, what: String) = Ready("Music", label, icon, KeyAction.Media(what), topics = { listOf(media) })
 
@@ -106,7 +106,7 @@ private val pcKeys = listOf(
     Ready("PC", "Cancel the shutdown", "close", KeyAction.System("stay")),
 )
 
-val catalogue = captureKeys + musicKeys + soundKeys + discordKeys + pcKeys + systemKeys + calendarKeys + batteryKeys + agentKeys
+val catalogue = captureKeys + musicKeys + playerKeys + soundKeys + mixingKeys + discordKeys + pcKeys + systemKeys + calendarKeys + batteryKeys + agentKeys
 
 fun Slate.run(action: KeyAction, goTo: (String) -> Unit) = when (action) {
     is KeyAction.App -> act("open") { put("app", action.id) }

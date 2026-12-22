@@ -52,7 +52,7 @@ impl Graphics {
             .into_iter()
             .take(SHOWN)
             .map(|(name, memory, load)| {
-                json!({"name": name, "mb": memory / 1_048_576, "load": load.min(100.).round()})
+                json!({"name": name, "mb": memory / 1_048_576, "load": load.min(100.).round() as u32})
             })
             .collect();
         Some(state)
