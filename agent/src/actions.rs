@@ -11,6 +11,7 @@ use crate::collect::openwindows::OpenWindows;
 use crate::collect::power::Power;
 use crate::collect::privacy::Privacy;
 use crate::collect::quotas::Quotas;
+use crate::collect::sensors::abilities;
 use crate::collect::shadowplay::ShadowPlay;
 use crate::collect::sonar::Sonar;
 use crate::collect::spotify::{self, Spotify};
@@ -24,8 +25,8 @@ use crate::local::BEACON;
 use crate::registry::{Family, Registry};
 use crate::services::Services;
 use crate::wait::until;
-use crate::{apps, keys, server, tray};
-use serde_json::{Value, json};
+use crate::{apps, keys, tray};
+use serde_json::Value;
 use std::collections::{HashMap, VecDeque};
 use std::os::windows::process::CommandExt;
 use std::sync::Arc;
@@ -104,10 +105,7 @@ impl Actions {
 
     pub fn set_locked(&self, locked: bool) {
         self.locked.store(locked, Ordering::Relaxed);
-        self.hub.publish(
-            "pc",
-            &json!({"name": server::computer_name(), "locked": locked}),
-        );
+        abilities::publish(&self.hub, Some(locked));
     }
 
     pub fn run(&self, message: &Value, held: &mut Held) -> Result<Value, String> {
@@ -308,6 +306,7 @@ pub fn superseded(message: &Value, waiting: &VecDeque<Value>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     #[test]
     fn only_a_newer_volume_for_the_same_fader_replaces_one() {

@@ -433,6 +433,12 @@ unsafe extern "system" fn gather(monitor: HMONITOR, _: HDC, _: *mut RECT, list: 
     true.into()
 }
 
+pub fn any_dims() -> bool {
+    screens()
+        .iter()
+        .any(|screen| read(screen.handle, 0x10).is_some())
+}
+
 fn screens() -> Vec<Screen> {
     let mut monitors = Vec::<HMONITOR>::new();
     let _ = unsafe {

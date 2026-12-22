@@ -4,7 +4,7 @@ use serde_json::{Map, Value, json};
 use std::time::Duration;
 use ureq::Agent;
 
-const STAGEHAND: &str = "http://localhost:47820";
+pub const STAGEHAND: &str = "http://localhost:47820";
 const BROWSING: [&str; 9] = [
     "queue",
     "playlists",

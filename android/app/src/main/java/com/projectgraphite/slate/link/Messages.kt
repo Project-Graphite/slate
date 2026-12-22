@@ -11,7 +11,7 @@ val wire = Json {
 }
 
 @Serializable
-data class PcState(val name: String = "PC", val locked: Boolean = false)
+data class PcState(val name: String = "PC", val locked: Boolean = false, val abilities: List<String> = emptyList())
 
 @Serializable
 data class GpuStats(
