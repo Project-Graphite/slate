@@ -122,11 +122,11 @@ fn meters() -> Result<Meters> {
     })
 }
 
-fn enumerator() -> Result<IMMDeviceEnumerator> {
+pub fn enumerator() -> Result<IMMDeviceEnumerator> {
     unsafe { CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL) }
 }
 
-fn default_device(flow: EDataFlow) -> Result<IMMDevice> {
+pub fn default_device(flow: EDataFlow) -> Result<IMMDevice> {
     unsafe { enumerator()?.GetDefaultAudioEndpoint(flow, eConsole) }
 }
 
@@ -134,7 +134,7 @@ fn endpoint(flow: EDataFlow) -> Result<IAudioEndpointVolume> {
     unsafe { default_device(flow)?.Activate(CLSCTX_ALL, None) }
 }
 
-fn take(text: PWSTR) -> String {
+pub fn take(text: PWSTR) -> String {
     unsafe {
         let result = text.to_string().unwrap_or_default();
         CoTaskMemFree(Some(text.0.cast()));
@@ -151,7 +151,7 @@ fn endpoints(flow: EDataFlow) -> Result<Vec<IMMDevice>> {
     }
 }
 
-fn devices(flow: EDataFlow) -> Result<Vec<Value>> {
+pub fn devices(flow: EDataFlow) -> Result<Vec<Value>> {
     let key = PROPERTYKEY {
         fmtid: DEVPKEY_Device_FriendlyName.fmtid,
         pid: DEVPKEY_Device_FriendlyName.pid,

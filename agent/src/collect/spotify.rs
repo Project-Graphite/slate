@@ -1,7 +1,9 @@
+use crate::collect::library::spotify_web::Web;
+use crate::config::Config;
 use crate::hub::Hub;
 use crate::wait::until;
 use serde_json::{Map, Value, json};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use ureq::Agent;
 
@@ -35,6 +37,7 @@ pub struct Spotify {
     agent: Agent,
     base: String,
     turned: Mutex<Option<(i64, Instant)>>,
+    web: Option<Arc<Web>>,
 }
 
 impl Spotify {
@@ -47,6 +50,7 @@ impl Spotify {
                 .into(),
             base: base.to_owned(),
             turned: Mutex::default(),
+            web: None,
         }
     }
 
@@ -55,17 +59,10 @@ impl Spotify {
     }
 
     fn state(&self) -> Value {
-        let mut state = self
-            .agent
-            .get(format!("{}/spotify-remote", self.base))
-            .config()
-            .timeout_global(Some(Duration::from_secs(1)))
-            .build()
-            .call()
-            .and_then(|mut reply| reply.body_mut().read_to_string())
-            .ok()
-            .and_then(|body| serde_json::from_str(&body).ok())
-            .map_or(Value::Null, |remote| reduce(&remote));
+        let mut state = match self.remote() {
+            Ok(body) => serde_json::from_str(&body).map_or(Value::Null, |remote| reduce(&remote)),
+            Err(_) => self.signed_in().map_or(Value::Null, |web| web.state()),
+        };
         let mut turned = self.turned.lock().unwrap();
         if let Some((volume, at)) = *turned {
             if state.is_null() || state["volume"] == volume || at.elapsed() > SETTLES {
@@ -75,6 +72,24 @@ impl Spotify {
             }
         }
         state
+    }
+
+    fn remote(&self) -> Result<String, ureq::Error> {
+        self.agent
+            .get(format!("{}/spotify-remote", self.base))
+            .config()
+            .timeout_global(Some(Duration::from_secs(1)))
+            .build()
+            .call()
+            .and_then(|mut reply| reply.body_mut().read_to_string())
+    }
+
+    fn signed_in(&self) -> Option<&Arc<Web>> {
+        self.web.as_ref().filter(|web| web.signed_in())
+    }
+
+    fn without_stagehand(&self) -> Option<&Arc<Web>> {
+        self.signed_in().filter(|_| self.remote().is_err())
     }
 
     fn post(&self, path: &str, body: String) -> Result<String, String> {
@@ -105,6 +120,9 @@ impl Spotify {
             .as_str()
             .unwrap_or_default()
             .trim_start_matches("spotify.");
+        if let Some(web) = self.without_stagehand() {
+            return web.act(name, message);
+        }
         if name == "like" {
             return self.like(message["value"].as_bool()).map(Value::from);
         }
@@ -130,6 +148,9 @@ impl Spotify {
     }
 
     fn turn(&self, volume: i64) -> Result<(), String> {
+        if let Some(web) = self.without_stagehand() {
+            return web.volume(volume);
+        }
         self.ask(Map::from_iter([
             ("Name".to_owned(), json!("volume")),
             ("Value".to_owned(), json!(volume)),
@@ -199,8 +220,11 @@ fn reduce(remote: &Value) -> Value {
     })
 }
 
-pub fn stagehand() -> Spotify {
-    Spotify::new(STAGEHAND)
+pub fn stagehand(config: Arc<Config>) -> Spotify {
+    Spotify {
+        web: Some(Web::new(config)),
+        ..Spotify::new(STAGEHAND)
+    }
 }
 
 #[cfg(test)]
@@ -335,6 +359,6 @@ mod tests {
     #[test]
     #[ignore = "reads the Spotify state of this PC"]
     fn print_what_stagehand_says() {
-        println!("{}", stagehand().state());
+        println!("{}", Spotify::new(STAGEHAND).state());
     }
 }

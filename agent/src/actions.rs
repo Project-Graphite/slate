@@ -21,7 +21,7 @@ use crate::config::Config;
 use crate::hub::Hub;
 use crate::input::{self, Held};
 use crate::local::BEACON;
-use crate::registry::{Family, Registry};
+use crate::registry::{Family, Registry, Stream};
 use crate::services::Services;
 use crate::wait::until;
 use crate::{apps, keys, server, tray};
@@ -62,6 +62,7 @@ pub struct Actions {
     pub quotas: Arc<Quotas>,
     pub services: Services,
     families: HashMap<&'static str, Family>,
+    pub streams: HashMap<&'static str, Stream>,
     locked: AtomicBool,
 }
 
@@ -71,10 +72,12 @@ impl Actions {
             hub,
             config,
             families,
+            streams,
             services,
             ..
         } = registry;
         let folder = config.folder().to_owned();
+        let spotify = Arc::new(spotify::stagehand(config.clone()));
         let actions = Self {
             power: Power::new(hub.clone()),
             discord: Arc::new(Discord::new(hub.clone(), config.clone())),
@@ -91,11 +94,12 @@ impl Actions {
             media: Arc::default(),
             batteries: Arc::new(batteries::Store::open(&folder)),
             sonar: Arc::new(Sonar::new()),
-            spotify: Arc::new(spotify::stagehand()),
+            spotify,
             shadowplay: Arc::new(ShadowPlay::new()),
             quotas: Arc::default(),
             services,
             families,
+            streams,
             locked: AtomicBool::new(false),
         };
         actions.set_locked(false);
