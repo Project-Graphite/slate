@@ -9,6 +9,7 @@ import com.projectgraphite.slate.board.DeckKey
 import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.board.Tone
 import com.projectgraphite.slate.board.defaultBoard
+import com.projectgraphite.slate.link.Region
 import com.projectgraphite.slate.link.PcApp
 import com.projectgraphite.slate.link.wire
 import com.projectgraphite.slate.tools.buzz
@@ -39,6 +40,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.distinctUntilChanged
 import com.projectgraphite.slate.ui.Sheets
 import com.projectgraphite.slate.ui.RingSheet
@@ -46,6 +48,7 @@ import com.projectgraphite.slate.tools.wakeAt
 import com.projectgraphite.slate.tools.remindAt
 import com.projectgraphite.slate.tools.reminderAt
 import com.projectgraphite.slate.tools.Ring
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -79,6 +82,8 @@ class Slate(context: Context, val scope: CoroutineScope) {
     var copiedTile by mutableStateOf<Tile?>(null)
     var copiedKey by mutableStateOf<DeckKey?>(null)
     private val app = context.applicationContext
+    private val regionFile = File(context.filesDir, "region.json")
+    val region = MutableStateFlow(regionFile.takeIf { it.exists() }?.let { wire.decodeFromString<Region>(it.readText()) })
 
     private val samples = MutableStateFlow<List<Sample>>(emptyList())
     val history: StateFlow<List<Sample>> = samples
@@ -120,6 +125,12 @@ class Slate(context: Context, val scope: CoroutineScope) {
             }
         }
         bridge.start()
+        scope.launch {
+            link.topics.pc.value.mapNotNull { it?.region }.distinctUntilChanged().collect {
+                region.value = it
+                regionFile.writeText(wire.encodeToString(it))
+            }
+        }
         scope.launch {
             link.topics.stats.value.filterNotNull().collect { stats ->
                 val now = SystemClock.elapsedRealtime()

@@ -82,7 +82,7 @@ import kotlin.math.min
 import kotlin.math.sin
 
 @Composable
-fun rememberNowAt(step: Long, zone: ZoneId = ZoneId.systemDefault()): ZonedDateTime = Instant.ofEpochMilli(maxOf(rememberTick(step), System.currentTimeMillis() - step)).atZone(zone)
+fun rememberNowAt(step: Long, zone: ZoneId = ZoneId.systemDefault()): ZonedDateTime = Instant.ofEpochMilli(maxOf(rememberTick(step), LocalSlate.current.link.pcNow() - step)).atZone(zone)
 
 @Composable
 fun DialWidget(tile: Tile) {

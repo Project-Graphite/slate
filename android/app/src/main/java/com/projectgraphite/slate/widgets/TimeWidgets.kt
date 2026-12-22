@@ -74,7 +74,7 @@ import java.util.Locale
 fun Units.is24Hour(context: Context) = when (hours) {
     Hours.H24 -> true
     Hours.H12 -> false
-    Hours.AUTO -> DateFormat.is24HourFormat(context)
+    Hours.AUTO -> Locale.getDefault().getUnicodeLocaleType("hc")?.let { it == "h23" } ?: DateFormat.is24HourFormat(context)
 }
 
 private fun clockPattern(full: Boolean) = DateTimeFormatter.ofPattern(if (full) "HH:mm" else "h:mm")

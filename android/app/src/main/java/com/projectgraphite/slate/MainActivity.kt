@@ -145,7 +145,7 @@ class MainActivity : ComponentActivity() {
                 if (power.plugged && !dimmed) fastWifi?.acquire() else fastWifi?.release()
             }
             CompositionLocalProvider(LocalSlate provides slate) {
-                Spoken(preferences.language) {
+                Spoken(preferences.language, slate.region.collectAsStateWithLifecycle().value) {
                     SlateTheme(preferences) {
                         LocalView.current.isHapticFeedbackEnabled = preferences.vibrate
                         Root(board, power, dimmed, night) { resting = true }

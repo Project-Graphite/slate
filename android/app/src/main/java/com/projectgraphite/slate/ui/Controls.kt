@@ -51,6 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.board.Edges
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -423,9 +424,10 @@ fun Figure(text: String, modifier: Modifier = Modifier, unit: String = "", limit
 
 @Composable
 fun rememberTick(step: Long): Long {
-    val now by produceState(System.currentTimeMillis(), step) {
+    val link = LocalSlate.current.link
+    val now by produceState(link.pcNow(), step) {
         while (true) {
-            value = System.currentTimeMillis()
+            value = link.pcNow()
             delay(step - value % step)
         }
     }
