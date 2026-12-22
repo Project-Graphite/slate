@@ -125,7 +125,7 @@ class TimerSheet(private val id: String) : Sheet("Timer") {
                 length(minutes, seconds)
             }
         }
-        Heading("When it ends, the tablet")
+        Heading("When it ends, the device")
         Options(listOf(true, false), timer.sound, { if (it) "Sounds" else "Stays quiet" }) { set(timer.copy(sound = it)) }
         Heading("The PC")
         Options(listOf(false, true), timer.tell, { if (it) "Shows a notice" else "Shows nothing" }) { set(timer.copy(tell = it)) }

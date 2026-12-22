@@ -129,7 +129,7 @@ fun PictureSources(webAction: String, webHint: String, onChoose: (String) -> Uni
         }
     }
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-        TextButton("From this tablet", Modifier.weight(1f), "image") { picked.launch("image/*") }
+        TextButton("From this device", Modifier.weight(1f), "image") { picked.launch("image/*") }
         TextButton("From the PC", Modifier.weight(1f), "monitor") { sheets.open(PcPicturesSheet(onChoose)) }
     }
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {

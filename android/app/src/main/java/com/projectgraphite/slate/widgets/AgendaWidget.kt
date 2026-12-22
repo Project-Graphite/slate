@@ -156,8 +156,8 @@ fun CalendarSources() {
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.Start) {
         Line("Google Calendar", style = Type.headline)
-        if (tablet == null) TextButton("Show this tablet's calendars", icon = "calendar") { permission.launch(Manifest.permission.READ_CALENDAR) }
-        else Text("Shows the calendars that are ticked in this tablet's Google Calendar app.", color = palette.muted)
+        if (tablet == null) TextButton("Show this device's calendars", icon = "calendar") { permission.launch(Manifest.permission.READ_CALENDAR) }
+        else Text("Shows the calendars that are ticked in this device's Google Calendar app.", color = palette.muted)
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Line("Strata", style = Type.headline)

@@ -74,7 +74,7 @@ val settings = listOf(
     number(NIGHT, "nightAway", "Night clock when the PC is unreachable", listOf(0 to "Never", 1 to "After 1 min", 5 to "After 5 min", 30 to "After 30 min"), { it.nightAway }) { copy(nightAway = it) },
     choice(NIGHT, "nightInk", "Clock colour", NightInk.entries, { it.title }, { it.nightInk }) { copy(nightInk = it) },
     number(NIGHT, "nightBrightness", "Night brightness", listOf(1 to "Lowest", 4 to "Low", 12 to "Medium"), { it.nightBrightness }) { copy(nightBrightness = it) },
-    toggle(NIGHT, "nightNear", "A hand near the tablet wakes it", "On", "Off", { it.nightNear }) { copy(nightNear = it) },
+    toggle(NIGHT, "nightNear", "A hand near the device wakes it", "On", "Off", { it.nightNear }) { copy(nightNear = it) },
     toggle(NIGHT, "autoBrightness", "Brightness follows the room", "On", "Off", { it.autoBrightness }) { copy(autoBrightness = it) },
     toggle(AROUND, "swipes", "Swipe sideways", "Turns the page", "Does nothing", { it.swipes }) { copy(swipes = it) },
     toggle(AROUND, "loop", "After the last page", "Back to the first", "Stop there", { it.loop }) { copy(loop = it) },
@@ -114,8 +114,8 @@ val settings = listOf(
     number(POWER, "lowBattery", "Warn when a battery is at or below", listOf(10 to "10%", 20 to "20%", 30 to "30%"), { it.lowBattery }) { copy(lowBattery = it) },
     toggle(SAFETY, "confirmRisky", "Keys such as Shut down", "Hold to run", "Tap to run", { it.confirmRisky }) { copy(confirmRisky = it) },
     toggle(SAFETY, "locked", "Layout", "Locked", "Can be edited", { it.locked }) { copy(locked = it) },
-    toggle(SAFETY, "startOnBoot", "Open Slate when the tablet starts", "On", "Off", { it.startOnBoot }) { copy(startOnBoot = it) },
-    setting("Language", "language", "Language", listOf("auto" to "As the tablet") + Languages.all, { it.language }) { copy(language = it) },
+    toggle(SAFETY, "startOnBoot", "Open Slate when the device starts", "On", "Off", { it.startOnBoot }) { copy(startOnBoot = it) },
+    setting("Language", "language", "Language", listOf("auto" to "As the device") + Languages.all, { it.language }) { copy(language = it) },
 )
 
 private val looks = setOf("font", "accent", "edges", "corners", "inner", "opacity", "textSize", "gap", "margin", "wallpaper", "wallpaperDim", "wallpaperBlur")

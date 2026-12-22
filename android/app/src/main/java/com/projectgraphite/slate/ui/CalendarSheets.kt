@@ -415,7 +415,7 @@ class EventEditor(private val event: Event?, private val details: Details, priva
         if (event == null) {
             Heading("Calendar")
             calendars.forEach { Choice(it.name, it.id == calendar, Modifier.fillMaxWidth(), it.account) { draft = draft.copy(calendar = it.id) } }
-            if (calendars.isEmpty()) Hint("No calendar on this tablet can be changed")
+            if (calendars.isEmpty()) Hint("No calendar on this device can be changed")
         }
         TextButton("Save", Modifier.fillMaxWidth(), "check", strong = true, enabled = draft.title.isNotBlank() && calendar != null) {
             val saved = draft.copy(title = draft.title.trim(), calendar = calendar ?: return@TextButton, description = draft.description?.takeIf { event == null || it != details.description })

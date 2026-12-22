@@ -148,7 +148,7 @@ fun DeskShare(desk: Desk, board: Board, page: String, goTo: (String) -> Unit) {
                     "picture.add" -> extra["board"] = JsonPrimitive(slate.pictures.add(Base64.decode(op.text("data"), Base64.DEFAULT)) ?: throw Refused("That is not a picture"))
                     else -> {
                         val after = if (op.text("op") == "import") {
-                            if (before.preferences.locked) throw Refused("The layout is locked. Unlock it in the tablet settings")
+                            if (before.preferences.locked) throw Refused("The layout is locked. Unlock it in the device settings")
                             restored(op.text("board"), before).also { it.files.forEach(slate.pictures::put) }.board
                         } else before.apply(op, slate.abilities(), window.context.resources.configuration.smallestScreenWidthDp < 600)
                         store.change { after }

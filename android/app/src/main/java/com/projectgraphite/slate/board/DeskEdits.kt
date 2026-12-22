@@ -15,7 +15,7 @@ val deskSettings = settings + Setting("Lock to Slate", "kiosk", "Lock to Slate",
 
 private const val GONE = "That is no longer on the board"
 private const val NO_FIT = "It does not fit there"
-private const val LOCKED = "The layout is locked. Unlock it in the tablet settings"
+private const val LOCKED = "The layout is locked. Unlock it in the device settings"
 
 fun JsonObject.text(key: String): String = (this[key] as? JsonPrimitive)?.contentOrNull ?: throw Refused("The change is missing its $key")
 
@@ -53,7 +53,7 @@ fun Board.apply(op: JsonObject, has: Set<String>? = null, phone: Boolean = false
     "setting" -> {
         val value = op.text("value")
         val setting = deskSettings.firstOrNull { it.key == op.text("key") && it.accepts(value) }
-            ?: throw Refused("That setting does not exist on this tablet")
+            ?: throw Refused("That setting does not exist on this device")
         copy(preferences = setting.write(preferences, value))
     }
 
@@ -61,7 +61,7 @@ fun Board.apply(op: JsonObject, has: Set<String>? = null, phone: Boolean = false
 
     "add" -> {
         val page = page(op.text("page"))
-        val kind = Kind.entries.firstOrNull { it.name == op.text("kind") } ?: throw Refused("This tablet has no such widget")
+        val kind = Kind.entries.firstOrNull { it.name == op.text("kind") } ?: throw Refused("This device has no such widget")
         page.roomFor(kind)?.let { update(page.with(it)) } ?: blank(kind.title, page.id).let { insert(it.copy(tiles = listOfNotNull(it.roomFor(kind))), page.id) }
     }
 
@@ -104,7 +104,7 @@ fun Board.apply(op: JsonObject, has: Set<String>? = null, phone: Boolean = false
     "reset" -> copy(pages = defaultBoard(has, phone = phone).pages)
 
     "page.template" -> {
-        val template = templates.firstOrNull { it.id == op.text("template") } ?: throw Refused("This tablet has no such page")
+        val template = templates.firstOrNull { it.id == op.text("template") } ?: throw Refused("This device has no such page")
         insert(template.page(has) ?: throw Refused("The PC does not have what this page needs"), page(op.text("after")).id)
     }
 
@@ -164,7 +164,7 @@ fun Board.apply(op: JsonObject, has: Set<String>? = null, phone: Boolean = false
 
     "key.delete" -> changeTile(op.text("tile")) { tile -> tile.copy(keys = tile.keys.filter { it.id != op.text("key") }) }
 
-    else -> throw Refused("Update Slate on the tablet to make this change")
+    else -> throw Refused("Update Slate on the device to make this change")
 }
 
 fun importedBoard(text: String): Board {

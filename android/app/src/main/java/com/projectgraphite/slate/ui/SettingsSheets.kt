@@ -127,7 +127,7 @@ class KioskSheet : Sheet("Lock to Slate") {
             pin = ""
             slate.store.change { it.copy(preferences = it.preferences.copy(kiosk = kiosk)) }
         }
-        Text(if (on) "This tablet stays in Slate." else "Home, Recents and notifications stop working until you turn this off here or on the PC.")
+        Text(if (on) "This device stays in Slate." else "Home, Recents and notifications stop working until you turn this off here or on the PC.")
         if (on && slate.kiosk.hasPin) TextBox(pin, "PIN to unlock", keyboard = KeyboardType.NumberPassword) { typed ->
             pin = typed
             if (slate.kiosk.unlocks(typed)) set(false)
@@ -144,6 +144,6 @@ class KioskSheet : Sheet("Lock to Slate") {
         if (slate.kiosk.complete) {
             Text("Slate manages this profile, so there is no way out except the one above.", color = palette.muted)
             if (!on) HoldButton("Hold to stop managing this profile", Modifier.fillMaxWidth(), "close") { slate.kiosk.giveUp() }
-        } else Text("Android pins the app. Holding Back and Recents together unpins it for a moment. To close that way out too, follow “Lock the tablet” in Slate's README on the PC once.", color = palette.muted)
+        } else Text("Android pins the app. Holding Back and Recents together unpins it for a moment. To close that way out too, follow “Lock the device” in Slate's README on the PC once.", color = palette.muted)
     }
 }

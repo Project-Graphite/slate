@@ -24,7 +24,7 @@ enum class Group(val title: String) {
     HOME("Home"),
     WEB("From the web"),
     PERSONAL("Personal"),
-    LAYOUT("Page and tablet"),
+    LAYOUT("Page and device"),
 }
 
 enum class Kind(
@@ -43,7 +43,7 @@ enum class Kind(
     CALENDAR(Group.TIME, "calendar", "Month", "This month, with a dot on busy days", 4, 4, 3, 3, listOf(weekNumbers)),
     AGENDA(Group.TIME, "calendar", "Agenda", "Events and tasks from Google Calendar and Strata", 4, 6, 3, 2, listOf(agendaDays, agendaTasks)),
     TIMER(Group.TIME, "clock", "Timer", "Countdown for focus or breaks", 3, 4, 2, 2, listOf(MINUTES, TIMER_SHOWS)),
-    NOTE(Group.PERSONAL, "note", "Note", "Text kept on this tablet", 4, 4, 2, 2),
+    NOTE(Group.PERSONAL, "note", "Note", "Text kept on this device", 4, 4, 2, 2),
     WEATHER(Group.TIME, "partCloud", "Weather", "Now, the next hours and five days", 4, 4, 2, 2),
     MEDIA(Group.SOUND, "music", "Now playing", "Cover, position and controls", 5, 4, 3, 2, listOf(playerVolume, playerQueue, playerLike, playerName, coverSize)),
     LYRICS(Group.SOUND, "lyrics", "Lyrics", "Words of the song from lrclib.net, looked up only while shown", 4, 6, 3, 2, listOf(lyricSize)),
@@ -93,9 +93,9 @@ enum class Kind(
     JELLYFIN(Group.SOUND, "play", "Jellyfin", "Playing now, continue watching and what is new", 5, 5, 3, 2),
     PHOTOS(Group.PERSONAL, "image", "Photo frame", "Pictures from a folder on the PC or Immich", 5, 4, 2, 2),
     CAMERA(Group.HOME, "camera", "Camera", "A live picture from an IP camera or a PC screen", 5, 4, 2, 2),
-    LISTEN(Group.SOUND, "headphones", "Listen", "The PC sound, on this tablet", 3, 3, 2, 1),
-    TABLET_MIC(Group.SOUND, "mic", "Tablet microphone", "This tablet as a microphone for the PC", 3, 3, 2, 1),
-    TABLET_MUSIC(Group.SOUND, "music", "Music on this tablet", "What this tablet plays, and its queue", 5, 4, 3, 2),
+    LISTEN(Group.SOUND, "headphones", "Listen", "The PC sound, on this device", 3, 3, 2, 1),
+    TABLET_MIC(Group.SOUND, "mic", "Device microphone", "This device as a microphone for the PC", 3, 3, 2, 1),
+    TABLET_MUSIC(Group.SOUND, "music", "Music on this device", "What this device plays, and its queue", 5, 4, 3, 2),
 
     STOCKS(Group.WEB, "dashboard", "Stocks", "Your list, with today's line", 4, 4, 2, 2),
     CRYPTO(Group.WEB, "dashboard", "Crypto", "Prices, the last day and the last week", 4, 4, 2, 2),
@@ -130,7 +130,7 @@ enum class Kind(
     WORDS(Group.TIME, "clock", "Word clock", "The time in words", 4, 3, 2, 2),
     PROGRESS(Group.TIME, "calendar", "Time gone", "How much of the day, week, month and year has passed", 4, 3, 2, 1),
     NEXT_UP(Group.TIME, "calendar", "Next up", "Your next event, large, with a countdown", 4, 2, 2, 1),
-    PRAYER(Group.TIME, "clock", "Prayer times", "Today's times, worked out on the tablet", 3, 5, 2, 2),
+    PRAYER(Group.TIME, "clock", "Prayer times", "Today's times, worked out on the device", 3, 5, 2, 2),
     MOON(Group.TIME, "moon", "Moon", "Tonight's moon, and the next full and new one", 3, 3, 2, 2),
     FOCUS(Group.TIME, "clock", "Focus history", "Minutes of focus on each day of the week", 4, 3, 2, 2),
     WATER(Group.PERSONAL, "check", "Water", "What you drank today, with reminders", 3, 3, 2, 2),
@@ -141,8 +141,8 @@ enum class Kind(
     TITLE(Group.LAYOUT, "note", "Title", "A heading for part of a page", 4, 1, 1, 1),
     STACK(Group.LAYOUT, "copy", "Stack", "Several widgets in one place, turning by themselves", 4, 4, 2, 2),
     PAGES(Group.LAYOUT, "dashboard", "Page buttons", "Buttons that open your pages", 6, 1, 1, 1),
-    TABLET_APPS(Group.LAYOUT, "phone", "Apps on this tablet", "Open an app that is installed here", 5, 4, 2, 2),
-    COMPUTERS(Group.LAYOUT, "monitor", "Computers", "The PCs this tablet is paired with", 3, 3, 2, 1),
+    TABLET_APPS(Group.LAYOUT, "phone", "Apps on this device", "Open an app that is installed here", 5, 4, 2, 2),
+    COMPUTERS(Group.LAYOUT, "monitor", "Computers", "The PCs this device is paired with", 3, 3, 2, 1),
 }
 
 @Serializable
@@ -252,7 +252,7 @@ enum class Edges(val title: String) { NONE("None"), BORDER("Border"), SHADOW("Sh
 
 enum class Face(val title: String) { PLAIN("Standard"), CONDENSED("Narrow"), LIGHT("Thin"), SERIF("Serif"), MONO("Fixed width"), CASUAL("Casual"), OWN("Your own file") }
 
-enum class Results(val title: String) { TABLET("On the tablet"), PC("On the PC"), BOTH("On both"), PROBLEMS("Only problems") }
+enum class Results(val title: String) { TABLET("On the device"), PC("On the PC"), BOTH("On both"), PROBLEMS("Only problems") }
 
 enum class LongText(val title: String) { SCROLL("Scrolls"), ONCE("Scrolls once"), CUT("Is cut off") }
 
@@ -262,7 +262,7 @@ enum class Side(val title: String) { BOTTOM("Bottom"), TOP("Top"), LEFT("Left"),
 
 enum class Motion(val title: String) { SLIDE("Slide"), FADE("Fade"), ZOOM("Zoom"), NONE("None") }
 
-enum class Hold(val title: String) { AUTO("Follow the tablet"), LANDSCAPE("Landscape"), PORTRAIT("Portrait") }
+enum class Hold(val title: String) { AUTO("Follow the device"), LANDSCAPE("Landscape"), PORTRAIT("Portrait") }
 
 enum class Pace(val title: String) { AUTO("Slower on battery"), FAST("Always fast"), SAVER("Always slow") }
 
