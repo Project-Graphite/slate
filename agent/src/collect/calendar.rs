@@ -327,10 +327,18 @@ mod tests {
     fn only_what_the_tablet_shows_is_sent() {
         let shaped = shape(
             &json!([{"kind": "event", "itemId": "x", "title": "Standup", "allDay": false,
-            "start": "2026-12-22T09:00:00.000Z", "end": null, "location": null, "spaceId": "s"}]),
+            "start": "2026-12-22T09:00:00.000Z", "end": null, "location": null}]),
         );
         assert_eq!(shaped[0]["title"], "Standup");
-        assert_eq!(shaped[0]["itemId"], "x");
+        assert!(shaped[0].get("itemId").is_none());
+    }
+
+    #[test]
+    fn account_ids_and_addresses_stay_on_the_pc() {
+        let shaped = shape(
+            &json!([{"kind": "event", "itemId": "x", "title": "Standup", "allDay": false,
+            "start": "2026-12-22T09:00:00.000Z", "end": null, "location": null, "spaceId": "s"}]),
+        );
         assert!(shaped[0].get("spaceId").is_none());
         let shown = details(&json!({"description": "Notes", "ownerId": "x",
             "guests": [{"name": "Sam", "email": "a@b", "response": "yes"}]}));
