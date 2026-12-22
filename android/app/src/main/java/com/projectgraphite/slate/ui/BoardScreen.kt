@@ -99,7 +99,7 @@ private fun BoardScreen(board: Board, state: LinkState, power: Power, dimmed: Bo
     val watched by remember(board.pages, slow, aod) {
         derivedStateOf {
             if (aod) slate.link.topics.glance()
-            else setOf(pager.currentPage, pager.targetPage).mapNotNull(board.pages::getOrNull).flatMap { it.tiles }.let { slate.link.topics.plan(it, slow) }
+            else setOf(pager.currentPage, pager.targetPage).mapNotNull(board.pages::getOrNull).flatMap { it.tiles }.let { slate.link.topics.plan(it, slow, sheets.stack.flatMap { sheet -> sheet.topics(slate.link.topics) }) }
         }
     }
     LaunchedEffect(watched) { slate.link.watch(watched) }

@@ -44,8 +44,12 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.projectgraphite.slate.link.Topic
+import com.projectgraphite.slate.link.Topics
 
 abstract class Sheet(val title: String, val wide: Boolean = false, val scrolls: Boolean = true) {
+    open fun topics(topics: Topics): List<Topic<*>> = emptyList()
+
     @Composable
     abstract fun ColumnScope.Content()
 }

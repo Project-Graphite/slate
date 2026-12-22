@@ -40,4 +40,12 @@ private fun Content(tile: Tile, preferences: Preferences, tablet: Power) = when 
     Kind.AGENTS -> AgentsWidget()
     Kind.LIMITS -> LimitsWidget()
     Kind.TOKENS -> TokensWidget()
+    Kind.WINDOWS -> WindowsWidget(tile)
+    Kind.DOCKER -> DockerWidget(tile)
+    Kind.GITHUB -> GitHubWidget(tile)
+    Kind.MONITORS -> MonitorsWidget(tile)
+    Kind.NETWORK -> NetworkWidget(tile)
+    Kind.PRIVACY -> PrivacyWidget(tile)
+    Kind.CLIPBOARD -> ClipboardWidget(tile)
+    Kind.GAMES -> GamesWidget(tile)
 }

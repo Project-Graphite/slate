@@ -40,6 +40,14 @@ enum class Kind(
     AGENTS("Agents", "Approvals and every Claude Code, Codex and Antigravity session", 8, 8, 4, 3),
     LIMITS("Plan limits", "How much of each plan is used", 4, 4, 2, 2),
     TOKENS("Tokens", "What each agent and model used in 30 days", 4, 4, 3, 3),
+    WINDOWS("Open windows", "What is open on the PC, and where", 5, 6, 3, 2),
+    DOCKER("Docker", "Containers by project, with start and stop", 5, 5, 3, 2),
+    GITHUB("GitHub", "Reviews, pull requests, checks and notifications", 5, 6, 3, 2),
+    MONITORS("Monitors", "Brightness, contrast and input of each screen", 4, 4, 2, 2),
+    NETWORK("Network", "Connection, ping and wake a device", 4, 4, 2, 2),
+    PRIVACY("Microphone and camera", "Which app is listening or watching", 3, 3, 2, 1),
+    CLIPBOARD("Clipboard", "What the PC copied, and saved snippets", 4, 4, 2, 2),
+    GAMES("Games", "Your Steam and NVIDIA games, ready to launch", 6, 5, 3, 2),
 }
 
 @Serializable

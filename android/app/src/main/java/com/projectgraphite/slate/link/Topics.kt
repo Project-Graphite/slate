@@ -6,6 +6,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 
@@ -45,11 +47,21 @@ class Topics {
     val weather = Topic("weather", Weather.serializer())
     val calendar = Topic("calendar", StrataCalendar.serializer())
 
-    private val all = listOf(pc, stats, drives, processes, media, art, sound, peaks, sonar, batteries, agents, lattice, plans, weather, calendar, capture).associateBy { it.key }
+    val openWindows = Topic("windows", OpenWindows.serializer())
+    val docker = Topic("docker", Docker.serializer())
+    val github = Topic("github", GitHub.serializer())
+    val monitors = Topic("monitors", Monitors.serializer())
+    val network = Topic("network", Network.serializer())
+    val privacy = Topic("privacy", Privacy.serializer())
+    val clipboard = Topic("clipboard", Clipboard.serializer())
+    val games = Topic("games", Games.serializer())
+    val dockerStats = Topic("dockerstats", MapSerializer(String.serializer(), ContainerUse.serializer()))
+
+    private val all = listOf(pc, stats, drives, processes, media, art, sound, peaks, sonar, batteries, agents, lattice, plans, weather, calendar, capture, openWindows, docker, dockerStats, github, monitors, network, privacy, clipboard, games).associateBy { it.key }
 
     internal fun accept(key: String, element: JsonElement) {
         all[key]?.accept(element)
     }
 
-    internal fun clear() = listOf(stats, processes, media, art, sound, peaks, sonar, agents, lattice, capture).forEach { it.clear() }
+    internal fun clear() = listOf(stats, processes, media, art, sound, peaks, sonar, agents, lattice, capture, openWindows, docker, dockerStats, github, monitors, network, privacy, clipboard, games).forEach { it.clear() }
 }
