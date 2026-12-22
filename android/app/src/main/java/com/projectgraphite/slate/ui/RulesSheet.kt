@@ -124,7 +124,7 @@ fun RuleDriver(board: Board, here: String, editing: Boolean, goTo: (String) -> U
         val rules = board.tools?.get("rules")?.jsonArray
         if (state == null || rules.isNullOrEmpty()) return@LaunchedEffect
         val adopted = slate.perform("rules.adopt") {
-            put("back", board.tools?.get("comeBack") ?: JsonPrimitive(true))
+            put("back", board.tools["comeBack"] ?: JsonPrimitive(true))
             put("rules", rules)
         }
         if (adopted) slate.store.change { it.copy(tools = it.tools?.let { kept -> JsonObject(kept - "rules" - "comeBack") }?.takeIf { kept -> kept.isNotEmpty() }) }
