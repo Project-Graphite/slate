@@ -36,11 +36,12 @@ To add another tablet later, choose **Pair a tablet** from the tray icon first. 
 | Windows mixer | A fader, mute and live meter per app from every output. Tap an app to solo it, move it to another output or hide it; tap a device to change it |
 | Sonar mixer, Sonar routing | SteelSeries Sonar's channels with their apps, which drag between channels. Sheets hold chat mix, a draggable equaliser, smart volume, microphone processing, presets with search, outputs, Media and Aux, and streamer mode. Changes are saved into the selected preset |
 | Keys | Apps, hotkeys, web links, media, mutes, recording, lock, displays off, sleep and your own commands. A key lights up while what it controls is on |
-| Batteries | Every wireless device, lowest first, with a warning on every page when one runs low |
+| Batteries | Every wireless device, lowest or pinned first, with a warning on every page when one runs low, level history, time left, and a name, icon and warning level for each |
 | Agents | Approvals from Beacon, and every Claude Code, Codex and Antigravity session from Lattice. Open or continue one on the PC, or start a new one |
 | Plan limits, Tokens | How much of each plan is used, and tokens per day, agent and model |
-| Reading, Graph, Disks, Processes | CPU, GPU, VRAM, memory, network and disk activity, space on each disk, and a way to end a process |
-| Agenda, Month | Events and tasks from Google Calendar and Strata, in one list |
+| Reading, Graph, Disks, Processes | CPU, GPU, VRAM, memory, network and disk activity, longer graphs, per-core load, disk health, and ending, prioritising or restarting a process |
+| Startup apps, This PC | Turn your startup apps on or off, see uptime, the last start and a waiting restart |
+| Agenda, Month | Events and tasks from Google Calendar and Strata, in one list. Add, move, edit and delete events, answer invitations, tick off and reschedule Strata tasks, and get a reminder before an event |
 | Weather, Clock, World clock, Timer, Note | Kept on the tablet, apart from the forecast |
 
 Tap a widget to open what is behind it. Tap the pencil to edit a page, or hold a page's bubble in the dock to rename it and choose its icon. Drag a widget to move it, drop it on another to swap them, and pull its corner to resize it.
@@ -53,8 +54,8 @@ Slate reads Bluetooth devices that report a level to Windows, Razer wireless mic
 
 ### Calendars
 
-- **Google Calendar** comes from the tablet itself. Tap **Show this tablet's calendars** in the Agenda widget and allow it. Slate shows the calendars that are ticked in the Google Calendar app.
-- **Strata** comes through the PC. Choose **Connect Strata** from the tray icon. Strata's token page opens: create a token with `items:read`, copy it, and choose **Connect Strata** again. Windows Credential Manager keeps the token, and the tablet never sees it.
+- **Google Calendar** comes from the tablet itself. Tap **Show this tablet's calendars** in the Agenda widget and allow it. Slate shows the calendars that are ticked in the Google Calendar app, and **Calendars and reminders** in the month sheet chooses among them. Android asks to let Slate write to the calendar the first time you change something.
+- **Strata** comes through the PC. Choose **Connect Strata** from the tray icon. Strata's token page opens: create a token that can read and change items (`items:read` and `items:write`), copy it, and choose **Connect Strata** again. Windows Credential Manager keeps the token, and the tablet never sees it. A read-only token still shows everything.
 
 An event that is in both is shown once.
 
@@ -86,7 +87,9 @@ The PC checks that an action really happened before it says so. The tablet then 
 
 **Settings, Lock to Slate** keeps the tablet in Slate: Home opens Slate, and Recents and notifications stop working. A PIN is optional and is the only way to unlock it when set.
 
-By itself Android calls this app pinning. Holding Back and Recents together unpins it for a moment, and Slate then asks to pin again. To close that way out as well, let Slate manage the tablet's user profile once:
+Android asks twice the first time: to make Slate the Home app, and to pin it. Accept both. Unlocking brings your usual Home back.
+
+By itself this is Android's app pinning. Holding Back and Recents together unpins Slate for a moment, and it then asks to pin again. Android's own **Ask for PIN before unpinning**, under **Security, Pin app**, makes that gesture lock the tablet. To close that way out completely, let Slate manage the tablet's user profile once:
 
 1. On the tablet, remove every account under **Settings, Accounts and backup**. Android allows the next step only on a profile without accounts.
 2. On the PC, with USB debugging on:

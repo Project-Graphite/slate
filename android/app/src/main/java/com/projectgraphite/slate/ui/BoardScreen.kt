@@ -65,8 +65,9 @@ import com.projectgraphite.slate.board.plan
 import com.projectgraphite.slate.link.LinkState
 import com.projectgraphite.slate.widgets.Widget
 import com.projectgraphite.slate.widgets.allBatteries
-import com.projectgraphite.slate.widgets.batteryIcon
-import com.projectgraphite.slate.widgets.isLow
+import com.projectgraphite.slate.link.isLow
+import com.projectgraphite.slate.link.title
+import com.projectgraphite.slate.widgets.glyph
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -80,6 +81,7 @@ fun Root(board: Board, power: Power, dimmed: Boolean, onRest: () -> Unit) {
     val state by LocalSlate.current.link.state.collectAsStateWithLifecycle()
     Box(Modifier.fillMaxSize().background(LocalPalette.current.background).windowInsetsPadding(WindowInsets.displayCutout)) {
         if (state is LinkState.Unpaired) PairScreen() else BoardScreen(board, state, power, dimmed, onRest)
+        ReminderBanner()
     }
 }
 
@@ -102,7 +104,7 @@ private fun BoardScreen(board: Board, state: LinkState, power: Power, dimmed: Bo
             else setOf(pager.currentPage, pager.targetPage).mapNotNull(board.pages::getOrNull).flatMap { it.tiles }.let { slate.link.topics.plan(it, slow, sheets.stack.flatMap(Sheet::topics)) }
         }
     }
-    LaunchedEffect(watched) { slate.link.watch(watched) }
+    LaunchedEffect(watched) { slate.link.watch(mapOf(slate.link.topics.calendar.key to 300_000) + watched) }
     val goTo = { id: String ->
         val index = slate.store.board.value.pages.indexOfFirst { it.id == id }
         if (index >= 0) scope.launch {
@@ -172,7 +174,7 @@ private fun DockTools(board: Board, state: LinkState, power: Power, goTo: (Strin
     val sheets = LocalSheets.current
     val batteries by slate.link.topics.batteries.value.collectAsStateWithLifecycle()
     allBatteries(batteries, power).filter { it.isLow(board.preferences.lowBattery) }.take(2).forEach { battery ->
-        Bubble("${battery.level}%", batteryIcon(battery.kind), named = true, tint = palette.danger) {
+        Bubble("${battery.level}%", battery.glyph, named = true, tint = palette.danger) {
             board.pages.firstOrNull { page -> page.tiles.any { it.kind == Kind.BATTERIES } }?.let { goTo(it.id) }
         }
     }
