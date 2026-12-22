@@ -75,14 +75,18 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 val GAP @Composable get() = LocalGap.current
-private val onTablet = setOf(Kind.CLOCK, Kind.WORLD_CLOCK, Kind.CALENDAR, Kind.AGENDA, Kind.TIMER, Kind.NOTE, Kind.BATTERIES)
+private val onTablet = setOf(
+    Kind.CLOCK, Kind.WORLD_CLOCK, Kind.CALENDAR, Kind.AGENDA, Kind.TIMER, Kind.NOTE, Kind.BATTERIES, Kind.DIAL, Kind.WORDS, Kind.PROGRESS, Kind.NEXT_UP, Kind.PRAYER, Kind.MOON,
+    Kind.FOCUS, Kind.WATER, Kind.COUNTER, Kind.BREATHE, Kind.QUOTE, Kind.PET, Kind.TITLE, Kind.STACK, Kind.PAGES, Kind.TABLET_APPS, Kind.COMPUTERS,
+)
 val drift = listOf(0 to 0, 2 to 0, 2 to 2, 0 to 2, -2 to 2, -2 to 0, -2 to -2, 0 to -2)
 
 @Composable
 fun Root(board: Board, power: Power, dimmed: Boolean, onRest: () -> Unit) {
     val state by LocalSlate.current.link.state.collectAsStateWithLifecycle()
+    val adding by LocalSlate.current.link.adding.collectAsStateWithLifecycle()
     Box(Modifier.fillMaxSize().background(LocalPalette.current.background).windowInsetsPadding(WindowInsets.displayCutout)) {
-        if (state is LinkState.Unpaired) PairScreen() else BoardScreen(board, state, power, dimmed, onRest)
+        if (state is LinkState.Unpaired || adding) PairScreen() else BoardScreen(board, state, power, dimmed, onRest)
         ReminderBanner()
     }
 }
@@ -140,7 +144,8 @@ private fun BoardScreen(board: Board, state: LinkState, power: Power, dimmed: Bo
                     userScrollEnabled = board.preferences.swipes,
                     key = { board.pages.getOrNull(it)?.id ?: it },
                 ) { index ->
-                    CompositionLocalProvider(LocalTurns provides if (index == pager.settledPage && sheets.stack.isEmpty()) turns else 0) {
+                    val inFront = index == pager.settledPage && sheets.stack.isEmpty()
+                    CompositionLocalProvider(LocalTurns provides if (inFront) turns else 0, LocalShown provides inFront) {
                         board.pages.getOrNull(index)?.let { PageView(it, board.preferences, power, state is LinkState.Away) }
                     }
                 }

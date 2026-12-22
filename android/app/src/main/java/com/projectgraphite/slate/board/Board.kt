@@ -35,16 +35,16 @@ enum class Kind(
     val minHeight: Int,
     val options: List<Option> = emptyList(),
 ) {
-    CLOCK(Group.TIME, "clock", "Clock", "Time and date", 4, 3, 2, 1, listOf(SECONDS, DATE)),
-    WORLD_CLOCK(Group.TIME, "clock", "World clock", "Other cities at a glance", 4, 3, 2, 2),
-    CALENDAR(Group.TIME, "calendar", "Month", "This month, with a dot on busy days", 4, 4, 3, 3, listOf(weekNumbers)),
+    CLOCK(Group.TIME, "clock", "Clock", "Time and date", 4, 3, 2, 1, listOf(SECONDS, DATE, CLOCK_HOURS, CLOCK_DATE_STYLE, CLOCK_ALIGN, CLOCK_WEEK, CLOCK_WEATHER, CLOCK_STATUS)),
+    WORLD_CLOCK(Group.TIME, "clock", "World clock", "Other cities at a glance", 4, 3, 2, 2, listOf(CITY_NAMES)),
+    CALENDAR(Group.TIME, "calendar", "Month", "This month, with a dot on busy days", 4, 4, 3, 3, listOf(weekNumbers, MONTH_LIST)),
     AGENDA(Group.TIME, "calendar", "Agenda", "Events and tasks from Google Calendar and Strata", 4, 6, 3, 2, listOf(agendaDays, agendaTasks)),
-    TIMER(Group.TIME, "clock", "Timer", "Countdown for focus or breaks", 3, 4, 2, 2, listOf(MINUTES, TIMER_SHOWS)),
-    NOTE(Group.PERSONAL, "note", "Note", "Text kept on this tablet", 4, 4, 2, 2),
-    WEATHER(Group.TIME, "partCloud", "Weather", "Now, the next hours and five days", 4, 4, 2, 2),
+    TIMER(Group.TIME, "clock", "Timer", "Countdown for focus or breaks", 3, 4, 2, 2, listOf(MINUTES, TIMER_SHOWS, TIMER_PRESETS)),
+    NOTE(Group.PERSONAL, "note", "Note", "Text and checklists kept on this tablet", 4, 4, 2, 2, listOf(NOTE_SIZE, NOTE_ALIGN)),
+    WEATHER(Group.TIME, "partCloud", "Weather", "Now, the next hours and five days", 4, 4, 2, 2, listOf(WEATHER_VIEW, WEATHER_DETAILS)),
     MEDIA(Group.SOUND, "music", "Now playing", "Cover, position and controls", 5, 4, 3, 2, listOf(playerVolume, playerQueue, playerLike, playerName, coverSize)),
     LYRICS(Group.SOUND, "lyrics", "Lyrics", "Words of the song from lrclib.net, looked up only while shown", 4, 6, 3, 2, listOf(lyricSize)),
-    STAT(Group.PC, "dashboard", "Reading", "One number from the PC", 2, 2, 2, 1, listOf(READING, BAR, graphSpan)),
+    STAT(Group.PC, "dashboard", "Reading", "One number from the PC", 2, 2, 2, 1, listOf(READING, BAR, graphSpan, STAT_LOOK, STAT_LIMIT) + STAT_MORE),
     GRAPH(Group.PC, "dashboard", "Graph", "One reading over the last minutes", 4, 3, 2, 2, listOf(READING, FILL, graphSpan)),
     PROCESSES(Group.PC, "dashboard", "Processes", "What uses the PC, with a way to end it", 5, 6, 3, 3),
     DRIVES(Group.PC, "folder", "Disks", "Space and activity of each disk", 4, 3, 2, 2),
@@ -123,22 +123,22 @@ enum class Kind(
     APP_KEYS(Group.CONTROL, "keyboard", "App keys", "Keys that follow the app in front on the PC", 5, 4, 2, 1),
     PC_NOTICES(Group.PC, "bell", "PC notifications", "What your PC apps tell you", 4, 5, 2, 2),
 
-    DIAL(Group.TIME, "clock", "Analog clock", "A clock with hands, for here or another city", 3, 3, 2, 2),
-    WORDS(Group.TIME, "clock", "Word clock", "The time in words", 4, 3, 2, 2),
-    PROGRESS(Group.TIME, "calendar", "Time gone", "How much of the day, week, month and year has passed", 4, 3, 2, 1),
-    NEXT_UP(Group.TIME, "calendar", "Next up", "Your next event, large, with a countdown", 4, 2, 2, 1),
-    PRAYER(Group.TIME, "clock", "Prayer times", "Today's times, worked out on the tablet", 3, 5, 2, 2),
-    MOON(Group.TIME, "moon", "Moon", "Tonight's moon, and the next full and new one", 3, 3, 2, 2),
-    FOCUS(Group.TIME, "clock", "Focus history", "Minutes of focus on each day of the week", 4, 3, 2, 2),
-    WATER(Group.PERSONAL, "check", "Water", "What you drank today, with reminders", 3, 3, 2, 2),
-    COUNTER(Group.PERSONAL, "plus", "Counter", "Tap to count anything", 2, 2, 1, 1),
-    BREATHE(Group.PERSONAL, "sparkle", "Breathe", "Slow breathing to follow", 3, 3, 2, 2),
-    QUOTE(Group.PERSONAL, "note", "Quotes", "One quote at a time, or your own", 4, 2, 2, 1),
-    PET(Group.PERSONAL, "sparkle", "Pet", "A small companion that reacts to your PC and your agents", 3, 3, 2, 2),
-    TITLE(Group.LAYOUT, "note", "Title", "A heading for part of a page", 4, 1, 1, 1),
-    STACK(Group.LAYOUT, "copy", "Stack", "Several widgets in one place, turning by themselves", 4, 4, 2, 2),
-    PAGES(Group.LAYOUT, "dashboard", "Page buttons", "Buttons that open your pages", 6, 1, 1, 1),
-    TABLET_APPS(Group.LAYOUT, "phone", "Apps on this tablet", "Open an app that is installed here", 5, 4, 2, 2),
+    DIAL(Group.TIME, "clock", "Analog clock", "A clock with hands, for here or another city", 3, 3, 2, 2, listOf(DIAL_FACE, DIAL_SECONDS)),
+    WORDS(Group.TIME, "clock", "Word clock", "The time in words", 4, 3, 2, 2, listOf(WORD_DATE)),
+    PROGRESS(Group.TIME, "calendar", "Time gone", "How much of the day, week, month and year has passed", 4, 3, 2, 1, PROGRESS_ROWS),
+    NEXT_UP(Group.TIME, "calendar", "Next up", "Your next event, large, with a countdown", 4, 2, 2, 1, listOf(NEXT_ALL_DAY)),
+    PRAYER(Group.TIME, "clock", "Prayer times", "Today's times, worked out on the tablet", 3, 5, 2, 2, listOf(PRAYER_METHOD, PRAYER_ASR, PRAYER_HIGH, PRAYER_SUNRISE, PRAYER_NOTICE, PRAYER_PLACE)),
+    MOON(Group.TIME, "moon", "Moon", "Tonight's moon, and the next full and new one", 3, 3, 2, 2, listOf(MOON_VIEW)),
+    FOCUS(Group.TIME, "clock", "Focus history", "Minutes of focus on each day of the week", 4, 3, 2, 2, listOf(FOCUS_GOAL)),
+    WATER(Group.PERSONAL, "check", "Water", "What you drank today, with reminders", 3, 3, 2, 2, listOf(WATER_GOAL, WATER_GLASS, WATER_REMIND, WATER_SOUND)),
+    COUNTER(Group.PERSONAL, "plus", "Counter", "Tap to count anything", 2, 2, 1, 1, listOf(COUNTER_STEP, COUNTER_TARGET, COUNTER_DAILY)),
+    BREATHE(Group.PERSONAL, "sparkle", "Breathe", "Slow breathing to follow", 3, 3, 2, 2, listOf(BREATHE_RHYTHM, BREATHE_OWN)),
+    QUOTE(Group.PERSONAL, "note", "Quotes", "One quote at a time, or your own", 4, 2, 2, 1, listOf(QUOTE_EVERY, QUOTE_FROM)),
+    PET(Group.PERSONAL, "sparkle", "Pet", "A small companion that reacts to your PC and your agents", 3, 3, 2, 2, listOf(PET_CAPTION, PET_AGENTS, PET_LOAD, PET_CPU, PET_CHECKS, PET_QUOTA, PET_MUSIC, PET_SLEEP)),
+    TITLE(Group.LAYOUT, "note", "Title", "A heading for part of a page", 4, 1, 1, 1, listOf(TITLE_WORDS, TITLE_ALIGN, TITLE_SIZE)),
+    STACK(Group.LAYOUT, "copy", "Stack", "Several widgets in one place, turning by themselves", 4, 4, 2, 2, listOf(STACK_TURN, STACK_ORDER, STACK_DOTS)),
+    PAGES(Group.LAYOUT, "dashboard", "Page buttons", "Buttons that open your pages", 6, 1, 1, 1, listOf(PAGE_LABELS, PAGE_ONLY)),
+    TABLET_APPS(Group.LAYOUT, "phone", "Apps on this tablet", "Open an app that is installed here", 5, 4, 2, 2, listOf(APP_NAMES, APP_CONFIRM)),
     COMPUTERS(Group.LAYOUT, "monitor", "Computers", "The PCs this tablet is paired with", 3, 3, 2, 1),
 }
 
@@ -198,8 +198,13 @@ data class Tile(
     val minutes: Int = 25,
     val name: String = "",
     val options: Map<String, String> = emptyMap(),
+    val stack: List<Tile> = emptyList(),
 ) {
     fun overlaps(other: Tile) = id != other.id && x < other.x + other.w && other.x < x + w && y < other.y + other.h && other.y < y + h
+
+    val withStacked get() = listOf(this) + stack
+
+    fun renewed() = copy(id = newId(), stack = stack.map { it.copy(id = newId()) })
 }
 
 @Serializable
@@ -267,11 +272,20 @@ data class Preferences(
     val aodSize: Int = 100,
     val kiosk: Boolean = false,
     val quietApps: List<String> = emptyList(),
+    val units: Units = Units(),
 )
 
 @Serializable
 data class Board(val pages: List<Page>, val preferences: Preferences = Preferences(), val tools: Tools = Tools()) {
     fun update(page: Page) = copy(pages = pages.map { if (it.id == page.id) page else it })
+
+    val tiles get() = pages.flatMap { page -> page.tiles.flatMap { it.withStacked } }
+
+    fun tileOf(id: String) = tiles.firstOrNull { it.id == id }
+
+    fun changeTile(id: String, edit: (Tile) -> Tile) = copy(pages = pages.map { page ->
+        page.copy(tiles = page.tiles.map { tile -> if (tile.id == id) edit(tile) else tile.copy(stack = tile.stack.map { if (it.id == id) edit(it) else it }) })
+    })
 
     fun insert(page: Page, after: String) = copy(pages = pages.flatMap { if (it.id == after) listOf(it, page) else listOf(it) })
 }

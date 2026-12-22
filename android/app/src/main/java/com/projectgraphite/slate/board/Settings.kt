@@ -22,6 +22,7 @@ private const val LOOKS = "Look"
 private const val DONE = "When an action is done"
 private const val REST = "Always-on display"
 private const val POWER = "Screen and battery"
+private const val UNITS = "Units and time"
 
 val settings = listOf(
     toggle(LOOKS, "black", "Background", "Black", "Graphite", { it.black }) { copy(black = it) },
@@ -36,6 +37,12 @@ val settings = listOf(
     choice(DONE, "results", "Say so", Results.entries, { it.title }, { it.results }) { copy(results = it) },
     number(DONE, "resultSeconds", "For", listOf(2 to "2 s", 3 to "3 s", 6 to "6 s", 10 to "10 s"), { it.resultSeconds }) { copy(resultSeconds = it) },
     toggle(DONE, "resultSound", "Sound", "On", "Off", { it.resultSound }) { copy(resultSound = it) },
+    choice(UNITS, "hours", "Hours", Hours.entries, { it.title }, { it.units.hours }) { copy(units = units.copy(hours = it)) },
+    choice(UNITS, "week", "Week starts on", WeekStart.entries, { it.title }, { it.units.week }) { copy(units = units.copy(week = it)) },
+    choice(UNITS, "degrees", "Temperature", Degrees.entries, { it.title }, { it.units.degrees }) { copy(units = units.copy(degrees = it)) },
+    choice(UNITS, "wind", "Wind", Wind.entries, { it.title }, { it.units.wind }) { copy(units = units.copy(wind = it)) },
+    choice(UNITS, "rain", "Rain and volume", Rain.entries, { it.title }, { it.units.rain }) { copy(units = units.copy(rain = it)) },
+    choice(UNITS, "pressure", "Pressure", Pressure.entries, { it.title }, { it.units.pressure }) { copy(units = units.copy(pressure = it)) },
     toggle(REST, "aod", "When nobody touches it, show", "Always-on display", "The page, dimmed", { it.aod }) { copy(aod = it) },
     number(REST, "dimAfter", "After", listOf(1 to "1 min", 5 to "5 min", 15 to "15 min", 0 to "Never"), { it.dimAfter }) { copy(dimAfter = it) },
     number(REST, "dimTo", "Brightness then", listOf(1 to "1%", 8 to "8%", 25 to "25%"), { it.dimTo }) { copy(dimTo = it) },

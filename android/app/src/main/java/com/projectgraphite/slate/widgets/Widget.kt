@@ -20,13 +20,13 @@ fun Widget(tile: Tile, preferences: Preferences, tablet: Power) {
 
 @Composable
 private fun Content(tile: Tile, preferences: Preferences, tablet: Power) = when (tile.kind) {
-    Kind.CLOCK -> ClockWidget(tile)
+    Kind.CLOCK -> ClockWidget(tile, tablet)
     Kind.WORLD_CLOCK -> WorldClockWidget(tile)
     Kind.CALENDAR -> CalendarWidget(tile)
     Kind.AGENDA -> AgendaWidget(tile)
     Kind.TIMER -> TimerWidget(tile)
     Kind.NOTE -> NoteWidget(tile)
-    Kind.WEATHER -> WeatherWidget()
+    Kind.WEATHER -> WeatherWidget(tile)
     Kind.MEDIA -> MediaWidget(tile, preferences.colour)
     Kind.LYRICS -> LyricsWidget(tile)
     Kind.STAT -> StatWidget(tile)
@@ -63,5 +63,5 @@ private fun Content(tile: Tile, preferences: Preferences, tablet: Power) = when 
     Kind.MODELS, Kind.HERMES -> AssistantsWidgets(tile, preferences)
     Kind.RULES, Kind.OUTPUT, Kind.SCREEN_TIME, Kind.JOBS -> RoutinesWidgets(tile, preferences)
     Kind.DICTATION, Kind.APP_KEYS, Kind.PC_NOTICES -> BridgeWidgets(tile, preferences)
-    Kind.DIAL, Kind.WORDS, Kind.PROGRESS, Kind.NEXT_UP, Kind.PRAYER, Kind.MOON, Kind.FOCUS, Kind.WATER, Kind.COUNTER, Kind.BREATHE, Kind.QUOTE, Kind.PET, Kind.TITLE, Kind.STACK, Kind.PAGES, Kind.TABLET_APPS, Kind.COMPUTERS -> DeskWidgets(tile, preferences)
+    Kind.DIAL, Kind.WORDS, Kind.PROGRESS, Kind.NEXT_UP, Kind.PRAYER, Kind.MOON, Kind.FOCUS, Kind.WATER, Kind.COUNTER, Kind.BREATHE, Kind.QUOTE, Kind.PET, Kind.TITLE, Kind.STACK, Kind.PAGES, Kind.TABLET_APPS, Kind.COMPUTERS -> DeskWidgets(tile, preferences, tablet)
 }

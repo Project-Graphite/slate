@@ -1,5 +1,6 @@
 package com.projectgraphite.slate.widgets
 
+import com.projectgraphite.slate.board.get
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -16,6 +17,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
+import com.projectgraphite.slate.board.Tile
+import com.projectgraphite.slate.board.WEATHER_DETAILS
+import com.projectgraphite.slate.board.WEATHER_VIEW
+import com.projectgraphite.slate.board.shows
+import com.projectgraphite.slate.ui.LocalUnits
 import com.projectgraphite.slate.link.Weather
 import com.projectgraphite.slate.ui.Card
 import com.projectgraphite.slate.ui.Figure
@@ -56,10 +62,11 @@ private fun weatherName(code: Int) = when (code) {
     else -> "Rain"
 }
 
-fun degrees(value: Double?) = value?.let { "${it.roundToInt()}°" } ?: "–"
+@Composable
+fun degrees(value: Double?) = value?.let { "${LocalUnits.current.temperature(it)}°" } ?: "–"
 
 @Composable
-fun WeatherWidget() {
+fun WeatherWidget(tile: Tile) {
     val weather by LocalSlate.current.link.topics.weather.value.collectAsStateWithLifecycle()
     val sheets = LocalSheets.current
     val known = weather
@@ -67,19 +74,21 @@ fun WeatherWidget() {
         when {
             known == null -> Hint("Waiting for the forecast")
             known.place == null -> Column(Modifier.align(Alignment.Center)) { TextButton("Choose a place", icon = "search") { sheets.open(PlacesSheet()) } }
-            else -> Forecast(known)
+            else -> Forecast(known, tile[WEATHER_VIEW], tile.shows(WEATHER_DETAILS))
         }
     }
 }
 
 @Composable
-private fun Forecast(weather: Weather) = BoxWithConstraints(Modifier.fillMaxSize()) {
+private fun Forecast(weather: Weather, view: String, details: Boolean) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val palette = LocalPalette.current
     val clock = clockFormat()
     val hours = (maxWidth / 58.dp).toInt()
-    val roomForHours = maxHeight > 190.dp
+    val units = LocalUnits.current
+    val roomForHours = view != "days" && maxHeight > 190.dp
     val roomForSun = maxHeight > 230.dp
-    val days = if (roomForSun) ((maxHeight - 224.dp) / 30.dp).toInt().coerceAtLeast(0) else 0
+    val used = (if (roomForHours) 224.dp else 146.dp) + if (details) 30.dp else 0.dp
+    val days = if (view != "hours" && maxHeight > used) ((maxHeight - used) / 30.dp).toInt() else 0
     Column(Modifier.fillMaxSize(), Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth().weight(1f), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Figure(degrees(weather.temp), Modifier.weight(1f).height(96.dp), limit = 84.dp)
@@ -101,6 +110,16 @@ private fun Forecast(weather: Weather) = BoxWithConstraints(Modifier.fillMaxSize
         val today = weather.days.firstOrNull()
         if (roomForSun && today?.sunrise != null && today.sunset != null) Line(
             "Sun ${clock.format(LocalDateTime.parse(today.sunrise))} to ${clock.format(LocalDateTime.parse(today.sunset))}, rain ${today.chance ?: 0}%",
+            style = Type.small,
+            color = palette.muted,
+        )
+        if (details && roomForSun) Line(
+            listOfNotNull(
+                weather.wind?.let { "Wind ${units.speed(it)}" },
+                weather.pressure?.let { units.air(it) },
+                weather.uv?.let { "UV ${it.roundToInt()}" },
+                weather.air?.index?.let { "Air ${airName(it)}" },
+            ).joinToString(", "),
             style = Type.small,
             color = palette.muted,
         )

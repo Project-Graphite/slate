@@ -335,7 +335,7 @@ export function board() {
 
   function manyControl(option, key, chosen, set) {
     const names = new Map(option.choices);
-    const label = ([id, name]) => `${name}, ${id.split("/")[0]}`;
+    const label = ([id, name]) => (id.includes("/") ? `${name}, ${id.split("/")[0]}` : name);
     return h(
       "fieldset",
       { class: "field" },

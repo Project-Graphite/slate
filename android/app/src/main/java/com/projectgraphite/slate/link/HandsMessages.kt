@@ -15,4 +15,12 @@ data class OpenProgram(val program: String, val title: String)
 data class SavedPlace(val name: String, val latitude: Double, val longitude: Double, val temp: Double? = null, val code: Int? = null, val day: Boolean? = null)
 
 @Serializable
-data class Air(val index: Int? = null, val fine: Double? = null, val coarse: Double? = null)
+data class Air(
+    val index: Int? = null,
+    val fine: Double? = null,
+    val coarse: Double? = null,
+    val no2: Double? = null,
+    val o3: Double? = null,
+    val so2: Double? = null,
+    val co: Double? = null,
+)

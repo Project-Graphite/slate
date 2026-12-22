@@ -34,7 +34,22 @@ private val Topics.byKind
         Kind.STARTUP to listOf(startup),
         Kind.MACHINE to listOf(machine),
         Kind.POWER to listOf(power),
+        Kind.PRAYER to listOf(weather),
+        Kind.PET to listOf(agents, stats, github, media, plans),
     )
+
+private fun Topics.byOptions(tile: Tile) = when {
+    tile.kind == Kind.CLOCK -> listOfNotNull(weather.takeIf { tile.shows(CLOCK_WEATHER) }, plans.takeIf { tile.shows(CLOCK_STATUS) })
+    tile.kind == Kind.STACK && tile[STACK_ORDER] == "important" -> tile.stack.flatMap {
+        when (it.kind) {
+            Kind.AGENTS -> listOf(agents)
+            Kind.MEDIA, Kind.LYRICS -> listOf(media)
+            Kind.GITHUB -> listOf(github)
+            else -> emptyList()
+        }
+    }
+    else -> emptyList()
+}
 
 fun Topics.glance(): Map<String, Int> =
     mapOf(pc.key to 3_000, media.key to 3_000, agents.key to 3_000, batteries.key to 180_000, weather.key to 900_000, calendar.key to 900_000)
@@ -43,7 +58,8 @@ fun Topics.always(tools: Tools): Map<String, Int> =
     mapOf(power.key to 3_000) + if (tools.rules.isEmpty()) emptyMap() else mapOf(front.key to 1_000)
 
 fun Topics.plan(tiles: List<Tile>, slow: Boolean, opened: List<String> = emptyList()): Map<String, Int> {
-    val wanted = tiles.flatMap { tile -> (byKind[tile.kind].orEmpty() + families.flatMap { it.shownBy[tile.kind].orEmpty() }).map { it.key } + tile.keys.flatMap { key -> (key.action as? KeyAction.Folder)?.keys ?: listOf(key) }.flatMap { key -> readyFor(key.action)?.topics?.invoke(this).orEmpty().map { it.key } } }
+    val seen = tiles.map(Tile::visible)
+    val wanted = tiles.flatMap { tile -> byOptions(tile).map { it.key } } + seen.flatMap { tile -> (byKind[tile.kind].orEmpty() + byOptions(tile).takeIf { tile !in tiles }.orEmpty() + families.flatMap { it.shownBy[tile.kind].orEmpty() }).map { it.key } + tile.keys.flatMap { key -> (key.action as? KeyAction.Folder)?.keys ?: listOf(key) }.flatMap { key -> readyFor(key.action)?.topics?.invoke(this).orEmpty().map { it.key } } }
     val keys = wanted.toSet() + opened + pc.key + batteries.key - if (slow) setOf(peaks.key) else emptySet()
     val paces = families.flatMap { it.pace.entries }.associate { it.key.key to it.value }
     return keys.associateWith { key ->
@@ -57,6 +73,7 @@ fun Topics.plan(tiles: List<Tile>, slow: Boolean, opened: List<String> = emptyLi
             github.key -> 60_000
             monitors.key, network.key, games.key -> if (slow) 30_000 else 5_000
             docker.key, dockerStats.key, privacy.key -> if (slow) 10_000 else 2_000
+            stats.key -> if (slow || seen.none { it.kind == Kind.STAT || it.kind == Kind.GRAPH || it.kind == Kind.DRIVES }) 5_000 else 1_000
             startup.key, machine.key -> 60_000
             else -> if (slow) 3_000 else 1_000
         }

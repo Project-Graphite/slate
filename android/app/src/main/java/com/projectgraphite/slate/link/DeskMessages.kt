@@ -54,6 +54,9 @@ private fun chosen(option: Option): JsonElement = buildJsonObject {
 private fun fields(kind: Kind) = JsonArray(
     buildList {
         if (kind == Kind.NOTE) add(field("note", "Note", "text"))
+        if (kind == Kind.QUOTE) add(field("note", "Your quotes, one a line", "text"))
+        if (kind == Kind.DIAL) add(field("zones", "Another city (the last one counts)", "many", zones))
+        if (kind == Kind.STACK) add(field("stack", "Widgets in this stack", "many", Kind.entries.filter { it != Kind.STACK }.map { it.name to it.title }))
         if (kind == Kind.WORLD_CLOCK) add(field("zones", "Cities", "many", zones))
         (kind.options + COMMON).forEach { add(chosen(it)) }
         add(field("name", "Name", "line"))
@@ -63,8 +66,9 @@ private fun fields(kind: Kind) = JsonArray(
 private fun values(tile: Tile) = buildJsonObject {
     (tile.kind.options + COMMON).forEach { put(it.key, tile[it]) }
     put("name", tile.name)
-    if (tile.kind == Kind.NOTE) put("note", tile.text)
-    if (tile.kind == Kind.WORLD_CLOCK) put("zones", JsonArray(tile.zones.map(::JsonPrimitive)))
+    if (tile.kind == Kind.NOTE || tile.kind == Kind.QUOTE) put("note", tile.text)
+    if (tile.kind == Kind.WORLD_CLOCK || tile.kind == Kind.DIAL) put("zones", JsonArray(tile.zones.map(::JsonPrimitive)))
+    if (tile.kind == Kind.STACK) put("stack", JsonArray(tile.stack.map { JsonPrimitive(it.kind.name) }))
 }
 
 private fun title(tile: Tile) = tile.name.ifEmpty { if (tile.kind == Kind.STAT || tile.kind == Kind.GRAPH) tile.reading.title else tile.kind.title }

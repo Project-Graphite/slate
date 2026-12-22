@@ -1,11 +1,13 @@
 package com.projectgraphite.slate.ui
 
+import com.projectgraphite.slate.widgets.openClock
+import com.projectgraphite.slate.widgets.is24Hour
+import android.provider.AlarmClock
 import android.Manifest
 import android.app.Activity
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.os.Build
-import android.text.format.DateFormat
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -83,7 +85,7 @@ private fun Timers() {
     val sheets = LocalSheets.current
     val board by slate.store.board.collectAsStateWithLifecycle()
     val now = rememberTick(1_000)
-    val tiles = board.pages.flatMap { it.tiles }.associateBy { it.id }
+    val tiles = board.tiles.associateBy { it.id }
     board.tools.timers.forEach { timer ->
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             val name = timer.name.ifEmpty { tiles[timer.id]?.name?.ifEmpty { null } ?: "Timer" }
@@ -161,9 +163,11 @@ private fun PomodoroContent() {
                 tools.copy(pomodoro = if (session.running) next else next.halt(System.currentTimeMillis()))
             }
         }
-        TextButton("Reset", Modifier.weight(1f), "refresh", enabled = !session.idle || session.phase != Phase.WORK || session.round > 1) { slate.change { it.copy(pomodoro = session.reset()) } }
+        TextButton("Reset", Modifier.weight(1f), "refresh", enabled = !session.idle || session.phase != Phase.WORK || session.round > 1 || session.step > 0) { slate.change { it.copy(pomodoro = session.reset()) } }
     }
     val set = { edit: com.projectgraphite.slate.tools.Pomodoro -> slate.change { it.copy(pomodoro = edit) } }
+    Heading("Your own sequence, used instead of the lengths below")
+    TextBox(session.sequence, "25 focus, 5 break, 25, 15 long") { typed -> set(session.copy(sequence = typed, step = 0).reset()) }
     Heading("Focus")
     Options(listOf(15, 25, 45, 50, 90), session.work, { "$it min" }) { set(session.copy(work = it)) }
     Heading("Short break")
@@ -237,7 +241,10 @@ private fun Alarms() {
         if (!granted) slate.notify("Alarms cannot show without notifications. Allow them in Android settings", false)
     }
     LaunchedEffect(Unit) { if (Build.VERSION.SDK_INT >= 33) ask.launch(Manifest.permission.POST_NOTIFICATIONS) }
+    val full = LocalUnits.current.is24Hour(context)
     if (!context.mayBeExact()) Text("Android does not let Slate ring on time. Allow alarms and reminders for Slate in Android settings.", color = LocalPalette.current.danger)
+    TextButton("Open the tablet's clock app", Modifier.fillMaxWidth(), "clock") { slate.openClock(context, AlarmClock.ACTION_SHOW_ALARMS) }
+    TextButton("Add an alarm in the clock app", Modifier.fillMaxWidth(), "plus") { slate.openClock(context, AlarmClock.ACTION_SET_ALARM) }
     board.tools.alarms.sortedBy { it.hour * 60 + it.minute }.forEach { alarm ->
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             TextButton("${alarmTime(alarm)}  ${alarm.name.ifEmpty { alarmDays(alarm) }}", Modifier.weight(1f)) { sheets.open(AlarmSheet(alarm.id)) }
@@ -245,15 +252,15 @@ private fun Alarms() {
         }
     }
     TextButton("Add an alarm", Modifier.fillMaxWidth(), "plus") {
-        pickTime(context, 7, 0) { hour, minute ->
+        pickTime(context, full, 7, 0) { hour, minute ->
             val added = Alarm(newId(), hour, minute)
             slate.change { it.with(added.copy(at = added.after(System.currentTimeMillis(), ZoneId.systemDefault()))) }
         }
     }
 }
 
-private fun pickTime(context: android.content.Context, hour: Int, minute: Int, onPick: (Int, Int) -> Unit) =
-    TimePickerDialog(context, { _, h, m -> onPick(h, m) }, hour, minute, DateFormat.is24HourFormat(context)).show()
+private fun pickTime(context: android.content.Context, full: Boolean, hour: Int, minute: Int, onPick: (Int, Int) -> Unit) =
+    TimePickerDialog(context, { _, h, m -> onPick(h, m) }, hour, minute, full).show()
 
 class AlarmSheet(private val id: String) : Sheet("Alarm") {
     @Composable
@@ -264,7 +271,8 @@ class AlarmSheet(private val id: String) : Sheet("Alarm") {
         val board by slate.store.board.collectAsStateWithLifecycle()
         val alarm = board.tools.alarms.firstOrNull { it.id == id } ?: return
         val set = { edit: Alarm -> slate.change { it.with(edit.copy(at = edit.after(System.currentTimeMillis(), ZoneId.systemDefault()))) } }
-        TextButton(alarmTime(alarm), Modifier.fillMaxWidth(), "bell") { pickTime(context, alarm.hour, alarm.minute) { hour, minute -> set(alarm.copy(hour = hour, minute = minute)) } }
+        val full = LocalUnits.current.is24Hour(context)
+        TextButton(alarmTime(alarm), Modifier.fillMaxWidth(), "bell") { pickTime(context, full, alarm.hour, alarm.minute) { hour, minute -> set(alarm.copy(hour = hour, minute = minute)) } }
         TextBox(alarm.name, "Name") { name -> slate.change { it.with(alarm.copy(name = name)) } }
         Heading("Repeats on")
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp)) {

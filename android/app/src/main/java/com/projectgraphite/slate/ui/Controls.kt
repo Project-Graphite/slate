@@ -87,6 +87,7 @@ import kotlin.math.roundToInt
 val CardShape @Composable get() = RoundedCornerShape(LocalCorners.current)
 val ControlShape @Composable get() = RoundedCornerShape(LocalCorners.current * 0.75f)
 val LocalTurns = compositionLocalOf { 0 }
+val LocalShown = compositionLocalOf { false }
 val LocalTile = staticCompositionLocalOf<Tile?> { null }
 private const val HOLD_MILLIS = 650
 private val GRIP = 26.dp
