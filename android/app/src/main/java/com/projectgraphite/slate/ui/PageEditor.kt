@@ -62,6 +62,8 @@ fun kindIcon(kind: Kind) = when (kind) {
     Kind.BATTERIES -> "battery"
     Kind.DISCORD -> "message"
     Kind.AGENTS, Kind.LIMITS, Kind.TOKENS -> "sparkle"
+    Kind.STARTUP -> "power"
+    Kind.MACHINE -> "monitor"
 }
 
 @Composable
