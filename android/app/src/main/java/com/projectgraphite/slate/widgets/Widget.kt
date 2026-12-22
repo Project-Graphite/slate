@@ -41,6 +41,7 @@ private fun Content(tile: Tile, preferences: Preferences, tablet: Power) = when 
     Kind.AGENTS -> AgentsWidget()
     Kind.LIMITS -> LimitsWidget()
     Kind.TOKENS -> TokensWidget()
+    Kind.DISCORD -> DiscordWidget(tile, preferences.colour)
     Kind.STARTUP -> StartupWidget(tile)
     Kind.MACHINE -> MachineWidget()
 }

@@ -20,6 +20,7 @@ private val Topics.byKind
         Kind.AGENTS to listOf(agents, lattice),
         Kind.LIMITS to listOf(plans, lattice),
         Kind.TOKENS to listOf(lattice),
+        Kind.DISCORD to listOf(discord, discordLists),
         Kind.STARTUP to listOf(startup),
         Kind.MACHINE to listOf(machine),
     )

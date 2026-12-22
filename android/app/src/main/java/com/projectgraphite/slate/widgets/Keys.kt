@@ -8,6 +8,7 @@ import com.projectgraphite.slate.board.KeyAction
 import com.projectgraphite.slate.link.Capture
 import com.projectgraphite.slate.link.Topic
 import com.projectgraphite.slate.link.Topics
+import com.projectgraphite.slate.ui.Sheet
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.put
@@ -28,13 +29,14 @@ class Ready(
     val action: KeyAction,
     val held: KeyAction? = null,
     val careful: Boolean = false,
+    val sheet: Sheet? = null,
     val topics: Topics.() -> List<Topic<*>> = { emptyList() },
     val face: (@Composable Slate.() -> Face?)? = null,
 )
 
 fun does(act: String, vararg with: Pair<String, JsonPrimitive>) = KeyAction.Do(act, JsonObject(with.toMap()))
 
-fun readyFor(action: KeyAction): Ready? = catalogue.firstOrNull { it.action == action }
+fun readyFor(action: KeyAction): Ready? = catalogue.firstOrNull { it.action == action } ?: chosenDiscordKey(action)
 
 private fun musicKey(label: String, icon: String, what: String) = Ready("Music", label, icon, KeyAction.Media(what), topics = { listOf(media) })
 
@@ -104,7 +106,7 @@ private val pcKeys = listOf(
     Ready("PC", "Cancel the shutdown", "close", KeyAction.System("stay")),
 )
 
-val catalogue = captureKeys + musicKeys + playerKeys + soundKeys + pcKeys + systemKeys + calendarKeys + batteryKeys
+val catalogue = captureKeys + musicKeys + playerKeys + soundKeys + discordKeys + pcKeys + systemKeys + calendarKeys + batteryKeys + agentKeys
 
 fun Slate.run(action: KeyAction, goTo: (String) -> Unit) = when (action) {
     is KeyAction.App -> act("open") { put("app", action.id) }
