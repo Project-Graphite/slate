@@ -43,7 +43,7 @@ const val SAFETY = "Safety and start"
 
 private val background = setting(
     LOOKS, "black", "Background",
-    listOf("true" to "Black", "false" to "Graphite", "light" to "Light", "contrast" to "High contrast", "eink" to "E-ink"),
+    listOf("true" to "Black", "false" to "Graphite", "light" to "Light", "contrast" to "High contrast", "eink" to "E-ink", "glass" to "Glass", "terminal" to "Terminal", "soft" to "Soft", "deep" to "Deep"),
     { if (it.theme == Theme.DARK) "${it.black}" else it.theme.name.lowercase() },
 ) { chosen ->
     if (chosen == "true" || chosen == "false") copy(theme = Theme.DARK, black = chosen.toBoolean())

@@ -67,6 +67,14 @@ private val eink = Palette(
     positive = Color.Black, warning = Color.Black, danger = Color.Black,
 )
 
+private val glass = Palette(Color(0xFF0C0C0E), Color(0x14FFFFFF), Color(0x24FFFFFF), Color(0x33FFFFFF))
+private val terminal = Palette(
+    Color.Black, Color(0xFF031007), Color(0xFF0A1F10), Color(0xFF1F6B34),
+    ink = Color(0xFF7CFF9B), muted = Color(0xFF4FBF6E), faint = Color(0xFF2F7A45), onInk = Color.Black,
+)
+private val soft = Palette(Color(0xFF2B2E33), Color(0xFF2B2E33), Color(0xFF34383E), Color(0xFF3B4047), muted = Color(0xFFA3A8B0), faint = Color(0xFF6C727B))
+private val deep = Palette(Color(0xFF101015), Color(0xFF1B1B23), Color(0xFF272732), Color(0xFF333341))
+
 data class Style(val edges: Edges = Edges.NONE, val inner: Dp = 16.dp, val opacity: Float = 1f)
 
 val LocalPalette = staticCompositionLocalOf { graphite }
@@ -105,6 +113,10 @@ fun paletteFor(preferences: Preferences): Palette = when (preferences.theme) {
     Theme.LIGHT -> light
     Theme.CONTRAST -> contrast
     Theme.EINK -> eink
+    Theme.GLASS -> glass
+    Theme.TERMINAL -> terminal
+    Theme.SOFT -> soft
+    Theme.DEEP -> deep
 }.run { copy(accent = preferences.accentOn(this)) }
 
 object Type {
@@ -137,11 +149,15 @@ fun Looked(preferences: Preferences, content: @Composable () -> Unit) {
         LocalCorners provides preferences.corners.dp,
         LocalGap provides preferences.gap.dp,
         LocalStyle provides Style(
-            if (preferences.theme == Theme.CONTRAST || preferences.theme == Theme.EINK) Edges.BORDER else preferences.edges,
+            when (preferences.theme) {
+                Theme.CONTRAST, Theme.EINK, Theme.GLASS, Theme.TERMINAL -> Edges.BORDER
+                Theme.SOFT, Theme.DEEP -> Edges.SHADOW
+                else -> preferences.edges
+            },
             preferences.inner.dp,
             if (preferences.theme == Theme.EINK) 1f else preferences.opacity / 100f * if (preferences.wallpaper.isEmpty() && !preferences.wallpaperPhotos) 1f else 0.9f,
         ),
-        LocalFont provides remember(preferences.font) { faces.family(preferences.font) },
+        LocalFont provides remember(preferences.font, preferences.theme) { if (preferences.theme == Theme.TERMINAL) FontFamily.Monospace else faces.family(preferences.font) },
         LocalDensity provides Density(system.density, system.fontScale * preferences.textSize / 100),
         LocalContentColor provides palette.ink,
     ) {

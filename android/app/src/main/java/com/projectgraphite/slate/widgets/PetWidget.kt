@@ -35,6 +35,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.board.PET_AGENTS
 import com.projectgraphite.slate.board.PET_CAPTION
+import com.projectgraphite.slate.board.PET_COLOUR
+import com.projectgraphite.slate.ui.ownColour
+import androidx.compose.ui.graphics.Color
 import com.projectgraphite.slate.board.PET_CHECKS
 import com.projectgraphite.slate.board.PET_CPU
 import com.projectgraphite.slate.board.PET_LOAD
@@ -165,7 +168,10 @@ fun PetWidget(tile: Tile) {
         ) {
             val body = Modifier.weight(1f).fillMaxWidth()
             if (pictures != null) Image(pictures[frame % pictures.size], current.caption, body)
-            else Canvas(body) { drawPet(current, seconds, blink, palette) }
+            else {
+                val colour = ownColour(tile[PET_COLOUR])
+                Canvas(body) { drawPet(current, seconds, blink, if (colour == null) palette else palette.copy(raised = colour, ink = Color(0xFF0C0C0E), background = Color.White)) }
+            }
             if (tile.shows(PET_CAPTION)) Line(current.caption, style = Type.small, color = palette.muted)
         }
     }

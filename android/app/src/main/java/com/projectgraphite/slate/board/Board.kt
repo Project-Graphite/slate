@@ -136,7 +136,7 @@ enum class Kind(
     COUNTER(Group.PERSONAL, "plus", "Counter", "Tap to count anything", 2, 2, 1, 1, listOf(COUNTER_STEP, COUNTER_TARGET, COUNTER_DAILY)),
     BREATHE(Group.PERSONAL, "sparkle", "Breathe", "Slow breathing to follow", 3, 3, 2, 2, listOf(BREATHE_RHYTHM, BREATHE_OWN)),
     QUOTE(Group.PERSONAL, "note", "Quotes", "One quote at a time, or your own", 4, 2, 2, 1, listOf(QUOTE_EVERY, QUOTE_FROM)),
-    PET(Group.PERSONAL, "sparkle", "Pet", "A small companion that reacts to your PC and your agents", 3, 3, 2, 2, listOf(PET_CAPTION, PET_AGENTS, PET_LOAD, PET_CPU, PET_CHECKS, PET_QUOTA, PET_MUSIC, PET_SLEEP)),
+    PET(Group.PERSONAL, "sparkle", "Pet", "A small companion that reacts to your PC and your agents", 3, 3, 2, 2, listOf(PET_CAPTION, PET_COLOUR, PET_AGENTS, PET_LOAD, PET_CPU, PET_CHECKS, PET_QUOTA, PET_MUSIC, PET_SLEEP)),
     TITLE(Group.LAYOUT, "note", "Title", "A heading for part of a page", 4, 1, 1, 1, listOf(TITLE_WORDS, TITLE_ALIGN, TITLE_SIZE)),
     STACK(Group.LAYOUT, "copy", "Stack", "Several widgets in one place, turning by themselves", 4, 4, 2, 2, listOf(STACK_TURN, STACK_ORDER, STACK_DOTS)),
     PAGES(Group.LAYOUT, "dashboard", "Page buttons", "Buttons that open your pages", 6, 1, 1, 1, listOf(PAGE_LABELS, PAGE_ONLY)),
@@ -253,7 +253,7 @@ data class Page(
 
 enum class Accent(val title: String) { INK("White"), BLUE("Blue"), GREEN("Green"), AMBER("Amber"), ROSE("Rose"), VIOLET("Violet"), OWN("Your own") }
 
-enum class Theme(val title: String) { DARK("Dark"), LIGHT("Light"), CONTRAST("High contrast"), EINK("E-ink") }
+enum class Theme(val title: String) { DARK("Dark"), LIGHT("Light"), CONTRAST("High contrast"), EINK("E-ink"), GLASS("Glass"), TERMINAL("Terminal"), SOFT("Soft"), DEEP("Deep") }
 
 enum class Edges(val title: String) { NONE("None"), BORDER("Border"), SHADOW("Shadow") }
 
