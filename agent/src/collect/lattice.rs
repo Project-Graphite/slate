@@ -7,14 +7,21 @@ pub fn reduce(snapshot: &Value) -> Value {
     state
 }
 
-pub fn act(message: &Value) -> Result<(), String> {
-    LATTICE.ask(&match message["act"].as_str() {
-        Some("lattice.open") => {
-            json!({"op": "open", "id": message["id"], "resume": message["resume"]})
-        }
-        Some("lattice.start") => {
-            json!({"op": "start", "agent": message["agent"], "folder": message["folder"]})
-        }
+pub fn act(message: &Value) -> Result<&'static str, String> {
+    let (said, request) = match message["act"].as_str() {
+        Some("lattice.open") => (
+            if message["resume"] == true {
+                "Continued in Lattice"
+            } else {
+                "Open in Lattice"
+            },
+            json!({"op": "open", "id": message["id"], "resume": message["resume"]}),
+        ),
+        Some("lattice.start") => (
+            "Started in Lattice",
+            json!({"op": "start", "agent": message["agent"], "folder": message["folder"]}),
+        ),
         _ => return Err("unknown Lattice action".to_owned()),
-    })
+    };
+    LATTICE.ask(&request).map(|()| said)
 }

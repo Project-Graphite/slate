@@ -6,6 +6,7 @@ pub mod lattice;
 pub mod media;
 pub mod processes;
 pub mod quotas;
+pub mod shadowplay;
 pub mod sonar;
 pub mod stats;
 pub mod weather;
@@ -81,6 +82,8 @@ pub fn start(hub: &Arc<Hub>, config: &Arc<Config>, actions: &Arc<Actions>) {
             hub.collect("sonar", Duration::from_secs(1), move || Some(sonar.state()))
         }),
     );
+    let shadowplay = actions.shadowplay.clone();
+    spawn("capture", Box::new(move |hub| shadowplay.run(&hub)));
     let media = actions.media.clone();
     spawn("media", Box::new(move |hub| media.run(&hub)));
     let config = config.clone();

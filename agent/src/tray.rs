@@ -1,12 +1,13 @@
 use crate::collect::calendar;
 use crate::server::Server;
 use crate::{clipboard, credentials};
-use std::sync::atomic::{AtomicIsize, Ordering};
-use std::sync::{Arc, OnceLock};
+use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
 use windows::Win32::Foundation::{
     ERROR_ALREADY_EXISTS, GetLastError, HANDLE, HWND, LPARAM, LRESULT, POINT, WPARAM,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::Power::{POWERBROADCAST_SETTING, RegisterPowerSettingNotification};
 use windows::Win32::System::Registry::{
     HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_SZ, RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW,
 };
@@ -15,11 +16,11 @@ use windows::Win32::System::RemoteDesktop::{
 };
 use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::UI::Shell::{
-    NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW,
-    Shell_NotifyIconW, ShellExecuteW,
+    NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_TIP, NIIF_NOSOUND, NIM_ADD, NIM_DELETE, NIM_MODIFY,
+    NOTIFY_ICON_MESSAGE, NOTIFYICONDATAW, Shell_NotifyIconW, ShellExecuteW,
 };
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::core::{HSTRING, PCWSTR, w};
+use windows::core::{GUID, HSTRING, PCWSTR, w};
 
 const ICON_EVENT: u32 = WM_APP + 1;
 const REFRESH: u32 = WM_APP + 2;
@@ -29,10 +30,14 @@ const FOLDER: usize = 3;
 const QUIT: usize = 4;
 const STRATA: usize = 5;
 const FORGET: usize = 100;
+const TELL: u32 = WM_APP + 3;
+const DISPLAY_STATE: GUID = GUID::from_u128(0x6fe69556_704a_47a0_8f24_c28d936fda47);
 const RUN_KEY: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Run");
 
 static WINDOW: AtomicIsize = AtomicIsize::new(0);
 static SERVER: OnceLock<Arc<Server>> = OnceLock::new();
+static DISPLAYS_OFF: AtomicBool = AtomicBool::new(false);
+static SAID: Mutex<String> = Mutex::new(String::new());
 
 pub fn claim_single_instance() -> windows::core::Result<Option<HANDLE>> {
     unsafe {
@@ -66,11 +71,24 @@ pub fn confirm_pairing(name: &str, code: &str) -> bool {
     }
 }
 
+pub fn displays_off() -> bool {
+    DISPLAYS_OFF.load(Ordering::Relaxed)
+}
+
+pub fn tell(text: &str) {
+    text.clone_into(&mut SAID.lock().unwrap());
+    post(TELL);
+}
+
 pub fn refresh() {
+    post(REFRESH);
+}
+
+fn post(message: u32) {
     let window = WINDOW.load(Ordering::Relaxed);
     if window != 0 {
         unsafe {
-            let _ = PostMessageW(Some(HWND(window as _)), REFRESH, WPARAM(0), LPARAM(0));
+            let _ = PostMessageW(Some(HWND(window as _)), message, WPARAM(0), LPARAM(0));
         }
     }
 }
@@ -103,7 +121,12 @@ pub fn run(server: Arc<Server>) -> windows::core::Result<()> {
         )?;
         WINDOW.store(window.0 as isize, Ordering::Relaxed);
         let _ = WTSRegisterSessionNotification(window, NOTIFY_FOR_THIS_SESSION);
-        notify_icon(window, NIM_ADD);
+        let _ = RegisterPowerSettingNotification(
+            HANDLE(window.0),
+            &DISPLAY_STATE,
+            DEVICE_NOTIFY_WINDOW_HANDLE,
+        );
+        notify_icon(window, NIM_ADD, "");
         if first_run {
             crate::log::write("no tablet is paired yet, so pairing is open");
         }
@@ -112,12 +135,12 @@ pub fn run(server: Arc<Server>) -> windows::core::Result<()> {
             let _ = TranslateMessage(&message);
             DispatchMessageW(&message);
         }
-        notify_icon(window, NIM_DELETE);
+        notify_icon(window, NIM_DELETE, "");
     }
     Ok(())
 }
 
-unsafe fn notify_icon(window: HWND, action: windows::Win32::UI::Shell::NOTIFY_ICON_MESSAGE) {
+unsafe fn notify_icon(window: HWND, action: NOTIFY_ICON_MESSAGE, said: &str) {
     unsafe {
         let module = GetModuleHandleW(None).unwrap_or_default();
         let mut data = NOTIFYICONDATAW {
@@ -138,12 +161,21 @@ unsafe fn notify_icon(window: HWND, action: windows::Win32::UI::Shell::NOTIFY_IC
             .unwrap_or_default(),
             ..Default::default()
         };
-        let tip = format!("Slate: {}", status())
-            .encode_utf16()
-            .take(127)
-            .collect::<Vec<_>>();
-        data.szTip[..tip.len()].copy_from_slice(&tip);
+        copy(&format!("Slate: {}", status()), &mut data.szTip);
+        if !said.is_empty() {
+            data.uFlags |= NIF_INFO;
+            data.dwInfoFlags = NIIF_NOSOUND;
+            copy("Slate", &mut data.szInfoTitle);
+            copy(said, &mut data.szInfo);
+        }
         let _ = Shell_NotifyIconW(action, &data);
+    }
+}
+
+fn copy(text: &str, to: &mut [u16]) {
+    let last = to.len() - 1;
+    for (slot, unit) in to[..last].iter_mut().zip(text.encode_utf16()) {
+        *slot = unit;
     }
 }
 
@@ -170,7 +202,15 @@ unsafe extern "system" fn procedure(
             ICON_EVENT if matches!(lparam.0 as u32, WM_RBUTTONUP | WM_LBUTTONUP) => {
                 show_menu(window);
             }
-            REFRESH => notify_icon(window, NIM_MODIFY),
+            REFRESH => notify_icon(window, NIM_MODIFY, ""),
+            TELL => notify_icon(window, NIM_MODIFY, &SAID.lock().unwrap()),
+            WM_POWERBROADCAST if wparam.0 as u32 == PBT_POWERSETTINGCHANGE => {
+                let setting = &*(lparam.0 as *const POWERBROADCAST_SETTING);
+                if setting.PowerSetting == DISPLAY_STATE {
+                    DISPLAYS_OFF.store(setting.Data[0] == 0, Ordering::Relaxed);
+                }
+                return LRESULT(1);
+            }
             WM_WTSSESSION_CHANGE => {
                 if let Some(server) = SERVER.get() {
                     match wparam.0 as u32 {
@@ -182,7 +222,7 @@ unsafe extern "system" fn procedure(
             }
             WM_COMMAND => choose(window, wparam.0 & 0xffff),
             WM_DESTROY => PostQuitMessage(0),
-            _ if message == taskbar_created() => notify_icon(window, NIM_ADD),
+            _ if message == taskbar_created() => notify_icon(window, NIM_ADD, ""),
             _ => return DefWindowProcW(window, message, wparam, lparam),
         }
         LRESULT(0)

@@ -186,7 +186,7 @@ fn sessions(device: &IMMDevice) -> Result<Vec<AppSession>> {
     }
 }
 
-fn process_path(id: u32) -> Option<String> {
+pub fn process_path(id: u32) -> Option<String> {
     unsafe {
         let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, id).ok()?;
         let mut buffer = [0; 1024];
@@ -226,17 +226,19 @@ fn state() -> Result<Value> {
     }))
 }
 
-pub fn act(message: &Value) -> std::result::Result<(), String> {
+pub fn act(message: &Value) -> std::result::Result<Value, String> {
     prepare();
-    let flow = if message["side"] == "input" {
-        eCapture
+    let (flow, side) = if message["side"] == "input" {
+        (eCapture, "Microphone")
     } else {
-        eRender
+        (eRender, "Sound")
     };
-    let done = match message["act"].as_str().unwrap_or_default() {
+    let failed = |error: windows::core::Error| error.message();
+    let app = message["app"].as_str();
+    match message["act"].as_str().unwrap_or_default() {
         "audio.volume" => {
             let level = scalar(message["value"].as_f64().ok_or("volume needs a value")?);
-            match message["app"].as_str() {
+            match app {
                 Some(app) => each_session(app, |volume| unsafe {
                     volume.SetMasterVolume(level, std::ptr::null())
                 }),
@@ -244,34 +246,53 @@ pub fn act(message: &Value) -> std::result::Result<(), String> {
                     endpoint.SetMasterVolumeLevelScalar(level, std::ptr::null())
                 }),
             }
+            .map(|()| Value::Null)
+            .map_err(failed)
         }
-        "audio.mute" => match message["app"].as_str() {
-            Some(app) => {
-                let muted = Cell::new(None);
-                each_session(app, |volume| unsafe {
+        "audio.mute" => {
+            let muted = Cell::new(None);
+            match app {
+                Some(app) => each_session(app, |volume| unsafe {
                     let next = match muted.get() {
                         Some(next) => next,
                         None => !volume.GetMute()?.as_bool(),
                     };
-                    muted.set(Some(next));
-                    volume.SetMute(next, std::ptr::null())
-                })
+                    volume.SetMute(next, std::ptr::null())?;
+                    muted.set(Some(volume.GetMute()?.as_bool()));
+                    Ok(())
+                }),
+                None => endpoint(flow).and_then(|endpoint| unsafe {
+                    endpoint.SetMute(!endpoint.GetMute()?.as_bool(), std::ptr::null())?;
+                    muted.set(Some(endpoint.GetMute()?.as_bool()));
+                    Ok(())
+                }),
             }
-            None => endpoint(flow).and_then(|endpoint| unsafe {
-                endpoint.SetMute(!endpoint.GetMute()?.as_bool(), std::ptr::null())
-            }),
-        },
+            .map_err(failed)?;
+            let name = app.unwrap_or(side);
+            match muted.get() {
+                Some(true) => Ok(format!("{name} is muted").into()),
+                Some(false) => Ok(format!("{name} is on").into()),
+                None => Err(format!("{name} makes no sound now")),
+            }
+        }
         "audio.device" => {
             let id = message["id"].as_str().ok_or("a device is needed")?;
-            let known = devices(flow).map_err(|error| error.message())?;
-            if !known.iter().any(|device| device["id"] == id) {
-                return Err("That device is gone".to_owned());
+            let name = devices(flow)
+                .map_err(failed)?
+                .iter()
+                .find(|device| device["id"] == id)
+                .map(|device| device["name"].clone())
+                .ok_or("That device is gone")?;
+            set_default(id).map_err(failed)?;
+            let now = default_device(flow).and_then(|device| unsafe { device.GetId() });
+            if now.is_ok_and(|now| take(now) == id) {
+                Ok(name)
+            } else {
+                Err("Windows kept the old device".to_owned())
             }
-            set_default(id)
         }
-        other => return Err(format!("unknown audio action {other}")),
-    };
-    done.map_err(|error| error.message())
+        other => Err(format!("unknown audio action {other}")),
+    }
 }
 
 fn each_session(app: &str, change: impl Fn(&ISimpleAudioVolume) -> Result<()>) -> Result<()> {

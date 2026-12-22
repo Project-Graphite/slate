@@ -87,11 +87,13 @@ pub fn search(query: &str) -> Result<Value, String> {
         .collect())
 }
 
-pub fn choose(config: &Config, message: &Value) -> Result<(), String> {
+pub fn choose(config: &Config, message: &Value) -> Result<String, String> {
     let place: Place =
         serde_json::from_value(message["place"].clone()).map_err(|error| error.to_string())?;
+    let said = format!("Weather is for {} now", place.name);
     config
         .update(|settings| settings.weather = Some(place))
+        .map(|()| said)
         .map_err(|error| error.to_string())
 }
 

@@ -227,6 +227,13 @@ impl Server {
                 } else {
                     actions.run(&message)
                 };
+                if message["tell"] == true
+                    && let Some(text) = done
+                        .as_ref()
+                        .map_or_else(|error| Some(error.as_str()), Value::as_str)
+                {
+                    tray::tell(text);
+                }
                 let mut reply = match done {
                     Ok(value) => json!({"t": "done", "ok": true, "v": value}),
                     Err(error) => {

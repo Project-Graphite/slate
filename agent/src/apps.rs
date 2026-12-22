@@ -1,6 +1,8 @@
+use crate::wait::until;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
+use std::time::Duration;
 use windows::Win32::Foundation::{PROPERTYKEY, SIZE};
 use windows::Win32::Graphics::Gdi::{DeleteObject, HPALETTE};
 use windows::Win32::Graphics::Imaging::{
@@ -16,7 +18,7 @@ use windows::Win32::UI::Shell::{
     SHGetKnownFolderItem, SIGDN_NORMALDISPLAY, SIGDN_PARENTRELATIVEPARSING, SIIGBF_BIGGERSIZEOK,
     SIIGBF_ICONONLY, ShellExecuteW,
 };
-use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SW_SHOWNORMAL};
 use windows::core::{GUID, HSTRING, PWSTR, Result, w};
 
 const ICON: i32 = 96;
@@ -37,6 +39,15 @@ pub fn remember_program(name: &str, path: &str) {
             .unwrap()
             .entry(name.to_owned())
             .or_insert_with(|| path.to_owned());
+    }
+}
+
+pub fn remember_process(name: &str, id: u32) {
+    if id != 0
+        && !programs().lock().unwrap().contains_key(name)
+        && let Some(path) = crate::collect::audio::process_path(id)
+    {
+        remember_program(name, &path);
     }
 }
 
@@ -121,11 +132,31 @@ fn find(apps: &Value, wanted: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
-pub fn open(app: &str) -> std::result::Result<(), String> {
-    execute(&format!(r"shell:AppsFolder\{}", installed(app)?))
+pub fn open(app: &str) -> std::result::Result<String, String> {
+    let id = installed(app)?;
+    let name = KNOWN
+        .lock()
+        .unwrap()
+        .as_array()
+        .and_then(|apps| apps.iter().find(|known| known["id"] == id.as_str()))
+        .and_then(|known| known["name"].as_str())
+        .unwrap_or(app)
+        .to_owned();
+    let front = || unsafe { GetForegroundWindow() };
+    let before = front();
+    execute(&format!(r"shell:AppsFolder\{id}"))?;
+    Ok(
+        if until(Duration::from_secs(4), || {
+            !front().is_invalid() && front() != before
+        }) {
+            format!("{name} is open")
+        } else {
+            format!("Windows started {name}")
+        },
+    )
 }
 
-pub fn open_link(url: &str) -> std::result::Result<(), String> {
+pub fn open_link(url: &str) -> std::result::Result<String, String> {
     let lower = url.to_ascii_lowercase();
     if !(lower.starts_with("https://") || lower.starts_with("http://"))
         || url.len() > 2_048
@@ -133,7 +164,14 @@ pub fn open_link(url: &str) -> std::result::Result<(), String> {
     {
         return Err("only web links can be opened".to_owned());
     }
-    execute(url)
+    execute(url)?;
+    Ok(format!(
+        "Opened {}",
+        url.split('/')
+            .nth(2)
+            .unwrap_or(url)
+            .trim_start_matches("www.")
+    ))
 }
 
 fn execute(target: &str) -> std::result::Result<(), String> {

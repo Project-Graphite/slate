@@ -75,19 +75,20 @@ fn clip(text: &Value, limit: usize) -> Option<String> {
     Some(clipped)
 }
 
-pub fn decide(message: &Value) -> Result<(), String> {
+pub fn decide(message: &Value) -> Result<&'static str, String> {
     let id = message["id"].as_u64().ok_or("a request is needed")?;
-    let decision = match message["decision"].as_str() {
-        Some("allow") => json!({"type": "allow"}),
-        Some("deny") => json!({"type": "deny"}),
-        Some("answer") if message["answers"].is_object() => {
-            json!({"type": "answer", "answers": message["answers"]})
-        }
+    let (said, decision) = match message["decision"].as_str() {
+        Some("allow") => ("Allowed", json!({"type": "allow"})),
+        Some("deny") => ("Denied", json!({"type": "deny"})),
+        Some("answer") if message["answers"].is_object() => (
+            "Answer sent",
+            json!({"type": "answer", "answers": message["answers"]}),
+        ),
         _ => return Err("unknown decision".to_owned()),
     };
     BEACON
         .ask(&json!({"op": "decide", "id": id, "decision": decision}))
-        .map(|_| ())
+        .map(|()| said)
 }
 
 #[cfg(test)]

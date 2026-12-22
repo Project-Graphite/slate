@@ -1,6 +1,6 @@
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 
-pub fn press(combo: &str) -> Result<(), String> {
+pub fn press(combo: &str) -> Result<String, String> {
     let keys = combo
         .split('+')
         .map(|name| code(name.trim()).ok_or_else(|| format!("unknown key “{name}”")))
@@ -14,7 +14,7 @@ pub fn press(combo: &str) -> Result<(), String> {
         .chain(keys.iter().rev().map(|key| stroke(*key, true)))
         .collect::<Vec<_>>();
     if unsafe { SendInput(&strokes, size_of::<INPUT>() as i32) } as usize == strokes.len() {
-        Ok(())
+        Ok(format!("Pressed {}", combo.replace('+', " + ")))
     } else {
         Err("Windows blocked the keys. The app in front may be running as administrator".to_owned())
     }

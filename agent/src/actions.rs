@@ -1,13 +1,17 @@
 use crate::collect::media::Media;
+use crate::collect::shadowplay::ShadowPlay;
 use crate::collect::sonar::Sonar;
 use crate::collect::{agents, audio, lattice, processes, weather};
 use crate::config::Config;
 use crate::hub::Hub;
-use crate::{apps, keys, server};
+use crate::wait::until;
+use crate::{apps, keys, server, tray};
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::os::windows::process::CommandExt;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::System::Power::SetSuspendState;
 use windows::Win32::System::Shutdown::LockWorkStation;
@@ -16,12 +20,15 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+const GRACE: &str = "10";
 
 pub struct Actions {
     hub: Arc<Hub>,
     config: Arc<Config>,
     pub media: Arc<Media>,
     pub sonar: Arc<Sonar>,
+    pub shadowplay: Arc<ShadowPlay>,
+    locked: AtomicBool,
 }
 
 impl Actions {
@@ -31,12 +38,15 @@ impl Actions {
             config,
             media: Arc::default(),
             sonar: Arc::new(Sonar::new()),
+            shadowplay: Arc::new(ShadowPlay::new()),
+            locked: AtomicBool::new(false),
         };
         actions.set_locked(false);
         actions
     }
 
     pub fn set_locked(&self, locked: bool) {
+        self.locked.store(locked, Ordering::Relaxed);
         self.hub.publish(
             "pc",
             &json!({"name": server::computer_name(), "locked": locked}),
@@ -50,60 +60,122 @@ impl Actions {
                 .as_str()
                 .ok_or_else(|| format!("{action} needs {key}"))
         };
+        let then_poke = |topic: &'static str, done: Result<Value, String>| {
+            self.hub.poke(topic);
+            done
+        };
         match family(message) {
             "media" => self
                 .media
-                .act(action.trim_start_matches("media."), &message["value"])?,
-            "audio" => {
-                audio::act(message)?;
-                self.hub.poke("audio");
-            }
-            "sonar" => {
-                let done = self.sonar.act(message);
-                self.hub.poke("sonar");
-                return done;
-            }
-            "keys" => keys::press(text("keys")?)?,
-            "open" => apps::open(text("app")?)?,
-            "link" => apps::open_link(text("url")?)?,
-            "command" => self.command(text("name")?)?,
-            "system" => system(text("what")?)?,
-            "agents" => agents::decide(message)?,
-            "lattice" => lattice::act(message)?,
+                .act(action.trim_start_matches("media."), &message["value"])
+                .map(Value::from),
+            "audio" => then_poke("audio", audio::act(message)),
+            "sonar" => then_poke("sonar", self.sonar.act(message)),
+            "capture" => then_poke("capture", self.shadowplay.act(message)),
+            "keys" => keys::press(text("keys")?).map(Value::from),
+            "open" => apps::open(text("app")?).map(Value::from),
+            "link" => apps::open_link(text("url")?).map(Value::from),
+            "command" => self.command(text("name")?).map(Value::from),
+            "system" => self.system(text("what")?).map(Value::from),
+            "agents" => agents::decide(message).map(Value::from),
+            "lattice" => lattice::act(message).map(Value::from),
             "end" => {
                 let id = message["pid"].as_u64().ok_or("a process is needed")? as u32;
                 let born = text("born")?.parse().map_err(|_| "a process is needed")?;
-                processes::end(id, born, text("name")?)?;
-                self.hub.poke("processes");
+                then_poke(
+                    "processes",
+                    processes::end(id, born, text("name")?).map(Value::from),
+                )
             }
-            "place" => {
-                weather::choose(&self.config, message)?;
-                self.hub.poke("weather");
-            }
-            "places" => return weather::search(text("query")?),
-            "apps" => return apps::list().map_err(|error| error.message()),
-            "icon" => return apps::icon(message),
-            "commands" => {
-                return Ok(self
-                    .config
-                    .read(|settings| settings.commands.keys().cloned().collect()));
-            }
-            _ => return Err(format!("unknown action {action}")),
+            "place" => then_poke(
+                "weather",
+                weather::choose(&self.config, message).map(Value::from),
+            ),
+            "places" => weather::search(text("query")?),
+            "apps" => apps::list().map_err(|error| error.message()),
+            "icon" => apps::icon(message),
+            "commands" => Ok(self
+                .config
+                .read(|settings| settings.commands.keys().cloned().collect())),
+            _ => Err(format!("unknown action {action}")),
         }
-        Ok(Value::Null)
     }
 
-    fn command(&self, name: &str) -> Result<(), String> {
+    fn command(&self, name: &str) -> Result<String, String> {
         let command = self
             .config
             .read(|settings| settings.commands.get(name).cloned())
             .ok_or_else(|| format!("“{name}” is not in the PC's config.json"))?;
-        std::process::Command::new(&command.path)
+        let mut running = std::process::Command::new(&command.path)
             .args(&command.args)
             .creation_flags(CREATE_NO_WINDOW)
             .spawn()
-            .map(|_| ())
-            .map_err(|error| error.to_string())
+            .map_err(|error| format!("{name} did not start: {error}"))?;
+        let mut ended = None;
+        until(Duration::from_millis(1_500), || {
+            ended = running.try_wait().ok().flatten();
+            ended.is_some()
+        });
+        match ended {
+            None => Ok(format!("{name} is running")),
+            Some(status) if status.success() => Ok(format!("{name} finished")),
+            Some(status) => Err(format!("{name} failed with {status}")),
+        }
+    }
+
+    fn system(&self, what: &str) -> Result<String, String> {
+        match what {
+            "lock" => {
+                unsafe { LockWorkStation() }.map_err(|error| error.message())?;
+                until(Duration::from_secs(4), || {
+                    self.locked.load(Ordering::Relaxed)
+                })
+                .then(|| "The PC is locked".to_owned())
+                .ok_or_else(|| "Windows did not lock".to_owned())
+            }
+            "displays-off" => {
+                unsafe {
+                    PostMessageW(
+                        Some(HWND_BROADCAST),
+                        WM_SYSCOMMAND,
+                        WPARAM(SC_MONITORPOWER as usize),
+                        LPARAM(2),
+                    )
+                }
+                .map_err(|error| error.message())?;
+                until(Duration::from_secs(4), tray::displays_off)
+                    .then(|| "The displays are off".to_owned())
+                    .ok_or_else(|| "The displays stayed on".to_owned())
+            }
+            "sleep" => {
+                std::thread::spawn(|| {
+                    std::thread::sleep(Duration::from_millis(500));
+                    if !unsafe { SetSuspendState(false, false, false) } {
+                        crate::log::write("Windows refused to sleep");
+                    }
+                });
+                Ok("The PC is going to sleep".to_owned())
+            }
+            "restart" => shutdown(&["/r", "/t", GRACE])
+                .map(|()| format!("The PC restarts in {GRACE} seconds")),
+            "shutdown" => shutdown(&["/s", "/t", GRACE])
+                .map(|()| format!("The PC shuts down in {GRACE} seconds")),
+            "stay" => shutdown(&["/a"]).map(|()| "The PC stays on".to_owned()),
+            other => Err(format!("unknown system action {other}")),
+        }
+    }
+}
+
+fn shutdown(arguments: &[&str]) -> Result<(), String> {
+    let done = std::process::Command::new("shutdown.exe")
+        .args(arguments)
+        .creation_flags(CREATE_NO_WINDOW)
+        .status()
+        .map_err(|error| error.to_string())?;
+    match done.code() {
+        Some(0) => Ok(()),
+        Some(1116) => Err("Nothing was about to shut down".to_owned()),
+        _ => Err(format!("Windows refused: {done}")),
     }
 }
 
@@ -121,25 +193,6 @@ pub fn superseded(message: &Value, waiting: &VecDeque<Value>) -> bool {
                 .iter()
                 .all(|key| later[key] == message[key])
         })
-}
-
-fn system(what: &str) -> Result<(), String> {
-    unsafe {
-        match what {
-            "lock" => LockWorkStation().map_err(|error| error.message()),
-            "displays-off" => PostMessageW(
-                Some(HWND_BROADCAST),
-                WM_SYSCOMMAND,
-                WPARAM(SC_MONITORPOWER as usize),
-                LPARAM(2),
-            )
-            .map_err(|error| error.message()),
-            "sleep" => SetSuspendState(false, false, false)
-                .then_some(())
-                .ok_or_else(|| "Windows refused to sleep".to_owned()),
-            other => Err(format!("unknown system action {other}")),
-        }
-    }
 }
 
 #[cfg(test)]

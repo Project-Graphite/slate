@@ -1,4 +1,5 @@
 use crate::hub::Hub;
+use crate::wait::until;
 use serde_json::{Value, json};
 use std::sync::Mutex;
 use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
@@ -15,6 +16,7 @@ use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 use windows::core::Result;
 
 const TICKS_PER_MS: i64 = 10_000;
+const PATIENCE: Duration = Duration::from_millis(2_500);
 const ART_LIMIT: u64 = 3 * 1024 * 1024;
 
 #[derive(Default)]
@@ -133,11 +135,17 @@ impl Media {
         manager.RemoveSessionsChanged(sessions)
     }
 
-    pub fn act(&self, action: &str, value: &Value) -> std::result::Result<(), String> {
+    pub fn act(&self, action: &str, value: &Value) -> std::result::Result<String, String> {
         let session = self
             .session()
             .map_err(|error| error.message())?
             .ok_or("Nothing is playing")?;
+        let now = || {
+            describe(&session)
+                .map(|(state, _)| state)
+                .unwrap_or_default()
+        };
+        let before = now();
         let done = match action {
             "toggle" => session.TryTogglePlayPauseAsync(),
             "next" => session.TrySkipNextAsync(),
@@ -155,10 +163,45 @@ impl Media {
             other => return Err(format!("unknown media action {other}")),
         };
         match done.and_then(|done| done.join()) {
-            Ok(true) => Ok(()),
-            Ok(false) => Err("The player refused".to_owned()),
-            Err(error) => Err(error.message()),
+            Ok(true) => {}
+            Ok(false) => return Err("The player refused".to_owned()),
+            Err(error) => return Err(error.message()),
         }
+        let changed = |state: &Value| match action {
+            "toggle" => state["playing"] != before["playing"],
+            "next" | "previous" => {
+                state["art"] != before["art"]
+                    || state["position"].as_i64() < before["position"].as_i64()
+            }
+            "seek" => state["position"] != before["position"],
+            _ => state[action] == *value,
+        };
+        let mut state = before.clone();
+        if !until(PATIENCE, || {
+            state = now();
+            changed(&state)
+        }) {
+            return Err(format!(
+                "{} accepted it, but nothing changed",
+                before["app"].as_str().unwrap_or("The player")
+            ));
+        }
+        let title = state["title"].as_str().unwrap_or_default();
+        Ok(match action {
+            "toggle" if state["playing"] == false => "Paused".to_owned(),
+            "toggle" | "next" | "previous" => format!("Playing {title}"),
+            "seek" => {
+                let seconds = value.as_i64().unwrap_or_default() / 1_000;
+                format!("Moved to {}:{:02}", seconds / 60, seconds % 60)
+            }
+            "shuffle" => format!("Shuffle is {}", if value == true { "on" } else { "off" }),
+            _ => match value.as_str() {
+                Some("track") => "Repeating this track",
+                Some("list") => "Repeating the list",
+                _ => "Repeat is off",
+            }
+            .to_owned(),
+        })
     }
 }
 

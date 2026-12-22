@@ -3,11 +3,11 @@ use std::collections::HashMap;
 use std::time::Instant;
 use windows::Wdk::System::SystemInformation::{NtQuerySystemInformation, SystemProcessInformation};
 use windows::Win32::Foundation::{
-    CloseHandle, FILETIME, STATUS_INFO_LENGTH_MISMATCH, UNICODE_STRING,
+    CloseHandle, FILETIME, STATUS_INFO_LENGTH_MISMATCH, UNICODE_STRING, WAIT_OBJECT_0,
 };
 use windows::Win32::System::Threading::{
-    GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE,
-    TerminateProcess,
+    GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
+    PROCESS_TERMINATE, TerminateProcess, WaitForSingleObject,
 };
 
 const FIRST_SAMPLE: std::time::Duration = std::time::Duration::from_millis(250);
@@ -160,13 +160,13 @@ fn is_protected(name: &str) -> bool {
     PROTECTED.contains(&name.to_ascii_lowercase().as_str())
 }
 
-pub fn end(id: u32, born: i64, name: &str) -> Result<(), String> {
+pub fn end(id: u32, born: i64, name: &str) -> Result<String, String> {
     if is_protected(name) {
         return Err(format!("Windows needs {name}"));
     }
     unsafe {
         let process = OpenProcess(
-            PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE,
+            PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE | PROCESS_SYNCHRONIZE,
             false,
             id,
         )
@@ -175,7 +175,13 @@ pub fn end(id: u32, born: i64, name: &str) -> Result<(), String> {
         let [created, exited, kernel, user] = &mut times;
         let ended = match GetProcessTimes(process, created, exited, kernel, user) {
             Ok(()) if super::stats::ticks(*created) as i64 == born => {
-                TerminateProcess(process, 1).map_err(|error| error.message())
+                match TerminateProcess(process, 1) {
+                    Ok(()) if WaitForSingleObject(process, 3_000) == WAIT_OBJECT_0 => {
+                        Ok(format!("{name} is closed"))
+                    }
+                    Ok(()) => Err(format!("{name} is still closing")),
+                    Err(error) => Err(error.message()),
+                }
             }
             _ => Err(format!("{name} already closed")),
         };
