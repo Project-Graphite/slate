@@ -166,6 +166,8 @@ class Slate(context: Context, val scope: CoroutineScope) {
         else if (preferences.resultSound) scope.launch { play(if (worked) preferences.toneDone else preferences.toneFailed, preferences.volume) }
     }
 
+    fun chime() = signal(store.board.value.preferences.toneMessage)
+
     private fun signal(tone: Tone) {
         val preferences = store.board.value.preferences
         app.buzz(preferences.buzz)
