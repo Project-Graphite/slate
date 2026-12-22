@@ -136,6 +136,7 @@ class TileSheet(private val id: String, kind: Kind) : Sheet(kind.title) {
         when (tile.kind) {
             Kind.WORLD_CLOCK -> ZonesContent(tile)
             Kind.KEYS -> KeysContent(tile)
+            Kind.APP_KEYS -> TextButton("Keys for each app", Modifier.fillMaxWidth(), "keyboard") { sheets.open(AppKeysSheet(id)) }
             Kind.CALENDAR, Kind.AGENDA -> CalendarSources()
             Kind.WEATHER -> TextButton("Choose the place", Modifier.fillMaxWidth(), "search") { sheets.open(PlacesSheet()) }
             else -> Unit
@@ -215,9 +216,11 @@ private fun KeysContent(tile: Tile) {
     }
 }
 
+private val dialSlots = listOf("" to "Key", "left" to "Dial left", "right" to "Dial right", "press" to "Dial press")
+
 private enum class KeyType(val title: String) { ACTION("Action"), APP("App"), HOTKEY("Hotkey"), LINK("Web link"), PAGE("Page"), BUILD("More") }
 
-class KeySheet(private val tile: String, private val known: DeckKey?) : Sheet(if (known == null) "New key" else "Edit key", scrolls = false) {
+class KeySheet(private val tile: String, private val known: DeckKey?, private val set: String = "") : Sheet(if (known == null) "New key" else "Edit key", scrolls = false) {
     private var draft by mutableStateOf(known)
     private var type by mutableStateOf(
         when (known?.action) {
@@ -235,7 +238,7 @@ class KeySheet(private val tile: String, private val known: DeckKey?) : Sheet(if
         val store = LocalSlate.current.store
         val sheets = LocalSheets.current
         val board by store.board.collectAsStateWithLifecycle()
-        val pick = { label: String, icon: String, action: KeyAction -> draft = draft?.copy(label = label, icon = icon, action = action) ?: DeckKey(label = label, icon = icon, action = action) }
+        val pick = { label: String, icon: String, action: KeyAction -> draft = draft?.copy(label = label, icon = icon, action = action) ?: DeckKey(label = label, icon = icon, action = action, set = set) }
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
             if (known != null) HoldButton("Hold to delete", Modifier.weight(1f), "trash") {
                 store.changeTile(tile) { it.copy(keys = it.keys.filter { key -> key.id != known.id }) }
@@ -248,6 +251,9 @@ class KeySheet(private val tile: String, private val known: DeckKey?) : Sheet(if
         }
         draft?.let { key ->
             TextBox(key.label, "Name") { draft = key.copy(label = it) }
+            if (board.pages.any { page -> page.tiles.any { it.id == tile && it.kind == Kind.APP_KEYS } }) {
+                Options(dialSlots, dialSlots.first { it.first == key.dial }, { it.second }) { draft = key.copy(dial = it.first) }
+            }
             if (key.action !is KeyAction.App || key.icon != APP_ICON) IconPicker(key.icon) { draft = key.copy(icon = it) }
         }
         Options(KeyType.entries, type, { it.title }) { type = it }

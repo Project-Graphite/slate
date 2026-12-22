@@ -46,6 +46,8 @@ import java.util.concurrent.atomic.AtomicLong
 import javax.net.ssl.SSLHandshakeException
 import javax.net.ssl.SSLSocket
 
+private const val CABLE = "127.0.0.1"
+
 sealed interface LinkState {
     data object Unpaired : LinkState
     data class Connecting(val pc: String) : LinkState
@@ -83,6 +85,8 @@ class Link(context: Context, private val scope: CoroutineScope) {
     private var running: Job? = null
     private var pairJob: Job? = null
     private var users = 0
+    private var unseen = false
+    private var switching = false
 
     @Volatile private var session: Session? = null
     @Volatile private var clockSkew = 0L
@@ -126,8 +130,13 @@ class Link(context: Context, private val scope: CoroutineScope) {
         ask()
     }
 
+    fun quiet(on: Boolean) {
+        unseen = on
+        ask()
+    }
+
     private fun ask() {
-        val topics = held.values.fold(shown) { all, more -> all + more.mapValues { (key, every) -> minOf(every, all[key] ?: every) } }
+        val topics = held.values.fold(if (unseen) emptyMap() else shown) { all, more -> all + more.mapValues { (key, every) -> minOf(every, all[key] ?: every) } }
         if (topics == watched) return
         watched = topics
         session?.watch(topics)
@@ -266,6 +275,10 @@ class Link(context: Context, private val scope: CoroutineScope) {
                 error.message.orEmpty()
             }
             currentCoroutineContext().ensureActive()
+            if (switching) {
+                switching = false
+                continue
+            }
             Log.i("Slate", "disconnected: $reason")
             failures++
             if (trust.load() == null) continue
@@ -277,7 +290,8 @@ class Link(context: Context, private val scope: CoroutineScope) {
     }
 
     private suspend fun converse(pc: Pc, connected: () -> Unit) = coroutineScope {
-        val open = Session(connect(pc.host, pc.port, Pin(pc.fingerprint)))
+        val cable = overCable(pc)
+        val open = Session(cable ?: connect(pc.host, pc.port, Pin(pc.fingerprint)))
         val closer = launch { try { delay(Long.MAX_VALUE) } finally { open.close() } }
         try {
             open.send(buildJsonObject {
@@ -298,6 +312,11 @@ class Link(context: Context, private val scope: CoroutineScope) {
                 while (isActive) {
                     delay(20_000)
                     open.send(buildJsonObject { put("t", "ping") })
+                    if (cable == null) overCable(pc)?.let {
+                        it.close()
+                        switching = true
+                        open.close()
+                    }
                 }
             }
             while (isActive) receive(open.read(50_000))
@@ -334,6 +353,12 @@ class Link(context: Context, private val scope: CoroutineScope) {
             socket.close()
             throw error
         }
+    }
+
+    private suspend fun overCable(pc: Pc): SSLSocket? = try {
+        connect(CABLE, pc.port, Pin(pc.fingerprint))
+    } catch (_: IOException) {
+        null
     }
 
     private class NotKnown : Exception()

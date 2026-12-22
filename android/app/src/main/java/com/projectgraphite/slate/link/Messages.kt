@@ -11,7 +11,15 @@ val wire = Json {
 }
 
 @Serializable
-data class PcState(val name: String = "PC", val locked: Boolean = false)
+data class PcState(
+    val name: String = "PC",
+    val locked: Boolean = false,
+    val dark: Boolean = false,
+    val asleep: Boolean = false,
+    val macs: List<String> = emptyList(),
+) {
+    val resting get() = locked || dark || asleep
+}
 
 @Serializable
 data class GpuStats(

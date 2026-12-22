@@ -58,15 +58,20 @@ fun columnsFor(count: Int, width: Float, height: Float): Int = (1..count).maxByO
 @Composable
 fun KeysWidget(tile: Tile, colour: Boolean) {
     if (tile.keys.isEmpty()) return Card { Hint("Add keys in edit mode") }
+    KeyGrid(tile.keys, tile.shows(KEY_NAMES), colour, tile[KEY_COLUMNS].toInt(), Modifier.fillMaxSize())
+}
+
+@Composable
+fun KeyGrid(keys: List<DeckKey>, named: Boolean, colour: Boolean, chosen: Int, modifier: Modifier) {
     val gap = LocalGap.current
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val columns = tile[KEY_COLUMNS].toInt().takeIf { it > 0 } ?: columnsFor(tile.keys.size, maxWidth.value, maxHeight.value)
-        val rows = tile.keys.chunked(columns)
+    BoxWithConstraints(modifier) {
+        val columns = chosen.takeIf { it > 0 } ?: columnsFor(keys.size, maxWidth.value, maxHeight.value)
+        val rows = keys.chunked(columns)
         val icon = minOf(maxWidth / columns, maxHeight / rows.size) * 0.3f
         Column(verticalArrangement = Arrangement.spacedBy(gap)) {
             rows.forEach { row ->
                 Row(Modifier.weight(1f).fillMaxWidth(), Arrangement.spacedBy(gap)) {
-                    row.forEach { KeyButton(it, tile.shows(KEY_NAMES), colour, icon.coerceIn(20.dp, 44.dp), Modifier.weight(1f)) }
+                    row.forEach { KeyButton(it, named, colour, icon.coerceIn(20.dp, 44.dp), Modifier.weight(1f)) }
                     repeat(columns - row.size) { Box(Modifier.weight(1f)) }
                 }
             }

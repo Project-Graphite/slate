@@ -22,6 +22,7 @@ private const val LOOKS = "Look"
 private const val DONE = "When an action is done"
 private const val REST = "Always-on display"
 private const val POWER = "Screen and battery"
+private const val BRIDGE = "PC and tablet"
 
 val settings = listOf(
     toggle(LOOKS, "black", "Background", "Black", "Graphite", { it.black }) { copy(black = it) },
@@ -46,7 +47,15 @@ val settings = listOf(
     toggle(REST, "aodAgents", "Agents that wait", "Show", "Hide", { it.aodAgents }) { copy(aodAgents = it) },
     toggle(REST, "aodBatteries", "Low batteries", "Show", "Hide", { it.aodBatteries }) { copy(aodBatteries = it) },
     choice(POWER, "awake", "Keep the screen on", Awake.entries, { it.title }, { it.awake }) { copy(awake = it) },
-    toggle(POWER, "sleepWithPc", "When the PC is locked or away", "Let the screen turn off", "Only dim", { it.sleepWithPc }) { copy(sleepWithPc = it) },
+    toggle(POWER, "sleepWithPc", "When the PC is locked, asleep or away", "Screen off, back with the PC", "Only dim", { it.sleepWithPc }) { copy(sleepWithPc = it) },
     choice(POWER, "pace", "Updates from the PC", Pace.entries, { it.title }, { it.pace }) { copy(pace = it) },
     number(POWER, "lowBattery", "Warn when a battery is at or below", listOf(10 to "10%", 20 to "20%", 30 to "30%"), { it.lowBattery }) { copy(lowBattery = it) },
+    toggle(POWER, "chargeCare", "Battery care while plugged in", "On", "Off", { it.chargeCare }) { copy(chargeCare = it) },
+    number(POWER, "chargeLow", "Charge again at", listOf(20 to "20%", 30 to "30%", 40 to "40%", 50 to "50%", 60 to "60%"), { it.chargeLow }) { copy(chargeLow = it) },
+    number(POWER, "chargeHigh", "Stop charging at", listOf(70 to "70%", 80 to "80%", 90 to "90%"), { it.chargeHigh }) { copy(chargeHigh = it) },
+    toggle(BRIDGE, "clipFromPc", "What the PC copies", "Also on this tablet", "Only by button", { it.clipFromPc }) { copy(clipFromPc = it) },
+    toggle(BRIDGE, "clipToPc", "What this tablet copies, while Slate is on screen", "Also on the PC", "Only by button", { it.clipToPc }) { copy(clipToPc = it) },
+    choice(BRIDGE, "noticeAlert", "When the PC gets a notification", NoticeAlert.entries, { it.title }, { it.noticeAlert }) { copy(noticeAlert = it) },
+    toggle(BRIDGE, "tabletNotices", "This tablet's notifications on the PC", "On", "Off", { it.tabletNotices }) { copy(tabletNotices = it) },
+    toggle(BRIDGE, "tabletCodes", "Login codes in them", "Copy to the PC", "Leave", { it.tabletCodes }) { copy(tabletCodes = it) },
 )

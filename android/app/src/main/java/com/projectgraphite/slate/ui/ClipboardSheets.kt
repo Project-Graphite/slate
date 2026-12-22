@@ -68,6 +68,13 @@ class ClipboardSheet : Sheet("Clipboard") {
             clipboard.picture != null -> ClipPicture(clipboard.picture, Modifier.fillMaxWidth().height(180.dp).clickable(onClickLabel = "Show the picture") { sheets.open(CopiedPictureSheet()) })
             else -> Text(clipboard.summary, color = palette.muted)
         }
+        clipboard.text?.takeIf { clipboard.length == it.codePointCount(0, it.length) }?.let { text ->
+            TextButton("Copy to this tablet", Modifier.fillMaxWidth(), "download") {
+                slate.bridge.copyHere(text)
+                slate.notify("Copied to this tablet", true)
+            }
+        }
+        TextButton("Send this tablet's clipboard", Modifier.fillMaxWidth(), "send", onClick = slate.bridge::sendClipboard)
         TextButton("Copy text to the PC", Modifier.fillMaxWidth(), "copy") { sheets.open(SendTextSheet()) }
         Heading("Snippets")
         if (clipboard.snippets.isEmpty()) Text("Saved snippets stay on the PC. Tap one to paste it into the window in front.", color = palette.muted)

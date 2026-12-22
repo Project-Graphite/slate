@@ -30,6 +30,10 @@ class Trust(context: Context) {
 
     val deviceName: String = Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME) ?: Build.MODEL
 
+    var macs: List<String>
+        get() = store.getString("macs", null)?.split(' ').orEmpty()
+        set(value) = store.edit { putString("macs", value.joinToString(" ")) }
+
     fun load(): Pc? {
         val sealed = store.getString("token", null) ?: return null
         val token = try {
@@ -61,7 +65,7 @@ class Trust(context: Context) {
     }
 
     fun forget() = store.edit {
-        listOf("name", "host", "port", "fingerprint", "token").forEach(::remove)
+        listOf("name", "host", "port", "fingerprint", "token", "macs").forEach(::remove)
     }
 
     private fun key(): SecretKey {

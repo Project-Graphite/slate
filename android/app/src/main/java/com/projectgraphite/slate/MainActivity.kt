@@ -51,7 +51,8 @@ class MainActivity : ComponentActivity() {
             val state by slate.link.state.collectAsStateWithLifecycle()
             val pc by slate.link.topics.pc.value.collectAsStateWithLifecycle()
             val preferences = board.preferences
-            val pcResting = pc?.locked == true || state is LinkState.Away
+            val pcResting = pc?.resting == true || state is LinkState.Away
+            val chargerOff by slate.bridge.chargerOff.collectAsStateWithLifecycle()
 
             LaunchedEffect(touched, preferences.dimAfter, preferences.dimTo, pcResting, resting) {
                 dim(resting, preferences.dimTo)
@@ -60,13 +61,13 @@ class MainActivity : ComponentActivity() {
                     dim(true, preferences.dimTo)
                 }
             }
-            LaunchedEffect(preferences, power, pcResting, resting) {
+            LaunchedEffect(preferences, power, pcResting, resting, chargerOff) {
                 val wanted = when {
                     resting -> power.plugged || power.level > preferences.lowBattery
                     preferences.sleepWithPc && pcResting -> false
                     else -> when (preferences.awake) {
                         Awake.ALWAYS -> true
-                        Awake.CHARGING -> power.plugged
+                        Awake.CHARGING -> power.plugged || chargerOff
                         Awake.NEVER -> false
                     }
                 }
@@ -92,12 +93,17 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        slate.link.start()
+        slate.bridge.shown()
     }
 
     override fun onStop() {
-        slate.link.stop()
+        slate.bridge.hidden()
         super.onStop()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) slate.bridge.copied()
     }
 
     override fun onDestroy() {

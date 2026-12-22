@@ -9,6 +9,8 @@ import com.projectgraphite.slate.board.ROWS
 import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.board.get
 import com.projectgraphite.slate.board.deskSettings
+import com.projectgraphite.slate.board.defaultKeySet
+import com.projectgraphite.slate.board.keySets
 import com.projectgraphite.slate.ui.Icons
 import com.projectgraphite.slate.ui.glyph
 import com.projectgraphite.slate.widgets.Ready
@@ -101,7 +103,7 @@ fun deskDocument(board: Board, shown: String, undo: Boolean, screen: DeskScreen,
                             put("h", tile.h)
                             put("title", title(tile))
                             put("values", values(tile))
-                            if (tile.kind == Kind.KEYS) put("keys", wire.encodeToJsonElement(tile.keys))
+                            if (tile.kind == Kind.KEYS || tile.kind == Kind.APP_KEYS) put("keys", wire.encodeToJsonElement(tile.keys))
                         }
                     }
                 }
@@ -118,7 +120,8 @@ fun deskDocument(board: Board, shown: String, undo: Boolean, screen: DeskScreen,
                 put("icon", kind.icon)
                 put("minWidth", kind.minWidth)
                 put("minHeight", kind.minHeight)
-                put("keys", kind == Kind.KEYS)
+                put("keys", kind == Kind.KEYS || kind == Kind.APP_KEYS)
+                put("sets", kind == Kind.APP_KEYS)
                 put("options", fields(kind))
             }
         }
@@ -133,6 +136,9 @@ fun deskDocument(board: Board, shown: String, undo: Boolean, screen: DeskScreen,
                 put("value", setting.read(board.preferences))
             }
         }
+    }
+    putJsonArray("sets") {
+        (listOf(defaultKeySet) + keySets).forEach { set -> add(JsonArray(listOf(JsonPrimitive(set.id), JsonPrimitive(set.name)))) }
     }
     putJsonArray("catalogue") {
         (catalogue + more).forEach { ready ->

@@ -185,7 +185,10 @@ private fun DockTools(board: Board, state: LinkState, power: Power, goTo: (Strin
         }
     }
     when (state) {
-        is LinkState.Away -> Bubble("${state.pc} is away", "refresh", named = true, tint = palette.danger, onClick = slate.link::retry)
+        is LinkState.Away -> {
+            Bubble("${state.pc} is away", "refresh", named = true, tint = palette.danger, onClick = slate.link::retry)
+            if (slate.link.trust.macs.isNotEmpty()) Bubble("Wake the PC", "power", onClick = slate.bridge::wakeThePc)
+        }
         is LinkState.Connecting -> Bubble("Connecting", "wifi", named = true, tint = palette.muted) { sheets.open(PcSheet()) }
         else -> Unit
     }
