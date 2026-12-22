@@ -300,8 +300,22 @@ impl Drop for Handle {
 
 impl Shelf {
     pub fn new(store: std::sync::Arc<Store>) -> Self {
+        let found = store
+            .kept
+            .lock()
+            .unwrap()
+            .iter()
+            .filter_map(|(name, device)| {
+                let last = device.points.last()?;
+                let mut battery = Battery::new(name.clone(), last.level, kind_of(name), None);
+                battery.away = true;
+                battery.seen = Some(last.at);
+                Some((name.clone(), battery))
+            })
+            .collect();
         Self {
             store,
+            found,
             ..Default::default()
         }
     }
@@ -662,6 +676,32 @@ mod tests {
         let later = shelf.update(Vec::new(), 160);
         assert_eq!(later[0]["away"], true);
         assert_eq!(later[0]["seen"], 100);
+    }
+
+    #[test]
+    fn a_device_that_sleeps_through_a_restart_keeps_its_last_level() {
+        let store = std::sync::Arc::new(Store::default());
+        store.kept.lock().unwrap().insert(
+            "Razer Viper".to_owned(),
+            Kept {
+                points: vec![point(100, 74, false), point(200, 73, false)],
+                ..Default::default()
+            },
+        );
+        let mut shelf = Shelf::new(store);
+        let asleep = shelf.update(Vec::new(), 300);
+        assert_eq!(
+            [&asleep[0]["name"], &asleep[0]["kind"]],
+            ["Razer Viper", "mouse"]
+        );
+        assert_eq!(asleep[0]["level"], 73);
+        assert_eq!(asleep[0]["away"], true);
+        assert_eq!(asleep[0]["seen"], 200);
+        let awake = Battery::new("Razer Viper".to_owned(), 72, "mouse", Some(false));
+        let list = shelf.update(vec![awake], 400);
+        assert_eq!(list.as_array().unwrap().len(), 1);
+        assert_eq!(list[0]["level"], 72);
+        assert_eq!(list[0]["away"], false);
     }
 
     fn point(at: u64, level: u8, charging: bool) -> Point {

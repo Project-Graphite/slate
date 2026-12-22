@@ -267,3 +267,12 @@ fn hooks_get_no_answer_while_approvals_are_off() {
         .unwrap();
     assert!(until(Duration::from_secs(5), answered));
 }
+
+#[test]
+fn what_a_stopped_slate_left_behind_closes_without_an_error() {
+    let folder = temp("approvals-left");
+    let endpoint = folder.join("hooks-endpoint");
+    std::fs::write(&endpoint, "\\\\.\\pipe\\slate-hooks-gone\ntoken\n").unwrap();
+    pipe::close(&folder).unwrap();
+    assert!(!endpoint.exists());
+}

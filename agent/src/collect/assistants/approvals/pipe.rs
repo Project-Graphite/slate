@@ -160,10 +160,13 @@ pub fn close(folder: &Path) -> io::Result<()> {
         Err(error) => return Err(error),
     };
     fs::remove_file(endpoint)?;
-    if let Some(name) = known.lines().next() {
-        OpenOptions::new().read(true).write(true).open(name)?;
+    let Some(name) = known.lines().next() else {
+        return Ok(());
+    };
+    match OpenOptions::new().read(true).write(true).open(name) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
     }
-    Ok(())
 }
 
 pub fn ask(folder: &Path, agent: &str, input: &Value) -> Option<Value> {
