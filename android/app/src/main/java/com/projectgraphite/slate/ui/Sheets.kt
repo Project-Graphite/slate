@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -50,6 +51,9 @@ abstract class Sheet(val title: String, val wide: Boolean = false, val scrolls: 
 
     @Composable
     abstract fun ColumnScope.Content()
+
+    @Composable
+    open fun RowScope.Actions() {}
 }
 
 class Sheets {
@@ -98,6 +102,7 @@ fun SheetStack() {
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                     if (shown.size > 1) GlyphButton("back", "Back", onClick = sheets::back)
                     Line(sheet.title, Modifier.weight(1f), Type.title)
+                    with(sheet) { Actions() }
                     GlyphButton("close", "Close", onClick = sheets::close)
                 }
                 Column(

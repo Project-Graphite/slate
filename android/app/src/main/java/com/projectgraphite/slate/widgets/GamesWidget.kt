@@ -78,9 +78,9 @@ val gamesKeys = listOf(
             else -> Face(note = "Nothing played yet", tap = KeyAction.Page(""))
         }
     },
-    Ready("Games", "Read the game list again", "refresh", does("game.refresh"), topics = { listOf(games) }) {
+    Ready("Games", "Look for games again", "refresh", does("game.refresh"), topics = { listOf(games) }) {
         val games by link.topics.games.value.collectAsStateWithLifecycle()
-        if (games?.scanning == true) Face(on = true, note = "Reading") else null
+        if (games?.scanning == true) Face(on = true, note = "Looking") else null
     },
 )
 
@@ -128,7 +128,7 @@ fun Cover(game: Game, modifier: Modifier = Modifier, named: Boolean = false, onC
     val press = rememberPress { onClick?.invoke() }
     Column(modifier.then(if (onClick == null) Modifier else Modifier.clickable(onClickLabel = game.name, onClick = press)), Arrangement.spacedBy(4.dp)) {
         Box(Modifier.weight(1f).fillMaxWidth().clip(ControlShape).background(palette.raised), Alignment.Center) {
-            image?.let { Image(it, game.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, colorFilter = pictureFilter(board.preferences.colour)) }
+            image?.let { Image(it, game.name, Modifier.fillMaxSize(), contentScale = if (it.width == it.height) ContentScale.Fit else ContentScale.Crop, colorFilter = pictureFilter(board.preferences.colour)) }
                 ?: Text(game.name, Modifier.padding(6.dp), palette.ink, style = Type.small, textAlign = TextAlign.Center, maxLines = 4, overflow = TextOverflow.Ellipsis)
         }
         if (named) Line(game.name, style = Type.small, color = palette.muted)
@@ -146,7 +146,7 @@ fun GamesWidget(tile: Tile) {
     Card(title = "Games", detail = GamesSheet(order, source)) {
         val known = games ?: return@Card Hint("Waiting for the PC")
         val shown = known.games.arranged(order = order, source = source)
-        if (shown.isEmpty()) return@Card Hint(if (known.scanning) "Reading your games" else "No games found")
+        if (shown.isEmpty()) return@Card Hint(if (known.scanning) "Looking for games" else "No games found")
         Column(Modifier.fillMaxSize(), Arrangement.spacedBy(6.dp)) {
             known.running?.let { running ->
                 rememberTick(30_000)

@@ -41,7 +41,7 @@ val MONITOR_CONTRAST = switch("contrast", "Contrast", on = false)
 val COPIED = switch("copied", "What was copied")
 val SNIPPETS = switch("snippets", "Saved snippets")
 val GAME_ORDER = Option("order", "Order", "recent" to "Last played", "name" to "Name")
-val GAME_SOURCE = Option("source", "Games", "all" to "All", "steam" to "Steam", "nvidia" to "NVIDIA")
+val GAME_SOURCE = Option("source", "Games", "all" to "All", "steam" to "Steam", "xbox" to "Xbox", "epic" to "Epic", "gog" to "GOG", "ubisoft" to "Ubisoft", "ea" to "EA", "battlenet" to "Battle.net", "riot" to "Riot", "other" to "Other")
 val GAME_TITLES = switch("titles", "Names", on = false)
 
 val TIMER_SHOWS = Option("shows", "Shows", "timer" to "Timer", "pomodoro" to "Pomodoro", "stopwatch" to "Stopwatch", "date" to "Days until", "alarm" to "Next alarm", "meeting" to "Meeting timer")
