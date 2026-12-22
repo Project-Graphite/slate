@@ -380,4 +380,8 @@ class NoticesSheet : Sheet("Notifications") {
     }
 }
 
-suspend fun Slate.discordChoices(): List<Ready> = fetch<DiscordKeys>("browse.keys")?.choices().orEmpty()
+suspend fun Slate.discordChoices(): List<Ready> = try {
+    wire.decodeFromJsonElement<DiscordKeys>(link.act("browse.keys")).choices()
+} catch (_: ActionFailed) {
+    emptyList()
+}

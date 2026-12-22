@@ -71,11 +71,11 @@ enum class Kind(
     CLIPBOARD(Group.CONTROL, "clipboard", "Clipboard", "What the PC copied, and saved snippets", 4, 4, 2, 2, listOf(COPIED, SNIPPETS)),
     GAMES(Group.PC, "game", "Games", "Your Steam and NVIDIA games, ready to launch", 6, 5, 3, 2, listOf(GAME_ORDER, GAME_SOURCE, GAME_TITLES)),
 
-    HOME_ASSISTANT(Group.HOME, "home", "Home Assistant", "Lights, switches, climate and scenes of your home", 5, 5, 2, 2),
-    HOME_DASHBOARD(Group.HOME, "dashboard", "Home dashboard", "One of your Home Assistant dashboards, as it is", 8, 6, 3, 3),
-    HOME_VOICE(Group.HOME, "mic", "Home voice", "Speak to Home Assistant and hear the answer", 3, 3, 2, 2),
-    PRINTERS(Group.HOME, "docker", "3D printers", "Klipper, Bambu Lab and OctoPrint printers", 5, 4, 3, 2),
-    MQTT(Group.HOME, "wifi", "MQTT", "Values and switches from your MQTT broker", 4, 4, 2, 2),
+    HOME_ASSISTANT(Group.HOME, "home", "Home Assistant", "Lights, switches, climate and scenes of your home", 5, 5, 2, 2, listOf(HOUSE_ENTITIES, HOUSE_TAP, HOUSE_LAYOUT)),
+    HOME_DASHBOARD(Group.HOME, "dashboard", "Home dashboard", "One of your Home Assistant dashboards, as it is", 8, 6, 3, 3, listOf(HOME_VIEW, HOME_ADDRESS, HOME_BARS)),
+    HOME_VOICE(Group.HOME, "mic", "Home voice", "Speak to Home Assistant and hear the answer", 3, 3, 2, 2, listOf(VOICE_LANGUAGE, VOICE_SPOKEN, VOICE_OFFLINE)),
+    PRINTERS(Group.HOME, "printer", "3D printers", "Klipper, Bambu Lab and OctoPrint printers", 5, 4, 3, 2, listOf(PRINTER_NAME, PRINTER_HEATS, PRINTER_FILE, PRINTER_CAMERA)),
+    MQTT(Group.HOME, "wifi", "MQTT", "Values and switches from your MQTT broker", 4, 4, 2, 2, listOf(MQTT_VALUES, MQTT_ACTIONS, MQTT_CONNECTION)),
 
     OBS(Group.SOUND, "record", "OBS Studio", "Scenes, sources, sound, recording and stream", 6, 5, 2, 2),
     OUTPUTS(Group.SOUND, "speaker", "Sound devices", "Every output and microphone, with level and balance", 5, 5, 3, 2),

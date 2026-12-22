@@ -14,7 +14,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -24,7 +23,6 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.board.Board
@@ -35,17 +33,10 @@ import com.projectgraphite.slate.board.encodeBoard
 import com.projectgraphite.slate.board.importedBoard
 import com.projectgraphite.slate.board.offers
 import com.projectgraphite.slate.board.text
-import com.projectgraphite.slate.link.ActionFailed
-import com.projectgraphite.slate.link.DiscordKeys
 import com.projectgraphite.slate.link.DeskScreen
 import com.projectgraphite.slate.link.deskDocument
-import com.projectgraphite.slate.link.wire
-import kotlinx.serialization.json.decodeFromJsonElement
 import com.projectgraphite.slate.widgets.Ready
-import com.projectgraphite.slate.widgets.choices
 import com.projectgraphite.slate.widgets.offeredKeys
-import com.projectgraphite.slate.widgets.playlistKeys
-import com.projectgraphite.slate.widgets.soundChoices
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -96,16 +87,8 @@ fun DeskShare(desk: Desk, board: Board, page: String, goTo: (String) -> Unit) {
     val shown by rememberUpdatedState(page)
     val turn by rememberUpdatedState(goTo)
 
-    val rooms by produceState(emptyList<Ready>()) {
-        value = try {
-            wire.decodeFromJsonElement<DiscordKeys>(link.act("browse.keys")).choices()
-        } catch (_: ActionFailed) {
-            emptyList()
-        }
-    }
-
     val off by link.topics.off.value.collectAsStateWithLifecycle()
-    val ready = offeredKeys() + soundChoices() + playlistKeys() + rooms
+    val ready = offeredKeys()
 
     fun screen(): DeskScreen {
         val width = window.decorView.width.toFloat()

@@ -12,7 +12,7 @@ pub enum Line {
 }
 
 impl Line {
-    fn wait(&self, patience: Duration) -> io::Result<()> {
+    pub fn wait(&self, patience: Duration) -> io::Result<()> {
         match self {
             Self::Plain(stream) => stream,
             Self::Secure(stream) => &stream.sock,
@@ -71,7 +71,7 @@ impl Socket {
         Self::greet(line, place, path, headers)
     }
 
-    fn greet(
+    pub fn greet(
         mut line: Line,
         place: &str,
         path: &str,
@@ -115,6 +115,10 @@ impl Socket {
         self.write(1, text.as_bytes())
     }
 
+    pub fn send_bytes(&mut self, body: &[u8]) -> io::Result<()> {
+        self.write(2, body)
+    }
+
     fn write(&mut self, kind: u8, body: &[u8]) -> io::Result<()> {
         let mut mask = [0; 4];
         SystemRandom::new()
@@ -143,6 +147,12 @@ impl Socket {
     }
 
     pub fn receive(&mut self, patience: Duration) -> io::Result<Option<String>> {
+        Ok(self
+            .receive_bytes(patience)?
+            .map(|message| String::from_utf8_lossy(&message).into_owned()))
+    }
+
+    pub fn receive_bytes(&mut self, patience: Duration) -> io::Result<Option<Vec<u8>>> {
         self.line.wait(patience.max(Duration::from_millis(1)))?;
         loop {
             while let Some((kind, last, body)) = self.frame()? {
@@ -156,8 +166,7 @@ impl Socket {
                             return Err(io::Error::other("The message is too long"));
                         }
                         if last {
-                            let message = std::mem::take(&mut self.message);
-                            return Ok(Some(String::from_utf8_lossy(&message).into_owned()));
+                            return Ok(Some(std::mem::take(&mut self.message)));
                         }
                     }
                 }

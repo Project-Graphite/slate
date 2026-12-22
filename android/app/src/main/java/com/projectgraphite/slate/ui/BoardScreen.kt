@@ -140,7 +140,7 @@ private fun BoardScreen(board: Board, state: LinkState, power: Power, dimmed: Bo
                     userScrollEnabled = board.preferences.swipes,
                     key = { board.pages.getOrNull(it)?.id ?: it },
                 ) { index ->
-                    CompositionLocalProvider(LocalTurns provides if (index == pager.settledPage && sheets.stack.isEmpty()) turns else 0) {
+                    CompositionLocalProvider(LocalTurns provides if (index == pager.settledPage && sheets.stack.isEmpty()) turns else 0, LocalShown provides (index == pager.currentPage)) {
                         board.pages.getOrNull(index)?.let { PageView(it, board.preferences, power, state is LinkState.Away) }
                     }
                 }

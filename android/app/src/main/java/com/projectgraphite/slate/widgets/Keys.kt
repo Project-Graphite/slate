@@ -2,23 +2,27 @@ package com.projectgraphite.slate.widgets
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.Slate
 import com.projectgraphite.slate.board.KeyAction
 import com.projectgraphite.slate.board.offers
+import com.projectgraphite.slate.link.ActionFailed
 import com.projectgraphite.slate.link.Capture
 import com.projectgraphite.slate.link.Stagehand
 import com.projectgraphite.slate.link.Topic
 import com.projectgraphite.slate.link.Topics
 import com.projectgraphite.slate.link.Watching
+import com.projectgraphite.slate.link.wire
 import com.projectgraphite.slate.ui.Sheet
+import com.projectgraphite.slate.ui.discordChoices
 import com.projectgraphite.slate.tools.attempt
 import com.projectgraphite.slate.tools.request
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.put
 
 data class Face(
@@ -44,7 +48,7 @@ class Ready(
 
 fun does(act: String, vararg with: Pair<String, JsonPrimitive>) = KeyAction.Do(act, JsonObject(with.toMap()))
 
-fun readyFor(action: KeyAction): Ready? = catalogue.firstOrNull { it.action == action } ?: (action as? KeyAction.Do)?.let(::soundReady) ?: chosenDiscordKey(action)
+fun readyFor(action: KeyAction): Ready? = catalogue.firstOrNull { it.action == action } ?: (action as? KeyAction.Do)?.let(::soundReady) ?: chosenDiscordKey(action) ?: houseReady(action)
 
 private fun musicKey(label: String, icon: String, what: String) = Ready("Music", label, icon, KeyAction.Media(what), topics = { listOf(media) })
 
@@ -125,13 +129,24 @@ private val stagehandKeys = listOf(
     stagehandKey("Everything off", "power", "everything") { if (it.everythingOff) Face(on = true, label = "Wake everything", note = "Everything is off") else null },
 )
 
+suspend inline fun <reified T> Slate.offered(action: String): List<T> = try {
+    wire.decodeFromJsonElement(link.act(action))
+} catch (_: ActionFailed) {
+    emptyList()
+}
+
+private suspend fun Slate.commandChoices() = offered<String>("commands").map { Ready("Your commands", it, "keyboard", KeyAction.Command(it)) }
+
 @Composable
 fun offeredKeys(): List<Ready> {
-    val topics = LocalSlate.current.link.topics
+    val slate = LocalSlate.current
+    val topics = slate.link.topics
     Watching(3_000) { listOf(stagehand) }
     val off by topics.off.value.collectAsStateWithLifecycle()
     val stagehand by topics.stagehand.value.collectAsStateWithLifecycle()
-    return remember(off, stagehand == null) { (if (stagehand == null) catalogue - stagehandKeys else catalogue).filter { topics.offers(it, off) } }
+    val asked by produceState(emptyList<Ready>()) { value = slate.commandChoices() + slate.discordChoices() + slate.houseChoices() }
+    val ready = (if (stagehand == null) catalogue - stagehandKeys else catalogue) + soundChoices() + playlistKeys() + asked
+    return ready.filter { topics.offers(it, off) }
 }
 
 val catalogue by lazy {

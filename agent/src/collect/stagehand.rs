@@ -1,18 +1,18 @@
-use crate::features::{CONTROL, Feature};
+use crate::features::{CONTROL, Feature, feature};
 use crate::registry::Registry;
 use serde_json::Value;
 use std::sync::Arc;
 use std::time::Duration;
 use ureq::Agent;
 
-static SHORTCUTS: Feature = Feature {
-    group: CONTROL,
-    id: "stagehand",
-    name: "Stagehand",
-    about: "Lights, screens and everything off, when Stagehand runs on this PC",
-    topics: &["stagehand"],
-    actions: &["stagehand"],
-};
+static SHORTCUTS: Feature = feature(
+    CONTROL,
+    "stagehand",
+    "Stagehand",
+    "Lights, screens and everything off, when Stagehand runs on this PC",
+    &["stagehand"],
+    &["stagehand"],
+);
 
 pub struct Stagehand {
     agent: Agent,

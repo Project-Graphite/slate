@@ -39,10 +39,16 @@ private val Topics.byKind
     )
 
 private val HANDS = setOf("trackpad", "typing", "numbers")
+private val needs = mapOf(
+    Kind.TRACKPAD to "input",
+    Kind.TYPING to "input",
+    Kind.HOME_DASHBOARD to "ha",
+    Kind.HOME_VOICE to "ha",
+)
 
 private fun Topics.shows(kind: Kind) = byKind[kind].orEmpty() + families.flatMap { it.shownBy[kind].orEmpty() }
 
-fun Topics.offers(kind: Kind, off: Off?): Boolean = off == null || shows(kind).firstOrNull()?.key !in off.topics && !(kind in setOf(Kind.TRACKPAD, Kind.TYPING) && "input" in off.actions)
+fun Topics.offers(kind: Kind, off: Off?): Boolean = off == null || shows(kind).firstOrNull()?.key !in off.topics && needs[kind] !in off.actions
 
 fun Topics.offers(ready: Ready, off: Off?): Boolean {
     if (off == null) return true

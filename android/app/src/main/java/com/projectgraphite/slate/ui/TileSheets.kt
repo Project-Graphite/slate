@@ -48,8 +48,6 @@ import com.projectgraphite.slate.widgets.KeyIcon
 import com.projectgraphite.slate.widgets.Ready
 import com.projectgraphite.slate.widgets.cityName
 import com.projectgraphite.slate.widgets.offeredKeys
-import com.projectgraphite.slate.widgets.playlistKeys
-import com.projectgraphite.slate.widgets.soundChoices
 import java.util.TimeZone
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonObjectBuilder
@@ -306,17 +304,11 @@ fun HotkeyPicker(keys: String, onChange: (String) -> Unit) {
 
 @Composable
 fun ColumnScope.ActionPicker(chosen: KeyAction?, onChoose: (Ready) -> Unit) {
-    val slate = LocalSlate.current
     var query by remember { mutableStateOf("") }
-    val commands by produceState(emptyList<String>()) { value = slate.ask("commands") }
     val offered = offeredKeys()
-    val choices = soundChoices()
-    val playlists = playlistKeys()
-    val discord by produceState(emptyList<Ready>()) { value = slate.discordChoices() }
     TextBox(query, "Search actions") { query = it }
     LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        (commands.map { Ready("Your commands", it, "keyboard", KeyAction.Command(it)) } + offered + choices + discord + playlists)
-            .filter { it.label.contains(query.trim(), ignoreCase = true) || it.group.contains(query.trim(), ignoreCase = true) }
+        offered.filter { it.label.contains(query.trim(), ignoreCase = true) || it.group.contains(query.trim(), ignoreCase = true) }
             .groupBy(Ready::group).forEach { (group, found) ->
                 item(group) { Heading(group) }
                 items(found) { ready -> Choice(ready.label, ready.action == chosen, Modifier.fillMaxWidth()) { onChoose(ready) } }

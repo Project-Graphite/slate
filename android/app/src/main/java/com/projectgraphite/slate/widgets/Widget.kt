@@ -66,7 +66,7 @@ private fun Content(tile: Tile, preferences: Preferences, tablet: Power) = when 
     Kind.TRACKPAD -> TrackpadWidget(tile)
     Kind.TYPING -> TypingWidget()
     Kind.POWER -> PowerWidget()
-    Kind.HOME_ASSISTANT, Kind.HOME_DASHBOARD, Kind.HOME_VOICE, Kind.PRINTERS, Kind.MQTT -> HouseWidgets(tile, preferences)
+    Kind.HOME_ASSISTANT, Kind.HOME_DASHBOARD, Kind.HOME_VOICE, Kind.PRINTERS, Kind.MQTT -> HouseWidgets(tile)
     Kind.OBS, Kind.OUTPUTS, Kind.VOICE, Kind.SPECTRUM, Kind.SOUNDBOARD, Kind.RADIO, Kind.CONSOLE, Kind.ON_AIR -> StudioWidgets(tile, preferences)
     Kind.PLEX, Kind.JELLYFIN, Kind.PHOTOS, Kind.CAMERA, Kind.LISTEN, Kind.TABLET_MIC, Kind.TABLET_MUSIC -> LibraryWidgets(tile, preferences)
     Kind.STOCKS, Kind.CRYPTO, Kind.RATES, Kind.NEWS, Kind.WEBSITES, Kind.PUSHED, Kind.INBOX, Kind.PICTURE, Kind.WEB_PAGE -> WebWidgets(tile, preferences)

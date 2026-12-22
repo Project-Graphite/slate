@@ -13,13 +13,14 @@ pub struct Feature {
     pub actions: &'static [&'static str],
 }
 
-const TIME: &str = "Time and weather";
-const PC: &str = "The PC";
+pub const TIME: &str = "Time and weather";
+pub const PC: &str = "The PC";
 pub const CONTROL: &str = "Control the PC";
-const SOUND: &str = "Sound and media";
-const WORK: &str = "Work and people";
+pub const SOUND: &str = "Sound and media";
+pub const WORK: &str = "Work and people";
+pub const HOME: &str = "Home";
 
-const fn feature(
+pub const fn feature(
     group: &'static str,
     id: &'static str,
     name: &'static str,
