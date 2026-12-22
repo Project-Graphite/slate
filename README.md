@@ -261,6 +261,6 @@ The agent listens on TCP 47830 for JSON lines and on UDP 47831 for tablets looki
 
 ## Credits
 
-Slate started from [PhoneBox](https://github.com/ersinkoc/phonebox) by Ersin KOÇ. [NOTICE.md](NOTICE.md) lists what it builds on. Weather by [Open-Meteo](https://open-meteo.com), under CC BY 4.0.
+[NOTICE.md](NOTICE.md) lists the work Slate builds on. Weather by [Open-Meteo](https://open-meteo.com), under CC BY 4.0.
 
 Slate is part of Project Graphite and is released under the [MIT licence](LICENSE).
