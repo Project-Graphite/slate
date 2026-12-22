@@ -12,6 +12,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import com.projectgraphite.slate.board.Accent
+import com.projectgraphite.slate.board.Preferences
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -31,12 +36,24 @@ data class Palette(
     val positive: Color = Color(0xFF46B97A),
     val warning: Color = Color(0xFFD7A54A),
     val danger: Color = Color(0xFFF2A09A),
+    val accent: Color = ink,
 )
 
 private val graphite = Palette(Color(0xFF0C0C0E), Color(0xFF131316), Color(0xFF1C1C21), Color(0xFF26262C))
 private val black = Palette(Color.Black, Color(0xFF0C0C0E), Color(0xFF18181C), Color(0xFF222227))
 
 val LocalPalette = staticCompositionLocalOf { graphite }
+val LocalCorners = staticCompositionLocalOf { 16.dp }
+val LocalGap = staticCompositionLocalOf { 10.dp }
+
+private fun Accent.on(palette: Palette) = when (this) {
+    Accent.INK -> palette.ink
+    Accent.BLUE -> Color(0xFF8FB8F6)
+    Accent.GREEN -> Color(0xFF82D1A4)
+    Accent.AMBER -> Color(0xFFE5BC71)
+    Accent.ROSE -> Color(0xFFF0A5B8)
+    Accent.VIOLET -> Color(0xFFBBA9F4)
+}
 
 object Type {
     private const val FIGURES = "tnum"
@@ -50,8 +67,9 @@ object Type {
 }
 
 @Composable
-fun SlateTheme(blackBackground: Boolean, content: @Composable () -> Unit) {
-    val palette = if (blackBackground) black else graphite
+fun SlateTheme(preferences: Preferences, content: @Composable () -> Unit) {
+    val palette = (if (preferences.black) black else graphite).run { copy(accent = preferences.accent.on(this)) }
+    val density = LocalDensity.current
     MaterialTheme(
         colorScheme = darkColorScheme(
             primary = palette.ink,
@@ -79,6 +97,9 @@ fun SlateTheme(blackBackground: Boolean, content: @Composable () -> Unit) {
     ) {
         CompositionLocalProvider(
             LocalPalette provides palette,
+            LocalCorners provides preferences.corners.dp,
+            LocalGap provides preferences.gap.dp,
+            LocalDensity provides Density(density.density, density.fontScale * preferences.textSize / 100),
             LocalContentColor provides palette.ink,
             LocalTextStyle provides Type.body,
             LocalIndication provides ripple(color = palette.ink),

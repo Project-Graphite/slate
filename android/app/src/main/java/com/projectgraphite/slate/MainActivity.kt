@@ -17,7 +17,9 @@ import androidx.compose.runtime.setValue
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.projectgraphite.slate.board.Awake
 import com.projectgraphite.slate.link.LinkState
 import com.projectgraphite.slate.ui.Root
@@ -71,10 +73,18 @@ class MainActivity : ComponentActivity() {
                 if (wanted) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             }
+            LaunchedEffect(preferences.kiosk) {
+                repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                    do {
+                        if (hasWindowFocus()) slate.kiosk.apply(this@MainActivity, preferences.kiosk)
+                        delay(2_000)
+                    } while (preferences.kiosk)
+                }
+            }
             LaunchedEffect(power.plugged, dimmed) {
                 if (power.plugged && !dimmed) fastWifi?.acquire() else fastWifi?.release()
             }
-            SlateTheme(preferences.black) {
+            SlateTheme(preferences) {
                 CompositionLocalProvider(LocalSlate provides slate) { Root(board, power, dimmed) { resting = true } }
             }
         }

@@ -1,0 +1,121 @@
+package com.projectgraphite.slate.widgets
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.projectgraphite.slate.Slate
+import com.projectgraphite.slate.board.KeyAction
+import com.projectgraphite.slate.link.Capture
+import com.projectgraphite.slate.link.Topic
+import com.projectgraphite.slate.link.Topics
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.put
+
+data class Face(
+    val on: Boolean = false,
+    val label: String? = null,
+    val icon: String? = null,
+    val note: String? = null,
+    val since: Long? = null,
+    val tap: KeyAction? = null,
+)
+
+class Ready(
+    val group: String,
+    val label: String,
+    val icon: String,
+    val action: KeyAction,
+    val held: KeyAction? = null,
+    val careful: Boolean = false,
+    val topics: Topics.() -> List<Topic<*>> = { emptyList() },
+    val face: (@Composable Slate.() -> Face?)? = null,
+)
+
+fun does(act: String, vararg with: Pair<String, JsonPrimitive>) = KeyAction.Do(act, JsonObject(with.toMap()))
+
+fun readyFor(action: KeyAction): Ready? = catalogue.firstOrNull { it.action == action }
+
+private fun musicKey(label: String, icon: String, what: String) = Ready("Music", label, icon, KeyAction.Media(what), topics = { listOf(media) })
+
+private val musicKeys = listOf(
+    Ready("Music", "Play", "play", KeyAction.Media("toggle"), topics = { listOf(media) }) {
+        val media by link.topics.media.value.collectAsStateWithLifecycle()
+        if (media?.playing == true) Face(label = "Pause", icon = "pause") else null
+    },
+    musicKey("Next", "next", "next"),
+    musicKey("Previous", "previous", "previous"),
+)
+
+private fun sonarMute(label: String, icon: String, channel: String) = Ready("Sound", label, icon, KeyAction.SonarMute(channel), topics = { listOf(sonar) }) {
+    val sonar by link.topics.sonar.value.collectAsStateWithLifecycle()
+    if (sonar?.channels?.any { it.id == channel && it.muted } == true) Face(on = true, note = "Muted") else null
+}
+
+private fun windowsMute(label: String, icon: String, side: String) = Ready("Sound", label, icon, KeyAction.WindowsMute(side), topics = { listOf(sound) }) {
+    val sound by link.topics.sound.value.collectAsStateWithLifecycle()
+    if ((if (side == "input") sound?.input else sound?.output)?.muted == true) Face(on = true, note = "Muted") else null
+}
+
+private fun sonarSwap(label: String, icon: String, side: String) = Ready("Sound", label, icon, KeyAction.SonarSwap(side), topics = { listOf(sonar) }) {
+    val sonar by link.topics.sonar.value.collectAsStateWithLifecycle()
+    val device = sonar?.routes?.get(if (side == "mic") "mic" else "game")
+    sonar?.run { outputs + inputs }?.firstOrNull { it.id == device }?.let { Face(note = it.name) }
+}
+
+private val soundKeys = listOf(
+    windowsMute("Mute the PC", "volumeMute", "output"),
+    windowsMute("Mute the microphone", "mic", "input"),
+    sonarSwap("Swap Sonar output", "speaker", "output"),
+    sonarSwap("Swap Sonar microphone", "refresh", "mic"),
+    sonarMute("Mute Sonar master", "volumeMute", "master"),
+    sonarMute("Mute Sonar game", "game", "game"),
+    sonarMute("Mute Sonar chat", "message", "chat"),
+    sonarMute("Mute Sonar media", "music", "media"),
+    sonarMute("Mute Sonar aux", "sparkle", "aux"),
+    sonarMute("Mute Sonar microphone", "mic", "mic"),
+)
+
+private fun captureKey(label: String, icon: String, action: KeyAction, held: KeyAction? = null, face: (Capture) -> Face?) =
+    Ready("Recording", label, icon, action, held, topics = { listOf(capture) }) {
+        val capture by link.topics.capture.value.collectAsStateWithLifecycle()
+        capture?.let { if (it.running) face(it) else Face(note = "NVIDIA app is closed") }
+    }
+
+private val captureKeys = listOf(
+    captureKey("Record", "record", does("capture.record")) { if (it.recording) Face(on = true, label = "Recording", since = it.since) else null },
+    captureKey("Save clip", "download", does("capture.clip"), held = does("capture.replay")) {
+        if (it.replay) Face(note = "Last ${it.seconds} s") else Face(label = "Turn clips on", icon = "power", tap = does("capture.replay", "value" to JsonPrimitive(true)))
+    },
+    captureKey("Instant replay", "refresh", does("capture.replay")) { Face(on = it.replay, note = if (it.replay) "On, ${it.seconds} s" else "Off") },
+    captureKey("Screenshot", "image", does("capture.screenshot")) { null },
+    captureKey("Performance overlay", "dashboard", does("capture.stats")) { Face(on = it.stats) },
+)
+
+private val pcKeys = listOf(
+    Ready("PC", "Lock", "lock", KeyAction.System("lock"), topics = { listOf(pc) }) {
+        val pc by link.topics.pc.value.collectAsStateWithLifecycle()
+        if (pc?.locked == true) Face(on = true, note = "Locked") else null
+    },
+    Ready("PC", "Turn the displays off", "monitor", KeyAction.System("displays-off")),
+    Ready("PC", "Sleep", "moon", KeyAction.System("sleep"), careful = true),
+    Ready("PC", "Restart", "refresh", KeyAction.System("restart"), careful = true),
+    Ready("PC", "Shut down", "power", KeyAction.System("shutdown"), careful = true),
+    Ready("PC", "Cancel the shutdown", "close", KeyAction.System("stay")),
+)
+
+val catalogue = captureKeys + musicKeys + soundKeys + pcKeys
+
+fun Slate.run(action: KeyAction, goTo: (String) -> Unit) = when (action) {
+    is KeyAction.App -> act("open") { put("app", action.id) }
+    is KeyAction.Link -> act("link") { put("url", action.url) }
+    is KeyAction.Hotkey -> act("keys") { put("keys", action.keys) }
+    is KeyAction.System -> act("system") { put("what", action.what) }
+    is KeyAction.Media -> act("media.${action.what}")
+    is KeyAction.Command -> act("command") { put("name", action.name) }
+    is KeyAction.Page -> goTo(action.page)
+    is KeyAction.SonarMute -> act("sonar.mute") { put("channel", action.channel) }
+    is KeyAction.SonarSwap -> act("sonar.swap") { put("channel", action.side) }
+    is KeyAction.WindowsMute -> act("audio.mute") { put("side", action.side) }
+    is KeyAction.Do -> act(action.act) { action.with.forEach(::put) }
+}

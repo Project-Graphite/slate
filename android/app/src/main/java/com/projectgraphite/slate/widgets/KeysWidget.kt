@@ -1,5 +1,7 @@
 package com.projectgraphite.slate.widgets
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -14,45 +16,54 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
-import com.projectgraphite.slate.Slate
 import com.projectgraphite.slate.board.APP_ICON
 import com.projectgraphite.slate.board.DeckKey
+import com.projectgraphite.slate.board.KEY_COLUMNS
+import com.projectgraphite.slate.board.KEY_NAMES
 import com.projectgraphite.slate.board.KeyAction
 import com.projectgraphite.slate.board.Tile
+import com.projectgraphite.slate.board.get
+import com.projectgraphite.slate.board.shows
 import com.projectgraphite.slate.ui.AppIcon
 import com.projectgraphite.slate.ui.Card
 import com.projectgraphite.slate.ui.CardShape
 import com.projectgraphite.slate.ui.Glyph
 import com.projectgraphite.slate.ui.Hint
 import com.projectgraphite.slate.ui.Line
+import com.projectgraphite.slate.ui.LocalGap
+import com.projectgraphite.slate.ui.LocalGoTo
 import com.projectgraphite.slate.ui.LocalPalette
 import com.projectgraphite.slate.ui.Type
 import com.projectgraphite.slate.ui.rememberPress
-import kotlinx.serialization.json.put
+import com.projectgraphite.slate.ui.rememberTick
+import java.util.Locale
 
 fun columnsFor(count: Int, width: Float, height: Float): Int = (1..count).maxByOrNull { columns ->
     minOf(width / columns, height / ((count + columns - 1) / columns) * 1.25f)
 } ?: 1
 
 @Composable
-fun KeysWidget(tile: Tile, colour: Boolean, goTo: (String) -> Unit) {
+fun KeysWidget(tile: Tile, colour: Boolean) {
     if (tile.keys.isEmpty()) return Card { Hint("Add keys in edit mode") }
+    val gap = LocalGap.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val columns = columnsFor(tile.keys.size, maxWidth.value, maxHeight.value)
+        val columns = tile[KEY_COLUMNS].toInt().takeIf { it > 0 } ?: columnsFor(tile.keys.size, maxWidth.value, maxHeight.value)
         val rows = tile.keys.chunked(columns)
         val icon = minOf(maxWidth / columns, maxHeight / rows.size) * 0.3f
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
             rows.forEach { row ->
-                Row(Modifier.weight(1f).fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
-                    row.forEach { KeyButton(it, colour, icon.coerceIn(20.dp, 44.dp), Modifier.weight(1f), goTo) }
+                Row(Modifier.weight(1f).fillMaxWidth(), Arrangement.spacedBy(gap)) {
+                    row.forEach { KeyButton(it, tile.shows(KEY_NAMES), colour, icon.coerceIn(20.dp, 44.dp), Modifier.weight(1f)) }
                     repeat(columns - row.size) { Box(Modifier.weight(1f)) }
                 }
             }
@@ -61,60 +72,46 @@ fun KeysWidget(tile: Tile, colour: Boolean, goTo: (String) -> Unit) {
 }
 
 @Composable
-private fun KeyButton(key: DeckKey, colour: Boolean, icon: Dp, modifier: Modifier, goTo: (String) -> Unit) {
+private fun KeyButton(key: DeckKey, named: Boolean, colour: Boolean, icon: Dp, modifier: Modifier) {
     val slate = LocalSlate.current
     val palette = LocalPalette.current
-    val on = isOn(slate, key.action)
-    val needsHold = key.action == KeyAction.System("sleep")
-    val run = rememberPress { slate.run(key.action, goTo) }
-    Column(
-        modifier.fillMaxHeight().clip(CardShape).background(if (on) palette.ink else palette.surface)
+    val goTo = LocalGoTo.current
+    val ready = remember(key.action) { readyFor(key.action) }
+    val face = ready?.face?.invoke(slate) ?: Face()
+    val own = key.label != ready?.label
+    val careful = ready?.careful == true
+    val run = rememberPress { slate.run(face.tap ?: key.action, goTo) }
+    val hold = rememberPress { slate.run(if (careful) key.action else ready?.held ?: key.action, goTo) }
+    val label = if (own) key.label else face.label ?: key.label
+    val back by animateColorAsState(if (face.on) palette.accent else palette.surface, tween(180))
+    val ink by animateColorAsState(if (face.on) palette.onInk else palette.ink, tween(180))
+    Box(
+        modifier.fillMaxHeight().clip(CardShape).background(back)
             .combinedClickable(
                 role = Role.Button,
-                onLongClick = if (needsHold) run else null,
-                onClick = if (needsHold) ({ slate.notify("Hold “${key.label}” to run it") }) else run,
-            )
-            .padding(8.dp),
-        Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
-        Alignment.CenterHorizontally,
+                onLongClick = hold.takeIf { careful || ready?.held != null },
+                onClick = if (careful) ({ slate.notify("Hold “$label” to run it") }) else run,
+            ),
     ) {
-        val ink = if (on) palette.onInk else palette.ink
-        KeyIcon(key, icon, colour, ink)
-        if (key.label.isNotEmpty()) Line(key.label, style = Type.label, color = ink)
+        Column(Modifier.fillMaxSize().padding(8.dp), Arrangement.spacedBy(6.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+            KeyIcon(if (own || face.icon == null) key else key.copy(icon = face.icon), icon, colour, ink)
+            if (named && label.isNotEmpty()) Line(label, style = Type.label, color = ink)
+            (face.since?.let { elapsed(slate.link.pcNow() - it) } ?: face.note)?.let { Line(it, style = Type.small, color = if (face.on) ink else palette.muted) }
+        }
+        if (ready?.held != null) Glyph("more", Modifier.align(Alignment.TopEnd).padding(8.dp), if (face.on) ink else palette.faint, 14.dp)
     }
 }
 
 @Composable
-fun KeyIcon(key: DeckKey, size: Dp, colour: Boolean, ink: androidx.compose.ui.graphics.Color) {
+private fun elapsed(millis: Long): String {
+    rememberTick(1_000)
+    val seconds = millis.coerceAtLeast(0) / 1_000
+    return if (seconds < 3_600) "%d:%02d".format(Locale.ROOT, seconds / 60, seconds % 60) else "%d:%02d:%02d".format(Locale.ROOT, seconds / 3_600, seconds / 60 % 60, seconds % 60)
+}
+
+@Composable
+fun KeyIcon(key: DeckKey, size: Dp, colour: Boolean, ink: Color) {
     val action = key.action
     if (key.icon == APP_ICON && action is KeyAction.App) AppIcon("app", action.id, Modifier.size(size), colour) { Glyph("sparkle", tint = ink, size = size) }
     else Glyph(key.icon, tint = ink, size = size)
-}
-
-@Composable
-private fun isOn(slate: Slate, action: KeyAction): Boolean = when (action) {
-    is KeyAction.SonarMute -> {
-        val sonar by slate.link.topics.sonar.value.collectAsStateWithLifecycle()
-        sonar?.channels?.any { it.id == action.channel && it.muted } == true
-    }
-    is KeyAction.WindowsMute -> {
-        val sound by slate.link.topics.sound.value.collectAsStateWithLifecycle()
-        (if (action.side == "input") sound?.input else sound?.output)?.muted == true
-    }
-    else -> false
-}
-
-fun Slate.run(action: KeyAction, goTo: (String) -> Unit) {
-    when (action) {
-        is KeyAction.App -> act("open") { put("app", action.id) }
-        is KeyAction.Link -> act("link") { put("url", action.url) }
-        is KeyAction.Hotkey -> act("keys") { put("keys", action.keys) }
-        is KeyAction.System -> act("system") { put("what", action.what) }
-        is KeyAction.Media -> act("media.${action.what}")
-        is KeyAction.Command -> act("command") { put("name", action.name) }
-        is KeyAction.Page -> goTo(action.page)
-        is KeyAction.SonarMute -> act("sonar.mute") { put("channel", action.channel) }
-        is KeyAction.SonarSwap -> act("sonar.swap") { put("channel", action.side) }
-        is KeyAction.WindowsMute -> act("audio.mute") { put("side", action.side) }
-    }
 }
