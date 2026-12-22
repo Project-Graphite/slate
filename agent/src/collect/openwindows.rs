@@ -52,13 +52,18 @@ impl OpenWindows {
         prepare();
         unsafe { SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
         let action = message["act"].as_str().unwrap_or_default();
-        let id = message["id"]
-            .as_u64()
-            .ok_or_else(|| format!("{action} needs id"))?;
+        let (wanted, missing) = match message.get("window") {
+            Some(window) => (window.as_u64(), "That window already closed"),
+            None if action == "window.front" => return Err(format!("{action} needs window")),
+            None => (
+                Some(number(unsafe { GetForegroundWindow() })),
+                "No window is in front",
+            ),
+        };
         let open = list()
             .into_iter()
-            .find(|open| number(open.handle) == id)
-            .ok_or("That window already closed")?;
+            .find(|open| Some(number(open.handle)) == wanted)
+            .ok_or(missing)?;
         let Open { handle, app, .. } = &open;
         let handle = *handle;
         let refused = || format!("Windows did not allow it. {app} may run as administrator");
@@ -521,7 +526,7 @@ mod tests {
         assert!(windows.act(&json!({"act": "window.front"})).is_err());
         assert!(
             windows
-                .act(&json!({"act": "window.close", "id": 1}))
+                .act(&json!({"act": "window.close", "window": 1}))
                 .unwrap_err()
                 .contains("already closed")
         );
@@ -573,7 +578,7 @@ mod tests {
         std::thread::sleep(Duration::from_secs(4));
         let windows = OpenWindows;
         let run = |act: &str, extra: Value| {
-            let mut message = json!({"act": act, "id": id});
+            let mut message = json!({"act": act, "window": id});
             if let Some(extra) = extra.as_object() {
                 message.as_object_mut().unwrap().extend(extra.clone());
             }

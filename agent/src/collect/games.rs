@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use ureq::Agent;
@@ -24,7 +25,8 @@ const STEAM_TOOLS: [&str; 10] = [
 const COVERS: [&str; 3] = ["library_600x900.jpg", "library_capsule.jpg", "header.jpg"];
 const FRESH: Duration = Duration::from_secs(24 * 3600);
 const RETRY: Duration = Duration::from_secs(600);
-const START: Duration = Duration::from_secs(25);
+const START: Duration = Duration::from_secs(10);
+const ANSWER: Duration = Duration::from_secs(12);
 
 #[derive(Clone, Debug, PartialEq)]
 struct Game {
@@ -79,14 +81,27 @@ impl Games {
         }
     }
 
-    pub fn act(&self, message: &Value) -> Result<Value, String> {
-        let id = || message["id"].as_str().ok_or("a game is needed");
+    pub fn act(self: &Arc<Self>, message: &Value) -> Result<Value, String> {
+        let id = || message["game"].as_str().ok_or("a game is needed");
         match message["act"].as_str().unwrap_or_default() {
-            "game.launch" => self.launch(&self.find(id()?)?).map(Value::from),
+            "game.launch" => {
+                let game = self.find(id()?)?;
+                let name = game.name.clone();
+                let games = self.clone();
+                within(ANSWER, move || games.launch(&game))
+                    .unwrap_or_else(|| Ok(starting(&name)))
+                    .map(Value::from)
+            }
             "game.cover" => self.cover(&self.find(id()?)?),
-            "game.refresh" => self
-                .refresh()
-                .map(|count| format!("The NVIDIA app lists {count} games").into()),
+            "game.refresh" => {
+                let games = self.clone();
+                within(ANSWER, move || games.refresh()).map_or_else(
+                    || Ok("The NVIDIA app is still listing games".into()),
+                    |listed| {
+                        listed.map(|count| format!("The NVIDIA app lists {count} games").into())
+                    },
+                )
+            }
             other => Err(format!("unknown game action {other}")),
         }
     }
@@ -205,9 +220,11 @@ impl Games {
                 wanted(&self.current(Duration::ZERO))
             })
         };
-        started
-            .then(|| format!("{name} is running"))
-            .ok_or_else(|| format!("{name} has not started yet. Check the PC for a message"))
+        Ok(if started {
+            format!("{name} is running")
+        } else {
+            starting(name)
+        })
     }
 
     fn cover(&self, game: &Game) -> Result<Value, String> {
@@ -289,6 +306,21 @@ impl Games {
             .read_json()
             .map_err(unreachable)
     }
+}
+
+fn within<T: Send + 'static>(
+    patience: Duration,
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Option<T> {
+    let (done, result) = channel();
+    std::thread::spawn(move || {
+        let _ = done.send(work());
+    });
+    result.recv_timeout(patience).ok()
+}
+
+fn starting(name: &str) -> String {
+    format!("{name} is starting. Check the PC if it does not appear")
 }
 
 fn unreachable(error: ureq::Error) -> String {
@@ -513,6 +545,13 @@ mod tests {
     use super::*;
 
     const MANIFEST: &str = "\"AppState\"\n{\n\t\"appid\"\t\t\"620\"\n\t\"name\"\t\t\"Portal 2\"\n\t\"StateFlags\"\t\t\"4\"\n\t\"LastPlayed\"\t\t\"1700000000\"\n\t\"SizeOnDisk\"\t\t\"12884901888\"\n}\n";
+
+    #[test]
+    fn slow_work_is_left_to_finish_on_its_own() {
+        assert_eq!(within(Duration::from_secs(5), || 7), Some(7));
+        let slow = || std::thread::sleep(Duration::from_millis(200));
+        assert_eq!(within(Duration::from_millis(10), slow), None);
+    }
 
     #[test]
     fn a_manifest_is_a_game_unless_it_is_a_steam_tool() {

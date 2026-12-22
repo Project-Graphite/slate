@@ -322,14 +322,14 @@ fun Fader(value: Int, muted: Boolean, name: String, modifier: Modifier = Modifie
 }
 
 @Composable
-fun Slide(value: Int, muted: Boolean, name: String, modifier: Modifier = Modifier, onChange: (Int) -> Unit) {
+fun Slide(value: Int, muted: Boolean, name: String, modifier: Modifier = Modifier, onRelease: ((Int) -> Unit)? = null, onChange: (Int) -> Unit) {
     val palette = LocalPalette.current
-    val send by rememberUpdatedState(onChange)
+    val send by rememberUpdatedState(onRelease ?: onChange)
     val level = rememberLevel(value, onChange)
     val grip by animateFloatAsState(if (level.held) 1f else 0f, spring(stiffness = Spring.StiffnessMedium))
     val ink by animateColorAsState(if (muted) palette.faint else palette.accent, tween(150))
     Box(
-        modifier.fillMaxWidth().height(48.dp).adjusts(value, name, onChange)
+        modifier.fillMaxWidth().height(48.dp).adjusts(value, name, onRelease ?: onChange)
             .pointerInput(Unit) {
                 detectHorizontalDragGestures(
                     onDragStart = { level.grab() },

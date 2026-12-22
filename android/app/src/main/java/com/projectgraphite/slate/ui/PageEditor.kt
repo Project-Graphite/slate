@@ -61,14 +61,14 @@ fun kindIcon(kind: Kind) = when (kind) {
     Kind.KEYS -> "keyboard"
     Kind.BATTERIES -> "battery"
     Kind.AGENTS, Kind.LIMITS, Kind.TOKENS -> "sparkle"
-    Kind.WINDOWS -> "dashboard"
-    Kind.DOCKER -> "dashboard"
-    Kind.GITHUB -> "dashboard"
-    Kind.MONITORS -> "dashboard"
-    Kind.NETWORK -> "dashboard"
-    Kind.PRIVACY -> "dashboard"
-    Kind.CLIPBOARD -> "dashboard"
-    Kind.GAMES -> "dashboard"
+    Kind.WINDOWS -> "windows"
+    Kind.DOCKER -> "docker"
+    Kind.GITHUB -> "pull"
+    Kind.MONITORS -> "monitor"
+    Kind.NETWORK -> "wifi"
+    Kind.PRIVACY -> "mic"
+    Kind.CLIPBOARD -> "clipboard"
+    Kind.GAMES -> "game"
 }
 
 @Composable

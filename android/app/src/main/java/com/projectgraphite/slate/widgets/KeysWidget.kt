@@ -81,7 +81,7 @@ private fun KeyButton(key: DeckKey, named: Boolean, colour: Boolean, icon: Dp, m
     val own = key.label != ready?.label
     val careful = ready?.careful == true
     val run = rememberPress { slate.run(face.tap ?: key.action, goTo) }
-    val hold = rememberPress { slate.run(if (careful) key.action else ready?.held ?: key.action, goTo) }
+    val hold = rememberPress { slate.run(if (careful) key.action else ready?.held ?: face.tap ?: key.action, goTo) }
     val label = if (own) key.label else face.label ?: key.label
     val back by animateColorAsState(if (face.on) palette.accent else palette.surface, tween(180))
     val ink by animateColorAsState(if (face.on) palette.onInk else palette.ink, tween(180))
