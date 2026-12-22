@@ -31,7 +31,11 @@ fn spoken(text: &str) -> Vec<Value> {
 
 fn message(line: &Value) -> Option<Value> {
     let message = match line["type"].as_str()? {
-        "user" | "assistant" if line["isMeta"] != true && line["isSidechain"] != true => {
+        "user" | "assistant"
+            if ["isMeta", "isSidechain", "isCompactSummary"]
+                .iter()
+                .all(|flag| line[flag] != true) =>
+        {
             &line["message"]
         }
         "response_item" if line["payload"]["type"] == "message" => &line["payload"],
@@ -79,6 +83,7 @@ mod tests {
             json!({"type": "user", "message": {"role": "user", "content": "Fix it"}}),
             json!({"type": "user", "message": {"role": "user", "content": [{"type": "tool_result"}]}}),
             json!({"type": "user", "message": {"role": "user", "content": "<command-name>x</command-name>"}}),
+            json!({"type": "user", "isCompactSummary": true, "message": {"role": "user", "content": "Summary"}}),
             json!({"type": "assistant", "isSidechain": true, "message": {"role": "assistant", "content": "side"}}),
             json!({"type": "assistant", "message": {"role": "assistant", "content": [{"type": "thinking"}, {"type": "text", "text": "Done"}]}}),
             json!({"type": "response_item", "payload": {"type": "message", "role": "developer", "content": []}}),

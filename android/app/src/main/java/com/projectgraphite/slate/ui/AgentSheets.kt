@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,6 +45,8 @@ import com.projectgraphite.slate.widgets.row
 import com.projectgraphite.slate.widgets.span
 import com.projectgraphite.slate.widgets.tokens
 import com.projectgraphite.slate.widgets.wants
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.put
@@ -88,13 +91,26 @@ class RequestSheet(private val id: Long) : Sheet("Approval", wide = true) {
         val sheets = LocalSheets.current
         val palette = LocalPalette.current
         val agents by slate.link.topics.agents.value.collectAsStateWithLifecycle()
+        val scope = rememberCoroutineScope()
+        var busy by remember { mutableStateOf(false) }
         val request = agents?.requests?.firstOrNull { it.id == id } ?: return Text("This request was answered or it expired.", color = palette.muted)
         val body = fetched("agents.request", id, build = { put("id", request.id); put("session", request.session) }) { it.read<RequestBody>() }
         val session = agents?.sessions?.firstOrNull { it.id == request.session }
         var message by remember { mutableStateOf("") }
         val answer = { decision: String, extra: JsonObjectBuilder.() -> Unit ->
-            slate.decide(request, decision, extra)
-            sheets.back()
+            if (!busy) {
+                busy = true
+                scope.launch(NonCancellable) {
+                    val done = slate.perform("agents.decide") {
+                        put("id", request.id)
+                        put("session", request.session)
+                        put("decision", decision)
+                        extra()
+                    }
+                    busy = false
+                    if (done && sheets.stack.lastOrNull() === this@RequestSheet) sheets.back()
+                }
+            }
         }
         val words: JsonObjectBuilder.() -> Unit = { message.trim().takeIf { it.isNotEmpty() }?.let { put("message", it) } }
         Line(session?.title ?: "Session", style = Type.small, color = palette.muted)
@@ -196,6 +212,8 @@ class SessionSheet(private val id: String) : Sheet("Session", wide = true) {
         }
 
         var asked by remember { mutableStateOf(0) }
+        var sending by remember { mutableStateOf(false) }
+        val scope = rememberCoroutineScope()
         val detail = session?.let {
             fetched("agents.detail", id, it.at, it.queued, asked, build = { put("session", id) }) { found -> found.read<SessionDetail>() }
         }
@@ -209,10 +227,17 @@ class SessionSheet(private val id: String) : Sheet("Session", wide = true) {
                 var text by remember { mutableStateOf("") }
                 Heading("Send a prompt")
                 TextBox(text, "What should it do next", lines = 5) { text = it }
-                TextButton(if (row?.standing == Standing.WORKING) "Queue for when this turn ends" else "Send", Modifier.fillMaxWidth(), "send", strong = true, enabled = text.isNotBlank()) {
-                    slate.onSession("agents.prompt", id) { put("text", text.trim()) }
-                    text = ""
-                    asked++
+                TextButton(if (row?.standing == Standing.WORKING) "Queue for when this turn ends" else "Send", Modifier.fillMaxWidth(), "send", strong = true, enabled = text.isNotBlank() && !sending) {
+                    sending = true
+                    scope.launch(NonCancellable) {
+                        val sent = slate.perform("agents.prompt") {
+                            put("session", id)
+                            put("text", text.trim())
+                        }
+                        if (sent) text = ""
+                        sending = false
+                        asked++
+                    }
                 }
             }
             known.prompts.asReversed().forEach { prompt ->
@@ -318,7 +343,7 @@ class AgentsSheet : Sheet("Agents", wide = true) {
         if (groups.isEmpty()) Text("No session to show.", color = palette.muted)
         groups.forEach { (standing, rows) ->
             Heading("${standing.title} (${rows.size})")
-            if (standing == Standing.FINISHED && known.running) TextButton("Clear finished", Modifier.fillMaxWidth(), "check") { slate.act("agents.clear") }
+            if (standing == Standing.FINISHED && known.sessions.any { it.state == "done" }) TextButton("Clear finished", Modifier.fillMaxWidth(), "check") { slate.act("agents.clear") }
             rows.forEach { row -> SessionRow(row, false, now) { sheets.open(SessionSheet(row.id)) } }
         }
         val hidden = known.hidden.filter { filter == "all" || it.provider == filter }

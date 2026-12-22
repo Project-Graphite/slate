@@ -115,7 +115,19 @@ fn aside(
 
 fn newer(cached: Value, beacon: Option<Value>) -> Value {
     match beacon {
-        Some(beacon) if beacon["at"].as_u64() > cached["at"].as_u64() => beacon,
+        Some(mut beacon) if beacon["at"].as_u64() > cached["at"].as_u64() => {
+            if let Some(windows) = beacon["windows"].as_array_mut() {
+                let others = cached["windows"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter(|old| windows.iter().all(|new| new["name"] != old["name"]))
+                    .cloned()
+                    .collect::<Vec<_>>();
+                windows.extend(others);
+            }
+            beacon
+        }
         _ => cached,
     }
 }
@@ -389,6 +401,12 @@ mod tests {
         assert!(antigravity_limits(&json!({"status": "SUCCESS"}), 7).is_none());
         assert_eq!(newer(json!({"at": 5}), Some(json!({"at": 9})))["at"], 9);
         assert_eq!(newer(json!({"at": 5}), None)["at"], 5);
+        let merged = newer(
+            json!({"at": 5, "windows": [{"name": "Week", "used": 1}, {"name": "Week, Opus", "used": 2}]}),
+            Some(json!({"at": 9, "windows": [{"name": "Week", "used": 3}]})),
+        );
+        assert_eq!(merged["windows"][0]["used"], 3);
+        assert_eq!(merged["windows"][1]["name"], "Week, Opus");
     }
 
     #[test]

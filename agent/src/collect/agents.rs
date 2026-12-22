@@ -224,13 +224,44 @@ fn blocks(pending: &Value) -> Vec<Value> {
                     edit["old_string"].as_str().unwrap_or_default(),
                     edit["new_string"].as_str().unwrap_or_default(),
                 );
-                blocks.push(block("Change", &changed, true));
+                let title = if edit["replace_all"] == true {
+                    "Change, every place it appears"
+                } else {
+                    "Change"
+                };
+                blocks.push(block(title, &changed, true));
             }
             if let Some(content) = text("content").or_else(|| text("new_source")) {
                 blocks.push(block("New content", content, false));
             }
         }
         _ => blocks.push(block("Input", &format!("{input:#}"), false)),
+    }
+    let shown: &[&str] = match pending["tool_name"].as_str().unwrap_or_default() {
+        "Bash" | "PowerShell" if text("command").is_some() => &["command", "description"],
+        "Edit" | "MultiEdit" | "Write" | "NotebookEdit" => &[
+            "file_path",
+            "notebook_path",
+            "old_string",
+            "new_string",
+            "replace_all",
+            "edits",
+            "content",
+            "new_source",
+        ],
+        _ => &[],
+    };
+    if !shown.is_empty()
+        && let Some(input) = input.as_object()
+    {
+        let rest = input
+            .iter()
+            .filter(|(key, _)| !shown.contains(&key.as_str()))
+            .map(|(key, value)| format!("{key}: {value}"))
+            .collect::<Vec<_>>();
+        if !rest.is_empty() {
+            blocks.push(block("Also set", &rest.join("\n"), false));
+        }
     }
     if let Some(folder) = pending["cwd"].as_str() {
         blocks.push(block("In", folder, false));
@@ -270,17 +301,11 @@ fn session<'a>(snapshot: &'a Value, id: &str) -> Option<&'a Value> {
 }
 
 fn pending(snapshot: &Value, message: &Value) -> Result<Value, String> {
-    let mut all = list(snapshot, "pending");
-    let found = if message["id"].is_null() && message["decision"] == "allow" {
-        all.filter(|pending| pending["kind"] == "tool")
-            .min_by_key(|pending| pending["created_ms"].as_u64())
-    } else {
-        all.find(|pending| {
+    list(snapshot, "pending")
+        .find(|pending| {
             pending["id"] == message["id"]
                 && (message["session"].is_null() || pending["session_id"] == message["session"])
         })
-    };
-    found
         .cloned()
         .ok_or_else(|| "Nothing to answer. It was answered already or it expired".to_owned())
 }
@@ -542,6 +567,10 @@ mod tests {
         );
         assert_eq!(shown[0]["text"], "git push");
         assert_eq!(shown[2]["title"], "In");
+        let unboxed = blocks(
+            &json!({"tool_name": "Bash", "tool_input": {"command": "x", "dangerouslyDisableSandbox": true}}),
+        );
+        assert_eq!(unboxed[1]["text"], "dangerouslyDisableSandbox: true");
     }
 
     #[test]
@@ -565,6 +594,7 @@ mod tests {
             json!({"ok": true, "snapshot": state})
         });
         let run = |message: Value| act(&fake::BEACON, &message);
+        assert!(run(json!({"act": "agents.decide", "decision": "allow"})).is_err());
         assert!(
             run(json!({"act": "agents.decide", "id": 3, "session": "other", "decision": "allow"}))
                 .is_err()
