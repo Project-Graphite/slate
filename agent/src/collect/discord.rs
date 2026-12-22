@@ -38,6 +38,7 @@ const TOGGLES: [(&str, &str); 5] = [
 const TICK: Duration = Duration::from_millis(500);
 const HELD: Duration = Duration::from_secs(3);
 const CONFIRM: Duration = Duration::from_secs(4);
+const LINGER: Duration = Duration::from_secs(10 * 60);
 const RECENT: usize = 5;
 const NOTIFICATIONS: usize = 20;
 
@@ -289,6 +290,10 @@ impl Discord {
         self.live.lock().unwrap().status
     }
 
+    fn problem(&self) -> Option<String> {
+        self.live.lock().unwrap().problem.clone()
+    }
+
     fn restart(&self) {
         self.changed.fetch_add(1, Ordering::SeqCst);
         let link = self.link.lock().unwrap().take();
@@ -461,6 +466,7 @@ impl Discord {
             tray::tell("Discord is connected");
         }
         let mut followed: Option<String> = None;
+        let mut used = Instant::now();
         loop {
             if self.changed.load(Ordering::SeqCst) != version {
                 return Ok(());
@@ -473,7 +479,9 @@ impl Discord {
                     live.call.as_ref().map(|call| call.id.clone()),
                 )
             };
-            if !watched && held.is_none() && !self.kept.load(Ordering::SeqCst) {
+            if watched || held.is_some() || self.kept.load(Ordering::SeqCst) {
+                used = Instant::now();
+            } else if used.elapsed() > LINGER {
                 return Ok(());
             }
             if held.is_some_and(|until| until < Instant::now()) {
@@ -596,13 +604,11 @@ impl Discord {
         });
         match self.status() {
             "ready" | "asleep" => Ok("Discord is connected".to_owned()),
-            "connecting" => Ok("Press Authorize in Discord on the PC".to_owned()),
+            "connecting" => Ok(self
+                .problem()
+                .unwrap_or_else(|| "Discord is slow to answer, Slate keeps waiting".to_owned())),
             _ => Err(self
-                .live
-                .lock()
-                .unwrap()
-                .problem
-                .clone()
+                .problem()
                 .unwrap_or_else(|| "Discord did not connect".to_owned())),
         }
     }
