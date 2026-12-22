@@ -25,7 +25,7 @@ use windows::core::{HSTRING, PCSTR, s, w};
 const DRIVE_FIXED: u32 = 3;
 const HARDWARE_INTERFACE: u8 = 1;
 
-type Device = *mut c_void;
+pub type Device = *mut c_void;
 
 #[repr(C)]
 #[derive(Default)]
@@ -42,14 +42,14 @@ struct Memory {
     used: u64,
 }
 
-struct Gpu {
-    library: HMODULE,
-    device: Device,
-    name: String,
+pub struct Gpu {
+    pub library: HMODULE,
+    pub device: Device,
+    pub name: String,
 }
 
 impl Gpu {
-    fn open() -> Option<Self> {
+    pub fn open() -> Option<Self> {
         unsafe {
             let library =
                 LoadLibraryExW(w!("nvml.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32).ok()?;
@@ -79,7 +79,7 @@ impl Gpu {
         }
     }
 
-    fn ask<T: Default>(&self, name: PCSTR) -> Option<T> {
+    pub fn ask<T: Default>(&self, name: PCSTR) -> Option<T> {
         unsafe {
             let ask: extern "C" fn(Device, *mut T) -> c_int =
                 std::mem::transmute(GetProcAddress(self.library, name)?);
@@ -224,7 +224,7 @@ fn traffic() -> Option<(u64, u64)> {
     }
 }
 
-fn fixed_drives() -> impl Iterator<Item = String> {
+pub fn fixed_drives() -> impl Iterator<Item = String> {
     let present = unsafe { GetLogicalDrives() };
     (0..26u8)
         .filter(move |index| present & (1 << index) != 0)
@@ -275,11 +275,11 @@ pub fn ticks(time: FILETIME) -> u64 {
     u64::from(time.dwHighDateTime) << 32 | u64::from(time.dwLowDateTime)
 }
 
-fn gigabytes(bytes: u64) -> f64 {
+pub fn gigabytes(bytes: u64) -> f64 {
     tenth(bytes as f64 / 1_073_741_824.)
 }
 
-fn tenth(value: f64) -> f64 {
+pub fn tenth(value: f64) -> f64 {
     (value * 10.).round() / 10.
 }
 

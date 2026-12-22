@@ -31,6 +31,8 @@ enum class Kind(val title: String, val about: String, val width: Int, val height
     AGENTS("Agents", "Approvals and every Claude Code, Codex and Antigravity session", 8, 8, 4, 3),
     LIMITS("Plan limits", "How much of each plan is used", 4, 4, 2, 2),
     TOKENS("Tokens", "What each agent and model used in 30 days", 4, 4, 3, 3),
+    STARTUP("Startup apps", "What starts with Windows, on or off", 4, 4, 2, 2),
+    MACHINE("This PC", "Uptime, last start and a waiting restart", 3, 3, 2, 2),
 }
 
 @Serializable

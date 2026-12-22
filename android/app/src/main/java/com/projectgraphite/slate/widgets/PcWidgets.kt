@@ -25,7 +25,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -38,10 +37,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.HISTORY_MILLIS
 import com.projectgraphite.slate.LocalSlate
-import com.projectgraphite.slate.Power
 import com.projectgraphite.slate.board.Reading
 import com.projectgraphite.slate.board.Tile
-import com.projectgraphite.slate.link.Battery
 import com.projectgraphite.slate.link.Disk
 import com.projectgraphite.slate.link.LimitWindow
 import com.projectgraphite.slate.link.PcProcess
@@ -236,37 +233,6 @@ fun batteryIcon(kind: String) = when (kind) {
     "controller" -> "game"
     "headphones", "mouse", "keyboard", "phone", "laptop", "tablet" -> kind
     else -> "battery"
-}
-
-fun allBatteries(pc: List<Battery>?, tablet: Power) = (pc.orEmpty() + Battery("This tablet", tablet.level, "tablet", tablet.plugged))
-    .sortedWith(compareBy({ it.charging == true }, { it.level }))
-
-fun Battery.isLow(threshold: Int) = charging != true && level <= threshold
-
-@Composable
-fun BatteriesWidget(tablet: Power, threshold: Int) {
-    val palette = LocalPalette.current
-    val batteries by LocalSlate.current.link.topics.batteries.value.collectAsStateWithLifecycle()
-    val now = rememberTick(60_000)
-    Card(title = "Batteries") {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), Arrangement.spacedBy(16.dp)) {
-            allBatteries(batteries, tablet).forEach { battery ->
-                val low = battery.isLow(threshold)
-                Row(Modifier.fillMaxWidth().alpha(if (battery.away) 0.6f else 1f), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                    Glyph(batteryIcon(battery.kind), tint = if (low) palette.danger else palette.ink)
-                    Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
-                        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                            Line(battery.name, Modifier.weight(1f), Type.label)
-                            if (battery.charging == true) Glyph("bolt", size = 16.dp, description = "Charging")
-                            Line("${battery.level}%", style = Type.strong, color = if (low) palette.danger else palette.ink)
-                        }
-                        Bar(battery.level / 100f, Modifier.fillMaxWidth().height(4.dp), if (low) palette.danger else palette.ink)
-                        if (battery.away) Line(battery.seen?.let { "Away, seen ${ago(now - it * 1_000)}" } ?: "Away, last known level", style = Type.small, color = palette.muted)
-                    }
-                }
-            }
-        }
-    }
 }
 
 fun ago(millis: Long): String {

@@ -22,10 +22,11 @@ import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.Power
 import com.projectgraphite.slate.board.Preferences
 import com.projectgraphite.slate.widgets.allBatteries
-import com.projectgraphite.slate.widgets.batteryIcon
+import com.projectgraphite.slate.link.isLow
+import com.projectgraphite.slate.link.title
+import com.projectgraphite.slate.widgets.glyph
 import com.projectgraphite.slate.widgets.clockFormat
 import com.projectgraphite.slate.widgets.degrees
-import com.projectgraphite.slate.widgets.isLow
 import com.projectgraphite.slate.widgets.rememberAgenda
 import com.projectgraphite.slate.widgets.weatherIcon
 import java.time.Instant
@@ -61,7 +62,7 @@ fun AlwaysOnDisplay(preferences: Preferences, connected: Boolean, power: Power, 
             rememberAgenda().firstOrNull { !it.allDay && it.starts > now && it.starts < now.plusHours(12) }?.let { Fact("calendar", "${clock.format(it.starts)} ${it.title}") }
             slate.timers.nextEnd()?.let { Fact("bell", "Timer ends at ${clock.format(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()))}") }
             agents?.requests?.size?.takeIf { connected && it > 0 }?.let { Fact("sparkle", if (it == 1) "An agent is waiting for you" else "$it agents are waiting for you", palette.ink) }
-            allBatteries(batteries.takeIf { connected }, power).filter { it.isLow(preferences.lowBattery) }.take(3).forEach { Fact(batteryIcon(it.kind), "${it.name} ${it.level}%", palette.danger) }
+            allBatteries(batteries.takeIf { connected }, power).filter { it.isLow(preferences.lowBattery) }.take(3).forEach { Fact(it.glyph, "${it.title} ${it.level}%", palette.danger) }
         }
     }
 }

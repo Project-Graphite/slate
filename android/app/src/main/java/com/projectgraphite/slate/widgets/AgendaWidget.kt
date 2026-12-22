@@ -3,7 +3,14 @@ package com.projectgraphite.slate.widgets
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,9 +27,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
+import com.projectgraphite.slate.board.Tile
+import com.projectgraphite.slate.board.agendaDays
+import com.projectgraphite.slate.board.agendaTasks
+import com.projectgraphite.slate.ui.ControlShape
+import com.projectgraphite.slate.ui.EventSheet
+import com.projectgraphite.slate.ui.LocalSheets
+import com.projectgraphite.slate.ui.MonthSheet
+import com.projectgraphite.slate.ui.rememberPress
 import com.projectgraphite.slate.calendar.Event
 import com.projectgraphite.slate.calendar.agenda
 import com.projectgraphite.slate.ui.Card
@@ -48,7 +65,7 @@ fun rememberAgenda(): List<Event> {
 }
 
 @Composable
-fun AgendaWidget() {
+fun AgendaWidget(tile: Tile) {
     val slate = LocalSlate.current
     val palette = LocalPalette.current
     val strata by slate.link.topics.calendar.value.collectAsStateWithLifecycle()
@@ -56,10 +73,12 @@ fun AgendaWidget() {
     val events = rememberAgenda()
     val now = Instant.ofEpochMilli(rememberTick(60_000)).atZone(ZoneId.systemDefault())
     val today = now.toLocalDate()
-    val days = remember(events, now) {
-        (0L..45L).map(today::plusDays).associateWith { day -> events.filter { it.covers(day) && it.ends >= now } }.filterValues { it.isNotEmpty() }
+    val ahead = tile[agendaDays].toLong()
+    val tasks = tile[agendaTasks] == "shown"
+    val days = remember(events, now, ahead, tasks) {
+        (0L..ahead).map(today::plusDays).associateWith { day -> events.filter { it.covers(day) && it.ends >= now && (tasks || !it.task) } }.filterValues { it.isNotEmpty() }
     }
-    Card(title = "Agenda") {
+    Card(title = "Agenda", detail = MonthSheet()) {
         when {
             days.isNotEmpty() -> LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 days.forEach { (day, planned) ->
@@ -80,7 +99,16 @@ private fun dayName(day: LocalDate, today: LocalDate) = when (day) {
 }
 
 @Composable
-private fun Planned(event: Event, day: LocalDate, now: ZonedDateTime) = Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
+private fun Planned(event: Event, day: LocalDate, now: ZonedDateTime) {
+    val sheets = LocalSheets.current
+    val open = rememberPress { sheets.open(EventSheet(event)) }
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(ControlShape).clickable(onClick = open), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Entry(event, day, now)
+    }
+}
+
+@Composable
+private fun RowScope.Entry(event: Event, day: LocalDate, now: ZonedDateTime) {
     val palette = LocalPalette.current
     val clock = clockFormat()
     val whole = event.allDay || event.starts.toLocalDate() < day && event.ends.toLocalDate() > day
@@ -95,6 +123,7 @@ private fun Planned(event: Event, day: LocalDate, now: ZonedDateTime) = Row(Modi
         Type.strong,
         if (running) palette.ink else palette.muted,
     )
+    event.colour?.let { Box(Modifier.size(8.dp).background(Color(it), CircleShape)) }
     Column(Modifier.weight(1f).alignByBaseline()) {
         Text(event.title, style = Type.strong, maxLines = 2)
         listOfNotNull(
@@ -133,7 +162,8 @@ fun CalendarSources() {
         Line("Strata", style = Type.headline)
         Text(
             when (strata?.strata) {
-                "on" -> "Connected through the PC, with the calendars Strata follows."
+                "on" -> if (strata?.writable == true) "Connected through the PC, with the calendars Strata follows."
+                else "Connected, but the token can only read. To tick off and add tasks, disconnect Strata on the PC, make a token that can change items and connect it."
                 "refused" -> "Strata no longer accepts the token. In Slate's menu on the PC, disconnect Strata and connect it again."
                 else -> "In Slate's menu on the PC, choose Connect Strata."
             },

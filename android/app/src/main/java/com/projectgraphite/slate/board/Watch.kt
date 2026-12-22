@@ -18,6 +18,8 @@ private val Topics.byKind
         Kind.AGENTS to listOf(agents, lattice),
         Kind.LIMITS to listOf(plans, lattice),
         Kind.TOKENS to listOf(lattice),
+        Kind.STARTUP to listOf(startup),
+        Kind.MACHINE to listOf(machine),
     )
 
 private val DeckKey.topic
@@ -41,6 +43,7 @@ fun Topics.plan(tiles: List<Tile>, slow: Boolean): Map<String, Int> {
             calendar.key -> 300_000
             batteries.key, drives.key, plans.key -> if (slow) 180_000 else 60_000
             processes.key -> if (slow) 5_000 else 2_000
+            startup.key, machine.key -> 60_000
             else -> if (slow) 3_000 else 1_000
         }
     }
