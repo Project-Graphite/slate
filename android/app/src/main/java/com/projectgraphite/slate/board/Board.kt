@@ -40,6 +40,7 @@ enum class Kind(
     AGENTS("Agents", "Approvals and every Claude Code, Codex and Antigravity session", 8, 8, 4, 3),
     LIMITS("Plan limits", "How much of each plan is used", 4, 4, 2, 2),
     TOKENS("Tokens", "What each agent and model used in 30 days", 4, 4, 3, 3),
+    DISCORD("Discord", "Your call, mute and channels to join", 4, 5, 2, 2, listOf(DISCORD_IDLE, DISCORD_FACES, DISCORD_TALK)),
     STARTUP("Startup apps", "What starts with Windows, on or off", 4, 4, 2, 2, listOf(startupShown)),
     MACHINE("This PC", "Uptime, last start and a waiting restart", 3, 3, 2, 2),
 }

@@ -87,10 +87,12 @@ private fun KeyButton(key: DeckKey, named: Boolean, colour: Boolean, icon: Dp, m
     val ink by animateColorAsState(if (face.on) palette.onInk else palette.ink, tween(180))
     Box(
         modifier.fillMaxHeight().clip(CardShape).background(back)
-            .combinedClickable(
-                role = Role.Button,
-                onLongClick = hold.takeIf { careful || ready?.held != null },
-                onClick = if (careful) ({ slate.notify("Hold “$label” to run it") }) else run,
+            .then(
+                if (key.action == TALK) Modifier.holdToTalk() else Modifier.combinedClickable(
+                    role = Role.Button,
+                    onLongClick = hold.takeIf { careful || ready?.held != null },
+                    onClick = if (careful) ({ slate.notify("Hold “$label” to run it") }) else run,
+                ),
             ),
     ) {
         Column(Modifier.fillMaxSize().padding(8.dp), Arrangement.spacedBy(6.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {

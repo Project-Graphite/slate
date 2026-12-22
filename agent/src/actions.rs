@@ -1,4 +1,5 @@
 use crate::collect::batteries;
+use crate::collect::discord::Discord;
 use crate::collect::media::Media;
 use crate::collect::shadowplay::ShadowPlay;
 use crate::collect::sonar::Sonar;
@@ -32,6 +33,7 @@ pub struct Actions {
     pub batteries: Arc<batteries::Store>,
     pub sonar: Arc<Sonar>,
     pub shadowplay: Arc<ShadowPlay>,
+    pub discord: Arc<Discord>,
     locked: AtomicBool,
 }
 
@@ -39,6 +41,7 @@ impl Actions {
     pub fn new(hub: Arc<Hub>, config: Arc<Config>) -> Self {
         let folder = config.folder().to_owned();
         let actions = Self {
+            discord: Arc::new(Discord::new(hub.clone(), config.clone())),
             hub,
             config,
             media: Arc::default(),
@@ -79,6 +82,9 @@ impl Actions {
             "audio" => then_poke("audio", audio::act(message)),
             "sonar" => then_poke("sonar", self.sonar.act(message)),
             "capture" => then_poke("capture", self.shadowplay.act(message)),
+            "discord" | "talk" => self.discord.act(message),
+            "browse" => self.discord.browse(message),
+            "avatar" => self.discord.picture(message),
             "keys" => keys::press(text("keys")?).map(Value::from),
             "open" => apps::open(text("app")?).map(Value::from),
             "link" => apps::open_link(text("url")?).map(Value::from),
