@@ -215,11 +215,10 @@ pub fn family(message: &Value) -> &str {
 }
 
 pub fn superseded(message: &Value, waiting: &VecDeque<Value>) -> bool {
-    message["act"]
-        .as_str()
-        .is_some_and(|action| action.ends_with(".volume"))
+    let action = message["act"].as_str().unwrap_or_default();
+    (action.ends_with(".volume") || (action == "sonar.mix" && message["value"].is_number()))
         && waiting.iter().any(|later| {
-            ["act", "app", "channel", "side"]
+            ["act", "app", "channel", "side", "mix"]
                 .iter()
                 .all(|key| later[key] == message[key])
         })

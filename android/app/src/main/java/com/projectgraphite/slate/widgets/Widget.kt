@@ -33,7 +33,7 @@ private fun Content(tile: Tile, preferences: Preferences, tablet: Power) = when 
     Kind.PROCESSES -> ProcessesWidget()
     Kind.DRIVES -> DrivesWidget()
     Kind.MIXER -> MixerWidget(preferences.colour)
-    Kind.SONAR -> SonarWidget()
+    Kind.SONAR -> SonarWidget(preferences.colour)
     Kind.ROUTING -> RoutingWidget()
     Kind.KEYS -> KeysWidget(tile, preferences.colour)
     Kind.BATTERIES -> BatteriesWidget(tile, tablet, preferences.lowBattery)

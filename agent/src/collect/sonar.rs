@@ -18,12 +18,23 @@ const CHANNELS: [(&str, &str, &str); 6] = [
     ("mic", "chatCapture", "Mic"),
 ];
 const OUTPUTS: [&str; 4] = ["game", "chat", "media", "aux"];
+const MIXES: [&str; 2] = ["streaming", "monitoring"];
+const PRESET_AGE: u32 = 30;
+const MOST_FOUND: usize = 80;
+const MOST_FAVORITES: usize = 9;
+
+struct Solo {
+    channel: &'static str,
+    before: Vec<(&'static str, bool)>,
+}
 
 pub struct Sonar {
     agent: Mutex<Agent>,
     address: Mutex<Option<String>>,
     routes: Mutex<HashMap<u64, String>>,
     reads: AtomicU32,
+    presets: Mutex<(u32, Vec<Value>)>,
+    solo: Mutex<Option<Solo>>,
 }
 
 impl Sonar {
@@ -39,6 +50,8 @@ impl Sonar {
             address: Mutex::new(None),
             routes: Mutex::default(),
             reads: AtomicU32::new(0),
+            presets: Mutex::default(),
+            solo: Mutex::default(),
         }
     }
 
@@ -89,6 +102,22 @@ impl Sonar {
     fn put(&self, path: &str) -> Result<(), String> {
         let url = format!("{}/{path}", self.address()?);
         let sent = self.agent.lock().unwrap().put(&url).send_empty();
+        self.sent(sent)
+    }
+
+    fn post(&self, path: &str) -> Result<(), String> {
+        let url = format!("{}/{path}", self.address()?);
+        let sent = self.agent.lock().unwrap().post(&url).send_empty();
+        self.sent(sent)
+    }
+
+    fn save(&self, config: &Value) -> Result<(), String> {
+        let url = format!("{}/configs", self.address()?);
+        let sent = self.agent.lock().unwrap().put(&url).send_json(config);
+        self.sent(sent)
+    }
+
+    fn sent<T>(&self, sent: Result<T, ureq::Error>) -> Result<(), String> {
         sent.map(|_| ())
             .map_err(unanswered)
             .inspect_err(|_| self.forget())
@@ -102,39 +131,110 @@ impl Sonar {
         self.read().unwrap_or_else(|_| json!({"running": false}))
     }
 
+    fn mode(&self) -> Result<String, String> {
+        self.ask("mode")?
+            .as_str()
+            .map(str::to_owned)
+            .ok_or_else(|| "Sonar did not say its mode".to_owned())
+    }
+
+    fn levels(&self, mode: &str) -> Result<Value, String> {
+        self.ask(if mode == "stream" {
+            "volumeSettings/streamer"
+        } else {
+            "volumeSettings/classic"
+        })
+    }
+
+    fn routing(&self) -> Result<Value, String> {
+        self.ask("audioDeviceRouting").map(named)
+    }
+
+    fn presets(&self, selected: &Value) -> Result<Vec<Value>, String> {
+        let mut cache = self.presets.lock().unwrap();
+        let known = list(selected).all(|chosen| {
+            cache
+                .1
+                .iter()
+                .any(|preset| preset["id"] == chosen["id"] && preset["name"] == chosen["name"])
+        });
+        if cache.0 == 0 || !known {
+            cache.1 = list(&self.ask("configs")?)
+                .map(|preset| {
+                    json!({
+                        "id": preset["id"],
+                        "name": preset["name"],
+                        "favorite": preset["isFavorite"],
+                        "position": preset["favoritePosition"],
+                        "on": preset["virtualAudioDevice"],
+                    })
+                })
+                .collect();
+            cache.1.sort_by_key(|preset| preset["position"].as_i64());
+            cache.0 = PRESET_AGE;
+        }
+        cache.0 -= 1;
+        Ok(cache.1.clone())
+    }
+
     fn read(&self) -> Result<Value, String> {
-        let levels = self.ask("volumeSettings/classic")?;
+        let mode = self.mode()?;
+        let levels = self.levels(&mode)?;
         let selected = self.ask("configs/selected")?;
-        let presets = self.ask("configs")?;
+        let presets = self.presets(&selected)?;
         let routes = self.ask("classicRedirections")?;
         let devices = self.ask("audioDevices")?;
-        let routing = self.ask("audioDeviceRouting")?;
-        for (_, session) in apps(&routing) {
-            crate::apps::remember_process(
-                app_name(session),
-                session["processId"].as_u64().unwrap_or_default() as u32,
-            );
-        }
+        let routing = self.routing()?;
+        let mix = self.ask("v1/chatMix")?;
+        let linked = self.ask("linkAll/isRenderLinkAllEnabled")?;
+        let streaming = (mode == "stream")
+            .then(|| {
+                Ok::<_, String>((
+                    self.ask("streamRedirections")?,
+                    self.ask("streamRedirections/isStreamMonitoringEnabled")?,
+                ))
+            })
+            .transpose()?;
         let apps = apps_by_channel(&routing, &self.assignments(&routing));
         let channels = CHANNELS
             .iter()
             .map(|(id, api, name)| {
-                let level = level(&levels, api);
-                let own = |presets: &Value| {
-                    list(presets)
-                        .filter(|preset| preset["virtualAudioDevice"] == *api)
-                        .map(|preset| json!({"id": preset["id"], "name": preset["name"], "favorite": preset["isFavorite"]}))
-                        .collect::<Vec<_>>()
-                };
-                let current = own(&selected).into_iter().next();
+                let heard = level(&levels, api, &mode, None);
+                let current = list(&selected).find(|preset| preset["virtualAudioDevice"] == *api);
+                let mixes = streaming.as_ref().map(|(streams, _)| {
+                    MIXES
+                        .iter()
+                        .map(|mix| {
+                            let level = level(&levels, api, &mode, Some(mix));
+                            let sent = stream(streams, mix).and_then(|stream| {
+                                list(&stream["status"]).find(|status| status["role"] == *api)
+                            });
+                            (
+                                (*mix).to_owned(),
+                                json!({
+                                    "volume": percent(level),
+                                    "muted": level["muted"],
+                                    "on": sent.map(|status| status["isEnabled"].clone()),
+                                }),
+                            )
+                        })
+                        .collect::<serde_json::Map<_, _>>()
+                });
                 json!({
                     "id": id,
                     "name": name,
-                    "volume": (level["volume"].as_f64().unwrap_or_default() * 100.).round(),
-                    "muted": level["muted"],
-                    "preset": current.as_ref().map(|preset| preset["name"].clone()),
-                    "presetId": current.as_ref().map(|preset| preset["id"].clone()),
-                    "presets": own(&presets),
+                    "volume": percent(heard),
+                    "muted": heard["muted"],
+                    "mixes": mixes,
+                    "preset": current.map(|preset| preset["name"].clone()),
+                    "presetId": current.map(|preset| preset["id"].clone()),
+                    "presets": presets
+                        .iter()
+                        .filter(|preset| preset["on"] == *api)
+                        .filter(|preset| preset["favorite"] == true || current.is_some_and(|current| current["id"] == preset["id"]))
+                        .map(|preset| json!({"id": preset["id"], "name": preset["name"], "favorite": preset["favorite"]}))
+                        .collect::<Vec<_>>(),
+                    "effects": current.map(|preset| effects(&preset["data"])),
                     "takesApps": OUTPUTS.contains(id) && device_of(&routing, api).is_some(),
                     "apps": apps
                         .iter()
@@ -146,6 +246,14 @@ impl Sonar {
             .collect::<Vec<_>>();
         Ok(json!({
             "running": true,
+            "mode": mode,
+            "mix": {"balance": mix["balance"], "enabled": mix["state"] == "enabled"},
+            "linked": linked,
+            "solo": self.solo.lock().unwrap().as_ref().map(|solo| solo.channel),
+            "monitoring": streaming.as_ref().map(|(_, monitoring)| monitoring.clone()),
+            "streams": streaming.as_ref().map(|(streams, _)| list(streams)
+                .filter_map(|stream| Some((stream["streamRedirectionId"].as_str()?.to_owned(), stream["deviceId"].clone())))
+                .collect::<serde_json::Map<_, _>>()),
             "channels": channels,
             "outputs": physical(&devices, "render"),
             "inputs": physical(&devices, "capture"),
@@ -154,10 +262,10 @@ impl Sonar {
     }
 
     fn swap(&self, channel: &str) -> Result<Value, String> {
-        let (flow, leader) = if channel == "mic" {
-            ("capture", "mic")
-        } else {
-            ("render", OUTPUTS[0])
+        let (flow, leader) = match channel {
+            "mic" => ("capture", "mic"),
+            "output" => ("render", OUTPUTS[0]),
+            one => ("render", one),
         };
         let devices = physical(&self.ask("audioDevices")?, flow);
         if devices.len() < 2 {
@@ -171,17 +279,31 @@ impl Sonar {
         self.route(channel, devices[next]["id"].as_str().unwrap_or_default())
     }
 
+    fn device(&self, flow: &str, id: &str) -> Result<String, String> {
+        physical(&self.ask("audioDevices")?, flow)
+            .iter()
+            .find(|known| known["id"] == id)
+            .and_then(|known| known["name"].as_str())
+            .map(str::to_owned)
+            .ok_or_else(|| "That device is gone".to_owned())
+    }
+
     fn route(&self, channel: &str, device: &str) -> Result<Value, String> {
-        let (targets, flow): (&[&str], _) = match channel {
-            "output" => (&OUTPUTS, "render"),
-            "mic" => (&["mic"], "capture"),
-            _ => return Err("unknown Sonar channel".to_owned()),
+        let (targets, flow, label): (Vec<&str>, _, _) = match channel {
+            "output" => (OUTPUTS.to_vec(), "render", "Output"),
+            "mic" => (vec!["mic"], "capture", "Microphone"),
+            one => {
+                let (id, _, name) = found(one)
+                    .ok()
+                    .filter(|(id, _, _)| OUTPUTS.contains(id))
+                    .ok_or("unknown Sonar channel")?;
+                (vec![id], "render", *name)
+            }
         };
-        let name = physical(&self.ask("audioDevices")?, flow)
-            .into_iter()
-            .find(|known| known["id"] == device)
-            .map(|known| known["name"].clone())
-            .ok_or("That device is gone")?;
+        let name = self.device(flow, device)?;
+        if targets.len() == 1 && flow == "render" {
+            self.put("linkAll/unlink")?;
+        }
         let id = encode(device);
         targets.iter().try_for_each(|target| {
             self.put(&format!("classicRedirections/{target}/deviceId/{id}"))
@@ -191,10 +313,298 @@ impl Sonar {
             .iter()
             .all(|target| routes.get(*target).is_some_and(|now| now == device))
         {
-            Ok(name)
+            Ok(format!("{label} is {name}").into())
         } else {
             Err("Sonar kept the old device".to_owned())
         }
+    }
+
+    fn route_stream(&self, mix: &str, device: &str) -> Result<Value, String> {
+        let mix = named_mix(mix)?;
+        let name = self.device("render", device)?;
+        self.put(&format!(
+            "streamRedirections/{mix}/deviceId/{}",
+            encode(device)
+        ))?;
+        if stream(&self.ask("streamRedirections")?, mix)
+            .is_some_and(|stream| stream["deviceId"] == device)
+        {
+            Ok(format!("The {mix} mix is {name}").into())
+        } else {
+            Err("Sonar kept the old device".to_owned())
+        }
+    }
+
+    fn set_volume(
+        &self,
+        api: &str,
+        mode: &str,
+        mix: Option<&str>,
+        value: f64,
+    ) -> Result<(), String> {
+        self.put(&format!(
+            "{}/{:.2}",
+            level_path(api, mode, mix, false),
+            value.clamp(0., 100.) / 100.
+        ))
+    }
+
+    fn set_muted(
+        &self,
+        api: &str,
+        mode: &str,
+        mix: Option<&str>,
+        muted: bool,
+    ) -> Result<(), String> {
+        self.put(&format!("{}/{muted}", level_path(api, mode, mix, true)))
+    }
+
+    fn muted(&self, api: &str, mode: &str, mix: Option<&str>) -> Result<bool, String> {
+        level(&self.levels(mode)?, api, mode, mix)["muted"]
+            .as_bool()
+            .ok_or_else(|| "Sonar did not say whether it is muted".to_owned())
+    }
+
+    fn solo(&self, channel: &str) -> Result<Value, String> {
+        let (id, api, name) = found(channel)?;
+        if !OUTPUTS.contains(id) {
+            return Err("Only output channels can play alone".to_owned());
+        }
+        let mode = self.mode()?;
+        let mut solo = self.solo.lock().unwrap();
+        let before = solo.take();
+        if let Some(solo) = &before {
+            solo.before
+                .iter()
+                .try_for_each(|(api, muted)| self.set_muted(api, &mode, None, *muted))?;
+        }
+        if before.is_some_and(|before| before.channel == *id) {
+            return Ok("The other channels are back".into());
+        }
+        let others = CHANNELS
+            .iter()
+            .filter(|(other, _, _)| OUTPUTS.contains(other));
+        let mut changed = Vec::new();
+        for (other, other_api, _) in others {
+            let was = self.muted(other_api, &mode, None)?;
+            let wanted = other != id;
+            if was != wanted {
+                self.set_muted(other_api, &mode, None, wanted)?;
+                changed.push((*other_api, was));
+            }
+        }
+        *solo = Some(Solo {
+            channel: id,
+            before: changed,
+        });
+        if self.muted(api, &mode, None)? {
+            Err(format!("Sonar left {name} muted"))
+        } else {
+            Ok(format!("Only {name} plays").into())
+        }
+    }
+
+    fn chat_mix(&self, message: &Value) -> Result<Value, String> {
+        let now = self.ask("v1/chatMix")?;
+        if now["state"] != "enabled" {
+            return Err("Chat mix is off in SteelSeries GG".to_owned());
+        }
+        let wanted = match message["by"].as_f64() {
+            Some(by) => now["balance"].as_f64().unwrap_or_default() + by / 100.,
+            None => message["value"].as_f64().ok_or("chat mix needs a value")? / 100.,
+        }
+        .clamp(-1., 1.);
+        self.put(&format!("v1/chatMix?balance={wanted:.2}"))?;
+        if message["by"].is_null() {
+            return Ok(Value::Null);
+        }
+        let balance = self.ask("v1/chatMix")?["balance"]
+            .as_f64()
+            .unwrap_or_default();
+        Ok(match (balance * 100.).round() as i64 {
+            0 => "Chat mix is centred".to_owned(),
+            chat if chat > 0 => format!("Chat mix is {chat}% to chat"),
+            game => format!("Chat mix is {}% to game", -game),
+        }
+        .into())
+    }
+
+    fn selected(&self, api: &str) -> Result<Value, String> {
+        list(&self.ask("configs/selected")?)
+            .find(|preset| preset["virtualAudioDevice"] == api)
+            .cloned()
+            .ok_or_else(|| "Sonar has no preset on that channel".to_owned())
+    }
+
+    fn change(&self, channel: &str, patch: &Value) -> Result<Value, String> {
+        let (_, api, name) = found(channel)?;
+        let mut preset = self.selected(api)?;
+        merge(&mut preset["data"], patch, "")?;
+        self.save(&preset)?;
+        if holds(&self.selected(api)?["data"], patch) {
+            Ok(format!("{name} is updated").into())
+        } else {
+            Err(format!("Sonar left {name} as it was"))
+        }
+    }
+
+    fn reset(&self, channel: &str) -> Result<Value, String> {
+        let (_, api, name) = found(channel)?;
+        let mut preset = self.selected(api)?;
+        let original = preset["defaultData"].clone();
+        if !original.is_object() {
+            return Err("That preset has nothing to go back to".to_owned());
+        }
+        preset["data"] = original.clone();
+        self.save(&preset)?;
+        if holds(&self.selected(api)?["data"], &original) {
+            Ok(format!("{name} is back to the preset").into())
+        } else {
+            Err(format!("Sonar left {name} as it was"))
+        }
+    }
+
+    fn favorites(&self) -> Result<Value, String> {
+        self.presets.lock().unwrap().0 = 0;
+        let presets = self.presets(&Value::Null)?;
+        Ok(CHANNELS
+            .iter()
+            .flat_map(|(_, api, name)| {
+                presets
+                    .iter()
+                    .filter(move |preset| preset["on"] == *api && preset["favorite"] == true)
+                    .map(move |preset| json!({"id": preset["id"], "name": format!("{name}: {}", preset["name"].as_str().unwrap_or_default())}))
+            })
+            .collect())
+    }
+
+    fn search(&self, channel: &str, query: &str) -> Result<Value, String> {
+        let (_, api, _) = found(channel)?;
+        self.presets.lock().unwrap().0 = 0;
+        let query = query.to_lowercase();
+        let mut matching = self
+            .presets(&Value::Null)?
+            .into_iter()
+            .filter(|preset| preset["on"] == *api)
+            .filter(|preset| {
+                preset["name"]
+                    .as_str()
+                    .is_some_and(|name| name.to_lowercase().contains(&query))
+            })
+            .collect::<Vec<_>>();
+        matching.sort_by_key(|preset| {
+            (
+                preset["favorite"] != true,
+                preset["name"].as_str().map(str::to_lowercase),
+            )
+        });
+        Ok(matching
+            .into_iter()
+            .take(MOST_FOUND)
+            .map(|preset| json!({"id": preset["id"], "name": preset["name"], "favorite": preset["favorite"]}))
+            .collect())
+    }
+
+    fn favorite(&self, id: &str) -> Result<Value, String> {
+        let find = || {
+            self.presets.lock().unwrap().0 = 0;
+            let presets = self.presets(&Value::Null)?;
+            let preset = presets
+                .iter()
+                .find(|preset| preset["id"] == id)
+                .cloned()
+                .ok_or("That preset is gone")?;
+            let taken = presets
+                .iter()
+                .filter(|other| other["on"] == preset["on"] && other["favorite"] == true)
+                .count();
+            Ok::<_, String>((preset, taken))
+        };
+        let (preset, taken) = find()?;
+        let wanted = preset["favorite"] != true;
+        if wanted && taken >= MOST_FAVORITES {
+            return Err(format!(
+                "Sonar keeps {MOST_FAVORITES} favourites per channel. Remove one first"
+            ));
+        }
+        self.post(&format!("configs/{id}/isFavorite/{wanted}"))?;
+        let (now, _) = find()?;
+        let name = now["name"].as_str().unwrap_or_default();
+        match (now["favorite"] == true, wanted) {
+            (true, true) => Ok(format!("{name} is a favourite").into()),
+            (false, false) => Ok(format!("{name} is no longer a favourite").into()),
+            _ => Err(format!("Sonar left {name} as it was")),
+        }
+    }
+
+    fn enable(&self, channel: &str, on: bool) -> Result<Value, String> {
+        let (id, api, name) = found(channel)?;
+        if !matches!(*id, "media" | "aux") {
+            return Err("Only Media and Aux can be turned on or off".to_owned());
+        }
+        self.put(&format!("AudioInitialization/{api}/isEnabled/{on}"))?;
+        let word = if on { "on" } else { "off" };
+        if until(Duration::from_secs(6), || {
+            self.routing()
+                .is_ok_and(|routing| device_of(&routing, api).is_some() == on)
+        }) {
+            Ok(format!("{name} is {word}").into())
+        } else {
+            Err(format!(
+                "Sonar did not turn {name} {word}. Do it in SteelSeries GG"
+            ))
+        }
+    }
+
+    fn switch_mode(&self, mode: &str) -> Result<Value, String> {
+        if !matches!(mode, "classic" | "stream") {
+            return Err("unknown Sonar mode".to_owned());
+        }
+        let alone = self.solo.lock().unwrap().as_ref().map(|solo| solo.channel);
+        if let Some(channel) = alone {
+            self.solo(channel)?;
+        }
+        self.put(&format!("mode/{mode}"))?;
+        if !until(Duration::from_secs(5), || {
+            self.mode().is_ok_and(|now| now == mode)
+        }) {
+            return Err("Sonar kept its mode".to_owned());
+        }
+        Ok(if mode == "stream" {
+            "Streamer mode is on"
+        } else {
+            "Streamer mode is off"
+        }
+        .into())
+    }
+
+    fn monitor(&self, on: bool) -> Result<Value, String> {
+        self.put(&format!(
+            "streamRedirections/isStreamMonitoringEnabled/{on}"
+        ))?;
+        if self.ask("streamRedirections/isStreamMonitoringEnabled")? != on {
+            return Err("Sonar left monitoring as it was".to_owned());
+        }
+        Ok(format!("Stream monitoring is {}", if on { "on" } else { "off" }).into())
+    }
+
+    fn send_to_stream(&self, channel: &str, mix: &str, on: bool) -> Result<Value, String> {
+        let (_, api, name) = found(channel)?;
+        let mix = named_mix(mix)?;
+        self.put(&format!(
+            "streamRedirections/{mix}/redirections/{api}/isEnabled/{on}"
+        ))?;
+        let streams = self.ask("streamRedirections")?;
+        let now = stream(&streams, mix)
+            .and_then(|stream| list(&stream["status"]).find(|status| status["role"] == *api));
+        if now.is_none_or(|status| status["isEnabled"] != on) {
+            return Err(format!("Sonar left {name} as it was"));
+        }
+        Ok(format!(
+            "{name} is {} the {mix} mix",
+            if on { "in" } else { "out of" }
+        )
+        .into())
     }
 
     fn move_app(&self, app: &str, channel: &str) -> Result<Value, String> {
@@ -202,7 +612,7 @@ impl Sonar {
             .iter()
             .find(|(id, _, _)| *id == channel && OUTPUTS.contains(id))
             .ok_or("Apps can only be moved to an output channel")?;
-        let routing = self.ask("audioDeviceRouting")?;
+        let routing = self.routing()?;
         let device = device_of(&routing, role)
             .ok_or_else(|| format!("{name} is turned off in SteelSeries GG"))?;
         let processes = apps(&routing)
@@ -223,7 +633,7 @@ impl Sonar {
         }
         self.routes.lock().unwrap().clear();
         let moved = until(Duration::from_millis(1_500), || {
-            self.ask("audioDeviceRouting").is_ok_and(|routing| {
+            self.routing().is_ok_and(|routing| {
                 apps(&routing)
                     .filter(|(_, session)| app_name(session) == app && session["state"] == "active")
                     .all(|(on, _)| on == *role)
@@ -262,56 +672,179 @@ impl Sonar {
 
     pub fn act(&self, message: &Value) -> Result<Value, String> {
         let side = message["channel"].as_str().unwrap_or_default();
-        let channel = || {
-            CHANNELS
-                .iter()
-                .find(|(id, _, _)| *id == side)
-                .ok_or("unknown Sonar channel")
-        };
         let id = |what: &str| message["id"].as_str().ok_or(format!("{what} is needed"));
+        let preset = || {
+            id("a preset").and_then(|id| {
+                id.bytes()
+                    .all(|byte| byte.is_ascii_hexdigit() || byte == b'-')
+                    .then_some(id)
+                    .ok_or_else(|| "that is not a preset".to_owned())
+            })
+        };
+        let on = || {
+            message["on"]
+                .as_bool()
+                .ok_or("on or off is needed".to_owned())
+        };
+        let mix = || message["mix"].as_str().map(named_mix).transpose();
         match message["act"].as_str().unwrap_or_default() {
             "sonar.volume" => {
                 let wanted = message["value"].as_f64().ok_or("volume needs a value")?;
-                self.put(&format!(
-                    "volumeSettings/classic/{}/Volume/{:.2}",
-                    channel()?.1,
-                    wanted.clamp(0., 100.) / 100.
-                ))
-                .map(|()| Value::Null)
+                let mode = self.mode()?;
+                self.set_volume(found(side)?.1, &mode, mix()?, wanted)
+                    .map(|()| Value::Null)
+            }
+            "sonar.step" => {
+                let by = message["by"].as_f64().ok_or("a step is needed")?;
+                let (_, api, name) = found(side)?;
+                let (mode, mix) = (self.mode()?, mix()?);
+                let now = || {
+                    self.levels(&mode)
+                        .map(|levels| percent(level(&levels, api, &mode, mix)))
+                };
+                let wanted = (now()? + by).clamp(0., 100.);
+                self.set_volume(api, &mode, mix, wanted)?;
+                let got = now()?;
+                if (got - wanted).abs() > 1. {
+                    return Err(format!("Sonar left {name} at {got}%"));
+                }
+                Ok(format!("{name} is at {got}%").into())
             }
             "sonar.mute" => {
-                let (_, api, name) = channel()?;
-                let muted = || {
-                    level(&self.ask("volumeSettings/classic")?, api)["muted"]
-                        .as_bool()
-                        .ok_or("Sonar did not say whether it is muted".to_owned())
-                };
-                let wanted = !muted()?;
-                self.put(&format!("volumeSettings/classic/{api}/Mute/{wanted}"))?;
-                if muted()? != wanted {
+                let (_, api, name) = found(side)?;
+                let (mode, mix) = (self.mode()?, mix()?);
+                let wanted = !self.muted(api, &mode, mix)?;
+                self.set_muted(api, &mode, mix, wanted)?;
+                if self.muted(api, &mode, mix)? != wanted {
                     return Err(format!("Sonar left {name} as it was"));
                 }
                 Ok(format!("{name} is {}", if wanted { "muted" } else { "on" }).into())
             }
+            "sonar.solo" => self.solo(side),
+            "sonar.mix" => self.chat_mix(message),
             "sonar.preset" => {
-                let id = id("a preset")?;
-                if !id
-                    .bytes()
-                    .all(|byte| byte.is_ascii_hexdigit() || byte == b'-')
-                {
-                    return Err("that is not a preset".to_owned());
-                }
+                let id = preset()?;
                 self.put(&format!("configs/{id}/select"))?;
                 list(&self.ask("configs/selected")?)
                     .find(|preset| preset["id"] == id)
                     .map(|preset| preset["name"].clone())
                     .ok_or_else(|| "Sonar kept the old preset".to_owned())
             }
-            "sonar.route" => self.route(side, id("a device")?),
+            "sonar.presets" => self.search(side, message["query"].as_str().unwrap_or_default()),
+            "sonar.favorite" => self.favorite(preset()?),
+            "sonar.favorites" => self.favorites(),
+            "sonar.effect" => self.change(side, &message["set"]),
+            "sonar.reset" => self.reset(side),
+            "sonar.route" => match message["mix"].as_str() {
+                Some(mix) => self.route_stream(mix, id("a device")?),
+                None => self.route(side, id("a device")?),
+            },
             "sonar.swap" => self.swap(side),
             "sonar.move" => self.move_app(id("an app")?, side),
+            "sonar.enable" => self.enable(side, on()?),
+            "sonar.mode" => self.switch_mode(id("a mode")?),
+            "sonar.monitor" => self.monitor(on()?),
+            "sonar.stream" => {
+                self.send_to_stream(side, message["mix"].as_str().unwrap_or_default(), on()?)
+            }
             other => Err(format!("unknown Sonar action {other}")),
         }
+    }
+}
+
+fn found(channel: &str) -> Result<&'static (&'static str, &'static str, &'static str), String> {
+    CHANNELS
+        .iter()
+        .find(|(id, _, _)| *id == channel)
+        .ok_or_else(|| "unknown Sonar channel".to_owned())
+}
+
+fn named_mix(mix: &str) -> Result<&'static str, String> {
+    MIXES
+        .into_iter()
+        .find(|known| *known == mix)
+        .ok_or_else(|| "unknown stream mix".to_owned())
+}
+
+fn stream<'a>(streams: &'a Value, mix: &str) -> Option<&'a Value> {
+    list(streams).find(|stream| stream["streamRedirectionId"] == mix)
+}
+
+fn named(mut routing: Value) -> Value {
+    crate::collect::audio::prepare();
+    for device in routing.as_array_mut().into_iter().flatten() {
+        for session in device["audioSessions"].as_array_mut().into_iter().flatten() {
+            let process = session["processId"].as_u64().unwrap_or_default() as u32;
+            if process != 0
+                && let Some(path) = crate::collect::audio::process_path(process)
+            {
+                let name = crate::apps::title(&path);
+                crate::apps::remember_program(&name, &path);
+                session["displayName"] = name.into();
+            }
+        }
+    }
+    routing
+}
+
+fn effects(data: &Value) -> Value {
+    let mut data = data.clone();
+    if let Some(data) = data.as_object_mut() {
+        data.remove("virtualSurroundChannels");
+    }
+    data
+}
+
+fn limits(parent: &str, key: &str) -> (f64, f64) {
+    match (parent, key) {
+        (_, "gain" | "generalGain") => (-12., 12.),
+        (_, "frequency") => (20., 20_000.),
+        (_, "qFactor") => (0.2, 10.),
+        ("bassBoostState" | "trebleBoostState" | "voiceClarityState", "value") => (-12., 12.),
+        ("noiseGateState", "value") => (-60., -10.),
+        _ => (0., 1.),
+    }
+}
+
+fn merge(into: &mut Value, patch: &Value, parent: &str) -> Result<(), String> {
+    let patch = patch
+        .as_object()
+        .filter(|patch| !patch.is_empty())
+        .ok_or("nothing to change")?;
+    for (key, wanted) in patch {
+        let now = into
+            .get_mut(key)
+            .ok_or_else(|| format!("That preset has no {key}"))?;
+        if wanted.is_object() {
+            merge(now, wanted, key)?;
+            continue;
+        }
+        let fits = match (&*now, wanted) {
+            (Value::Bool(_), Value::Bool(_)) | (Value::String(_), Value::String(_)) => true,
+            (Value::Number(_), Value::Number(number)) => {
+                let (least, most) = limits(parent, key);
+                number
+                    .as_f64()
+                    .is_some_and(|number| (least..=most).contains(&number))
+            }
+            _ => false,
+        };
+        if !fits {
+            return Err(format!("{key} cannot be {wanted}"));
+        }
+        *now = wanted.clone();
+    }
+    Ok(())
+}
+
+fn holds(now: &Value, wanted: &Value) -> bool {
+    match wanted {
+        Value::Object(wanted) => wanted.iter().all(|(key, value)| holds(&now[key], value)),
+        Value::Number(number) => now
+            .as_f64()
+            .zip(number.as_f64())
+            .is_some_and(|(now, wanted)| (now - wanted).abs() < 0.01),
+        _ => now == wanted,
     }
 }
 
@@ -380,12 +913,36 @@ fn unanswered(error: ureq::Error) -> String {
     format!("Sonar did not answer: {error}")
 }
 
-fn level<'a>(levels: &'a Value, channel: &str) -> &'a Value {
-    if channel == "master" {
-        &levels["masters"]["classic"]
+fn level<'a>(levels: &'a Value, channel: &str, mode: &str, mix: Option<&str>) -> &'a Value {
+    let channel = if channel == "master" {
+        &levels["masters"]
     } else {
-        &levels["devices"][channel]["classic"]
+        &levels["devices"][channel]
+    };
+    if mode == "stream" {
+        &channel["stream"][mix.unwrap_or(MIXES[1])]
+    } else {
+        &channel["classic"]
     }
+}
+
+fn level_path(channel: &str, mode: &str, mix: Option<&str>, mute: bool) -> String {
+    if mode == "stream" {
+        format!(
+            "volumeSettings/streamer/{}/{channel}/{}",
+            mix.unwrap_or(MIXES[1]),
+            if mute { "isMuted" } else { "volume" }
+        )
+    } else {
+        format!(
+            "volumeSettings/classic/{channel}/{}",
+            if mute { "Mute" } else { "Volume" }
+        )
+    }
+}
+
+fn percent(level: &Value) -> f64 {
+    (level["volume"].as_f64().unwrap_or_default() * 100.).round()
 }
 
 fn physical(devices: &Value, flow: &str) -> Vec<Value> {
@@ -439,6 +996,163 @@ mod tests {
         assert_eq!(on(both.clone(), ""), Some("chat"));
         assert_eq!(on(both, "a"), Some("game"));
         assert_eq!(on(json!([device("c", "media", "expired")]), ""), None);
+    }
+
+    fn fake(answer: impl Fn(&str, &str) -> String + Send + 'static) -> Sonar {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let sonar = Sonar::new();
+        *sonar.address.lock().unwrap() = Some(format!("http://{}", listener.local_addr().unwrap()));
+        thread::spawn(move || {
+            for mut socket in listener.incoming().flatten() {
+                let mut request = Vec::new();
+                let mut part = [0; 4096];
+                let body = loop {
+                    let read = socket.read(&mut part).unwrap_or_default();
+                    request.extend_from_slice(&part[..read]);
+                    let text = String::from_utf8_lossy(&request).into_owned();
+                    if let Some((head, body)) = text.split_once("\r\n\r\n") {
+                        let length = head
+                            .to_lowercase()
+                            .lines()
+                            .find_map(|line| line.strip_prefix("content-length: ")?.parse().ok())
+                            .unwrap_or(0);
+                        if body.len() >= length || read == 0 {
+                            break body.to_owned();
+                        }
+                    }
+                    if read == 0 {
+                        break String::new();
+                    }
+                };
+                let line = String::from_utf8_lossy(&request)
+                    .split(" HTTP/")
+                    .next()
+                    .unwrap_or_default()
+                    .to_owned();
+                let reply = answer(&line, &body);
+                let _ = write!(
+                    socket,
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}",
+                    reply.len()
+                );
+            }
+        });
+        sonar
+    }
+
+    fn mixer() -> Sonar {
+        let level = |muted: bool| json!({"classic": {"volume": 0.5, "muted": muted}});
+        let levels = Mutex::new(json!({"masters": level(false), "devices": {
+            "game": level(false), "chatRender": level(false), "media": level(true), "aux": level(false), "chatCapture": level(false)
+        }}));
+        fake(move |line, _| {
+            let mut levels = levels.lock().unwrap();
+            let parts = line.split('/').collect::<Vec<_>>();
+            match parts.as_slice() {
+                ["GET ", "mode"] => r#""classic""#.to_owned(),
+                ["PUT ", "volumeSettings", "classic", channel, what, value] => {
+                    let level = &mut levels["devices"][*channel]["classic"];
+                    if *what == "Mute" {
+                        level["muted"] = (*value == "true").into();
+                    } else {
+                        level["volume"] = value.parse::<f64>().unwrap().into();
+                    }
+                    "{}".to_owned()
+                }
+                _ => levels.to_string(),
+            }
+        })
+    }
+
+    fn muted(sonar: &Sonar) -> Vec<bool> {
+        ["game", "chatRender", "media", "aux", "chatCapture"]
+            .iter()
+            .map(|channel| sonar.muted(channel, "classic", None).unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn a_channel_plays_alone_and_the_others_come_back_as_they_were() {
+        let sonar = mixer();
+        let solo = |channel: &str| sonar.act(&json!({"act": "sonar.solo", "channel": channel}));
+        assert_eq!(solo("chat").unwrap(), "Only Chat plays");
+        assert_eq!(muted(&sonar), [true, false, true, true, false]);
+        solo("media").unwrap();
+        assert_eq!(muted(&sonar), [true, true, false, true, false]);
+        solo("media").unwrap();
+        assert_eq!(muted(&sonar), [false, false, true, false, false]);
+        assert!(solo("mic").is_err());
+    }
+
+    #[test]
+    fn a_step_moves_the_volume_and_says_where_it_is() {
+        let sonar = mixer();
+        let step = |by: i32| sonar.act(&json!({"act": "sonar.step", "channel": "game", "by": by}));
+        assert_eq!(step(10).unwrap(), "Game is at 60%");
+        assert_eq!(step(-90).unwrap(), "Game is at 0%");
+    }
+
+    #[test]
+    fn an_effect_is_saved_into_the_selected_preset_and_read_back() {
+        let preset = Mutex::new(
+            json!({"id": "a", "virtualAudioDevice": "game", "defaultData": {"generalGain": 0},
+            "data": {"generalGain": 3, "parametricEQ": {"filter1": {"gain": 0, "frequency": 31.25, "type": "peakingEQ"}}}}),
+        );
+        let sonar = fake(move |line, body| {
+            let mut preset = preset.lock().unwrap();
+            if line == "PUT /configs" {
+                *preset = serde_json::from_str(body).unwrap();
+            }
+            json!([*preset]).to_string()
+        });
+        let set =
+            |set: Value| sonar.act(&json!({"act": "sonar.effect", "channel": "game", "set": set}));
+        set(json!({"parametricEQ": {"filter1": {"gain": 4.5}}})).unwrap();
+        let saved = sonar.selected("game").unwrap();
+        assert_eq!(saved["data"]["parametricEQ"]["filter1"]["gain"], 4.5);
+        assert_eq!(saved["data"]["parametricEQ"]["filter1"]["frequency"], 31.25);
+        assert_eq!(saved["data"]["generalGain"], 3);
+        assert!(set(json!({"parametricEQ": {"filter1": {"gain": 40}}})).is_err());
+        assert!(set(json!({"parametricEQ": {"filter11": {"gain": 1}}})).is_err());
+        assert!(set(json!({"generalGain": "loud"})).is_err());
+        assert!(set(json!({})).is_err());
+        sonar
+            .act(&json!({"act": "sonar.reset", "channel": "game"}))
+            .unwrap();
+        assert_eq!(
+            sonar.selected("game").unwrap()["data"],
+            json!({"generalGain": 0})
+        );
+    }
+
+    #[test]
+    fn stream_mode_has_a_level_for_each_mix() {
+        let levels = json!({"devices": {"game": {"classic": {"volume": 0.1},
+            "stream": {"streaming": {"volume": 0.2}, "monitoring": {"volume": 0.3}}}}});
+        let volume = |mode, mix| percent(level(&levels, "game", mode, mix));
+        assert_eq!(volume("classic", None), 10.);
+        assert_eq!(volume("stream", None), 30.);
+        assert_eq!(volume("stream", Some("streaming")), 20.);
+        assert_eq!(
+            level_path("master", "stream", Some("streaming"), true),
+            "volumeSettings/streamer/streaming/master/isMuted"
+        );
+    }
+
+    #[test]
+    #[ignore]
+    fn show_sonar() {
+        let mut state = Sonar::new().state();
+        for channel in state["channels"].as_array_mut().into_iter().flatten() {
+            channel["effects"] = channel["effects"].is_object().into();
+        }
+        println!("{state:#}");
+        println!(
+            "{}",
+            Sonar::new()
+                .act(&json!({"act": "sonar.presets", "channel": "game", "query": "bass"}))
+                .unwrap()
+        );
     }
 
     #[test]

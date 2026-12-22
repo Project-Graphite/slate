@@ -8,6 +8,7 @@ pub mod graphics;
 pub mod lattice;
 pub mod media;
 pub mod pdh;
+pub mod policy;
 pub mod process;
 pub mod processes;
 pub mod quotas;

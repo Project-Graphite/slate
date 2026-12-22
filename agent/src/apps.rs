@@ -42,15 +42,6 @@ pub fn remember_program(name: &str, path: &str) {
     }
 }
 
-pub fn remember_process(name: &str, id: u32) {
-    if id != 0
-        && !programs().lock().unwrap().contains_key(name)
-        && let Some(path) = crate::collect::audio::process_path(id)
-    {
-        remember_program(name, &path);
-    }
-}
-
 pub fn title(path: &str) -> String {
     static TITLES: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
     TITLES

@@ -38,3 +38,14 @@ fun Tile.with(option: Option, value: String) = when (option) {
     MINUTES -> copy(minutes = value.toInt())
     else -> copy(options = options + (option.key to value))
 }
+
+private val SONAR_CHANNEL_NAMES = listOf("master" to "Master", "game" to "Game", "chat" to "Chat", "media" to "Media", "aux" to "Aux", "mic" to "Mic")
+val SONAR_CHANNELS = SONAR_CHANNEL_NAMES.associate { (id, name) -> id to switch("channel-$id", "$name channel") }
+val CHANNEL_APPS = switch("apps", "Apps under channels")
+val PRESET_NAMES = switch("presets", "Preset names")
+val CHAT_MIX = switch("mix", "Chat mix")
+val COMPACT = switch("compact", "Compact faders", on = false)
+val APP_ORDER = Option("order", "Order of apps", "name" to "By name", "loud" to "By loudness")
+val METERS = switch("meters", "Level meters")
+val MICROPHONE = switch("microphone", "Microphone fader")
+val SYSTEM_SOUNDS = switch("system", "System sounds")

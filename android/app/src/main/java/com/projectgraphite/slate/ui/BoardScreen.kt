@@ -101,7 +101,7 @@ private fun BoardScreen(board: Board, state: LinkState, power: Power, dimmed: Bo
     val watched by remember(board.pages, slow, aod) {
         derivedStateOf {
             if (aod) slate.link.topics.glance()
-            else setOf(pager.currentPage, pager.targetPage).mapNotNull(board.pages::getOrNull).flatMap { it.tiles }.let { slate.link.topics.plan(it, slow) }
+            else setOf(pager.currentPage, pager.targetPage).mapNotNull(board.pages::getOrNull).flatMap { it.tiles }.let { slate.link.topics.plan(it, slow, sheets.stack.flatMap(Sheet::topics)) }
         }
     }
     LaunchedEffect(watched) { slate.link.watch(mapOf(slate.link.topics.calendar.key to 300_000) + watched) }

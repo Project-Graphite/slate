@@ -1,0 +1,428 @@
+package com.projectgraphite.slate.widgets
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.gestures.snapping.SnapPosition
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.projectgraphite.slate.LocalSlate
+import com.projectgraphite.slate.board.APP_ORDER
+import com.projectgraphite.slate.board.CHANNEL_APPS
+import com.projectgraphite.slate.board.CHAT_MIX
+import com.projectgraphite.slate.board.COMPACT
+import com.projectgraphite.slate.board.METERS
+import com.projectgraphite.slate.board.MICROPHONE
+import com.projectgraphite.slate.board.PRESET_NAMES
+import com.projectgraphite.slate.board.SONAR_CHANNELS
+import com.projectgraphite.slate.board.SYSTEM_SOUNDS
+import com.projectgraphite.slate.board.Tile
+import com.projectgraphite.slate.board.get
+import com.projectgraphite.slate.board.shows
+import com.projectgraphite.slate.link.Peaks
+import com.projectgraphite.slate.link.Sonar
+import com.projectgraphite.slate.link.SonarApp
+import com.projectgraphite.slate.link.SonarChannel
+import com.projectgraphite.slate.link.SoundApp
+import com.projectgraphite.slate.link.SoundDevice
+import com.projectgraphite.slate.ui.AppIcon
+import com.projectgraphite.slate.ui.AppSheet
+import com.projectgraphite.slate.ui.Card
+import com.projectgraphite.slate.ui.ChannelSheet
+import com.projectgraphite.slate.ui.ChatMixSlide
+import com.projectgraphite.slate.ui.Choice
+import com.projectgraphite.slate.ui.ControlShape
+import com.projectgraphite.slate.ui.DeviceSheet
+import com.projectgraphite.slate.ui.Fader
+import com.projectgraphite.slate.ui.Glyph
+import com.projectgraphite.slate.ui.GlyphButton
+import com.projectgraphite.slate.ui.Heading
+import com.projectgraphite.slate.ui.Hint
+import com.projectgraphite.slate.ui.Line
+import com.projectgraphite.slate.ui.LocalPalette
+import com.projectgraphite.slate.ui.LocalSheets
+import com.projectgraphite.slate.ui.LocalTile
+import com.projectgraphite.slate.ui.MixerSheet
+import com.projectgraphite.slate.ui.SonarSheet
+import com.projectgraphite.slate.ui.Type
+import kotlinx.coroutines.delay
+import kotlinx.serialization.json.put
+import kotlin.math.roundToInt
+
+private const val HIDDEN = "hidden"
+
+val Tile.hiddenApps get() = options[HIDDEN].orEmpty().split('\n').filter(String::isNotEmpty).toSet()
+
+fun Tile.hiding(apps: Set<String>) = copy(options = options + (HIDDEN to apps.joinToString("\n")))
+
+fun channelIcon(id: String) = when (id) {
+    "game" -> "game"
+    "chat" -> "message"
+    "media" -> "music"
+    "aux" -> "sparkle"
+    "mic" -> "mic"
+    else -> "speaker"
+}
+
+fun refusal(channel: SonarChannel) = when (channel.id) {
+    "master", "mic" -> "Apps cannot be moved to ${channel.name}"
+    else -> "${channel.name} is turned off. Turn it on from its sheet"
+}
+
+private class Strip(
+    val key: String,
+    val name: String,
+    val volume: Int,
+    val muted: Boolean,
+    val detail: String? = null,
+    val muteIcon: String = "volumeMute",
+    val peak: () -> Int = { 0 },
+    val onOpen: () -> Unit,
+    val onMute: () -> Unit,
+    val onVolume: (Int) -> Unit,
+    val icon: @Composable () -> Unit,
+)
+
+@Composable
+private fun FaderColumn(strip: Strip, plain: Boolean, modifier: Modifier, below: @Composable ColumnScope.() -> Unit = {}) =
+    Column(modifier.fillMaxHeight(), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+        Column(
+            Modifier.fillMaxWidth().clip(ControlShape).clickable(onClickLabel = "Open ${strip.name}", onClick = strip.onOpen).padding(vertical = 4.dp),
+            Arrangement.spacedBy(4.dp),
+            Alignment.CenterHorizontally,
+        ) {
+            if (!plain) Box(Modifier.size(36.dp), Alignment.Center) { strip.icon() }
+            Line(strip.name, style = Type.label)
+        }
+        Fader(strip.volume, strip.muted, strip.name, Modifier.weight(1f), strip.peak, strip.onVolume)
+        GlyphButton(strip.muteIcon, if (strip.muted) "Unmute ${strip.name}" else "Mute ${strip.name}", active = strip.muted, onClick = strip.onMute)
+        if (strip.detail != null) Line(strip.detail, style = Type.small, color = LocalPalette.current.muted)
+        below()
+    }
+
+private fun columnWidth(total: Dp, count: Int, compact: Boolean): Dp {
+    val room = (total / if (compact) 60.dp else 92.dp).toInt().coerceAtLeast(1)
+    return (total + 8.dp) / (if (count > room) room - 0.5f else count.toFloat()) - 8.dp
+}
+
+@Composable
+private fun loudness(wanted: Boolean, peaks: State<Peaks?>): Map<String, Float> {
+    var heard by remember { mutableStateOf(emptyMap<String, Float>()) }
+    LaunchedEffect(wanted) {
+        heard = emptyMap()
+        while (wanted) {
+            delay(1_500)
+            val now = peaks.value?.apps.orEmpty()
+            heard = (heard.keys + now.keys).associateWith { maxOf((heard[it] ?: 0f) * 0.7f, now[it]?.toFloat() ?: 0f) }
+        }
+    }
+    return heard
+}
+
+@Composable
+fun MixerWidget(colour: Boolean) {
+    val slate = LocalSlate.current
+    val sheets = LocalSheets.current
+    val tile = LocalTile.current ?: return
+    val sound by slate.link.topics.sound.value.collectAsStateWithLifecycle()
+    val peaks = slate.link.topics.peaks.value.collectAsStateWithLifecycle()
+    val heard = loudness(tile[APP_ORDER] == "loud", peaks)
+    val meters = tile.shows(METERS)
+    val known = sound ?: return Card { Hint("Waiting for the PC") }
+    val sides = listOfNotNull(known.output?.let { "output" to it }, known.input?.takeIf { tile.shows(MICROPHONE) }?.let { "input" to it }).map { (side, level) ->
+        val output = side == "output"
+        Strip(
+            key = "side $side",
+            name = if (output) "Volume" else "Microphone",
+            volume = level.volume,
+            muted = level.muted,
+            muteIcon = if (output) "volumeMute" else "mic",
+            peak = { if (!meters) 0 else if (output) peaks.value?.output ?: 0 else peaks.value?.input ?: 0 },
+            onOpen = { sheets.open(DeviceSheet(side)) },
+            onMute = { slate.act("audio.mute") { put("side", side) } },
+            onVolume = { slate.act("audio.volume") { put("side", side); put("value", it) } },
+        ) { Glyph(if (output) "speaker" else "mic") }
+    }
+    val hidden = tile.hiddenApps
+    val apps = known.apps
+        .filter { it.name !in hidden && (tile.shows(SYSTEM_SOUNDS) || it.name != "System sounds") }
+        .sortedWith(compareByDescending<SoundApp> { (heard[it.name] ?: 0f).roundToInt() / 10 }.thenBy { it.name.lowercase() })
+        .map { app ->
+            Strip(
+                key = app.name,
+                name = app.name,
+                volume = app.volume,
+                muted = app.muted,
+                detail = "Only this".takeIf { known.solo == app.name },
+                peak = { if (meters) peaks.value?.apps?.get(app.name) ?: 0 else 0 },
+                onOpen = { sheets.open(AppSheet(app.name, tile.id)) },
+                onMute = { slate.act("audio.mute") { put("app", app.name) } },
+                onVolume = { slate.act("audio.volume") { put("app", app.name); put("value", it) } },
+            ) {
+                val plain = @Composable { Glyph("volumeUp") }
+                if (app.icon) AppIcon("program", app.name, Modifier.size(28.dp), colour, plain) else plain()
+            }
+        }
+    val strips = sides + apps
+    val compact = tile.shows(COMPACT)
+    Card(detail = MixerSheet(tile.id)) {
+        if (strips.isEmpty()) return@Card Hint("The PC has no sound device")
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val width = columnWidth(maxWidth, strips.size, compact)
+            val scroll = rememberLazyListState()
+            Row(Modifier.fillMaxSize(), Arrangement.spacedBy(8.dp)) {
+                FaderColumn(strips.first(), compact, Modifier.width(width))
+                LazyRow(Modifier.weight(1f).fillMaxHeight(), scroll, horizontalArrangement = Arrangement.spacedBy(8.dp), flingBehavior = rememberSnapFlingBehavior(scroll, SnapPosition.Start)) {
+                    items(strips.drop(1), Strip::key) { FaderColumn(it, compact, Modifier.width(width).animateItem()) }
+                }
+            }
+        }
+    }
+}
+
+private class AppDrag {
+    var app by mutableStateOf<String?>(null)
+    var from = ""
+    var at by mutableStateOf(Offset.Zero)
+    val columns = mutableStateMapOf<String, Rect>()
+
+    fun over() = columns.entries.firstOrNull { at.x >= it.value.left && at.x < it.value.right }?.key
+}
+
+@Composable
+private fun ProgramIcon(name: String, colour: Boolean) = AppIcon("program", name, Modifier.size(28.dp), colour) {
+    Text(name.take(1).uppercase(), style = Type.strong, color = LocalPalette.current.ink)
+}
+
+@Composable
+private fun AppChip(app: SonarApp, channel: String, colour: Boolean, drag: AppDrag, onTap: () -> Unit, onDrop: () -> Unit) {
+    var origin by remember { mutableStateOf(Offset.Zero) }
+    val drop by rememberUpdatedState(onDrop)
+    DisposableEffect(app.name) { onDispose { if (drag.app == app.name && drag.from == channel) drag.app = null } }
+    Box(
+        Modifier.size(48.dp).onGloballyPositioned { origin = it.positionInRoot() }.clip(ControlShape)
+            .clickable(onClickLabel = "Open ${app.name}", onClick = onTap)
+            .pointerInput(app.name, channel) {
+                detectDragGestures(
+                    onDragStart = {
+                        drag.from = channel
+                        drag.at = origin + it
+                        drag.app = app.name
+                    },
+                    onDragEnd = {
+                        drop()
+                        drag.app = null
+                    },
+                    onDragCancel = { drag.app = null },
+                ) { change, amount ->
+                    change.consume()
+                    drag.at += amount
+                }
+            }
+            .alpha(if (drag.app == app.name) 0.25f else if (app.active) 1f else 0.55f),
+        Alignment.Center,
+    ) { ProgramIcon(app.name, colour) }
+}
+
+@Composable
+private fun ChannelApps(channel: SonarChannel, rows: Int, width: Dp, colour: Boolean, drag: AppDrag, onDrop: () -> Unit) {
+    val sheets = LocalSheets.current
+    val palette = LocalPalette.current
+    val open = { sheets.open(ChannelSheet(channel.id, channel.name)) }
+    Column(Modifier.fillMaxWidth().height(48.dp * rows), Arrangement.Top, Alignment.CenterHorizontally) {
+        if (!channel.takesApps) {
+            val why = when (channel.id) {
+                "master" -> "All apps"
+                "mic" -> "Your voice"
+                else -> "Turned off"
+            }
+            Box(Modifier.fillMaxWidth().height(48.dp).clip(ControlShape).clickable(onClick = open), Alignment.Center) {
+                Line(why, style = Type.small, color = palette.muted)
+            }
+        } else {
+            val across = (width / 48.dp).toInt().coerceAtLeast(1)
+            val room = across * rows
+            val all: List<SonarApp?> = channel.apps
+            val more = if (all.size > room) all.size - room + 1 else 0
+            (if (more > 0) all.take(room - 1) + listOf<SonarApp?>(null) else all)
+                .chunked(across)
+                .forEach { line ->
+                    Row {
+                        line.forEach { app ->
+                            if (app == null) Box(Modifier.size(48.dp).clip(ControlShape).clickable(onClickLabel = "All apps on ${channel.name}", onClick = open), Alignment.Center) {
+                                Line("+$more", style = Type.strong, color = palette.muted)
+                            } else AppChip(app, channel.id, colour, drag, { sheets.open(AppSheet(app.name)) }, onDrop)
+                        }
+                    }
+                }
+        }
+    }
+}
+
+@Composable
+fun SonarWidget(colour: Boolean) {
+    val slate = LocalSlate.current
+    val tile = LocalTile.current ?: return
+    val sonar by slate.link.topics.sonar.value.collectAsStateWithLifecycle()
+    val known = sonar
+    Card(detail = SonarSheet()) {
+        if (known == null) return@Card Hint("Waiting for the PC")
+        if (!known.running) return@Card Hint("Sonar is not running on the PC")
+        val channels = known.channels.filter { channel -> SONAR_CHANNELS[channel.id]?.let(tile::shows) != false }
+        if (channels.isEmpty()) return@Card Hint("Every channel is hidden")
+        SonarBoard(known, channels, tile, colour)
+    }
+}
+
+@Composable
+private fun SonarBoard(known: Sonar, channels: List<SonarChannel>, tile: Tile, colour: Boolean) {
+    val slate = LocalSlate.current
+    val sheets = LocalSheets.current
+    val palette = LocalPalette.current
+    val drag = remember { AppDrag() }
+    var origin by remember { mutableStateOf(Offset.Zero) }
+    var row by remember { mutableStateOf(Rect.Zero) }
+    val scroll = rememberScrollState()
+    val latest by rememberUpdatedState(known)
+    val compact = tile.shows(COMPACT)
+    val drop = {
+        val app = drag.app
+        val target = latest.channels.firstOrNull { it.id == drag.over() }
+        if (app != null && target != null && target.id != drag.from) {
+            if (target.takesApps) slate.act("sonar.move") { put("id", app); put("channel", target.id) }
+            else slate.notify(refusal(target))
+        }
+    }
+    val edge = with(LocalDensity.current) { 40.dp.toPx() }
+    LaunchedEffect(drag.app != null) {
+        while (drag.app != null) {
+            withFrameNanos {}
+            if (drag.at.x > row.right - edge) scroll.scrollBy(edge / 4) else if (drag.at.x < row.left + edge) scroll.scrollBy(-edge / 4)
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }) {
+        val width = columnWidth(maxWidth, channels.size, compact)
+        val mixing = tile.shows(CHAT_MIX) && known.mix.enabled && maxHeight > 420.dp
+        val rows = if (!tile.shows(CHANNEL_APPS) || maxHeight < 280.dp) 0 else if (maxHeight < 400.dp) 1 else if (maxHeight < 500.dp) 2 else 3
+        val plain = compact || maxHeight < 360.dp
+        val column: @Composable (SonarChannel) -> Unit = { channel ->
+            DisposableEffect(channel.id) { onDispose { drag.columns.remove(channel.id) } }
+            val over = drag.app != null && drag.over() == channel.id && channel.takesApps && drag.from != channel.id
+            val strip = Strip(
+                key = channel.id,
+                name = channel.name,
+                volume = channel.volume.roundToInt(),
+                muted = channel.muted,
+                detail = if (!tile.shows(PRESET_NAMES) || compact) null else if (known.solo == channel.id) "Only this" else channel.preset.orEmpty(),
+                muteIcon = if (channel.id == "mic") "mic" else "volumeMute",
+                onOpen = { sheets.open(ChannelSheet(channel.id, channel.name)) },
+                onMute = { slate.act("sonar.mute") { put("channel", channel.id) } },
+                onVolume = { slate.act("sonar.volume") { put("channel", channel.id); put("value", it) } },
+            ) { Glyph(channelIcon(channel.id)) }
+            FaderColumn(
+                strip,
+                plain,
+                Modifier.width(width).onGloballyPositioned { drag.columns[channel.id] = it.boundsInRoot() }
+                    .clip(ControlShape)
+                    .then(if (over) Modifier.background(palette.raised).border(2.dp, palette.accent, ControlShape) else Modifier),
+            ) { if (rows > 0) ChannelApps(channel, rows, width, colour, drag, drop) }
+        }
+        Column(Modifier.fillMaxSize()) {
+            Row(Modifier.weight(1f).fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                column(channels.first())
+                Row(
+                    Modifier.weight(1f).fillMaxHeight().onGloballyPositioned { row = it.boundsInRoot() }.horizontalScroll(scroll),
+                    Arrangement.spacedBy(8.dp),
+                ) { channels.drop(1).forEach { column(it) } }
+            }
+            if (mixing) ChatMixSlide(known.mix.balance)
+        }
+        drag.app?.let { app ->
+            val half = with(LocalDensity.current) { 28.dp.toPx() }
+            Box(
+                Modifier.offset { IntOffset((drag.at.x - origin.x - half).roundToInt(), (drag.at.y - origin.y - half * 2).roundToInt()) }
+                    .size(56.dp).shadow(12.dp, ControlShape).background(palette.raised),
+                Alignment.Center,
+            ) { ProgramIcon(app, colour) }
+        }
+    }
+}
+
+@Composable
+fun RoutingWidget() {
+    val slate = LocalSlate.current
+    val sonar by slate.link.topics.sonar.value.collectAsStateWithLifecycle()
+    val known = sonar
+    Card(detail = SonarSheet()) {
+        if (known == null) return@Card Hint("Waiting for the PC")
+        if (!known.running) return@Card Hint("Sonar is not running on the PC")
+        val route = { channel: String, id: String -> slate.act("sonar.route") { put("channel", channel); put("id", id) } }
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+            Line("Output", style = Type.label, color = LocalPalette.current.muted)
+            DeviceChoices(known.outputs, known.routes["game"]) { route("output", it) }
+            Heading("Microphone")
+            DeviceChoices(known.inputs, known.routes["mic"]) { route("mic", it) }
+            val mic = known.channels.firstOrNull { it.id == "mic" }
+            if (mic != null && mic.presets.isNotEmpty()) {
+                Heading("Voice preset")
+                mic.presets.forEach { preset ->
+                    Choice(preset.name, preset.id == mic.presetId, Modifier.fillMaxWidth()) { slate.act("sonar.preset") { put("id", preset.id) } }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun DeviceChoices(devices: List<SoundDevice>, current: String?, onChoose: (String) -> Unit) = devices.forEach {
+    Choice(it.name, it.id == current, Modifier.fillMaxWidth()) { onChoose(it.id) }
+}
