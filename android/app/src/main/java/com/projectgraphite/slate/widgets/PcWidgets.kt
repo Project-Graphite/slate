@@ -72,6 +72,9 @@ data class Shown(val value: String, val unit: String, val level: Double, val top
 
 fun Stats.shown(reading: Reading): Shown? = when (reading) {
     Reading.CPU -> cpu?.let { Shown("${it.roundToInt()}", "%", it, 100.0, clock(cpuMhz), corner = heat(cpuTemp)) }
+    Reading.CPU_TEMP -> cpuTemp?.let { Shown("$it", "°C", it.toDouble(), 100.0) }
+    Reading.CPU_POWER -> cpuWatts?.let { Shown("$it", "W", it.toDouble(), null) }
+    Reading.FAN -> fan?.let { Shown("$it", "rpm", it.toDouble(), null, "Fastest fan") }
     Reading.GPU -> gpu?.load?.let { Shown("$it", "%", it.toDouble(), 100.0, clock(gpu.mhz), corner = heat(gpu.temp)) }
     Reading.GPU_TEMP -> gpu?.temp?.let { Shown("$it", "°C", it.toDouble(), 100.0, gpu.name) }
     Reading.GPU_POWER -> gpu?.watts?.let { Shown("$it", "W", it.toDouble(), null, gpu.name) }
@@ -84,6 +87,12 @@ fun Stats.shown(reading: Reading): Shown? = when (reading) {
     Reading.NETWORK -> down?.let { speed(it).copy(detail = "Up ${speed(up ?: 0).text}", second = up?.toDouble()) }
     Reading.UP -> up?.let(::speed)
     Reading.UPTIME -> Shown(if (uptime < 1_440) "${uptime / 60}:${"%02d".format(Locale.ROOT, uptime % 60)}" else "${uptime / 1_440}", if (uptime < 1_440) "h" else "days", uptime.toDouble(), null)
+}
+
+val Reading.graphFloor get() = when (this) {
+    Reading.CPU_POWER, Reading.GPU_POWER -> 100.0
+    Reading.FAN -> 1_000.0
+    else -> 1e6
 }
 
 private fun clock(mhz: Int?) = mhz?.let { "%.2f GHz".format(Locale.ROOT, it / 1_000.0) }.orEmpty()
@@ -122,7 +131,7 @@ fun GraphWidget(tile: Tile) {
     val history by LocalSlate.current.history.collectAsStateWithLifecycle()
     val points = history.mapNotNull { sample -> sample.stats.shown(tile.reading)?.let { sample.at to it } }
     val latest = points.lastOrNull()?.second
-    val top = latest?.top ?: (points.maxOfOrNull { (_, shown) -> maxOf(shown.level, shown.second ?: 0.0) }?.times(1.15)?.coerceAtLeast(if (tile.reading == Reading.GPU_POWER) 100.0 else 1e6) ?: 1.0)
+    val top = latest?.top ?: (points.maxOfOrNull { (_, shown) -> maxOf(shown.level, shown.second ?: 0.0) }?.times(1.15)?.coerceAtLeast(tile.reading.graphFloor) ?: 1.0)
     Card(detail = ReadingSheet(tile.reading, tile[graphSpan])) {
         Column(Modifier.fillMaxSize(), Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
@@ -160,7 +169,7 @@ fun GraphWidget(tile: Tile) {
             )
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                 Line("3 min ago", style = Type.small, color = palette.muted)
-                Line("Top ${if (latest?.top != null) "${top.roundToInt()} ${latest.unit}" else if (tile.reading == Reading.GPU_POWER) "${top.roundToInt()} W" else speed(top.toLong()).text}", style = Type.small, color = palette.muted)
+                Line("Top ${if (tile.reading == Reading.NETWORK || tile.reading == Reading.UP) speed(top.toLong()).text else "${top.roundToInt()} ${latest?.unit.orEmpty()}"}", style = Type.small, color = palette.muted)
                 Line("Now", style = Type.small, color = palette.muted)
             }
         }

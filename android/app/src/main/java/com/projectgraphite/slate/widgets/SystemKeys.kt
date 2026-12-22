@@ -30,6 +30,9 @@ private fun Slate.restartFace(): Face? {
 
 val systemKeys = listOf(
     reading(Reading.CPU, "dashboard", 90),
+    reading(Reading.CPU_TEMP, "sun", 85),
+    reading(Reading.CPU_POWER, "bolt"),
+    reading(Reading.FAN, "refresh"),
     reading(Reading.GPU, "monitor", 90),
     reading(Reading.GPU_TEMP, "sun", 80),
     reading(Reading.GPU_POWER, "bolt"),

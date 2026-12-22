@@ -33,6 +33,8 @@ data class Stats(
     val cpu: Double? = null,
     val cpuMhz: Int? = null,
     val cpuTemp: Int? = null,
+    val cpuWatts: Int? = null,
+    val fan: Int? = null,
     val used: Double? = null,
     val total: Double? = null,
     val gpu: GpuStats? = null,

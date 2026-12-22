@@ -145,6 +145,9 @@ enum class Kind(
 @Serializable
 enum class Reading(val title: String) {
     CPU("CPU"),
+    CPU_TEMP("CPU temperature"),
+    CPU_POWER("CPU power"),
+    FAN("Fan speed"),
     GPU("GPU"),
     GPU_TEMP("GPU temperature"),
     GPU_POWER("GPU power"),

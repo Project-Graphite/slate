@@ -15,6 +15,20 @@ data class Vram(val total: Double = 0.0, val used: Double = 0.0)
 data class GpuProgram(val name: String, val mb: Long = 0, val load: Int = 0)
 
 @Serializable
+data class Card(
+    val name: String = "GPU",
+    val asleep: Boolean = false,
+    val load: Int? = null,
+    val temp: Int? = null,
+    val watts: Int? = null,
+    val fan: Int? = null,
+    val rpm: Int? = null,
+    val mhz: Int? = null,
+    val used: Double? = null,
+    val total: Double? = null,
+)
+
+@Serializable
 data class Graphics(
     val name: String = "GPU",
     val clock: Int? = null,
@@ -30,6 +44,8 @@ data class Graphics(
     val fps: Int? = null,
     val vram: Vram? = null,
     val processes: List<GpuProgram> = emptyList(),
+    val rpm: Int? = null,
+    val cards: List<Card> = emptyList(),
 )
 
 @Serializable

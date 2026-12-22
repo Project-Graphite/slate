@@ -37,6 +37,7 @@ import com.projectgraphite.slate.link.PcProcess
 import com.projectgraphite.slate.link.ProcessInfo
 import com.projectgraphite.slate.link.Watching
 import com.projectgraphite.slate.link.wire
+import com.projectgraphite.slate.widgets.graphFloor
 import com.projectgraphite.slate.widgets.shown
 import com.projectgraphite.slate.widgets.span
 import com.projectgraphite.slate.widgets.speed
@@ -66,8 +67,9 @@ private fun bytes(count: Long) = when {
 private fun amount(reading: Reading, value: Double) = when (reading) {
     Reading.NETWORK, Reading.UP -> speed(value.toLong()).text
     Reading.RAM, Reading.VRAM -> "%.1f GB".format(Locale.ROOT, value)
-    Reading.GPU_TEMP -> "${value.roundToInt()} °C"
-    Reading.GPU_POWER -> "${value.roundToInt()} W"
+    Reading.CPU_TEMP, Reading.GPU_TEMP -> "${value.roundToInt()} °C"
+    Reading.CPU_POWER, Reading.GPU_POWER -> "${value.roundToInt()} W"
+    Reading.FAN -> "${value.roundToInt()} rpm"
     else -> "${value.roundToInt()}%"
 }
 
@@ -107,7 +109,8 @@ class ReadingSheet(private val reading: Reading, private val start: String = "3"
         History(minutes.toInt())
         Options(spans, minutes, { if (it == "60") "1 hour" else "$it min" }) { minutes = it }
         when (reading) {
-            Reading.CPU -> Processor()
+            Reading.CPU, Reading.CPU_TEMP, Reading.CPU_POWER -> Processor()
+            Reading.FAN -> Sensors()
             Reading.GPU, Reading.GPU_TEMP, Reading.GPU_POWER, Reading.VRAM -> GraphicsCard()
             Reading.RAM -> Committed()
             Reading.DISK -> Drives()
@@ -123,9 +126,9 @@ class ReadingSheet(private val reading: Reading, private val start: String = "3"
         val window = minutes * 60_000L
         val now = SystemClock.elapsedRealtime()
         val points = trend.filter { now - it.at <= window }.mapNotNull { sample -> sample.stats.shown(reading)?.let { sample.at to it } }
-        if (points.isEmpty()) return Line("Waiting for the PC", color = palette.muted)
+        if (points.isEmpty()) return Line(if (trend.isEmpty()) "Waiting for the PC" else "The PC does not give this reading", color = palette.muted)
         val values = points.map { it.second.level }
-        val top = points.last().second.top ?: (values.max() * 1.15).coerceAtLeast(if (reading == Reading.GPU_POWER) 100.0 else 1e6)
+        val top = points.last().second.top ?: (values.max() * 1.15).coerceAtLeast(reading.graphFloor)
         Figure(points.last().second.text, Modifier.fillMaxWidth().height(48.dp), limit = 40.dp)
         Spacer(
             Modifier.fillMaxWidth().height(140.dp).drawBehind {
@@ -153,6 +156,7 @@ class ReadingSheet(private val reading: Reading, private val start: String = "3"
     private fun Processor() {
         Watching(1_000) { listOf(cores) }
         val cores by LocalSlate.current.link.topics.cores.value.collectAsStateWithLifecycle()
+        Sensors()
         Heading("Cores")
         cores?.cores?.withIndex()?.chunked(2)?.forEach { pair ->
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(20.dp)) {
@@ -172,6 +176,20 @@ class ReadingSheet(private val reading: Reading, private val start: String = "3"
     }
 
     @Composable
+    private fun Sensors() {
+        Watching(2_000) { listOf(sensors.cpu) }
+        val sensors by LocalSlate.current.link.topics.sensors.cpu.value.collectAsStateWithLifecycle()
+        val known = sensors ?: return
+        Heading("Sensors")
+        known.temp?.let { Fact("Temperature", "$it °C", it >= 90) }
+        known.hottest?.let { Fact("Hottest core", "$it °C", it >= 95) }
+        known.watts?.let { Fact("Power", "$it W") }
+        known.fans.forEach { Fact(it.name, "${it.rpm} rpm") }
+        if (known.from.isNotEmpty()) Line("From ${known.from.joinToString(" and ")}", style = Type.small, color = LocalPalette.current.muted)
+        known.note?.let { Line(it, style = Type.small, color = LocalPalette.current.muted) }
+    }
+
+    @Composable
     private fun GraphicsCard() {
         Watching(2_000) { listOf(graphics) }
         val sheets = LocalSheets.current
@@ -182,13 +200,27 @@ class ReadingSheet(private val reading: Reading, private val start: String = "3"
         if (card.clock != null) Fact("GPU clock", "${card.clock} of ${card.clockMax ?: "–"} MHz")
         if (card.memoryClock != null) Fact("Memory clock", "${card.memoryClock} of ${card.memoryClockMax ?: "–"} MHz")
         if (card.fans.isNotEmpty()) Fact("Fans", card.fans.joinToString { "$it%" })
+        card.rpm?.let { Fact("Fan speed", "$it rpm") }
         if (card.watts != null && card.limit != null) {
             Fact("Power", "${card.watts} of ${card.limit} W")
             Bar(card.watts.toFloat() / card.limit, Modifier.fillMaxWidth().height(4.dp))
+        } else {
+            card.watts?.let { Fact("Power", "$it W") }
         }
         if (card.encoder != null) Fact("Encoder", if ((card.encoding ?: 0) > 0) "${card.encoder}%, ${if (card.encoding == 1) "1 session" else "${card.encoding} sessions"}, ${card.fps ?: 0} fps" else "${card.encoder}%")
         if (card.decoder != null) Fact("Decoder", "${card.decoder}%")
         card.vram?.let { Fact("VRAM", "%.1f of %.1f GB".format(Locale.ROOT, it.used, it.total)) }
+        card.cards.drop(1).forEach { other ->
+            Heading(other.name)
+            if (other.asleep) Line("Asleep to save power", style = Type.small, color = LocalPalette.current.muted)
+            other.load?.let { Fact("Load", "$it%") }
+            other.temp?.let { Fact("Temperature", "$it °C") }
+            other.mhz?.let { Fact("GPU clock", "$it MHz") }
+            other.fan?.let { Fact("Fans", "$it%") }
+            other.rpm?.let { Fact("Fan speed", "$it rpm") }
+            other.watts?.let { Fact("Power", "$it W") }
+            if (other.used != null && other.total != null) Fact("Memory", "%.1f of %.1f GB".format(Locale.ROOT, other.used, other.total))
+        }
         Heading("Programs on the GPU")
         card.processes.forEach { program ->
             Entry(program.name, size(program.mb), if (program.load > 0) "${program.load}%" else "", if (processes.orEmpty().any { it.name == program.name }) ({ sheets.open(ProcessSheet(program.name)) }) else null)

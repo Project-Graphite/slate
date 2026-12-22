@@ -4,6 +4,7 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 data class Capture(
+    val by: String = "nvidia",
     val running: Boolean = false,
     val recording: Boolean = false,
     val since: Long? = null,
