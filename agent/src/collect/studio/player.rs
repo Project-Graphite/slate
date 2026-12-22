@@ -1,7 +1,7 @@
 use super::spectrum::format;
 use crate::collect::audio;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -20,6 +20,7 @@ use windows::core::{HSTRING, PCWSTR, Result};
 
 const STREAM: u32 = MF_SOURCE_READER_FIRST_AUDIO_STREAM.0 as u32;
 const OPENING: Duration = Duration::from_secs(10);
+const FADE: f32 = 30_000.;
 
 pub fn now_ms() -> u64 {
     SystemTime::now()
@@ -34,11 +35,13 @@ pub struct Playing {
     pub length: Option<u64>,
     stop: Arc<AtomicBool>,
     volume: Arc<AtomicU32>,
+    ends: Arc<AtomicU64>,
 }
 
 #[derive(Default)]
 pub struct Player {
     playing: Arc<Mutex<HashMap<String, Playing>>>,
+    ends: Arc<AtomicU64>,
 }
 
 pub struct Wanted {
@@ -139,16 +142,17 @@ impl Speaker {
         Ok(self.room - unsafe { self.client.GetCurrentPadding() }?)
     }
 
-    fn write(&self, mut samples: &[f32], volume: &AtomicU32, stop: &AtomicBool) -> Result<()> {
+    fn write(&self, mut samples: &[f32], playing: &Playing) -> Result<()> {
         let channels = usize::from(self.channels);
-        while !samples.is_empty() && !stop.load(Ordering::Relaxed) {
+        while !samples.is_empty() && !playing.over() {
             let frames = self.free()?.min((samples.len() / channels) as u32);
             if frames == 0 {
                 std::thread::sleep(Duration::from_millis(20));
                 continue;
             }
             let count = frames as usize * channels;
-            let gain = gain(volume.load(Ordering::Relaxed));
+            let gain = gain(playing.volume.load(Ordering::Relaxed))
+                * fading(playing.ends.load(Ordering::Relaxed), now_ms());
             unsafe {
                 let room = std::slice::from_raw_parts_mut(
                     self.render.GetBuffer(frames)?.cast::<f32>(),
@@ -169,10 +173,23 @@ fn gain(volume: u32) -> f32 {
     (volume.min(100) as f32 / 100.).powi(2)
 }
 
+fn fading(ends: u64, now: u64) -> f32 {
+    if ends == 0 {
+        return 1.;
+    }
+    (ends.saturating_sub(now) as f32 / FADE).min(1.)
+}
+
+impl Playing {
+    fn over(&self) -> bool {
+        let ends = self.ends.load(Ordering::Relaxed);
+        self.stop.load(Ordering::Relaxed) || ends != 0 && now_ms() >= ends
+    }
+}
+
 fn play(
     wanted: &Wanted,
-    volume: &AtomicU32,
-    stop: &AtomicBool,
+    playing: &Playing,
     started: &Sender<std::result::Result<Option<u64>, String>>,
 ) -> Result<()> {
     let ready = Source::open(&wanted.source).and_then(|source| {
@@ -188,14 +205,14 @@ fn play(
         }
     };
     let _ = started.send(Ok(source.length));
-    while !stop.load(Ordering::Relaxed) {
+    while !playing.over() {
         let Some(samples) = source.read()? else {
-            while !stop.load(Ordering::Relaxed) && speaker.free()? < speaker.room {
+            while !playing.over() && speaker.free()? < speaker.room {
                 std::thread::sleep(Duration::from_millis(20));
             }
             break;
         };
-        speaker.write(&samples, volume, stop)?;
+        speaker.write(&samples, playing)?;
     }
     unsafe { speaker.client.Stop() }
 }
@@ -213,6 +230,11 @@ impl Player {
             length: None,
             stop: Arc::default(),
             volume: Arc::new(AtomicU32::new(wanted.volume)),
+            ends: if wanted.radio {
+                self.ends.clone()
+            } else {
+                Arc::default()
+            },
         };
         let id = wanted.id.clone();
         self.playing
@@ -223,7 +245,7 @@ impl Player {
         let shared = self.playing.clone();
         std::thread::spawn(move || {
             audio::prepare();
-            if let Err(error) = play(&wanted, &playing.volume, &playing.stop, &started) {
+            if let Err(error) = play(&wanted, &playing, &started) {
                 crate::log::write(&format!("playback: {}", error.message()));
             }
             let mut all = shared.lock().unwrap();
@@ -265,6 +287,14 @@ impl Player {
         before - all.len()
     }
 
+    pub fn ends(&self) -> Option<u64> {
+        Some(self.ends.load(Ordering::Relaxed)).filter(|ends| *ends > now_ms())
+    }
+
+    pub fn end_at(&self, ends: u64) {
+        self.ends.store(ends, Ordering::Relaxed);
+    }
+
     pub fn volume(&self, id: &str, volume: u32) {
         if let Some(playing) = self.playing.lock().unwrap().get(id) {
             playing.volume.store(volume, Ordering::Relaxed);
@@ -303,6 +333,19 @@ mod tests {
         assert!(Source::open("C:\\Nowhere\\none.wav").is_err());
         drop(source);
         let _ = std::fs::remove_file(file);
+    }
+
+    #[test]
+    fn a_timed_radio_fades_over_its_last_half_minute() {
+        assert_eq!(
+            [
+                fading(0, 5),
+                fading(60_000, 0),
+                fading(20_000, 5_000),
+                fading(1, 5)
+            ],
+            [1., 1., 0.5, 0.]
+        );
     }
 
     #[test]

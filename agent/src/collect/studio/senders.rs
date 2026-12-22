@@ -306,13 +306,11 @@ pub fn act(config: &Config, request: &Value) -> Result<Value, String> {
     let action = request["act"].as_str().unwrap_or_default();
     let (service, verb) = action.split_once('.').unwrap_or_default();
     if verb == "keys" {
-        return Ok(config
-            .accounts(service)
-            .iter()
-            .map(|account| {
-                let with = json!({"id": account.id, "name": account.text("name")});
-                key(&format!("{service}.send"), with)
-            })
+        return Ok(state(config)[service]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|sender| key(&format!("{service}.send"), sender.clone()))
             .collect());
     }
     let account = config

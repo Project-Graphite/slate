@@ -22,10 +22,6 @@ const SLOPE: f64 = 3.;
 const FRAME: Duration = Duration::from_millis(40);
 const SILENCE: Duration = Duration::from_millis(250);
 
-pub fn stereo() -> WAVEFORMATEX {
-    format(RATE, 2)
-}
-
 pub fn format(rate: u32, channels: u16) -> WAVEFORMATEX {
     WAVEFORMATEX {
         wFormatTag: FLOAT,
@@ -64,7 +60,7 @@ impl Loopback {
                     | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY,
                 2_000_000,
                 0,
-                &stereo(),
+                &format(RATE, 2),
                 None,
             )?;
             let capture = client.GetService()?;

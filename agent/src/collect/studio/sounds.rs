@@ -1,5 +1,5 @@
 use super::key;
-use super::player::{Player, Source, Wanted};
+use super::player::{Player, Source, Wanted, now_ms};
 use super::radio;
 use crate::collect::audio;
 use crate::config::Config;
@@ -203,7 +203,11 @@ impl Sounds {
                 })
                 .collect::<Vec<_>>()
         };
-        json!({"sounds": listed(SOUND.id), "radios": listed(RADIO.id)})
+        json!({
+            "sounds": listed(SOUND.id),
+            "radios": listed(RADIO.id),
+            "ends": self.player.ends(),
+        })
     }
 
     pub fn run(&self, hub: &Hub) -> ! {
@@ -248,6 +252,9 @@ impl Sounds {
     fn start(&self, service: &str, id: &str) -> Result<Value, String> {
         let account = self.account(service, id)?;
         let radio = service == RADIO.id;
+        if radio && self.player.ends().is_none() {
+            self.player.end_at(0);
+        }
         let source = if radio {
             account.text("address")
         } else {
@@ -319,8 +326,26 @@ impl Sounds {
                     self.start(service, id)
                 }
             }
+            "radio.timer" => {
+                let minutes = message["value"]
+                    .as_u64()
+                    .ok_or("how many minutes is needed")?
+                    .min(720);
+                if minutes == 0 {
+                    self.player.end_at(0);
+                    Ok("The radio timer is off".into())
+                } else if self.player.playing().values().any(|playing| playing.radio) {
+                    self.player.end_at(now_ms() + minutes * 60_000);
+                    Ok(format!("The radio stops in {minutes} min").into())
+                } else {
+                    Err("Play a station first".to_owned())
+                }
+            }
             "sound.stop" | "radio.stop" => {
                 let radio = service == RADIO.id;
+                if radio && id.is_empty() {
+                    self.player.end_at(0);
+                }
                 self.player
                     .stop(|one, playing| playing.radio == radio && (id.is_empty() || one == id));
                 Ok("Stopped".into())
