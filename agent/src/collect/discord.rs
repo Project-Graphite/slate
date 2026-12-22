@@ -10,7 +10,6 @@ use rpc::{Failure, Rpc};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
@@ -43,7 +42,6 @@ const RECENT: usize = 5;
 const NOTIFICATIONS: usize = 20;
 
 pub enum Source {
-    PhoneBox,
     Typed { id: String, secret: String },
     Saved,
 }
@@ -103,6 +101,7 @@ struct Live {
     me: String,
     user: String,
     sharing_allowed: bool,
+    chat_allowed: bool,
     voice: Value,
     call: Option<Call>,
     speaking: HashSet<String>,
@@ -121,6 +120,7 @@ impl Live {
         self.voice = Value::Null;
         self.held = None;
         self.sharing_allowed = false;
+        self.chat_allowed = false;
     }
 
     fn apply(&mut self, event: &str, data: &Value) {
@@ -210,6 +210,9 @@ impl Live {
             "talking": self.held.is_some(),
             "call": call,
             "canShare": self.sharing_allowed,
+            "canChat": self.chat_allowed,
+            "noKey": voice["mode"]["type"] == "PUSH_TO_TALK"
+                && voice["mode"]["shortcut"].as_array().is_some_and(Vec::is_empty),
             "sharing": self.sharing,
             "notifications": self.notifications,
         })
@@ -425,9 +428,12 @@ impl Discord {
         ] {
             rpc.subscribe(true, event, json!({}))?;
         }
-        let sharing = signed["scopes"]
-            .as_array()
-            .is_some_and(|scopes| scopes.iter().any(|scope| scope == "rpc.screenshare.write"))
+        let granted = |wanted: &str| {
+            signed["scopes"]
+                .as_array()
+                .is_some_and(|scopes| scopes.iter().any(|scope| scope == wanted))
+        };
+        let sharing = granted("rpc.screenshare.write")
             && rpc
                 .subscribe(true, "SCREENSHARE_STATE_UPDATE", json!({}))
                 .is_ok();
@@ -442,6 +448,7 @@ impl Discord {
                     .unwrap_or(&signed["user"]["username"]),
             );
             live.sharing_allowed = sharing;
+            live.chat_allowed = granted("messages.read");
             live.voice = voice;
         }
         self.read_lists(rpc)?;
@@ -560,7 +567,6 @@ impl Discord {
         let old = saved();
         let app = match source {
             Source::Saved => old.clone().ok_or("Set Discord up on the PC first")?,
-            Source::PhoneBox => phonebox().ok_or("PhoneBox has no Discord app saved on this PC")?,
             Source::Typed { id, secret } => Saved {
                 id,
                 secret,
@@ -749,12 +755,11 @@ impl Discord {
             return self.talk(message);
         }
         match action {
-            "discord.connect" => self
-                .connect(match message["source"].as_str() {
-                    Some("phonebox") => Source::PhoneBox,
-                    _ => Source::Saved,
-                })
-                .map(Value::from),
+            "discord.connect" => self.connect(Source::Saved).map(Value::from),
+            "discord.clear" => {
+                self.update(|live| live.notifications.clear());
+                Ok("Notifications cleared".into())
+            }
             "discord.disconnect" => self.disconnect().map(Value::from),
             "discord.favourite" => self
                 .favourite(id("channel")?, message["on"].as_bool().unwrap_or(true))
@@ -1093,6 +1098,7 @@ impl Discord {
         match message["act"].as_str().unwrap_or_default() {
             "browse.keys" => Ok(self.choices()),
             "browse.windows" => Ok(windows()),
+            "browse.chat" => self.chat(message["channel"].as_str()),
             "browse.server" => {
                 let server = message["server"]
                     .as_str()
@@ -1130,6 +1136,34 @@ impl Discord {
             }
             other => Err(format!("unknown action {other}")),
         }
+    }
+
+    fn chat(&self, chosen: Option<&str>) -> Result<Value, String> {
+        let rpc = self.rpc()?;
+        let (allowed, me, call) = {
+            let live = self.live.lock().unwrap();
+            (
+                live.chat_allowed,
+                live.me.clone(),
+                live.call.as_ref().map(|call| call.id.clone()),
+            )
+        };
+        if !allowed {
+            return Err(
+                "To read chat, disconnect Discord on the PC and connect it again".to_owned(),
+            );
+        }
+        let channel = chosen
+            .map(str::to_owned)
+            .or(call)
+            .filter(|id| snowflake(id))
+            .ok_or("Join a voice channel or choose a text channel")?;
+        let found = rpc.ask("GET_CHANNEL", json!({"channel_id": channel}))?;
+        Ok(json!({
+            "channel": channel,
+            "name": found["name"],
+            "messages": chat(&found, &me),
+        }))
     }
 
     pub fn picture(&self, message: &Value) -> Result<Value, String> {
@@ -1248,6 +1282,75 @@ fn servers(found: &Value) -> Vec<Value> {
         .collect()
 }
 
+fn readable(message: &Value) -> String {
+    let content = message["content"].as_str().unwrap_or_default();
+    let names = message["mentions"].as_array();
+    let mut out = String::new();
+    let mut rest = content;
+    while let Some((before, after)) = rest.split_once('<') {
+        out.push_str(before);
+        let Some((inside, after)) = after.split_once('>') else {
+            out.push('<');
+            rest = after;
+            break;
+        };
+        if let Some(id) = inside.strip_prefix('@') {
+            let id = id.trim_start_matches('!');
+            let user = names.into_iter().flatten().find(|user| user["id"] == id);
+            out.push('@');
+            out.push_str(
+                user.and_then(|user| {
+                    user["global_name"]
+                        .as_str()
+                        .or_else(|| user["username"].as_str())
+                })
+                .unwrap_or(if id.starts_with('&') {
+                    "role"
+                } else {
+                    "someone"
+                }),
+            );
+        } else if inside.starts_with('#') {
+            out.push_str("#channel");
+        } else if let Some(name) = inside
+            .strip_prefix("a:")
+            .or_else(|| inside.strip_prefix(':'))
+            .and_then(|emoji| emoji.split(':').next())
+        {
+            out.push_str(&format!(":{name}:"));
+        } else {
+            out.push_str(&format!("<{inside}>"));
+        }
+        rest = after;
+    }
+    out.push_str(rest);
+    out.chars().take(2_000).collect()
+}
+
+fn chat(channel: &Value, me: &str) -> Vec<Value> {
+    let mut found = channel["messages"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|message| {
+            let id = message["id"].as_str()?;
+            let author = &message["author"];
+            Some(json!({
+                "id": id,
+                "author": ([&message["nick"], &author["global_name"], &author["username"]]
+                    .into_iter()
+                    .find_map(Value::as_str)),
+                "text": readable(message),
+                "at": message["timestamp"],
+                "mine": author["id"] == me,
+                "files": message["attachments"].as_array().map_or(0, Vec::len),
+            }))
+        })
+        .collect::<Vec<_>>();
+    found.sort_by_key(|message| message["id"].as_str().and_then(|id| id.parse::<u64>().ok()));
+    found.split_off(found.len().saturating_sub(30))
+}
+
 fn sounds(found: &Value) -> Vec<Value> {
     found
         .as_array()
@@ -1326,31 +1429,6 @@ fn store(app: &Saved) -> bool {
         .is_ok()
 }
 
-fn phonebox_file() -> Option<PathBuf> {
-    Some(PathBuf::from(std::env::var_os("APPDATA")?).join(r"PhoneBox\config.json"))
-}
-
-fn phonebox() -> Option<Saved> {
-    let text = std::fs::read_to_string(phonebox_file()?).ok()?;
-    let config = serde_json::from_str::<Value>(text.trim_start_matches('\u{feff}')).ok()?;
-    let field = |key: &str| {
-        config["discord"][key]
-            .as_str()
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
-            .map(str::to_owned)
-    };
-    Some(Saved {
-        id: field("clientId")?,
-        secret: field("clientSecret")?,
-        ..Default::default()
-    })
-}
-
-pub fn phonebox_has_app() -> bool {
-    phonebox().is_some()
-}
-
 pub fn set_up() -> Option<bool> {
     saved().map(|app| login::step(&app, false) == Step::Resume)
 }
@@ -1409,6 +1487,19 @@ mod tests {
         live.apply("VOICE_STATE_DELETE", &person("2", true));
         assert!(live.speaking.is_empty());
         assert_eq!(live.state()["call"]["people"].as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn chat_is_put_in_order_with_names_in_place_of_marks() {
+        let channel = json!({"messages": [
+            {"id": "20", "content": "<:wave:1> <@!5> see <#9> a < b", "author": {"id": "1", "username": "me"}, "mentions": [{"id": "5", "username": "sam"}]},
+            {"id": "3", "content": "first", "author": {"id": "5", "global_name": "Sam"}, "attachments": [{}]},
+        ]});
+        let found = chat(&channel, "1");
+        assert_eq!(found[0]["author"], "Sam");
+        assert_eq!(found[0]["files"], 1);
+        assert_eq!(found[1]["text"], ":wave: @sam see #channel a < b");
+        assert_eq!(found[1]["mine"], true);
     }
 
     #[test]
@@ -1498,7 +1589,6 @@ mod tests {
     #[ignore = "reads this PC's Discord setup"]
     fn show_the_discord_setup() {
         println!("app saved and signed in: {:?}", set_up());
-        println!("PhoneBox has an app: {}", phonebox_has_app());
         println!("windows that can be shared: {:#}", windows());
         let running = (0..10)
             .any(|number| std::fs::metadata(format!(r"\\.\pipe\discord-ipc-{number}")).is_ok());
@@ -1511,7 +1601,7 @@ mod tests {
         let pipes = (0..10)
             .map(|number| format!(r"\\.\pipe\discord-ipc-{number}"))
             .collect::<Vec<_>>();
-        let id = phonebox().expect("PhoneBox has an app").id;
+        let id = saved().expect("Discord is set up").id;
         let answered = Rpc::connect(&pipes, &id).map(|_| ());
         assert_eq!(answered, Ok(()));
     }

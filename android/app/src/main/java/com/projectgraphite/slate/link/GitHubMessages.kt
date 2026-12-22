@@ -7,6 +7,7 @@ data class GitHub(
     val state: String = "",
     val error: String? = null,
     val login: String = "",
+    val home: String = "",
     val reviews: List<Pull> = emptyList(),
     val mine: List<Pull> = emptyList(),
     val issues: List<Issue> = emptyList(),

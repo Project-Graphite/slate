@@ -1,3 +1,4 @@
+use crate::collect::people::feeds;
 use crate::credentials::{self, STRATA as ENTRY};
 use serde_json::{Map, Value, json};
 use std::time::Duration;
@@ -34,6 +35,14 @@ pub fn connect(copied: &str) -> Result<bool, String> {
 }
 
 pub fn read() -> Option<Value> {
+    let mut found = strata()?;
+    let (feeds, problems) = feeds::events(&day_from_today(-37), &day_from_today(45));
+    found["feeds"] = feeds.into();
+    found["problems"] = problems.into();
+    Some(found)
+}
+
+fn strata() -> Option<Value> {
     let Some(token) = credentials::read(ENTRY) else {
         return Some(json!({"strata": "off"}));
     };

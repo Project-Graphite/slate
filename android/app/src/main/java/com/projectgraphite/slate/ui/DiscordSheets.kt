@@ -33,6 +33,7 @@ import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.Slate
 import com.projectgraphite.slate.link.ActionFailed
 import com.projectgraphite.slate.link.Discord
+import com.projectgraphite.slate.link.DiscordChat
 import com.projectgraphite.slate.link.DiscordKeys
 import com.projectgraphite.slate.link.DiscordPerson
 import com.projectgraphite.slate.link.DiscordRoom
@@ -44,10 +45,14 @@ import com.projectgraphite.slate.link.wire
 import com.projectgraphite.slate.widgets.Ready
 import com.projectgraphite.slate.widgets.choices
 import com.projectgraphite.slate.widgets.holdToTalk
+import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.concurrent.ConcurrentHashMap
 
 private val pictures = ConcurrentHashMap<String, ImageBitmap>()
@@ -161,9 +166,7 @@ private fun Setup(state: Discord) {
     when {
         !state.app -> {
             Heading("Set up Discord")
-            Text("Keep Discord open on the PC. Then either use the app you already made for PhoneBox, or choose Connect Discord in the Slate menu next to the clock on the PC and follow the steps there.", style = Type.body)
-            TextButton("Use the app you made for PhoneBox", Modifier.fillMaxWidth(), strong = true) { slate.act("discord.connect") { put("source", "phonebox") } }
-            Text("Discord then asks on the PC. Press Authorize there.", color = LocalPalette.current.muted, style = Type.small)
+            Text("Keep Discord open on the PC. Then choose Connect Discord in the Slate menu next to the clock on the PC and follow the steps there.", style = Type.body)
         }
         state.state == "login" -> {
             Text("Press the button, then press Authorize in Discord on the PC.", style = Type.body)
@@ -193,7 +196,9 @@ class DiscordSheet(private val pictured: Boolean, private val colour: Boolean) :
             TextButton(if (state.deaf) "Undeafen" else "Deafen", Modifier.weight(1f), if (state.deaf) "headphonesOff" else "headphones", strong = state.deaf) { slate.act("discord.deafen") }
         }
         TalkButton(state.talking, Modifier.fillMaxWidth())
+        if (state.noKey) Text("Push to talk has no key in Discord. Set one in Discord's voice settings, or hold to talk will not be heard.", color = LocalPalette.current.danger, style = Type.small)
         if (call != null) {
+            TextButton("Chat of this channel", Modifier.fillMaxWidth(), "message") { sheets.open(ChatSheet(call.id, call.name)) }
             TextButton("Leave the call", Modifier.fillMaxWidth(), "callEnd") { slate.act("discord.leave") }
             if (state.canShare) TextButton(if (state.sharing) "Stop sharing" else "Share a screen", Modifier.fillMaxWidth(), "screen", strong = state.sharing) {
                 if (state.sharing) slate.act("discord.share") { put("value", false) } else sheets.open(ShareSheet())
@@ -268,8 +273,38 @@ class ServerSheet(private val id: String, name: String) : Sheet(name) {
         found.voice.forEach { room ->
             RoomRow(room.name, room.people.joinToString().ifEmpty { null }, room.id, state?.favourites.orEmpty().any { it.id == room.id })
         }
-        if (found.text.isNotEmpty()) Heading("Open on the PC")
-        found.text.forEach { room -> Choice("# ${room.name}", false, Modifier.fillMaxWidth()) { slate.openChat(room.id) } }
+        if (found.text.isNotEmpty()) Heading(if (state?.canChat == true) "Text channels" else "Open on the PC")
+        val sheets = LocalSheets.current
+        found.text.forEach { room -> Choice("# ${room.name}", false, Modifier.fillMaxWidth()) { if (state?.canChat == true) sheets.open(ChatSheet(room.id, room.name)) else slate.openChat(room.id) } }
+    }
+}
+
+class ChatSheet(private val channel: String, name: String) : Sheet(name, wide = true) {
+    @Composable
+    override fun ColumnScope.Content() {
+        val slate = LocalSlate.current
+        val palette = LocalPalette.current
+        val state = discordState() ?: return
+        val chat by produceState<Pair<DiscordChat?, String?>>(null to null, channel, state.canChat) {
+            while (state.canChat) {
+                value = try {
+                    wire.decodeFromJsonElement<DiscordChat>(slate.link.act("browse.chat") { put("channel", channel) }) to null
+                } catch (error: ActionFailed) {
+                    value.first to error.message
+                }
+                delay(5_000)
+            }
+        }
+        if (!state.canChat) Text("To read chat, disconnect Discord on the PC and connect it again.", color = palette.muted, style = Type.body)
+        chat.second?.let { Text(it, color = palette.danger) }
+        val messages = chat.first?.messages
+        if (messages?.isEmpty() == true) Text("Nothing here yet.", color = palette.muted)
+        messages?.forEach { message ->
+            Heading(listOfNotNull(if (message.mine) "You" else message.author, message.at?.let { OffsetDateTime.parse(it).atZoneSameInstant(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("d MMM HH:mm")) }).joinToString(", "))
+            if (message.text.isNotEmpty()) Text(message.text, style = Type.body)
+            if (message.files > 0) Text(if (message.files == 1) "One file" else "${message.files} files", color = palette.muted, style = Type.small)
+        }
+        TextButton("Open on the PC", Modifier.fillMaxWidth(), "monitor") { slate.openChat(channel) }
     }
 }
 
@@ -375,6 +410,7 @@ class NoticesSheet : Sheet("Notifications") {
     override fun ColumnScope.Content() {
         val slate = LocalSlate.current
         val notices = discordState()?.notifications.orEmpty()
+        if (notices.isNotEmpty()) TextButton("Clear", Modifier.fillMaxWidth(), "close") { slate.act("discord.clear") }
         if (notices.isEmpty()) Text("Nothing yet. New Discord notifications show here while Slate is open.", color = LocalPalette.current.muted, style = Type.body)
         notices.forEach { notice -> Choice(notice.title, false, Modifier.fillMaxWidth(), notice.body.ifEmpty { null }) { slate.openChat(notice.channel) } }
     }

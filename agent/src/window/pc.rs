@@ -111,9 +111,7 @@ pub fn act(server: &Server, body: &Value) -> Result<Value, String> {
         }
         "strata.page" => apps::open_link(&calendar::token_page())?,
         "discord.connect" => {
-            let source = if body["phonebox"] == true {
-                discord::Source::PhoneBox
-            } else if discord::set_up().is_some() {
+            let source = if discord::set_up().is_some() {
                 discord::Source::Saved
             } else {
                 discord::from_text(text("token")?)
@@ -238,7 +236,6 @@ fn connections(server: &Server) -> Value {
         },
     );
     voice["saved"] = signed_in.is_some().into();
-    voice["phonebox"] = discord::phonebox_has_app().into();
     let github = std::process::Command::new("gh")
         .args(["auth", "status", "--active"])
         .creation_flags(0x0800_0000)

@@ -2,6 +2,7 @@ package com.projectgraphite.slate
 
 import com.projectgraphite.slate.calendar.Event
 import com.projectgraphite.slate.calendar.agenda
+import com.projectgraphite.slate.link.FeedEntry
 import com.projectgraphite.slate.link.StrataCalendar
 import com.projectgraphite.slate.link.StrataEntry
 import org.junit.Assert.assertEquals
@@ -38,4 +39,13 @@ class AgendaTest {
 
     @Test
     fun aTaskSaysThatItIsOne() = assertEquals("Task", agenda(strata(StrataEntry("Pay", "task", allDay = true, start = "2026-12-22")), null, cairo).single().detail)
+
+    @Test
+    fun calendarLinksJoinTheAgendaWithWholeDays() {
+        val feed = FeedEntry("Trip", start = "2026-12-23", end = "2026-12-24", allDay = true, calendar = "Family")
+        val event = agenda(StrataCalendar(feeds = listOf(feed)), null, cairo).single()
+        assertTrue(event.covers(LocalDate.parse("2026-12-24")))
+        assertFalse(event.covers(LocalDate.parse("2026-12-25")))
+        assertEquals("Family", event.detail)
+    }
 }

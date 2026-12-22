@@ -87,7 +87,7 @@ fun AgendaWidget(tile: Tile) {
                     items(planned) { Planned(it, day, now) }
                 }
             }
-            tablet == null && strata?.strata != "on" -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), Arrangement.spacedBy(14.dp)) { CalendarSources() }
+            tablet == null && strata?.strata != "on" && strata?.feeds.isNullOrEmpty() -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), Arrangement.spacedBy(14.dp)) { CalendarSources() }
             else -> Hint("Nothing is planned")
         }
     }
@@ -170,5 +170,10 @@ fun CalendarSources() {
             },
             color = palette.muted,
         )
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Line("Calendar links", style = Type.headline)
+        Text("For Outlook, iCloud or any other calendar, add its private ICS link in Slate on the PC, under Connections.", color = palette.muted)
+        strata?.problems?.forEach { Text(it, color = palette.danger) }
     }
 }

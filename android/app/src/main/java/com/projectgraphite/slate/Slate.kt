@@ -66,6 +66,7 @@ class Slate(context: Context, val scope: CoroutineScope) {
     val notices: StateFlow<List<Notice>> = said
 
     init {
+        scope.launch { link.banners.collect { notify(it) } }
         scope.launch {
             store.board.map { it.tools.next() }.distinctUntilChanged().collect(context::wakeAt)
         }

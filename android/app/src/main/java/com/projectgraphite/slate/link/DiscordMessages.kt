@@ -46,6 +46,8 @@ data class Discord(
     val call: DiscordCall? = null,
     val canShare: Boolean = false,
     val sharing: Boolean = false,
+    val canChat: Boolean = false,
+    val noKey: Boolean = false,
     val notifications: List<DiscordNotice> = emptyList(),
     val favourites: List<DiscordRoom> = emptyList(),
     val recent: List<DiscordRoom> = emptyList(),
@@ -73,6 +75,12 @@ data class DiscordRooms(val voice: List<DiscordVoiceRoom> = emptyList(), val tex
 
 @Serializable
 data class DiscordKeys(val rooms: List<DiscordRoom> = emptyList(), val sounds: List<DiscordSound> = emptyList())
+
+@Serializable
+data class DiscordMessage(val id: String, val author: String? = null, val text: String = "", val at: String? = null, val mine: Boolean = false, val files: Int = 0)
+
+@Serializable
+data class DiscordChat(val channel: String = "", val name: String? = null, val messages: List<DiscordMessage> = emptyList())
 
 @Serializable
 data class SharedWindow(val pid: Long, val name: String)

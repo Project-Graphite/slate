@@ -59,6 +59,12 @@ The window is a Microsoft Edge app window on a page that Slate serves to this PC
 | Open windows | Every window with its app and screen: bring to front, minimise, maximise, close, snap, move to another screen and keep on top |
 | Docker | Containers by compose project with health, CPU, memory and ports: start, stop, restart, pause, last log lines. Never deletes |
 | GitHub | Review requests, your pull requests with checks, issues, notifications and workflow runs, through the signed-in `gh` CLI. Re-run, approve and merge with a hold |
+| Mail | Unread mail in any IMAP account. Subjects, reading, mark read, archive and delete only when you switch previews on |
+| Slack | Unread mentions and direct messages, with reply, mark read, status and do not disturb as far as your token allows |
+| Trello | Your cards by due date, with checklists, moving, ticking and adding |
+| Gitea | Review requests, pull requests, issues and notifications of a Gitea or Forgejo server |
+| GitHub stars | Stars of the repositories you list, the change over a day and a week |
+| Steam friends | Who is online and what they play, chat or join on the PC, and word when a chosen friend comes online |
 | Monitors | Brightness, contrast, input and power of each screen that answers DDC/CI |
 | Network | Connection, ping history and loss, your own targets, and waking devices by MAC address |
 | Microphone and camera | Which app is listening or watching, mute, and bring it to front |
@@ -105,6 +111,8 @@ Lyrics come from [LRCLIB](https://lrclib.net). The PC asks only while a tablet s
 
 - **Google Calendar** comes from the tablet itself. Tap **Show this tablet's calendars** in the Agenda widget and allow it. Slate shows the calendars that are ticked in the Google Calendar app, and **Calendars and reminders** in the month sheet chooses among them. Android asks to let Slate write to the calendar the first time you change something.
 - **Strata** comes through the PC. Choose **Connect Strata** from the tray icon. Strata's token page opens: create a token that can read and change items (`items:read` and `items:write`), copy it, and choose **Connect Strata** again. Windows Credential Manager keeps the token, and the tablet never sees it. A read-only token still shows everything.
+- **Any other calendar** (Google, Outlook, iCloud and others) comes from its private ICS link, added in the window on the PC under Connections. These are read only.
+- **GitHub workflows** that have `workflow_dispatch` can be added under Connections too, then started from the GitHub sheet or a key.
 
 An event that is in both is shown once.
 
@@ -134,17 +142,17 @@ They appear under **Action** when you add a key.
 
 ### Discord
 
-Slate talks to the Discord app on the PC, with an application of your own. Choose **Use the app you made for PhoneBox**, on the tablet or in the tray menu, or make one:
+Slate talks to the Discord app on the PC, with an application of your own. Make one:
 
 1. Create an application in the [Discord developer portal](https://discord.com/developers/applications).
 2. Under **OAuth2**, add the redirect `http://127.0.0.1` and save.
 3. Copy the client ID, a space and the client secret, then choose **Connect Discord** from the tray icon.
 
-Discord asks once. Press **Authorize**. Windows Credential Manager keeps the application and the sign-in, and the tablet never sees them. If you refuse, Slate does not ask again until you disconnect and connect anew.
+Discord asks once. Press **Authorize**. Reading the chat of a channel needs a sign-in made after Slate could ask for it: disconnect and connect again if the tablet says so. Slate cannot send messages, because Discord gives apps no way to. Windows Credential Manager keeps the application and the sign-in, and the tablet never sees them. If you refuse, Slate does not ask again until you disconnect and connect anew.
 
 **Push to talk** opens your mic for as long as the button or key is held and then puts your mute and input mode back. Keys can also join a channel or play a soundboard sound.
 
-Discord lets one program at a time change voice settings, and undoes the changes when that program disconnects. So turn Discord off in PhoneBox if it still runs, and expect Slate to stay connected after it has changed one.
+Discord lets one program at a time change voice settings, and undoes the changes when that program disconnects. So turn voice control off in any other program that does the same, and expect Slate to stay connected after it has changed one.
 
 ### Recording
 

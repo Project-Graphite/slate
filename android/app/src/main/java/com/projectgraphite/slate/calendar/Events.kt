@@ -1,5 +1,6 @@
 package com.projectgraphite.slate.calendar
 
+import com.projectgraphite.slate.link.FeedEntry
 import com.projectgraphite.slate.link.StrataCalendar
 import com.projectgraphite.slate.link.StrataEntry
 import java.net.URLEncoder
@@ -21,6 +22,7 @@ data class Event(
     val device: DeviceEvent? = null,
     val colour: Int? = null,
     val strata: StrataEntry? = null,
+    val feed: FeedEntry? = null,
 ) {
     fun covers(day: LocalDate) = starts.toLocalDate() <= day && (if (ends > starts) ends.minusNanos(1) else ends).toLocalDate() >= day
 
@@ -28,7 +30,7 @@ data class Event(
 }
 
 fun agenda(strata: StrataCalendar?, tablet: List<Event>?, zone: ZoneId = ZoneId.systemDefault()): List<Event> =
-    (tablet.orEmpty() + strata?.events.orEmpty().map { it.toEvent(zone) })
+    (tablet.orEmpty() + strata?.events.orEmpty().map { it.toEvent(zone) } + strata?.feeds.orEmpty().map { it.toEvent(zone) })
         .distinctBy { Triple(it.title.trim().lowercase(), it.starts.toInstant(), it.allDay) }
         .sortedWith(compareBy({ it.starts.toInstant() }, { !it.allDay }))
 
@@ -45,6 +47,19 @@ private fun StrataEntry.toEvent(zone: ZoneId): Event {
         },
         location = location,
         strata = this,
+    )
+}
+
+private fun FeedEntry.toEvent(zone: ZoneId): Event {
+    val starts = if (allDay) LocalDate.parse(start).atStartOfDay(zone) else Instant.parse(start).atZone(zone)
+    return Event(
+        title = title,
+        starts = starts,
+        ends = if (allDay) LocalDate.parse(end ?: start).plusDays(1).atStartOfDay(zone) else end?.let { Instant.parse(it).atZone(zone) } ?: starts,
+        allDay = allDay,
+        detail = location?.ifEmpty { null } ?: calendar,
+        location = location?.ifEmpty { null },
+        feed = this,
     )
 }
 

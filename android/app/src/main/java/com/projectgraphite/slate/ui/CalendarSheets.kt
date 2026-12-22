@@ -49,6 +49,7 @@ import com.projectgraphite.slate.calendar.countdown
 import com.projectgraphite.slate.calendar.mapLink
 import com.projectgraphite.slate.calendar.meetingLink
 import com.projectgraphite.slate.link.ActionFailed
+import com.projectgraphite.slate.link.FeedEntry
 import com.projectgraphite.slate.link.StrataCalendar
 import com.projectgraphite.slate.link.StrataEntry
 import com.projectgraphite.slate.link.wire
@@ -158,7 +159,17 @@ class MonthSheet(private val start: LocalDate? = null, private val numbered: Boo
                         } catch (_: ActionFailed) {
                             held
                         }
-                        loaded[shown] = agenda(entries, slate.calendar.between(first, last))
+                        val inWindow = first >= today.minusDays(37) && last <= today.plusDays(44)
+                        val withFeeds = if (inWindow) entries else try {
+                            val more = slate.link.act("calendars.range") {
+                                put("from", "$first")
+                                put("to", "${last.plusDays(1)}")
+                            }
+                            (entries ?: StrataCalendar()).copy(feeds = wire.decodeFromJsonElement(ListSerializer(FeedEntry.serializer()), more))
+                        } catch (_: ActionFailed) {
+                            entries
+                        }
+                        loaded[shown] = agenda(withFeeds, slate.calendar.between(first, last))
                     }
                     Column(Modifier.fillMaxSize()) {
                         (0L..5L).forEach { week ->
@@ -270,8 +281,9 @@ class EventSheet(private val event: Event) : Sheet(if (event.task) "Task" else "
             }
         }
         val location = details?.location?.ifEmpty { null } ?: more.location.ifEmpty { null } ?: event.location
-        val description = details?.description?.ifEmpty { null } ?: more.description
-        val call = details?.link ?: more.link ?: meetingLink(location.orEmpty(), description)
+        val description = details?.description?.ifEmpty { null } ?: event.feed?.notes ?: more.description
+        val call = details?.link ?: more.link ?: meetingLink(location.orEmpty(), description, event.feed?.link.orEmpty())
+        event.feed?.let { Line(it.calendar, color = palette.muted) }
         location?.let {
             Text(it)
             TextButton("Open the map on the PC", Modifier.fillMaxWidth(), "pin") { slate.act("link") { put("url", mapLink(it)) } }
@@ -301,6 +313,10 @@ class EventSheet(private val event: Event) : Sheet(if (event.task) "Task" else "
         val id = entry?.itemId
         if (event.task && id != null) Task(id, strata)
         else if (entry != null) Hint("Change this one in Strata")
+        event.feed?.let { feed ->
+            feed.link?.takeIf { it != call && it.startsWith("https://") }?.let { link -> TextButton("Open the event on the PC", Modifier.fillMaxWidth(), "monitor") { slate.act("link") { put("url", link) } } }
+            Hint("This calendar can only be read")
+        }
     }
 
     @Composable

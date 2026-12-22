@@ -33,7 +33,6 @@ const QUIT: usize = 4;
 const WINDOW_ITEM: usize = 9;
 const STRATA: usize = 5;
 const DISCORD: usize = 6;
-const DISCORD_PHONEBOX: usize = 7;
 const DISCORD_DISCONNECT: usize = 8;
 const FORGET: usize = 100;
 const TELL: u32 = WM_APP + 3;
@@ -325,13 +324,6 @@ unsafe fn show_menu(window: HWND) {
         match discord::set_up() {
             None => {
                 add(MF_STRING, DISCORD, "Connect Discord");
-                if discord::phonebox_has_app() {
-                    add(
-                        MF_STRING,
-                        DISCORD_PHONEBOX,
-                        "Use the app you made for PhoneBox",
-                    );
-                }
             }
             Some(signed_in) => {
                 if !signed_in {
@@ -392,11 +384,6 @@ fn choose(window: HWND, item: usize) {
                     );
                 }
             }
-        }
-        DISCORD_PHONEBOX => {
-            std::thread::spawn(|| {
-                report(server.actions.discord.connect(discord::Source::PhoneBox));
-            });
         }
         DISCORD_DISCONNECT => {
             std::thread::spawn(|| report(server.actions.discord.disconnect()));

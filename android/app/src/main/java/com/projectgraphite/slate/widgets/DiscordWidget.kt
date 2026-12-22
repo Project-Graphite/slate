@@ -1,5 +1,7 @@
 package com.projectgraphite.slate.widgets
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableIntStateOf
 import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -31,12 +33,14 @@ import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.board.DISCORD_FACES
 import com.projectgraphite.slate.board.DISCORD_IDLE
 import com.projectgraphite.slate.board.DISCORD_TALK
+import com.projectgraphite.slate.board.DISCORD_WORDS
 import com.projectgraphite.slate.board.KeyAction
 import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.board.get
 import com.projectgraphite.slate.board.shows
 import com.projectgraphite.slate.link.Discord
 import com.projectgraphite.slate.link.DiscordKeys
+import com.projectgraphite.slate.link.DiscordNotice
 import com.projectgraphite.slate.ui.Card
 import com.projectgraphite.slate.ui.Choice
 import com.projectgraphite.slate.ui.DiscordFace
@@ -167,7 +171,7 @@ private fun ColumnScope.InCall(state: Discord, tall: Boolean, roomy: Boolean, pi
 }
 
 @Composable
-private fun ColumnScope.Idle(state: Discord, what: String) {
+private fun ColumnScope.Idle(state: Discord, what: String, words: Boolean) {
     val slate = LocalSlate.current
     when (what) {
         "rooms" -> {
@@ -183,7 +187,22 @@ private fun ColumnScope.Idle(state: Discord, what: String) {
                 items(state.notifications) { notice -> Choice(notice.title, false, Modifier.fillMaxWidth(), notice.body.ifEmpty { null }) { slate.openChat(notice.channel) } }
             }
         }
+        "ticker" -> Ticker(state.notifications, words, Modifier.weight(1f))
         else -> Hint("Not in a call", Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun Ticker(notices: List<DiscordNotice>, words: Boolean, modifier: Modifier) {
+    val slate = LocalSlate.current
+    var index by remember { mutableIntStateOf(0) }
+    if (notices.isEmpty()) return Hint("No notifications", modifier)
+    val at = index % notices.size
+    val notice = notices[at]
+    Row(modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp), androidx.compose.ui.Alignment.CenterVertically) {
+        Choice(notice.title, false, Modifier.weight(1f), if (words) notice.body.ifEmpty { null } else "${at + 1} of ${notices.size}") { slate.openChat(notice.channel) }
+        if (notices.size > 1) GlyphButton("next", "Next notification") { index = at + 1 }
+        GlyphButton("close", "Clear the notifications") { slate.act("discord.clear") }
     }
 }
 
@@ -208,7 +227,7 @@ fun DiscordWidget(tile: Tile, colour: Boolean) {
                 Column(Modifier.fillMaxSize(), Arrangement.spacedBy(8.dp, androidx.compose.ui.Alignment.Bottom)) {
                     if (body >= 100.dp) {
                         if (state.call != null) InCall(state, body >= 180.dp, body >= 140.dp, pictured, colour)
-                        else Idle(state, tile[DISCORD_IDLE])
+                        else Idle(state, tile[DISCORD_IDLE], tile.shows(DISCORD_WORDS))
                     }
                     Controls(state, tile.shows(DISCORD_TALK))
                 }
