@@ -1,82 +1,136 @@
-use crate::apps::base64;
-use crate::collect::shadowplay::{BUSY, PACE, ShadowPlay};
+mod folders;
+mod stores;
+
+use crate::apps::{self, base64};
+use crate::collect::audio::{prepare, process_path};
+use crate::collect::processes;
 use crate::config::{Config, write};
 use crate::hub::Hub;
 use crate::server::now_ms;
+use crate::services::{Account, Ask, Entry, Field, Service};
 use crate::wait::until;
 use serde_json::{Value, json};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use stores::{STEAM, registry_text};
 use ureq::Agent;
-use windows::Win32::System::Registry::{
-    HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegGetValueW,
-};
+use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
 use windows::core::{HSTRING, w};
 
-const STEAM: &str = r"Software\Valve\Steam";
-const STEAM_TOOLS: [&str; 10] = [
-    "228980", "1007", "1070560", "1391110", "1628350", "1493710", "2180100", "2348590", "250820",
-    "1826330",
-];
 const COVERS: [&str; 3] = ["library_600x900.jpg", "library_capsule.jpg", "header.jpg"];
-const FRESH: Duration = Duration::from_secs(24 * 3600);
-const RETRY: Duration = Duration::from_secs(600);
+const FRESH: Duration = Duration::from_secs(600);
 const START: Duration = Duration::from_secs(10);
 const ANSWER: Duration = Duration::from_secs(12);
+const ICON: i32 = 256;
 
-#[derive(Clone, Debug, PartialEq)]
+pub static SERVICE: Service = Service {
+    id: "games",
+    name: "Games",
+    about: "Games from outside a store, and names to hide or change",
+    group: "Tablet and PC",
+    help: "Slate finds games from Steam, Xbox, Epic, GOG, Ubisoft Connect, EA, Battle.net and Riot by itself, and games Windows has already seen. Add the folders that hold your other games, one folder for each line.",
+    page: "",
+    many: false,
+    fields: &[
+        Field {
+            key: "folders",
+            title: "Folders with other games",
+            ask: Ask::Lines(r"D:\Games"),
+            needed: false,
+        },
+        Field {
+            key: "hidden",
+            title: "Games to hide",
+            ask: Ask::Lines("One name on each line"),
+            needed: false,
+        },
+        Field {
+            key: "renamed",
+            title: "Games to rename",
+            ask: Ask::Lines("Old name = New name"),
+            needed: false,
+        },
+    ],
+    topics: &["games"],
+    check,
+};
+
+fn check(account: &Account) -> Result<String, String> {
+    let lines = account.lines("folders");
+    if let Some(missing) = lines
+        .iter()
+        .find(|line| !Path::new(line.trim_matches('"')).is_dir())
+    {
+        return Err(format!("{missing} is not a folder on this PC"));
+    }
+    Ok(match folders::named(&lines, &[]).len() {
+        _ if lines.is_empty() => "Saved".to_owned(),
+        1 => "1 game in your folders".to_owned(),
+        count => format!("{count} games in your folders"),
+    })
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+enum Start {
+    #[default]
+    Steam,
+    Open(String),
+    Run(PathBuf, String),
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
 struct Game {
     id: String,
     name: String,
     played: u64,
     gb: f64,
     ready: bool,
+    proof: PathBuf,
+    folders: Vec<String>,
+    start: Start,
+    icon: String,
+}
+
+struct Library {
+    at: Instant,
+    folders: String,
+    games: Vec<Game>,
 }
 
 pub struct Games {
     config: Arc<Config>,
-    nvidia: ShadowPlay,
     web: Agent,
-    tried: Mutex<Option<Instant>>,
+    library: Mutex<Option<Library>>,
+    played: Mutex<Option<BTreeMap<String, u64>>>,
     since: Mutex<Option<(String, u64)>>,
-    seen: Mutex<Option<(Instant, Value)>>,
 }
 
 impl Games {
     pub fn new(config: Arc<Config>) -> Self {
         Self {
             config,
-            nvidia: ShadowPlay::waiting(Duration::from_secs(90)),
             web: Agent::config_builder()
                 .timeout_global(Some(Duration::from_secs(10)))
                 .build()
                 .into(),
-            tried: Mutex::new(None),
-            since: Mutex::new(None),
-            seen: Mutex::new(None),
+            library: Mutex::default(),
+            played: Mutex::default(),
+            since: Mutex::default(),
         }
     }
 
     pub fn run(&self, hub: &Hub) -> ! {
         loop {
             let interval = hub.wait_watched("games");
-            let due = self.stale()
-                && self
-                    .tried
-                    .lock()
-                    .unwrap()
-                    .is_none_or(|at| at.elapsed() > RETRY);
-            hub.publish("games", &self.state(due));
-            if due {
-                if let Err(error) = self.refresh() {
-                    crate::log::write(&format!("games: {error}"));
-                }
-                hub.publish("games", &self.state(false));
+            if self.stale() {
+                hub.publish("games", &self.state(true));
+                self.scan();
             }
+            hub.publish("games", &self.state(false));
             hub.rest("games", interval.max(Duration::from_secs(5)));
         }
     }
@@ -93,82 +147,126 @@ impl Games {
                     .map(Value::from)
             }
             "game.cover" => self.cover(&self.find(id()?)?),
+            "game.hide" => self.hide(&self.find(id()?)?.name).map(Value::from),
             "game.refresh" => {
                 let games = self.clone();
-                within(ANSWER, move || games.refresh()).map_or_else(
-                    || Ok("The NVIDIA app is still listing games".into()),
-                    |listed| {
-                        listed.map(|count| format!("The NVIDIA app lists {count} games").into())
-                    },
-                )
+                Ok(within(ANSWER, move || games.scan())
+                    .map_or_else(
+                        || "Still looking for games".to_owned(),
+                        |_| format!("Found {} games", self.listed().len()),
+                    )
+                    .into())
             }
             other => Err(format!("unknown game action {other}")),
         }
     }
 
-    fn find(&self, id: &str) -> Result<Game, String> {
-        self.library()
-            .into_iter()
-            .find(|game| game.id == id)
-            .ok_or_else(|| "That game is no longer installed".to_owned())
+    fn settings(&self, key: &str) -> Vec<String> {
+        self.config
+            .account("games")
+            .map(|account| account.lines(key).into_iter().map(str::to_owned).collect())
+            .unwrap_or_default()
     }
 
-    fn library(&self) -> Vec<Game> {
-        merge(steam_games(), self.cached())
+    fn stale(&self) -> bool {
+        let folders = self.settings("folders").join("\n");
+        self.library
+            .lock()
+            .unwrap()
+            .as_ref()
+            .is_none_or(|library| library.at.elapsed() > FRESH || library.folders != folders)
     }
 
-    fn cache(&self) -> PathBuf {
-        self.config.folder().join("games.json")
+    fn scan(&self) {
+        prepare();
+        let folders = self.settings("folders");
+        let games = library(&folders.iter().map(String::as_str).collect::<Vec<_>>());
+        *self.library.lock().unwrap() = Some(Library {
+            at: Instant::now(),
+            folders: folders.join("\n"),
+            games,
+        });
     }
 
-    fn cached(&self) -> Vec<String> {
-        fs::read(self.cache())
+    fn listed(&self) -> Vec<Game> {
+        let games = self
+            .library
+            .lock()
+            .unwrap()
+            .as_ref()
+            .map(|library| library.games.clone())
+            .unwrap_or_default();
+        let mut games = chosen(games, &self.settings("hidden"), &self.settings("renamed"));
+        let mut played = self.played.lock().unwrap();
+        let played = played.get_or_insert_with(|| self.remembered());
+        for game in &mut games {
+            game.played = game.played.max(played.get(&game.id).copied().unwrap_or(0));
+        }
+        games
+    }
+
+    fn remembered(&self) -> BTreeMap<String, u64> {
+        fs::read(self.config.folder().join("played.json"))
             .ok()
             .and_then(|bytes| serde_json::from_slice(&bytes).ok())
             .unwrap_or_default()
     }
 
-    fn stale(&self) -> bool {
-        fs::metadata(self.cache())
-            .and_then(|file| file.modified())
-            .map_or(true, |at| at.elapsed().is_ok_and(|age| age > FRESH))
-    }
-
-    fn refresh(&self) -> Result<usize, String> {
-        *self.tried.lock().unwrap() = Some(Instant::now());
-        let names = applications(
-            &self
-                .nvidia
-                .call("nvapp_client_get_applications", json!({}))?,
-        );
-        write(&self.cache(), json!(names).to_string().as_bytes())
-            .map_err(|error| format!("the game list was not saved: {error}"))?;
-        Ok(names.len())
-    }
-
-    fn current(&self, age: Duration) -> Value {
-        let mut seen = self.seen.lock().unwrap();
-        if let Some((at, current)) = &*seen
-            && at.elapsed() < age
-        {
-            return current.clone();
+    fn remember(&self, id: &str) {
+        let now = now_ms() / 1_000;
+        let mut played = self.played.lock().unwrap();
+        let played = played.get_or_insert_with(|| self.remembered());
+        if played.get(id).is_some_and(|at| now < at + 60) {
+            return;
         }
-        let current = match self
-            .nvidia
-            .call("nvapp_overlay_get_current_game_info", json!({}))
-        {
-            Ok(current) => current,
-            Err(error) if error.starts_with(BUSY) => {
-                seen.take().map(|(_, last)| last).unwrap_or_default()
-            }
-            Err(_) => Value::Null,
-        };
-        seen.insert((Instant::now(), current)).1.clone()
+        played.insert(id.to_owned(), now);
+        if let Err(error) = write(
+            &self.config.folder().join("played.json"),
+            json!(played).to_string().as_bytes(),
+        ) {
+            crate::log::write(&format!("games: {error}"));
+        }
+    }
+
+    fn find(&self, id: &str) -> Result<Game, String> {
+        if self.stale() {
+            self.scan();
+        }
+        self.listed()
+            .into_iter()
+            .find(|game| game.id == id)
+            .ok_or_else(|| "That game is no longer installed".to_owned())
+    }
+
+    fn hide(&self, name: &str) -> Result<String, String> {
+        self.config
+            .update(|settings| {
+                let entries = settings.services.entry("games".to_owned()).or_default();
+                if entries.is_empty() {
+                    entries.push(Entry {
+                        id: "games".to_owned(),
+                        values: BTreeMap::new(),
+                    });
+                }
+                let hidden = entries[0].values.entry("hidden".to_owned()).or_default();
+                *hidden = format!("{hidden}\n{name}").trim().to_owned();
+            })
+            .map_err(|error| format!("The settings were not saved: {error}"))?;
+        Ok(format!(
+            "{name} is hidden. Bring it back in Slate on the PC, under Connections"
+        ))
     }
 
     fn state(&self, scanning: bool) -> Value {
-        let games = self.library();
-        let running = running(&games, steam_running(), &self.current(PACE));
+        let mut games = self.listed();
+        let running = running(&games, steam_running(), &programs());
+        if let Some((id, ..)) = &running {
+            self.remember(id);
+            if let Some(game) = games.iter_mut().find(|game| game.id == *id) {
+                game.played = now_ms() / 1_000;
+            }
+        }
+        games.sort_by_cached_key(|game| (u64::MAX - game.played, game.name.to_lowercase()));
         let mut since = self.since.lock().unwrap();
         *since = running.as_ref().map(|(_, name, _)| match since.take() {
             Some((known, at)) if known == *name => (known, at),
@@ -198,35 +296,33 @@ impl Games {
 
     fn launch(&self, game: &Game) -> Result<String, String> {
         let name = &game.name;
-        let started = if let Some(app) = game.id.strip_prefix("steam:") {
-            let app = app.parse::<u32>().map_err(|_| "a game is needed")?;
-            if steam_running() == Some(app) {
-                return Ok(format!("{name} is already running"));
+        let app = game
+            .id
+            .strip_prefix("steam:")
+            .and_then(|app| app.parse::<u32>().ok());
+        let seen = || running(std::slice::from_ref(game), steam_running(), &programs()).is_some();
+        if seen() {
+            return Ok(format!("{name} is already running"));
+        }
+        match &game.start {
+            Start::Steam => {
+                let app = app.ok_or("a game is needed")?;
+                let steam = registry_text(HKEY_CURRENT_USER, STEAM, "SteamExe")
+                    .ok_or("Steam is not installed")?;
+                std::process::Command::new(steam)
+                    .args(["-applaunch", &app.to_string()])
+                    .spawn()
+                    .map_err(|error| format!("Steam did not start: {error}"))?;
             }
-            let steam = registry_text(STEAM, "SteamExe").ok_or("Steam is not installed")?;
-            std::process::Command::new(steam)
-                .args(["-applaunch", &app.to_string()])
-                .spawn()
-                .map_err(|error| format!("Steam did not start: {error}"))?;
-            until(START, || steam_running() == Some(app))
-        } else {
-            let current = self.current(PACE);
-            let wanted = |current: &Value| {
-                current["gameName"]
-                    .as_str()
-                    .is_some_and(|seen| plain(seen) == plain(name))
-            };
-            if wanted(&current) {
-                return Ok(format!("{name} is already running"));
-            }
-            self.nvidia
-                .call("nvapp_client_launch_application", json!({"game": name}))?;
-            until(START, || {
-                std::thread::sleep(Duration::from_secs(5));
-                wanted(&self.current(Duration::ZERO))
-            })
-        };
-        Ok(if started {
+            Start::Open(address) => apps::execute(address)?,
+            Start::Run(program, arguments) => apps::start(
+                &program.display().to_string(),
+                arguments,
+                &program.parent().unwrap_or(program).display().to_string(),
+            )?,
+        }
+        self.remember(&game.id);
+        Ok(if until(START, seen) {
             format!("{name} is running")
         } else {
             starting(name)
@@ -235,10 +331,10 @@ impl Games {
 
     fn cover(&self, game: &Game) -> Result<Value, String> {
         let local = |app: &str| {
-            let steam = registry_text(STEAM, "SteamPath")?;
+            let steam = registry_text(HKEY_CURRENT_USER, STEAM, "SteamPath")?;
             art(&Path::new(&steam).join(r"appcache\librarycache").join(app))
         };
-        let found = match game.id.strip_prefix("steam:").and_then(local) {
+        let mut found = match game.id.strip_prefix("steam:").and_then(local) {
             Some(file) => fs::read(file).map_err(|error| error.to_string())?,
             None => {
                 let folder = self.config.folder().join("covers");
@@ -255,6 +351,10 @@ impl Games {
                 }
             }
         };
+        if found.is_empty() {
+            prepare();
+            found = apps::png(&game.icon, ICON).unwrap_or_default();
+        }
         Ok(if found.is_empty() {
             Value::Null
         } else {
@@ -360,61 +460,120 @@ fn matching(results: &Value, name: &str) -> Option<u64> {
         .as_u64()
 }
 
-fn applications(reply: &Value) -> Vec<String> {
-    let mut seen = HashSet::new();
-    reply["applications"]
-        .as_array()
+fn folder(path: &Path) -> String {
+    let path = path.display().to_string().replace('/', r"\").to_lowercase();
+    format!(
+        "{}\\",
+        path.trim_start_matches(r"\\?\").trim_end_matches('\\')
+    )
+}
+
+fn gigabytes(bytes: u64) -> f64 {
+    (bytes as f64 / 107_374_182.4).round() / 10.
+}
+
+fn merge(found: impl IntoIterator<Item = Game>) -> Vec<Game> {
+    let mut kept: Vec<Game> = Vec::new();
+    for game in found {
+        let double = kept.iter_mut().find(|known| {
+            plain(&known.name) == plain(&game.name)
+                || game.folders.iter().any(|folder| {
+                    known
+                        .folders
+                        .iter()
+                        .any(|other| folder.starts_with(other) || other.starts_with(folder))
+                })
+        });
+        match double {
+            Some(known) => {
+                known.played = known.played.max(game.played);
+                known.folders.extend(game.folders);
+            }
+            None => kept.push(game),
+        }
+    }
+    kept
+}
+
+fn installed(games: Vec<Game>) -> Vec<Game> {
+    games
         .into_iter()
-        .flatten()
-        .filter(|app| app["isCreativeApp"] != true)
-        .filter_map(|app| app["game"].as_str())
-        .filter(|name| seen.insert(plain(name)))
-        .map(str::to_owned)
+        .filter(|game| game.proof.exists())
         .collect()
 }
 
-fn merge(mut games: Vec<Game>, nvidia: Vec<String>) -> Vec<Game> {
-    let known = games
+fn library(named: &[&str]) -> Vec<Game> {
+    let mut found = installed(stores::all());
+    let taken = found
         .iter()
-        .map(|game| plain(&game.name))
-        .collect::<HashSet<_>>();
-    games.extend(
-        nvidia
-            .into_iter()
-            .filter(|name| !known.contains(&plain(name)))
-            .map(|name| Game {
-                id: format!("nvidia:{name}"),
-                name,
-                played: 0,
-                gb: 0.,
-                ready: true,
-            }),
-    );
-    games.sort_by_cached_key(|game| (u64::MAX - game.played, game.name.to_lowercase()));
+        .flat_map(|game| game.folders.clone())
+        .collect::<Vec<_>>();
+    found.extend(folders::named(named, &taken));
+    let ran = folders::ran();
+    found.extend(installed(folders::recognised(&ran)));
+    let mut games = merge(found);
+    for game in &mut games {
+        for ran in &ran {
+            let program = folder(&ran.program);
+            if game
+                .folders
+                .iter()
+                .any(|folder| program.starts_with(folder))
+            {
+                game.played = game.played.max(ran.played);
+            }
+        }
+    }
     games
+}
+
+fn chosen(games: Vec<Game>, hidden: &[String], renamed: &[String]) -> Vec<Game> {
+    let names = renamed
+        .iter()
+        .filter_map(|line| line.split_once('='))
+        .map(|(old, new)| (plain(old), new.trim()))
+        .collect::<HashMap<_, _>>();
+    let hidden = hidden.iter().map(|name| plain(name)).collect::<Vec<_>>();
+    games
+        .into_iter()
+        .filter_map(|game| {
+            let name = names
+                .get(&plain(&game.name))
+                .map_or_else(|| game.name.clone(), |name| (*name).to_owned());
+            (!hidden.contains(&plain(&name)) && !hidden.contains(&plain(&game.name)))
+                .then_some(Game { name, ..game })
+        })
+        .collect()
+}
+
+fn programs() -> Vec<(u32, String)> {
+    processes::names()
+        .into_iter()
+        .filter(|(_, name)| !folders::helper(name))
+        .filter_map(|(id, _)| Some((id, process_path(id)?.to_lowercase())))
+        .collect()
 }
 
 fn running(
     games: &[Game],
     steam: Option<u32>,
-    nvidia: &Value,
-) -> Option<(Option<String>, String, Option<u64>)> {
-    let seen = nvidia["gameName"]
-        .as_str()
-        .filter(|_| nvidia["running"] == true);
-    let pid = nvidia["processId"].as_u64();
-    if let Some(app) = steam {
+    programs: &[(u32, String)],
+) -> Option<(String, String, Option<u32>)> {
+    if let Some(game) = steam.and_then(|app| {
         let id = format!("steam:{app}");
-        let name = games
-            .iter()
-            .find(|game| game.id == id)
-            .map(|game| game.name.as_str())
-            .or(seen)?;
-        return Some((Some(id.clone()), name.to_owned(), pid));
+        games.iter().find(|game| game.id == id)
+    }) {
+        return Some((game.id.clone(), game.name.clone(), None));
     }
-    let name = seen?;
-    let known = games.iter().find(|game| plain(&game.name) == plain(name));
-    Some((known.map(|game| game.id.clone()), name.to_owned(), pid))
+    games
+        .iter()
+        .filter(|game| game.start != Start::Steam)
+        .find_map(|game| {
+            let (pid, _) = programs
+                .iter()
+                .find(|(_, path)| game.folders.iter().any(|folder| path.starts_with(folder)))?;
+            Some((game.id.clone(), game.name.clone(), Some(*pid)))
+        })
 }
 
 fn pairs(text: &str) -> impl Iterator<Item = (&str, String)> {
@@ -423,72 +582,6 @@ fn pairs(text: &str) -> impl Iterator<Item = (&str, String)> {
         let (key, value) = (quoted.nth(1)?, quoted.nth(1)?);
         Some((key, value.replace(r"\\", r"\")))
     })
-}
-
-fn manifest(text: &str) -> Option<Game> {
-    let value = |wanted: &str| {
-        pairs(text)
-            .find(|(key, _)| key.eq_ignore_ascii_case(wanted))
-            .map(|(_, value)| value)
-    };
-    let number = |key: &str| value(key)?.parse::<u64>().ok();
-    let app = value("appid").filter(|app| !STEAM_TOOLS.contains(&app.as_str()))?;
-    Some(Game {
-        id: format!("steam:{app}"),
-        name: value("name")?,
-        played: number("LastPlayed").unwrap_or(0),
-        gb: (number("SizeOnDisk").unwrap_or(0) as f64 / 107_374_182.4).round() / 10.,
-        ready: number("StateFlags") == Some(4),
-    })
-}
-
-fn steam_games() -> Vec<Game> {
-    let Some(steam) = registry_text(STEAM, "SteamPath") else {
-        return Vec::new();
-    };
-    let folders = fs::read_to_string(Path::new(&steam).join(r"steamapps\libraryfolders.vdf"))
-        .unwrap_or_default();
-    let played = fs::read_dir(Path::new(&steam).join("userdata"))
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|user| fs::read_to_string(user.path().join(r"config\localconfig.vdf")).ok())
-        .flat_map(|config| last_played(&config))
-        .fold(HashMap::new(), |mut played, (app, at)| {
-            let latest = played.entry(format!("steam:{app}")).or_insert(0);
-            *latest = at.max(*latest);
-            played
-        });
-    pairs(&folders)
-        .filter(|(key, _)| *key == "path")
-        .flat_map(|(_, folder)| {
-            fs::read_dir(Path::new(&folder).join("steamapps"))
-                .into_iter()
-                .flatten()
-                .flatten()
-        })
-        .filter(|entry| entry.path().extension().is_some_and(|kind| kind == "acf"))
-        .filter_map(|entry| manifest(&fs::read_to_string(entry.path()).ok()?))
-        .map(|game| Game {
-            played: played.get(&game.id).copied().unwrap_or(0).max(game.played),
-            ..game
-        })
-        .collect()
-}
-
-fn last_played(config: &str) -> Vec<(u32, u64)> {
-    let mut app = None;
-    let mut found = Vec::new();
-    for line in config.lines() {
-        match line.split('"').collect::<Vec<_>>()[..] {
-            [_, block, _] => app = block.parse::<u32>().ok().or(app),
-            [_, "LastPlayed", _, at, _] => {
-                found.extend(app.zip(at.parse().ok()));
-            }
-            _ => {}
-        }
-    }
-    found
 }
 
 fn art(folder: &Path) -> Option<PathBuf> {
@@ -525,32 +618,29 @@ fn steam_running() -> Option<u32> {
     .filter(|app| *app != 0)
 }
 
-fn registry_text(key: &str, value: &str) -> Option<String> {
-    let mut letters = [0u16; 512];
-    let mut size = size_of_val(&letters) as u32;
-    unsafe {
-        RegGetValueW(
-            HKEY_CURRENT_USER,
-            &HSTRING::from(key),
-            &HSTRING::from(value),
-            RRF_RT_REG_SZ,
-            None,
-            Some(letters.as_mut_ptr().cast()),
-            Some(&mut size),
-        )
-    }
-    .ok()
-    .ok()?;
-    Some(String::from_utf16_lossy(
-        &letters[..(size as usize / 2).saturating_sub(1)],
-    ))
-}
-
 #[cfg(test)]
 mod tests {
+    use super::stores::{
+        ea_offer, epic_game, gaming_root, gog_game, identity, last_played, manifest, uninstall_game,
+    };
     use super::*;
 
     const MANIFEST: &str = "\"AppState\"\n{\n\t\"appid\"\t\t\"620\"\n\t\"name\"\t\t\"Portal 2\"\n\t\"StateFlags\"\t\t\"4\"\n\t\"LastPlayed\"\t\t\"1700000000\"\n\t\"SizeOnDisk\"\t\t\"12884901888\"\n}\n";
+
+    fn game(id: &str, name: &str, folder: &str, played: u64) -> Game {
+        Game {
+            id: id.to_owned(),
+            name: name.to_owned(),
+            played,
+            folders: vec![super::folder(Path::new(folder))],
+            start: if id.starts_with("steam:") {
+                Start::Steam
+            } else {
+                Start::Open(String::new())
+            },
+            ..Game::default()
+        }
+    }
 
     #[test]
     fn slow_work_is_left_to_finish_on_its_own() {
@@ -576,41 +666,228 @@ mod tests {
     }
 
     #[test]
+    fn only_a_fully_downloaded_steam_game_is_installed() {
+        let with = |flags: &str| manifest(&MANIFEST.replace("\t\"4\"", &format!("\t\"{flags}\"")));
+        assert_eq!(with("1026"), None);
+        assert!(!with("6").unwrap().ready);
+    }
+
+    #[test]
+    fn a_game_whose_files_are_gone_is_not_listed() {
+        let here = Game {
+            proof: std::env::current_exe().unwrap(),
+            ..Game::default()
+        };
+        let gone = Game {
+            proof: r"Z:\no\such\game.exe".into(),
+            ..Game::default()
+        };
+        assert_eq!(installed(vec![gone, here.clone()]), [here]);
+    }
+
+    #[test]
     fn last_played_times_belong_to_the_app_above_them() {
         let config = "\"apps\"\n{\n\t\"620\"\n\t{\n\t\t\"cloud\"\n\t\t{\n\t\t}\n\t\t\"LastPlayed\"\t\t\"17\"\n\t}\n}\n";
         assert_eq!(last_played(config), [(620, 17)]);
     }
 
     #[test]
-    fn nvidia_games_are_listed_once_and_give_way_to_steam() {
-        let names = applications(&json!({"applications": [
-            {"game": "PORTAL 2"},
-            {"game": "Ghost: Directors Cut"},
-            {"game": "Ghost: Directors Cut"},
-            {"game": "Painter", "isCreativeApp": true},
-        ]}));
-        assert_eq!(names, ["PORTAL 2", "Ghost: Directors Cut"]);
-        let games = merge(vec![manifest(MANIFEST).unwrap()], names);
-        let ids = games
-            .iter()
-            .map(|game| game.id.as_str())
-            .collect::<Vec<_>>();
-        assert_eq!(ids, ["steam:620", "nvidia:Ghost: Directors Cut"]);
+    fn an_epic_manifest_is_a_finished_game_and_not_an_add_on() {
+        let manifest = json!({
+            "AppName": "Ant", "MainGameAppName": "Ant", "DisplayName": "Ant Game",
+            "CatalogNamespace": "ns", "CatalogItemId": "item", "AppCategories": ["games"],
+            "InstallLocation": r"D:\Epic\Ant", "LaunchExecutable": "Ant.exe",
+        });
+        let game = epic_game(&manifest).unwrap();
+        assert_eq!(game.id, "epic:Ant");
+        assert_eq!(
+            game.start,
+            Start::Open(
+                "com.epicgames.launcher://apps/ns%3Aitem%3AAnt?action=launch&silent=true"
+                    .to_owned()
+            )
+        );
+        for (key, value) in [
+            ("MainGameAppName", json!("Other")),
+            ("bIsIncompleteInstall", json!(true)),
+            ("AppCategories", json!(["engines"])),
+        ] {
+            let mut changed = manifest.clone();
+            changed[key] = value;
+            assert_eq!(epic_game(&changed), None, "{key}");
+        }
     }
 
     #[test]
-    fn the_running_game_is_found_from_steam_or_the_nvidia_app() {
-        let games = merge(vec![manifest(MANIFEST).unwrap()], vec!["osu!".to_owned()]);
-        let idle = json!({"running": false});
+    fn a_gog_game_starts_through_galaxy_when_it_is_there() {
+        let value = |name: &str| match name {
+            "gameName" => Some("Bee".to_owned()),
+            "path" => Some(r"D:\GOG\Bee".to_owned()),
+            "exe" => Some(r"D:\GOG\Bee\bee.exe".to_owned()),
+            _ => None,
+        };
+        let alone = gog_game("5", None, value).unwrap();
+        assert_eq!(
+            alone.start,
+            Start::Run(r"D:\GOG\Bee\bee.exe".into(), String::new())
+        );
+        let galaxy = gog_game("5", Some(Path::new(r"C:\Galaxy\GalaxyClient.exe")), value);
+        assert!(matches!(galaxy.unwrap().start, Start::Run(_, told) if told.contains("/gameId=5")));
+        let add_on = |name: &str| value(name).or_else(|| Some("1".to_owned()));
+        assert_eq!(gog_game("6", None, add_on), None);
+    }
+
+    #[test]
+    fn riot_and_battle_net_games_are_read_from_their_uninstall_entries() {
+        let entry = |command: &'static str| {
+            move |name: &str| {
+                Some(match name {
+                    "DisplayName" => "Cat".to_owned(),
+                    "InstallLocation" => "D:/Games/Cat".to_owned(),
+                    "DisplayIcon" => r"D:\Games\Cat\Cat Launcher.exe,0".to_owned(),
+                    "UninstallString" => command.to_owned(),
+                    _ => return None,
+                })
+            }
+        };
+        let riot = uninstall_game(
+            "Riot Game cat.live",
+            entry(r#""D:\Riot\RiotClientServices.exe" --uninstall-product=cat --uninstall-patchline=live"#),
+        )
+        .unwrap();
+        assert_eq!(riot.id, "riot:cat.live");
+        assert_eq!(
+            riot.start,
+            Start::Run(
+                r"D:\Riot\RiotClientServices.exe".into(),
+                "--launch-product=cat --launch-patchline=live".to_owned()
+            )
+        );
+        let blizzard = uninstall_game(
+            "Cat",
+            entry(r#""C:\Agent\Blizzard Uninstaller.exe" --lang=enUS --uid=cat"#),
+        )
+        .unwrap();
+        assert_eq!(blizzard.id, "battlenet:cat");
+        assert_eq!(blizzard.proof, Path::new(r"D:\Games\Cat\Cat Launcher.exe"));
+        assert_eq!(uninstall_game("Cat", entry("uninstall.exe")), None);
+    }
+
+    #[test]
+    fn xbox_and_ea_files_give_the_names_and_folders() {
+        assert_eq!(
+            identity("<Game><Identity\n Publisher=\"CN=1\"\n Name=\"Maker.Dog\"/></Game>"),
+            Some("Maker.Dog")
+        );
+        assert_eq!(
+            ea_offer("<contentIDs><contentID>71</contentID><contentID>72</contentID></contentIDs>"),
+            Some("71".to_owned())
+        );
+        let root = |text: &str| {
+            let mut bytes = b"RGBX\x01\0\0\0".to_vec();
+            bytes.extend(text.encode_utf16().chain([0]).flat_map(u16::to_le_bytes));
+            gaming_root(&bytes)
+        };
+        assert_eq!(root(r"Games\Pass"), Some(r"Games\Pass".to_owned()));
+        assert_eq!(gaming_root(b"else"), None);
+        assert_eq!(folders::unix(116_444_736_100_000_000), 10);
+    }
+
+    #[test]
+    fn the_game_is_picked_and_not_its_installers_or_crash_handlers() {
+        let picked = |name: &str, files: &[(&str, u64)]| {
+            let files = files
+                .iter()
+                .map(|(path, size)| (PathBuf::from(path), *size))
+                .collect::<Vec<_>>();
+            folders::pick(name, &files)
+        };
+        assert_eq!(
+            picked(
+                "Fox",
+                &[
+                    ("unins000.exe", 9),
+                    ("UnityCrashHandler64.exe", 9),
+                    (r"_Redist\vc_redist.x64.exe", 99),
+                    (r"Engine\Binaries\Win64\Tool.exe", 99),
+                    ("Fox.exe", 1),
+                ]
+            ),
+            Some("Fox.exe".into())
+        );
+        assert_eq!(
+            picked(
+                "Owl",
+                &[
+                    (r"extra\viewer.exe", 50),
+                    (r"Owl\Binaries\Win64\Owl-Win64-Shipping.exe", 9),
+                ]
+            ),
+            Some(r"Owl\Binaries\Win64\Owl-Win64-Shipping.exe".into())
+        );
+        assert_eq!(picked("Elk", &[("setup.exe", 5)]), None);
+        assert_eq!(folders::title("Fox  [Some Repack] - Gold"), "Fox - Gold");
+        assert_eq!(
+            folders::home(Path::new(r"D:\G\Owl\Owl\Binaries\Win64\a.exe")),
+            Some(Path::new(r"D:\G\Owl"))
+        );
+        assert_eq!(
+            folders::home(Path::new(r"D:\G\Elk\bin\x64\a.exe")),
+            Some(Path::new(r"D:\G\Elk"))
+        );
+    }
+
+    #[test]
+    fn a_game_two_sources_know_is_listed_once_from_its_store() {
+        let games = merge([
+            game("steam:1", "Fox: Gold", r"D:\Steam\Fox", 5),
+            game("other:owl", "Owl", r"D:\Games\Owl", 0),
+            game("other:fox", "FOX GOLD", r"D:\Games\Fox", 9),
+            game("other:elk", "Elk", r"d:\games\owl\bin", 7),
+            game("xbox:ow", "Ow", r"D:\Games\Ow", 0),
+        ]);
+        let listed = games
+            .iter()
+            .map(|game| (game.id.as_str(), game.played))
+            .collect::<Vec<_>>();
+        assert_eq!(listed, [("steam:1", 9), ("other:owl", 7), ("xbox:ow", 0)]);
+    }
+
+    #[test]
+    fn games_are_hidden_and_renamed_by_name() {
+        let games = vec![
+            game("other:a", "APlagueTale", "a", 0),
+            game("other:b", "Tool", "b", 0),
+        ];
+        let shown = chosen(
+            games,
+            &["tool".to_owned()],
+            &["APlagueTale = A Plague Tale".to_owned()],
+        );
+        assert_eq!(shown.len(), 1);
+        assert_eq!(shown[0].name, "A Plague Tale");
+    }
+
+    #[test]
+    fn the_running_game_is_found_from_steam_or_its_program() {
+        let games = [
+            game("steam:620", "Portal 2", r"D:\Steam\Portal 2", 0),
+            game("other:osu", "osu!", r"D:\Games\osu!", 0),
+        ];
+        let programs = |path: &str| [(7, path.to_owned())];
+        let idle = programs(r"c:\windows\explorer.exe");
         assert_eq!(running(&games, None, &idle), None);
         assert_eq!(
             running(&games, Some(620), &idle),
-            Some((Some("steam:620".to_owned()), "Portal 2".to_owned(), None))
+            Some(("steam:620".to_owned(), "Portal 2".to_owned(), None))
         );
-        let seen = json!({"running": true, "gameName": "osu!", "processId": 7});
         assert_eq!(
-            running(&games, None, &seen),
-            Some((Some("nvidia:osu!".to_owned()), "osu!".to_owned(), Some(7)))
+            running(&games, None, &programs(r"d:\games\osu!\osu!.exe")),
+            Some(("other:osu".to_owned(), "osu!".to_owned(), Some(7)))
+        );
+        assert_eq!(
+            running(&games, None, &programs(r"d:\steam\portal 2\hl2.exe")),
+            None
         );
     }
 
@@ -638,22 +915,33 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "reads this PC's Steam files and NVIDIA app"]
+    #[ignore = "reads this PC's game libraries"]
     fn show_the_games() {
-        let games = Games::new(Arc::new(Config::load().unwrap()));
-        println!("{:#}", games.state(false));
-        println!(
-            "{:?}",
-            games
-                .nvidia
-                .call("nvapp_client_get_applications", json!({}))
-                .map(|reply| applications(&reply))
+        prepare();
+        let named = std::env::var("SLATE_GAME_FOLDERS").unwrap_or_default();
+        let games = library(
+            &named
+                .split(';')
+                .filter(|line| !line.is_empty())
+                .collect::<Vec<_>>(),
         );
-        for game in games.library() {
+        let mut counts = BTreeMap::<&str, (usize, usize, usize)>::new();
+        for game in &games {
+            let count = counts
+                .entry(game.id.split(':').next().unwrap())
+                .or_default();
+            count.0 += 1;
+            count.1 += usize::from(game.played > 0);
+            count.2 += usize::from(!game.ready);
+        }
+        println!("source: (games, with a last played time, not ready) {counts:#?}");
+        for game in &games {
             println!(
-                "{}: {:?}",
+                "{} | {} | {} | {}",
+                game.id.split(':').next().unwrap(),
                 game.name,
-                games.cover(&game).map(|art| art != Value::Null)
+                game.played,
+                game.ready
             );
         }
     }

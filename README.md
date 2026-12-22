@@ -63,7 +63,7 @@ The window is a Microsoft Edge app window on a page that Slate serves to this PC
 | Network | Connection, ping history and loss, your own targets, and waking devices by MAC address |
 | Microphone and camera | Which app is listening or watching, mute, and bring it to front |
 | Clipboard | The PC's copied text or picture, copy from the tablet, and saved snippets. What password managers copy is never shown |
-| Games | Installed Steam games and the NVIDIA app's library with covers, search and launch, and what is running |
+| Games | Installed games from Steam, Xbox and the Microsoft Store, Epic, GOG, Ubisoft Connect, EA, Battle.net, Riot and your own folders, last played first, with covers, search, launch, and what is running |
 | Dictation | Speak to the tablet and the words are typed on the PC, with a live preview, a language choice, punctuation words, undo and Enter. Android asks for the microphone on the first tap |
 | App keys | Keys and a dial that follow the app in front on the PC, with ready-made sets for common programs that you can change |
 | PC notifications | What your Windows apps tell you, with dismiss, open, hide an app and one-tap login codes. Off until you turn it on in the window on the PC |
@@ -151,6 +151,8 @@ Discord lets one program at a time change voice settings, and undoes the changes
 Record, Save clip, Instant replay, Screenshot and Performance overlay drive NVIDIA ShadowPlay through the NVIDIA app. Their keys show what ShadowPlay is really doing: Record lights up with a running timer, and Save clip offers to turn instant replay on while it is off.
 
 Without the NVIDIA app, Record, Save clip and Screenshot use the Windows Game Bar, and the keys say so. Game Bar records an app or a game, not the desktop, and Save clip needs background recording, switched on in Windows Settings under Gaming, Captures. Instant replay and Performance overlay are only there with NVIDIA.
+
+**Games** lists what is installed on the PC: a game whose files are gone is not shown. Games from outside a store appear when Windows has already seen them run, or when you add their folders in Slate on the PC, under Connections, where you can also hide or rename an entry. Last played comes from Steam and from Windows, and otherwise from what Slate has seen running or started.
 
 ## Hands-on tools
 

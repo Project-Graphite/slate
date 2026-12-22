@@ -64,6 +64,7 @@ pub fn register(registry: &mut Registry) {
     routines::register(registry);
     bridge::register(registry);
     stagehand::register(registry);
+    registry.service(&games::SERVICE);
 }
 
 fn begin(hub: &Arc<Hub>, name: &str, run: Run) {
