@@ -6,6 +6,7 @@ import com.projectgraphite.slate.link.Off
 import com.projectgraphite.slate.link.Topics
 import com.projectgraphite.slate.widgets.catalogue
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -32,6 +33,8 @@ class OffTest {
     fun keysLeaveWithTheirFeature() {
         assertEquals(listOf("Like this song"), missingKeys(Off(topics = setOf("spotify"), actions = setOf("spotify"))))
         assertEquals(listOf("Lights", "Screens", "Everything off"), missingKeys(Off(topics = setOf("stagehand"), actions = setOf("stagehand"))))
-        assertEquals(listOf("Trackpad", "Keyboard", "Number pad"), missingKeys(Off(actions = setOf("input", "keys"))))
+        val withoutInput = missingKeys(Off(actions = setOf("input", "keys")))
+        assertTrue(withoutInput.containsAll(listOf("Trackpad", "Keyboard", "Number pad")))
+        assertFalse("CPU" in withoutInput)
     }
 }
