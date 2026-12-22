@@ -21,6 +21,7 @@ ureq = { version = "3.6", features = ["json"] }
 windows = { version = "0.62.2", features = [
     "Foundation",
     "Foundation_Collections",
+    "Management_Deployment",
     "Media",
     "Media_Control",
     "UI_Notifications",

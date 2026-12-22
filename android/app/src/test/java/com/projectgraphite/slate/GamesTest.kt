@@ -22,6 +22,17 @@ class GamesTest {
     }
 
     @Test
+    fun theLastPlayedComeFirstWhicheverSourceTheyAreFrom() {
+        val mixed = listOf(
+            Game("steam:1", "Old", "steam", played = 10),
+            Game("other:a", "Never", "other"),
+            Game("xbox:b", "Newest", "xbox", played = 30),
+            Game("riot:c", "Newer", "riot", played = 20),
+        )
+        assertEquals(listOf("Newest", "Newer", "Old", "Never"), mixed.arranged().map { it.name })
+    }
+
+    @Test
     fun aRunningGameSaysHowLong() {
         assertEquals("0 min", playedFor(-5_000))
         assertEquals("1 h 5 min", playedFor(3_900_000))

@@ -72,7 +72,7 @@ enum class Kind(
     NETWORK(Group.PC, "wifi", "Network", "Connection, ping and wake a device", 4, 4, 2, 2, listOf(NETWORK_GRAPHS, NETWORK_WAKE)),
     PRIVACY(Group.PC, "mic", "Microphone and camera", "Which app is listening or watching", 3, 3, 2, 1, listOf(PRIVACY_NAMES)),
     CLIPBOARD(Group.CONTROL, "clipboard", "Clipboard", "What the PC copied, and saved snippets", 4, 4, 2, 2, listOf(COPIED, SNIPPETS)),
-    GAMES(Group.PC, "game", "Games", "Your Steam and NVIDIA games, ready to launch", 6, 5, 3, 2, listOf(GAME_ORDER, GAME_SOURCE, GAME_TITLES)),
+    GAMES(Group.PC, "game", "Games", "Your installed games, ready to launch", 6, 5, 3, 2, listOf(GAME_ORDER, GAME_SOURCE, GAME_TITLES)),
 
     HOME_ASSISTANT(Group.HOME, "home", "Home Assistant", "Lights, switches, climate and scenes of your home", 5, 5, 2, 2, listOf(HOUSE_ENTITIES, HOUSE_TAP, HOUSE_LAYOUT)),
     HOME_DASHBOARD(Group.HOME, "dashboard", "Home dashboard", "One of your Home Assistant dashboards, as it is", 8, 6, 3, 3, listOf(HOME_VIEW, HOME_ADDRESS, HOME_BARS)),
