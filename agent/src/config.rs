@@ -2,7 +2,8 @@ use crate::services::Entry;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Condvar, Mutex};
+use std::time::Duration;
 use std::{env, fs, io};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -95,9 +96,30 @@ pub struct Settings {
     pub calendar: crate::collect::calendar::Prefs,
 }
 
+impl Settings {
+    fn allows(&self, id: &str) -> bool {
+        match id {
+            "usb" => self.usb.on,
+            _ => !self.off.contains(id),
+        }
+    }
+
+    pub fn switch(&mut self, id: &str, on: bool) {
+        if id == "usb" {
+            self.usb.on = on;
+        } else if on {
+            self.off.remove(id);
+        } else {
+            self.off.insert(id.to_owned());
+        }
+    }
+}
+
 pub struct Config {
     folder: PathBuf,
     settings: Mutex<Settings>,
+    changed: Condvar,
+    pub fresh: bool,
 }
 
 impl Config {
@@ -107,14 +129,16 @@ impl Config {
 
     pub fn at(folder: PathBuf) -> io::Result<Self> {
         fs::create_dir_all(&folder)?;
-        let settings = match fs::read(folder.join("config.json")) {
-            Ok(bytes) => serde_json::from_slice(&bytes)?,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Settings::default(),
+        let (settings, fresh) = match fs::read(folder.join("config.json")) {
+            Ok(bytes) => (serde_json::from_slice(&bytes)?, false),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => (Settings::default(), true),
             Err(error) => return Err(error),
         };
         Ok(Self {
             folder,
             settings: Mutex::new(settings),
+            changed: Condvar::new(),
+            fresh,
         })
     }
 
@@ -126,13 +150,37 @@ impl Config {
         pick(&self.settings.lock().unwrap())
     }
 
-    pub fn allows(&self, feature: &str) -> bool {
-        self.read(|settings| !settings.off.contains(feature))
+    pub fn allows(&self, id: &str) -> bool {
+        self.read(|settings| settings.allows(id))
+    }
+
+    pub fn wait_allowed(&self, id: &str) {
+        let settings = self.settings.lock().unwrap();
+        drop(
+            self.changed
+                .wait_while(settings, |settings| !settings.allows(id))
+                .unwrap(),
+        );
+    }
+
+    pub fn pause(&self, id: &str, time: Duration) {
+        let settings = self.settings.lock().unwrap();
+        if settings.allows(id) {
+            drop(
+                self.changed
+                    .wait_timeout_while(settings, time, |settings| settings.allows(id))
+                    .unwrap(),
+            );
+        } else {
+            drop(settings);
+            self.wait_allowed(id);
+        }
     }
 
     pub fn update(&self, change: impl FnOnce(&mut Settings)) -> io::Result<()> {
         let mut settings = self.settings.lock().unwrap();
         change(&mut settings);
+        self.changed.notify_all();
         write(
             &self.folder.join("config.json"),
             &serde_json::to_vec_pretty(&*settings)?,
@@ -155,4 +203,40 @@ pub fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let draft = path.with_extension("tmp");
     fs::write(&draft, bytes)?;
     fs::rename(draft, path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+    use std::sync::mpsc::channel;
+    use std::thread;
+
+    #[test]
+    fn a_waiting_loop_stops_at_once_when_switched_off_and_goes_on_when_switched_on() {
+        let folder = env::temp_dir().join(format!("slate-pause-{}", std::process::id()));
+        let config = Arc::new(Config::at(folder.clone()).unwrap());
+        let (passed, loops) = channel();
+        let waiting = config.clone();
+        thread::spawn(move || {
+            loop {
+                waiting.pause("websites", Duration::from_secs(3_600));
+                if passed.send(waiting.allows("websites")).is_err() {
+                    return;
+                }
+            }
+        });
+        let soon = Duration::from_secs(5);
+        assert!(loops.recv_timeout(Duration::from_millis(100)).is_err());
+        config
+            .update(|settings| settings.switch("websites", false))
+            .unwrap();
+        assert_eq!(loops.recv_timeout(soon), Ok(false));
+        assert!(loops.recv_timeout(Duration::from_millis(100)).is_err());
+        config
+            .update(|settings| settings.switch("websites", true))
+            .unwrap();
+        assert_eq!(loops.recv_timeout(soon), Ok(true));
+        fs::remove_dir_all(folder).unwrap();
+    }
 }

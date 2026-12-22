@@ -350,6 +350,10 @@ impl Console {
         remote.as_deref().map(work)
     }
 
+    pub fn leave(&self) {
+        self.remote.lock().unwrap().take();
+    }
+
     pub fn run(&self, hub: &Hub) -> ! {
         let mut state = Value::Null;
         loop {

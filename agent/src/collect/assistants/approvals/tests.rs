@@ -242,3 +242,28 @@ fn the_question_tool_speaks_the_tool_server_protocol() {
         "ask_on_tablet"
     );
 }
+
+#[test]
+fn hooks_get_no_answer_while_approvals_are_off() {
+    let folder = temp("approvals-off");
+    let config = Arc::new(crate::config::Config::at(folder.clone()).unwrap());
+    let answer: Arc<pipe::Answer> = Arc::new(
+        |_: &str, _: &Value, _: &pipe::Caller, reply: &mut dyn FnMut(Option<&Value>) -> bool| {
+            reply(Some(&json!("yes")));
+        },
+    );
+    let (serving, at) = (config.clone(), folder.clone());
+    std::thread::spawn(move || super::serve(&serving, &at, answer));
+    let answered = || pipe::ask(&folder, "claude", &json!({})) == Some(json!("yes"));
+    assert!(until(Duration::from_secs(5), answered));
+    config
+        .update(|settings| settings.switch("approvals", false))
+        .unwrap();
+    super::close(&folder);
+    assert!(!folder.join("hooks-endpoint").exists());
+    assert_eq!(pipe::ask(&folder, "claude", &json!({})), None);
+    config
+        .update(|settings| settings.switch("approvals", true))
+        .unwrap();
+    assert!(until(Duration::from_secs(5), answered));
+}

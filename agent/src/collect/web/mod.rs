@@ -13,7 +13,8 @@ mod time;
 mod websites;
 mod xml;
 
-use crate::features::{Feature, WEB, feature};
+use crate::icons;
+use crate::mods::{Mod, WEB};
 use crate::registry::Registry;
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -21,68 +22,88 @@ use std::time::{Duration, Instant};
 
 pub use hooks::{serve, window};
 
-static FEATURES: [Feature; 7] = [
-    feature(
+static MODS: [Mod; 7] = [
+    Mod::new(
         WEB,
         "stocks",
         stocks::SERVICE.name,
         stocks::SERVICE.about,
+        icons::SLIDERS,
         &["stocks"],
         &["stocks"],
-    ),
-    feature(
+    )
+    .services(&["stocks"])
+    .needing(1),
+    Mod::new(
         WEB,
         "crypto",
         crypto::SERVICE.name,
         crypto::SERVICE.about,
+        icons::BOLT,
         &["crypto"],
         &[],
-    ),
-    feature(
+    )
+    .services(&["crypto"])
+    .needing(1),
+    Mod::new(
         WEB,
         "rates",
         rates::SERVICE.name,
         rates::SERVICE.about,
+        icons::REFRESH,
         &["rates"],
         &[],
-    ),
-    feature(
+    )
+    .services(&["rates"])
+    .needing(1),
+    Mod::new(
         WEB,
         "news",
         "News",
         "Your feeds, Hacker News and stock forums",
+        icons::CLIPBOARD,
         &["news"],
         &["news"],
-    ),
-    feature(
+    )
+    .services(&["feed", "hackernews", "guba"])
+    .needing(3),
+    Mod::new(
         WEB,
         "websites",
         websites::SERVICE.name,
         websites::SERVICE.about,
+        icons::LINK,
         &["websites", "websitedown"],
         &["websites"],
-    ),
-    feature(
+    )
+    .services(&["website"])
+    .needing(1),
+    Mod::new(
         WEB,
         "webhooks",
         hooks::SERVICE.name,
         hooks::SERVICE.about,
+        icons::SEND,
         &["pushed", "inbox"],
         &["pushed", "inbox"],
-    ),
-    feature(
+    )
+    .services(&["webhooks"])
+    .checked(hooks::health),
+    Mod::new(
         WEB,
         "pages",
         "Web pages and pictures",
         "Pages, pictures and your own widgets",
+        icons::IMAGE,
         &[],
         &["webpage", "picture"],
-    ),
+    )
+    .services(&["widgets"]),
 ];
 
 pub fn register(registry: &mut Registry) {
-    for feature in &FEATURES {
-        registry.feature(feature);
+    for one in &MODS {
+        registry.integration(one);
     }
     let store = Arc::new(store::Store::open(
         registry.hub.clone(),

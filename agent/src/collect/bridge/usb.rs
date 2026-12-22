@@ -1,5 +1,7 @@
 use crate::actions::CREATE_NO_WINDOW;
 use crate::config::{Config, Usb};
+use crate::icons;
+use crate::mods::{DEVICES, Mod, usb_health};
 use crate::registry::Registry;
 use crate::server::PORT;
 use crate::wait::until;
@@ -14,6 +16,17 @@ use std::time::Duration;
 
 const EVERY: Duration = Duration::from_secs(10);
 const PACKAGE: &str = "Slate.apk";
+
+static USB: Mod = Mod::new(
+    DEVICES,
+    "usb",
+    "USB cable",
+    "Connects a device by cable, without Wi-Fi",
+    icons::LINK,
+    &[],
+    &[],
+)
+.checked(usb_health);
 
 type Adb<'a> = dyn Fn(&[&str]) -> Result<String, String> + 'a;
 
@@ -250,6 +263,11 @@ fn keep(config: &Config) -> ! {
     }
 }
 
+fn changed() {
+    STATE.lock().unwrap().changes += 1;
+    CHANGED.notify_all();
+}
+
 pub fn state(config: &Config) -> Value {
     let Usb { on, adb, serial } = config.read(|settings| settings.usb.clone());
     let state = STATE.lock().unwrap();
@@ -261,16 +279,10 @@ pub fn window(config: &Config, body: &Value) -> Result<String, String> {
         config
             .update(|settings| change(&mut settings.usb))
             .map_err(|error| format!("The settings were not saved: {error}"))?;
-        STATE.lock().unwrap().changes += 1;
-        CHANGED.notify_all();
+        changed();
         Ok::<_, String>(())
     };
     match body["do"].as_str().unwrap_or_default() {
-        "usb.on" => {
-            let on = body["on"] == true;
-            save(&|usb| usb.on = on)?;
-            Ok(String::new())
-        }
         "usb.adb" => {
             let folder = body["folder"]
                 .as_str()
@@ -316,6 +328,8 @@ pub fn window(config: &Config, body: &Value) -> Result<String, String> {
 pub fn register(registry: &mut Registry) {
     let config: Arc<Config> = registry.config.clone();
     registry.always("usb", move |_| keep(&config));
+    registry.integration(&USB);
+    registry.switched("usb", |_| changed());
 }
 
 #[cfg(test)]

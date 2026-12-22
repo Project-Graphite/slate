@@ -6,11 +6,12 @@ mod ordered;
 mod pipe;
 mod settings;
 
-use crate::config;
+use crate::config::{self, Config};
 use crate::registry::Registry;
 use gate::Gate;
 use serde_json::{Value, json};
 use std::io::{self, BufRead, Read, Write};
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -23,23 +24,28 @@ pub fn register(registry: &mut Registry) {
     ));
     let served = gate.clone();
     let config = registry.config.clone();
+    let folder = registry.config.folder().to_owned();
+    registry.switched("approvals", move |on| {
+        if !on {
+            close(&folder);
+        }
+    });
     registry.always("approvals-pipe", move |_| {
         let folder = config.folder().to_owned();
+        let allowed = config.clone();
         let answer = Arc::new(
             move |agent: &str,
                   input: &Value,
                   caller: &pipe::Caller,
                   reply: &mut dyn FnMut(Option<&Value>) -> bool| {
-                if config.allows("approvals") {
+                if allowed.allows("approvals") {
                     served.hook(agent, input, &|| caller.there(), reply);
                 } else {
                     reply(None);
                 }
             },
         );
-        if let Err(error) = pipe::serve(&folder, answer) {
-            crate::log::write(&format!("approvals are off: {error}"));
-        }
+        serve(&config, &folder, answer);
     });
     let watching = gate.clone();
     registry.topic("approvals", move |hub| {
@@ -52,6 +58,23 @@ pub fn register(registry: &mut Registry) {
     registry.family("approvals", &["approvals"], move |message| {
         gate.act(message)
     });
+}
+
+fn close(folder: &Path) {
+    if let Err(error) = pipe::close(folder) {
+        crate::log::write(&format!("approvals: {error}"));
+    }
+}
+
+fn serve(config: &Config, folder: &Path, answer: Arc<pipe::Answer>) {
+    close(folder);
+    loop {
+        config.wait_allowed("approvals");
+        if let Err(error) = pipe::serve(folder, answer.clone()) {
+            crate::log::write(&format!("approvals are off: {error}"));
+            return;
+        }
+    }
 }
 
 fn input() -> Option<Value> {

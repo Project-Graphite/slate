@@ -1,0 +1,637 @@
+use crate::actions::Actions;
+use crate::collect::assistants::approvals;
+use crate::collect::bridge::usb;
+use crate::collect::{discord, routines, shadowplay};
+use crate::config::Config;
+use crate::hub::Hub;
+use crate::icons;
+use crate::local::{BEACON, LATTICE};
+use crate::services::Services;
+use serde_json::{Value, json};
+use std::collections::{HashMap, HashSet};
+use std::os::windows::process::CommandExt;
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+pub enum Health {
+    Ready(String),
+    Setup(String),
+    Trouble(String),
+}
+
+impl Health {
+    pub fn of(done: Result<String, String>) -> Self {
+        match done {
+            Ok(said) => Self::Ready(said),
+            Err(why) => Self::Trouble(why),
+        }
+    }
+
+    fn shown(&self) -> (&'static str, &str) {
+        match self {
+            Self::Ready(words) => ("ready", words),
+            Self::Setup(words) => ("setup", words),
+            Self::Trouble(words) => ("trouble", words),
+        }
+    }
+}
+
+pub type Check = fn(&Actions) -> Health;
+pub type Switched = Box<dyn Fn(bool) + Send + Sync>;
+
+pub struct Mod {
+    pub group: &'static str,
+    pub id: &'static str,
+    pub name: &'static str,
+    pub about: &'static str,
+    pub icon: &'static str,
+    pub topics: &'static [&'static str],
+    pub actions: &'static [&'static str],
+    pub services: &'static [&'static str],
+    needed: usize,
+    check: Option<Check>,
+    off_at_first: bool,
+}
+
+impl Mod {
+    pub const fn new(
+        group: &'static str,
+        id: &'static str,
+        name: &'static str,
+        about: &'static str,
+        icon: &'static str,
+        topics: &'static [&'static str],
+        actions: &'static [&'static str],
+    ) -> Self {
+        Self {
+            group,
+            id,
+            name,
+            about,
+            icon,
+            topics,
+            actions,
+            services: &[],
+            needed: 0,
+            check: None,
+            off_at_first: false,
+        }
+    }
+
+    pub const fn services(mut self, services: &'static [&'static str]) -> Self {
+        self.services = services;
+        self
+    }
+
+    pub const fn needing(mut self, first: usize) -> Self {
+        self.needed = first;
+        self
+    }
+
+    pub const fn checked(mut self, check: Check) -> Self {
+        self.check = Some(check);
+        self
+    }
+
+    pub const fn off_at_first(mut self) -> Self {
+        self.off_at_first = true;
+        self
+    }
+}
+
+pub const TIME: &str = "Time and weather";
+pub const PC: &str = "The PC";
+pub const CONTROL: &str = "Control the PC";
+pub const SOUND: &str = "Sound and media";
+pub const WORK: &str = "Work and people";
+pub const HOME: &str = "Home";
+pub const WEB: &str = "From the web";
+pub const DEVICES: &str = "Your devices";
+
+static BUILT_IN: [Mod; 27] = [
+    Mod::new(
+        TIME,
+        "weather",
+        "Weather",
+        "Now, the next hours and the next days",
+        icons::CLOUD,
+        &["weather"],
+        &["place"],
+    )
+    .checked(weather),
+    Mod::new(
+        TIME,
+        "calendar",
+        "Calendar",
+        "The month, the agenda, tasks and reminders",
+        icons::CALENDAR,
+        &["calendar"],
+        &["strata", "agenda", "calendar"],
+    )
+    .services(&["strata", "calendars"]),
+    Mod::new(
+        PC,
+        "readings",
+        "Readings",
+        "Processor, graphics, memory, disks and network, as numbers and graphs",
+        icons::THERMOMETER,
+        &[
+            "stats", "sensors", "cores", "graphics", "memory", "adapters", "health", "drives",
+            "machine",
+        ],
+        &["disk"],
+    )
+    .services(&["librehardwaremonitor"]),
+    Mod::new(
+        PC,
+        "processes",
+        "Processes",
+        "What uses the PC, with a way to end it",
+        icons::SLIDERS,
+        &["processes"],
+        &["process", "end"],
+    ),
+    Mod::new(
+        PC,
+        "batteries",
+        "Batteries",
+        "The charge of every wireless device",
+        icons::BATTERY,
+        &["batteries"],
+        &["batteries"],
+    ),
+    Mod::new(
+        PC,
+        "startup",
+        "Startup apps",
+        "What starts with Windows",
+        icons::BOLT,
+        &["startup"],
+        &["startup"],
+    ),
+    Mod::new(
+        PC,
+        "monitors",
+        "Monitors",
+        "Brightness, contrast and input of each screen",
+        icons::MONITOR,
+        &["monitors"],
+        &["monitor"],
+    ),
+    Mod::new(
+        PC,
+        "network",
+        "Network tools",
+        "Connection, ping and waking a device",
+        icons::WIFI,
+        &["network"],
+        &["network"],
+    ),
+    Mod::new(
+        PC,
+        "privacy",
+        "Microphone and camera",
+        "Which app is listening or watching",
+        icons::MIC,
+        &["privacy"],
+        &["privacy"],
+    ),
+    Mod::new(
+        PC,
+        "games",
+        "Games",
+        "Your games, ready to launch",
+        icons::GAME,
+        &["games"],
+        &["game"],
+    )
+    .services(&["games"]),
+    Mod::new(
+        CONTROL,
+        "input",
+        "Trackpad and keyboard",
+        "Moving the pointer, typing and hotkeys from a device",
+        icons::CURSOR,
+        &[],
+        &["input", "keys"],
+    ),
+    Mod::new(
+        CONTROL,
+        "open",
+        "Open apps and links",
+        "Keys that open an app or a page on the PC",
+        icons::SEND,
+        &[],
+        &["open", "link"],
+    ),
+    Mod::new(
+        CONTROL,
+        "power",
+        "Power and lock",
+        "Lock, displays off, sleep, restart and shut down",
+        icons::POWER,
+        &["power"],
+        &["power", "system"],
+    ),
+    Mod::new(
+        CONTROL,
+        "windows",
+        "Open windows",
+        "What is open on the PC, and where",
+        icons::WINDOWS,
+        &["windows"],
+        &["window"],
+    ),
+    Mod::new(
+        CONTROL,
+        "clipboard",
+        "Clipboard",
+        "What the PC copied, and saved snippets",
+        icons::CLIPBOARD,
+        &["clipboard"],
+        &["clip"],
+    ),
+    Mod::new(
+        CONTROL,
+        "front",
+        "Pages that follow the PC",
+        "A device turns to a page when an app comes to the front",
+        icons::DASHBOARD,
+        &["front"],
+        &["front"],
+    ),
+    Mod::new(
+        SOUND,
+        "media",
+        "Now playing",
+        "What plays on the PC, with its controls",
+        icons::PLAY,
+        &["media", "art"],
+        &["media"],
+    ),
+    Mod::new(
+        SOUND,
+        "spotify",
+        "Spotify",
+        "Likes, playlists, the queue and Spotify's own volume",
+        icons::MUSIC,
+        &["spotify"],
+        &["spotify"],
+    )
+    .services(&["spotify"]),
+    Mod::new(
+        SOUND,
+        "lyrics",
+        "Lyrics",
+        "Words of the song, looked up at lrclib.net",
+        icons::LYRICS,
+        &["lyrics"],
+        &[],
+    ),
+    Mod::new(
+        SOUND,
+        "audio",
+        "Windows mixer",
+        "The volume of every app and device",
+        icons::MIXER,
+        &["audio", "peaks"],
+        &["audio"],
+    ),
+    Mod::new(
+        SOUND,
+        "sonar",
+        "SteelSeries Sonar",
+        "Channels, devices, presets and the equaliser",
+        icons::HEADPHONES,
+        &["sonar"],
+        &["sonar"],
+    )
+    .checked(sonar),
+    Mod::new(
+        SOUND,
+        "capture",
+        "Recording",
+        "Recording, clips and screenshots",
+        icons::RECORD,
+        &["capture"],
+        &["capture"],
+    )
+    .checked(capture),
+    Mod::new(
+        WORK,
+        "agents",
+        "Coding agents",
+        "Sessions, approvals and tokens",
+        icons::SPARKLE,
+        &["agents", "lattice", "sessions"],
+        &["agents", "lattice"],
+    )
+    .services(&["agent-sessions"])
+    .checked(agents),
+    Mod::new(
+        WORK,
+        "quotas",
+        "Plan limits",
+        "How much of each plan is used",
+        icons::CLOCK,
+        &["quotas"],
+        &["quotas"],
+    )
+    .services(&["limits", "limit-sources"]),
+    Mod::new(
+        WORK,
+        "discord",
+        "Discord",
+        "Your call, voice settings and channels to join",
+        icons::MESSAGE,
+        &["discord", "discordlist"],
+        &["discord", "talk", "browse", "avatar"],
+    )
+    .checked(voice),
+    Mod::new(
+        WORK,
+        "docker",
+        "Docker",
+        "Containers by project, with start and stop",
+        icons::DOCKER,
+        &["docker", "dockerstats"],
+        &["docker"],
+    )
+    .checked(docker),
+    Mod::new(
+        WORK,
+        "github",
+        "GitHub",
+        "Reviews, pull requests, checks and notifications",
+        icons::PULL,
+        &["github"],
+        &["github"],
+    )
+    .checked(github),
+];
+
+fn weather(actions: &Actions) -> Health {
+    match actions.config().read(|settings| {
+        settings
+            .weather
+            .as_ref()
+            .map(|place| format!("Shows {}", place.name))
+    }) {
+        Some(shows) => Health::Ready(shows),
+        None => Health::Setup("No place chosen".to_owned()),
+    }
+}
+
+fn sonar(actions: &Actions) -> Health {
+    Health::of(actions.sonar.address().map(|_| "Connected".to_owned()))
+}
+
+fn capture(actions: &Actions) -> Health {
+    if shadowplay::installed() {
+        Health::of(
+            actions
+                .shadowplay
+                .status(Duration::from_secs(1))
+                .map(|_| "Connected to the NVIDIA app".to_owned()),
+        )
+    } else {
+        Health::Ready("Uses Xbox Game Bar".to_owned())
+    }
+}
+
+fn agents(_: &Actions) -> Health {
+    Health::Ready(
+        match (LATTICE.running(), BEACON.running()) {
+            (true, true) => "Lattice and Beacon are running",
+            (true, false) => "Lattice is running",
+            (false, true) => "Beacon is running",
+            (false, false) => "Ready",
+        }
+        .to_owned(),
+    )
+}
+
+fn voice(actions: &Actions) -> Health {
+    match discord::set_up() {
+        Some(true) => Health::of(actions.discord.check().map(|()| "Connected".to_owned())),
+        Some(false) => Health::Trouble("Sign in again, then press Authorize in Discord".to_owned()),
+        None => Health::Setup("Not set up".to_owned()),
+    }
+}
+
+fn docker(_: &Actions) -> Health {
+    if Path::new(r"\\.\pipe\docker_engine").exists() {
+        Health::Ready("Connected".to_owned())
+    } else {
+        Health::Trouble("Docker Desktop is not running".to_owned())
+    }
+}
+
+fn github(_: &Actions) -> Health {
+    match std::process::Command::new("gh")
+        .args(["auth", "status", "--active"])
+        .creation_flags(crate::actions::CREATE_NO_WINDOW)
+        .output()
+    {
+        Ok(done) if done.status.success() => Health::Ready("Connected".to_owned()),
+        Ok(_) => Health::Setup("Not signed in. Run gh auth login in a terminal".to_owned()),
+        Err(_) => Health::Setup("The GitHub command line tool is not installed".to_owned()),
+    }
+}
+
+pub fn usb_health(actions: &Actions) -> Health {
+    let known = usb::state(actions.config());
+    match (known["serial"].as_str(), known["status"].as_str()) {
+        (Some(""), _) => Health::Setup("No device chosen".to_owned()),
+        (_, Some(status @ ("" | "Connected over USB"))) => Health::Ready(status.to_owned()),
+        (_, status) => Health::Trouble(status.unwrap_or_default().to_owned()),
+    }
+}
+
+pub fn approvals_health(actions: &Actions) -> Health {
+    match approvals::window(actions.config().folder(), &json!({"do": "approvals.list"})) {
+        Ok(known) => match known["agents"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|agent| agent["on"] == true)
+            .count()
+        {
+            0 => Health::Setup("Not on for any agent".to_owned()),
+            1 => Health::Ready("On for 1 agent".to_owned()),
+            count => Health::Ready(format!("On for {count} agents")),
+        },
+        Err(why) => Health::Trouble(why),
+    }
+}
+
+pub struct Mods {
+    hub: Arc<Hub>,
+    config: Arc<Config>,
+    all: Vec<&'static Mod>,
+    switched: Vec<(&'static str, Switched)>,
+    checked: Mutex<HashMap<&'static str, Health>>,
+}
+
+impl Mods {
+    pub fn new(
+        hub: Arc<Hub>,
+        config: Arc<Config>,
+        more: Vec<&'static Mod>,
+        switched: Vec<(&'static str, Switched)>,
+    ) -> Self {
+        let mods = Self {
+            hub,
+            config,
+            all: BUILT_IN.iter().chain(more).collect(),
+            switched,
+            checked: Mutex::default(),
+        };
+        if mods.config.fresh
+            && let Err(error) = mods.config.update(|settings| {
+                for one in mods.all.iter().filter(|one| one.off_at_first) {
+                    settings.switch(one.id, false);
+                }
+            })
+        {
+            crate::log::write(&format!("The settings were not saved: {error}"));
+        }
+        mods.apply();
+        mods
+    }
+
+    fn off(&self) -> impl Iterator<Item = &'static Mod> + '_ {
+        self.all
+            .iter()
+            .copied()
+            .filter(|one| !self.config.allows(one.id))
+    }
+
+    fn apply(&self) {
+        self.hub.publish(
+            "off",
+            &json!({
+                "topics": self.off().flat_map(|one| one.topics).collect::<Vec<_>>(),
+                "actions": self.off().flat_map(|one| one.actions).collect::<Vec<_>>(),
+            }),
+        );
+        self.hub.turn_off(
+            self.off()
+                .flat_map(|one| one.topics)
+                .copied()
+                .collect::<HashSet<_>>(),
+        );
+    }
+
+    pub fn refuses(&self, action: &str) -> Option<String> {
+        let family = action.split('.').next().unwrap_or_default();
+        self.off()
+            .find(|one| {
+                one.actions
+                    .iter()
+                    .any(|held| *held == family || *held == action)
+            })
+            .map(|one| format!("{} is switched off in Slate on the PC", one.name))
+    }
+
+    pub fn owners(&self) -> HashMap<&'static str, &'static Mod> {
+        self.all
+            .iter()
+            .flat_map(|one| one.services.iter().map(move |service| (*service, *one)))
+            .collect()
+    }
+
+    #[cfg(test)]
+    pub fn all(&self) -> &[&'static Mod] {
+        &self.all
+    }
+
+    fn find(&self, id: &str) -> Result<&'static Mod, String> {
+        self.all
+            .iter()
+            .find(|one| one.id == id)
+            .copied()
+            .ok_or_else(|| format!("unknown mod {id}"))
+    }
+
+    fn health(&self, one: &Mod, services: &Services) -> (&'static str, String) {
+        if !self.config.allows(one.id) {
+            return ("off", "Off".to_owned());
+        }
+        let set_up = |id: &&str| !self.config.accounts(id).is_empty();
+        if one.needed > 0 && !one.services.iter().take(one.needed).any(set_up) {
+            return ("setup", "Not set up".to_owned());
+        }
+        if let Some(health) = self.checked.lock().unwrap().get(one.id) {
+            let (kind, words) = health.shown();
+            return (kind, words.to_owned());
+        }
+        match services.last(&self.config, one.services) {
+            Some(Ok(said)) => ("ready", said),
+            Some(Err(why)) => ("trouble", why),
+            None if one.services.iter().any(set_up) => ("ready", "Set up".to_owned()),
+            None => ("ready", "Ready".to_owned()),
+        }
+    }
+
+    pub fn state(&self, services: &Services) -> Value {
+        self.all
+            .iter()
+            .map(|one| {
+                let (kind, words) = self.health(one, services);
+                json!({
+                    "group": one.group,
+                    "id": one.id,
+                    "name": one.name,
+                    "about": one.about,
+                    "icon": one.icon,
+                    "topics": one.topics,
+                    "actions": one.actions,
+                    "services": one.services,
+                    "rules": routines::rule_values(one.topics),
+                    "on": self.config.allows(one.id),
+                    "state": kind,
+                    "words": words,
+                })
+            })
+            .collect()
+    }
+
+    pub fn check(&self, actions: &Actions, only: Option<&str>) -> Result<(), String> {
+        let asked = match only {
+            Some(id) => vec![self.find(id)?],
+            None => self.all.clone(),
+        };
+        for one in asked.into_iter().filter(|one| self.config.allows(one.id)) {
+            if only.is_some() {
+                actions.services.check_all(&self.config, one.services);
+            }
+            if let Some(check) = one.check {
+                let health = check(actions);
+                self.checked.lock().unwrap().insert(one.id, health);
+            }
+        }
+        Ok(())
+    }
+
+    pub fn forget(&self, service: &str) {
+        self.checked.lock().unwrap().retain(|id, _| {
+            self.find(id)
+                .is_ok_and(|one| !one.services.contains(&service))
+        });
+    }
+
+    pub fn turn(&self, id: &str, on: bool) -> Result<(), String> {
+        let one = self.find(id)?;
+        self.config
+            .update(|settings| settings.switch(one.id, on))
+            .map_err(|error| format!("The settings were not saved: {error}"))?;
+        self.apply();
+        self.checked.lock().unwrap().remove(one.id);
+        for (_, run) in self.switched.iter().filter(|(of, _)| *of == one.id) {
+            run(on);
+        }
+        Ok(())
+    }
+}

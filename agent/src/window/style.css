@@ -112,6 +112,7 @@ input[type="checkbox"].switch:disabled { opacity: 0.4; cursor: default; }
 .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--faint); }
 .dot.on { background: var(--positive); }
 .dot.bad { background: var(--danger); }
+.dot.warn { background: var(--warning); }
 
 main { min-width: 0; min-height: 0; overflow: auto; }
 main:focus { outline: none; }
@@ -130,6 +131,25 @@ main:focus { outline: none; }
 .row .entry { display: flex; gap: 8px; margin-top: 8px; }
 .hint { color: var(--muted); font-size: 13px; line-height: 18px; max-width: 64ch; }
 .empty { padding: 16px; color: var(--muted); font-size: 13px; }
+
+.find { display: flex; flex-direction: column; gap: 10px; }
+.chips button[aria-pressed="true"] { border-color: var(--ink); }
+.mod + .mod { border-top: 1px solid var(--outline); }
+.mod > .row { gap: 12px; padding: 0 16px 0 0; }
+.mod button.name { flex: 1; min-width: 0; justify-content: flex-start; gap: 14px; min-height: 60px; padding: 10px 0 10px 16px; border: 0; background: transparent; font-weight: 400; text-align: left; white-space: normal; outline-offset: -2px; }
+.mod button.name .glyph { color: var(--muted); }
+.mod button.name .words { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.mod button.name .words span { color: var(--muted); font-size: 13px; line-height: 18px; }
+.mod button.name:hover strong { text-decoration: underline; text-underline-offset: 3px; }
+.mod button.name strong { font-size: 15px; font-weight: 500; }
+.mod .state { display: flex; align-items: center; justify-content: flex-end; gap: 8px; max-width: 40%; color: var(--muted); font-size: 13px; line-height: 18px; text-align: right; }
+.mod .state > span:last-child { overflow-wrap: anywhere; }
+.mod .state.trouble { color: var(--danger); }
+.mod.open { background: var(--raised); }
+.mod .opened { display: flex; flex-direction: column; gap: 16px; padding: 4px 16px 18px; }
+.mod .opened .list { background: var(--background); }
+.mod .opened .editor { margin: 8px; }
+.mod .opened button:not(.strong):not(.danger):not(.quiet):not(.name) { border-color: var(--outline); }
 
 .code { font: 300 44px/1.1 "Segoe UI Variable Display", "Segoe UI", sans-serif; letter-spacing: 0.06em; }
 
@@ -243,6 +263,9 @@ svg.preview { width: 72px; height: 48px; flex: none; fill: var(--muted); }
   .rail button { justify-content: center; padding: 0; }
   .sheet { padding: 20px 16px; }
   .row { flex-wrap: wrap; }
+  .mod > .row { flex-wrap: nowrap; }
+  .mod button.name { flex-wrap: wrap; }
+  .mod .state { max-width: 100%; flex-basis: 100%; justify-content: flex-start; padding-left: 34px; text-align: left; }
 }
 
 @media (prefers-reduced-motion: reduce) {

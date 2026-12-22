@@ -538,6 +538,12 @@ impl Cameras {
             .ok_or_else(|| "That camera is no longer set up".to_owned())
     }
 
+    fn stop(&self) {
+        for (_, feed) in self.feeds.lock().unwrap().drain() {
+            *feed.wanted.lock().unwrap() -= KEEP;
+        }
+    }
+
     fn feed(&self, account: &Account, view: View, program: Option<PathBuf>) -> Arc<Feed> {
         let mut feeds = self.feeds.lock().unwrap();
         if let Some(feed) = feeds.get(&account.id)
@@ -668,11 +674,17 @@ pub fn register(registry: &mut Registry) {
             Some(list(&config))
         })
     });
-    let cameras = Cameras {
+    let cameras = Arc::new(Cameras {
         config: registry.config.clone(),
         feeds: Mutex::default(),
         movers: Mutex::default(),
-    };
+    });
+    let feeding = cameras.clone();
+    registry.switched("cameras", move |on| {
+        if !on {
+            feeding.stop();
+        }
+    });
     registry.family("camera", &[], move |message| cameras.act(message));
 }
 
@@ -770,5 +782,23 @@ mod tests {
             fetch(&address, &nobody).map(drop),
             Err("The camera refused the name or password".to_owned())
         );
+    }
+
+    #[test]
+    fn switching_cameras_off_lets_every_feed_end() {
+        let folder = env::temp_dir().join(format!("slate-camera-off-{}", std::process::id()));
+        let feed = Arc::new(Feed {
+            settings: BTreeMap::new(),
+            latest: Mutex::default(),
+            wanted: Mutex::new(Instant::now()),
+        });
+        let cameras = Cameras {
+            config: Arc::new(Config::at(folder).unwrap()),
+            feeds: Mutex::new([("door".to_owned(), feed.clone())].into()),
+            movers: Mutex::default(),
+        };
+        assert!(feed.wanted());
+        cameras.stop();
+        assert!(!feed.wanted() && cameras.feeds.lock().unwrap().is_empty());
     }
 }

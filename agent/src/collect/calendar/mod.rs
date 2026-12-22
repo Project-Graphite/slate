@@ -264,7 +264,7 @@ impl Book {
         let mut fired = load(&kept);
         let mut read: Option<(Instant, u64, Value)> = None;
         loop {
-            std::thread::sleep(Duration::from_secs(15));
+            self.config.pause("calendar", Duration::from_secs(15));
             let lead = self.prefs().lead;
             let connected =
                 self.strata().is_some() || self.config.account(feeds::SERVICE.id).is_some();
@@ -505,7 +505,8 @@ fn day_from_today(days: i64) -> String {
 }
 
 fn keep_connected(config: &Config) {
-    if config.account(SERVICE.id).is_some()
+    if !config.allows("calendar")
+        || config.account(SERVICE.id).is_some()
         || credentials::read_named(credentials::STRATA).is_none()
     {
         return;

@@ -61,6 +61,10 @@ fn client(account: &Account) -> String {
     format!("slate-{}", account.id)
 }
 
+pub fn abandon_sign_in() {
+    SIGNING_IN.store(false, Ordering::Relaxed);
+}
+
 fn sign_in(account: Account) -> Result<(), String> {
     if SIGNING_IN.swap(true, Ordering::Relaxed) {
         return Ok(());
@@ -84,7 +88,7 @@ fn sign_in(account: Account) -> Result<(), String> {
     let id = started.inspect_err(|_| SIGNING_IN.store(false, Ordering::Relaxed))?;
     in_background("plex sign in", move || {
         let until = Instant::now() + SIGN_IN;
-        while Instant::now() < until {
+        while Instant::now() < until && SIGNING_IN.load(Ordering::Relaxed) {
             thread::sleep(Duration::from_secs(2));
             let pin = agent()
                 .get(format!("{CLOUD}/pins/{id}"))

@@ -179,6 +179,10 @@ impl Sounds {
         }
     }
 
+    pub fn hush(&self) {
+        self.player.stop(|_, _| true);
+    }
+
     fn state(&self, title: Option<&Title>) -> Value {
         let playing = self.player.playing();
         let listed = |service: &str| {

@@ -71,6 +71,12 @@ impl Power {
         }
     }
 
+    pub fn drop_plan(&self) {
+        if self.planned.lock().unwrap().take().is_some() {
+            self.hub.publish("power", &json!({"what": null}));
+        }
+    }
+
     pub fn act(&self, message: &Value) -> Result<Value, String> {
         let mut planned = self.planned.lock().unwrap();
         match message["act"].as_str().unwrap_or_default() {

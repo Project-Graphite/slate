@@ -12,8 +12,9 @@ mod trello;
 pub mod when;
 mod workflows;
 
-use crate::features::{Feature, WORK, feature};
 use crate::hub::Hub;
+use crate::icons;
+use crate::mods::{Mod, WORK};
 use crate::registry::Registry;
 use serde_json::Value;
 use std::sync::Arc;
@@ -21,63 +22,84 @@ use std::time::Duration;
 
 const RARELY: Duration = Duration::from_secs(60);
 
-static FEATURES: [Feature; 7] = [
-    feature(
+static MODS: [Mod; 7] = [
+    Mod::new(
         WORK,
         "mail",
         mail::SERVICE.name,
         mail::SERVICE.about,
+        icons::SEND,
         &["mail"],
         &["mail", "mailtext"],
-    ),
-    feature(
+    )
+    .services(&["mail"])
+    .needing(1),
+    Mod::new(
         WORK,
         "slack",
         slack::SERVICE.name,
         slack::SERVICE.about,
+        icons::MESSAGE,
         &["slack"],
         &["slack"],
-    ),
-    feature(
+    )
+    .services(&["slack"])
+    .needing(1),
+    Mod::new(
         WORK,
         "trello",
         trello::SERVICE.name,
         trello::SERVICE.about,
+        icons::DASHBOARD,
         &["trello"],
         &["trello", "trellocard"],
-    ),
-    feature(
+    )
+    .services(&["trello"])
+    .needing(1),
+    Mod::new(
         WORK,
         "gitea",
         gitea::SERVICE.name,
         gitea::SERVICE.about,
+        icons::PULL,
         &["gitea"],
         &["gitea"],
-    ),
-    feature(
+    )
+    .services(&["gitea"])
+    .needing(1),
+    Mod::new(
         WORK,
         "stars",
         stars::SERVICE.name,
         stars::SERVICE.about,
+        icons::STAR,
         &["stars"],
         &[],
-    ),
-    feature(
+    )
+    .services(&["stars"])
+    .needing(1),
+    Mod::new(
         WORK,
         "steam",
         steam::SERVICE.name,
         steam::SERVICE.about,
+        icons::GAME,
         &["steam"],
         &["steam", "steammore"],
-    ),
-    feature(
+    )
+    .services(&["steam"])
+    .needing(1),
+    Mod::new(
         WORK,
         "workflows",
         workflows::SERVICE.name,
         workflows::SERVICE.about,
+        icons::REFRESH,
         &["workflows"],
         &["workflow"],
-    ),
+    )
+    .services(&["workflows"])
+    .needing(1),
 ];
 
 fn watched(
@@ -106,8 +128,8 @@ pub fn register(registry: &mut Registry) {
     ] {
         registry.service(service);
     }
-    for feature in &FEATURES {
-        registry.feature(feature);
+    for one in &MODS {
+        registry.integration(one);
     }
     feeds::start(config.clone());
 

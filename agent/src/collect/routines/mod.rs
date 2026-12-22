@@ -9,9 +9,11 @@ mod screentime;
 mod winservices;
 mod world;
 
+use crate::actions::Actions;
 use crate::collect::openwindows::{self, Spot};
 use crate::config::{Command, Config};
-use crate::features::{CONTROL, Feature, PC, feature};
+use crate::icons;
+use crate::mods::{CONTROL, Health, Mod, PC};
 use crate::registry::Registry;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -236,48 +238,72 @@ fn choices(config: &Config) -> Value {
     all.into()
 }
 
-static FEATURES: [Feature; 5] = [
-    feature(
+static MODS: [Mod; 5] = [
+    Mod::new(
         CONTROL,
         "rules",
         "Rules",
         "When this happens on the PC, do that",
+        icons::REFRESH,
         &["rules"],
         &["rules"],
     ),
-    feature(
+    Mod::new(
         CONTROL,
         "commands",
         "Your commands",
         "The programs and scripts listed under Commands",
+        icons::KEYBOARD,
         &["outputs"],
         &["command"],
-    ),
-    feature(
+    )
+    .checked(commands_health),
+    Mod::new(
         CONTROL,
         "jobs",
         "Jobs",
         "Builds, servers, Windows services and projects",
+        icons::FOLDER,
         &["jobs"],
         &["job", "winservice", "project"],
-    ),
-    feature(
+    )
+    .services(&["job", "project", "winservice"])
+    .needing(3),
+    Mod::new(
         CONTROL,
         "profiles",
         "Screens, layouts and desktops",
         "Window layouts, screen profiles, power plans and virtual desktops",
+        icons::MONITOR,
         &["profiles"],
         &["layout", "display", "powerplan", "desktop"],
     ),
-    feature(
+    Mod::new(
         PC,
         "screentime",
         "Computer time",
         "How long you used each app, once you switch it on",
+        icons::CLOCK,
         &["screentime"],
         &["screentime"],
     ),
 ];
+
+fn commands_health(actions: &Actions) -> Health {
+    match actions.config().read(|settings| settings.commands.len()) {
+        0 => Health::Setup("No commands yet".to_owned()),
+        1 => Health::Ready("1 command".to_owned()),
+        count => Health::Ready(format!("{count} commands")),
+    }
+}
+
+pub fn rule_values(topics: &[&str]) -> Vec<&'static str> {
+    rules::KINDS
+        .iter()
+        .filter(|kind| topics.contains(&kind.topic))
+        .map(|kind| kind.title)
+        .collect()
+}
 
 pub fn wake() {
     runner::wake();
@@ -285,9 +311,7 @@ pub fn wake() {
 }
 
 pub fn register(registry: &mut Registry) {
-    FEATURES
-        .iter()
-        .for_each(|feature| registry.feature(feature));
+    MODS.iter().for_each(|one| registry.integration(one));
     registry.service(&jobs::JOB);
     registry.service(&jobs::PROJECT);
     registry.service(&winservices::SERVICE);
@@ -332,7 +356,7 @@ pub fn register(registry: &mut Registry) {
                 Ok(json!({"profiles": profiles(&kept), "time": screentime::state(&kept)}))
             }
             "routine.run" if !kept.allows("commands") => {
-                Err("Your commands are turned off in Slate on the PC".to_owned())
+                Err("Your commands are switched off in Slate on the PC".to_owned())
             }
             "routine.run" => {
                 let name = message["name"].as_str().ok_or("routine.run needs name")?;

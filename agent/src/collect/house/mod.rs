@@ -5,8 +5,9 @@ mod mqtt;
 mod printers;
 mod web;
 
-use crate::features::{Feature, HOME, feature};
 use crate::hub::Hub;
+use crate::icons;
+use crate::mods::{HOME, Mod};
 use crate::registry::Registry;
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -77,37 +78,44 @@ pub fn mqtt_value(name: &str) -> Option<String> {
     HOUSE.get()?.2.value(name)
 }
 
-static FEATURES: [Feature; 3] = [
-    feature(
+static MODS: [Mod; 3] = [
+    Mod::new(
         HOME,
         "home",
         "Home Assistant",
         "Your devices, a dashboard and Assist",
+        icons::HOME,
         &["home"],
         &["ha"],
-    ),
-    feature(
+    )
+    .services(&["homeassistant"])
+    .needing(1),
+    Mod::new(
         HOME,
         "printers",
         "3D printers",
         "Klipper, Bambu Lab and OctoPrint printers",
+        icons::PRINTER,
         &["printers"],
         &["printer"],
-    ),
-    feature(
+    )
+    .services(&["printer"])
+    .needing(1),
+    Mod::new(
         HOME,
         "mqtt",
         "MQTT",
         "Values and switches from your broker",
+        icons::LINK,
         &["mqtt"],
         &["mqtt"],
-    ),
+    )
+    .services(&["mqtt", "mqttvalue", "mqttaction"])
+    .needing(1),
 ];
 
 pub fn register(registry: &mut Registry) {
-    FEATURES
-        .iter()
-        .for_each(|feature| registry.feature(feature));
+    MODS.iter().for_each(|one| registry.integration(one));
     let home = Arc::new(home::Home::new(registry.config.clone()));
     let broker = Arc::new(broker::Broker::new(registry.config.clone()));
     let printers = Arc::new(printers::Printers::new(registry.config.clone()));

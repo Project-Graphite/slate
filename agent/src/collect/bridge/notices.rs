@@ -1,8 +1,10 @@
 use super::codes;
+use crate::actions::Actions;
 use crate::apps;
 use crate::collect::audio::prepare;
 use crate::config::Config;
-use crate::features::{Feature, PC, feature};
+use crate::icons;
+use crate::mods::{Health, Mod, PC};
 use crate::registry::Registry;
 use crate::services::{Account, Ask, Field, Service};
 use serde_json::{Value, json};
@@ -239,18 +241,33 @@ fn act(config: &Config, message: &Value) -> Result<Value, String> {
     Ok(said.into())
 }
 
-static FEATURE: Feature = feature(
+fn health(actions: &Actions) -> Health {
+    if actions
+        .config()
+        .account(NOTICES.id)
+        .is_some_and(|account| account.on("on"))
+    {
+        Health::Ready("Shown on your devices".to_owned())
+    } else {
+        Health::Setup("Not set up".to_owned())
+    }
+}
+
+static MOD: Mod = Mod::new(
     PC,
     "notices",
     "PC notifications",
     "What the apps on this PC tell you, on the tablet",
+    icons::BELL,
     &["notices"],
     &["notices"],
-);
+)
+.services(&["notices"])
+.checked(health);
 
 pub fn register(registry: &mut Registry) {
     registry.service(&NOTICES);
-    registry.feature(&FEATURE);
+    registry.integration(&MOD);
     let config: Arc<Config> = registry.config.clone();
     registry.topic("notices", move |hub| {
         hub.collect("notices", Duration::from_secs(2), move || {

@@ -1,5 +1,7 @@
+use crate::actions::Actions;
 use crate::collect::audio;
 use crate::config::Config;
+use crate::mods::Health;
 use crate::registry::{Pipe, Registry};
 use crate::services::{Account, Ask, Field, Service};
 use serde_json::{Value, json};
@@ -27,7 +29,7 @@ const fn bytes_of(milliseconds: u32, channels: u16) -> usize {
 }
 
 pub static SERVICE: Service = Service {
-    id: "sound",
+    id: "tabletsound",
     name: "Tablet sound",
     about: "Hear this PC on a tablet, or use a tablet as a microphone",
     group: "Media",
@@ -99,10 +101,20 @@ fn check(account: &Account) -> Result<String, String> {
     Ok(format!("{listening} and {microphone}"))
 }
 
+pub fn health(actions: &Actions) -> Health {
+    let config = actions.config();
+    if may_listen(config) || !chosen(config, "into").is_empty() {
+        Health::Ready("Set up".to_owned())
+    } else {
+        Health::Setup("Neither direction is switched on".to_owned())
+    }
+}
+
 fn may_listen(config: &Config) -> bool {
-    config
-        .account(SERVICE.id)
-        .is_some_and(|account| account.on("listen"))
+    config.allows("tabletsound")
+        && config
+            .account(SERVICE.id)
+            .is_some_and(|account| account.on("listen"))
 }
 
 fn chosen(config: &Config, key: &str) -> String {
@@ -493,5 +505,28 @@ mod tests {
         let rest = waiting.take(most);
         assert_eq!(rest.len() % 2, 0);
         assert_eq!(waiting.sound.len(), 1);
+    }
+
+    #[test]
+    fn no_device_may_listen_while_tablet_sound_is_off() {
+        let folder = std::env::temp_dir().join(format!("slate-sound-off-{}", std::process::id()));
+        let config = Config::at(folder.clone()).unwrap();
+        config
+            .update(|settings| {
+                settings.services.insert(
+                    SERVICE.id.to_owned(),
+                    vec![crate::services::Entry {
+                        id: "off-test".to_owned(),
+                        values: [("listen".to_owned(), "yes".to_owned())].into(),
+                    }],
+                );
+            })
+            .unwrap();
+        assert!(may_listen(&config));
+        config
+            .update(|settings| settings.switch("tabletsound", false))
+            .unwrap();
+        assert!(!may_listen(&config));
+        std::fs::remove_dir_all(folder).unwrap();
     }
 }

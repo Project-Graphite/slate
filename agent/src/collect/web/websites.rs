@@ -13,7 +13,6 @@ use std::collections::HashMap;
 use std::io::{self, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::sync::{Arc, Mutex};
-use std::thread;
 use std::time::{Duration, Instant};
 
 const HOPS: usize = 3;
@@ -601,7 +600,7 @@ pub fn register(registry: &mut Registry, store: &Arc<Store>) {
             if watched {
                 hub.publish("websites", &sites.state());
             }
-            thread::sleep(Duration::from_secs(1));
+            sites.config.pause("websites", Duration::from_secs(1));
         }
     });
 }

@@ -1,9 +1,10 @@
 use super::store::Store;
-use crate::actions::family;
+use crate::actions::{Actions, family};
 use crate::config::Config;
 use crate::hub::Hub;
 use crate::identity::{Identity, tls_config};
 use crate::input::Held;
+use crate::mods::Health;
 use crate::registry::Registry;
 use crate::server::{Server, hex, is_local, random};
 use crate::services::{Account, Ask, Field, Service};
@@ -37,7 +38,7 @@ pub static SERVICE: Service = Service {
     name: "Webhooks",
     about: "Lets your own scripts send values and messages to the tablet",
     group: "Web",
-    help: "Off until switched on. Every request needs the token. Examples are under Scripts",
+    help: "Off until switched on. Every request needs the token. Examples are below",
     page: "",
     many: false,
     fields: &[
@@ -82,6 +83,19 @@ pub fn permitted(rules: &[&str], action: &str) -> bool {
             .filter(|start| start.ends_with('.'))
             .map_or(*rule == action, |start| action.starts_with(start))
     })
+}
+
+pub fn health(actions: &Actions) -> Health {
+    let listening = actions
+        .config()
+        .account(SERVICE.id)
+        .is_some_and(|account| account.on("on") || account.on("network"));
+    let trouble = TROUBLE.lock().unwrap().clone();
+    match (listening, trouble.is_empty()) {
+        (false, _) => Health::Setup("Not listening yet".to_owned()),
+        (true, true) => Health::Ready("Listening".to_owned()),
+        (true, false) => Health::Trouble(trouble),
+    }
 }
 
 fn port(account: &Account) -> Result<u16, String> {
@@ -540,7 +554,7 @@ pub fn register(registry: &mut Registry, store: &Arc<Store>) {
                 *TROUBLE.lock().unwrap() = trouble;
                 current = next;
             }
-            thread::sleep(Duration::from_secs(2));
+            shared.config.pause("webhooks", Duration::from_secs(2));
         }
     });
 }
@@ -689,5 +703,28 @@ mod tests {
         gate.wrong.extend([start; WRONG]);
         assert!(!gate.pass(start + Duration::from_secs(30)));
         assert!(gate.pass(start + Duration::from_secs(61)));
+    }
+
+    #[test]
+    fn nothing_listens_while_webhooks_are_off() {
+        let folder = std::env::temp_dir().join(format!("slate-hooks-off-{}", std::process::id()));
+        let config = Config::at(folder.clone()).unwrap();
+        config
+            .update(|settings| {
+                settings.services.insert(
+                    SERVICE.id.to_owned(),
+                    vec![crate::services::Entry {
+                        id: "off-test".to_owned(),
+                        values: [("on".to_owned(), "yes".to_owned())].into(),
+                    }],
+                );
+            })
+            .unwrap();
+        assert!(wanted(&config).is_some());
+        config
+            .update(|settings| settings.switch("webhooks", false))
+            .unwrap();
+        assert!(wanted(&config).is_none());
+        std::fs::remove_dir_all(folder).unwrap();
     }
 }

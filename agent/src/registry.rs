@@ -1,6 +1,6 @@
 use crate::config::Config;
-use crate::features::Feature;
 use crate::hub::Hub;
+use crate::mods::{Mod, Switched};
 use crate::services::{Service, Services};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -32,7 +32,8 @@ pub struct Registry {
     pub families: HashMap<&'static str, Family>,
     pub streams: HashMap<&'static str, Stream>,
     pub services: Services,
-    pub features: Vec<&'static Feature>,
+    pub mods: Vec<&'static Mod>,
+    pub switches: Vec<(&'static str, Switched)>,
 }
 
 impl Registry {
@@ -45,7 +46,8 @@ impl Registry {
             families: HashMap::new(),
             streams: HashMap::new(),
             services: Services::default(),
-            features: Vec::new(),
+            mods: Vec::new(),
+            switches: Vec::new(),
         }
     }
 
@@ -85,7 +87,11 @@ impl Registry {
         self.services.all.push(service);
     }
 
-    pub fn feature(&mut self, feature: &'static Feature) {
-        self.features.push(feature);
+    pub fn integration(&mut self, one: &'static Mod) {
+        self.mods.push(one);
+    }
+
+    pub fn switched(&mut self, id: &'static str, run: impl Fn(bool) + Send + Sync + 'static) {
+        self.switches.push((id, Box::new(run)));
     }
 }

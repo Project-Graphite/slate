@@ -289,7 +289,7 @@ impl Discord {
         self.live.lock().unwrap().status
     }
 
-    fn restart(&self) {
+    pub fn restart(&self) {
         self.changed.fetch_add(1, Ordering::SeqCst);
         let link = self.link.lock().unwrap().take();
         if let Some(link) = link {
@@ -302,9 +302,13 @@ impl Discord {
     pub fn run(&self) -> ! {
         let mut failures = 0u64;
         loop {
+            self.config.wait_allowed("discord");
             self.hub.wait_for("discord", Duration::MAX, |watched| {
                 watched || self.asked.load(Ordering::SeqCst) || self.peeked.load(Ordering::SeqCst)
             });
+            if !self.config.allows("discord") {
+                continue;
+            }
             self.peeked.store(false, Ordering::SeqCst);
             let version = self.changed.load(Ordering::SeqCst);
             let asked = self.asked.swap(false, Ordering::SeqCst);
@@ -1604,5 +1608,21 @@ mod tests {
         let id = saved().expect("Discord is set up").id;
         let answered = Rpc::connect(&pipes, &id).map(|_| ());
         assert_eq!(answered, Ok(()));
+    }
+
+    #[test]
+    fn discord_is_left_alone_while_off() {
+        let folder = std::env::temp_dir().join(format!("slate-discord-off-{}", std::process::id()));
+        let config = Arc::new(Config::at(folder).unwrap());
+        config
+            .update(|settings| settings.switch("discord", false))
+            .unwrap();
+        let hub = Arc::new(Hub::default());
+        hub.watch(1, &json!({"discord": 1000}));
+        let discord = Arc::new(Discord::new(hub.clone(), config));
+        let running = discord.clone();
+        std::thread::spawn(move || running.run());
+        std::thread::sleep(Duration::from_millis(400));
+        assert!(hub.last("discord").is_none());
     }
 }
