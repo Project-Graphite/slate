@@ -131,7 +131,7 @@ export function routines() {
           }),
           on(step, key, []),
         ];
-      if (step.kind === "message") return [text(key, "Message, {detail} says why", step, "text"), on(step, key, [])];
+      if (step.kind === "message") return [text(key, "Message, {detail} says why", step, "text"), select(`${key} level`, "How loud", step.level ?? "", [["quiet", "Quiet"], ["", "Normal"], ["urgent", "Urgent"]], (level) => (step.level = level)), on(step, key, [])];
       if (step.kind === "notify") return text(key, "Message, {detail} says why", step, "text");
       if (step.kind === "sound") return on(step, key, [["pc", "This PC"]]);
       if (step.kind === "dim" || step.kind === "key") return on(step, key, []);
