@@ -1,5 +1,7 @@
 package com.projectgraphite.slate.widgets
 
+import com.projectgraphite.slate.board.Traffic
+import com.projectgraphite.slate.ui.LocalUnits
 import com.projectgraphite.slate.board.STAT_MORE
 import com.projectgraphite.slate.board.STAT_LOOK
 import com.projectgraphite.slate.board.STAT_LIMIT
@@ -75,7 +77,7 @@ import kotlin.math.roundToInt
 
 data class Shown(val value: String, val unit: String, val level: Double, val top: Double?, val detail: String = "", val second: Double? = null, val corner: String = "")
 
-fun Stats.shown(reading: Reading): Shown? = when (reading) {
+fun Stats.shown(reading: Reading, network: Traffic = Traffic.BYTES): Shown? = when (reading) {
     Reading.CPU -> cpu?.let { Shown("${it.roundToInt()}", "%", it, 100.0, clock(cpuMhz), corner = heat(cpuTemp)) }
     Reading.CPU_TEMP -> cpuTemp?.let { Shown("$it", "°C", it.toDouble(), 100.0) }
     Reading.CPU_POWER -> cpuWatts?.let { Shown("$it", "W", it.toDouble(), null) }
@@ -89,8 +91,8 @@ fun Stats.shown(reading: Reading): Shown? = when (reading) {
         val busy = all.maxOf(Disk::busy)
         Shown("${busy.roundToInt()}", "%", busy, 100.0, traffic(all.sumOf(Disk::read), all.sumOf(Disk::write)))
     }
-    Reading.NETWORK -> down?.let { speed(it).copy(detail = "Up ${speed(up ?: 0).text}", second = up?.toDouble()) }
-    Reading.UP -> up?.let(::speed)
+    Reading.NETWORK -> down?.let { speed(it, network = network).copy(detail = "Up ${speed(up ?: 0, network = network).text}", second = up?.toDouble()) }
+    Reading.UP -> up?.let { speed(it, network = network) }
     Reading.UPTIME -> Shown(if (uptime < 1_440) "${uptime / 60}:${"%02d".format(Locale.ROOT, uptime % 60)}" else "${uptime / 1_440}", if (uptime < 1_440) "h" else "days", uptime.toDouble(), null)
 }
 
@@ -106,10 +108,13 @@ private fun heat(degrees: Int?) = degrees?.let { "$it°C" }.orEmpty()
 
 private fun share(used: Double?, total: Double?) = if (used == null || total == null) null else Shown("%.1f".format(Locale.ROOT, used), "GB", used, total, "${total.roundToInt()} GB total")
 
-fun speed(bytes: Long, scale: Long = bytes): Shown {
-    val (divisor, unit) = if (scale < 1_000_000) 1e3 to "KB/s" else 1e6 to "MB/s"
-    val value = bytes / divisor
-    return Shown(if (value < 10 && unit == "MB/s") "%.1f".format(Locale.ROOT, value) else "${value.roundToInt()}", unit, bytes.toDouble(), null)
+fun speed(bytes: Long, scale: Long = bytes, network: Traffic = Traffic.BYTES): Shown {
+    val bits = network == Traffic.BITS
+    val each = if (bits) 8 else 1
+    val large = scale * each >= 1_000_000
+    val value = bytes * each / if (large) 1e6 else 1e3
+    val unit = if (bits) if (large) "Mbps" else "kbps" else if (large) "MB/s" else "KB/s"
+    return Shown(if (value < 10 && large) "%.1f".format(Locale.ROOT, value) else "${value.roundToInt()}", unit, bytes.toDouble(), null)
 }
 
 val Shown.text get() = "$value $unit"
@@ -121,13 +126,14 @@ fun StatWidget(tile: Tile) {
     val palette = LocalPalette.current
     val stats by LocalSlate.current.link.topics.stats.value.collectAsStateWithLifecycle()
     val readings = listOf(tile.reading) + STAT_MORE.mapNotNull { option -> Reading.entries.firstOrNull { it.name == tile[option] } }
-    val shown = stats?.shown(tile.reading)
+    val network = LocalUnits.current.network
+    val shown = stats?.shown(tile.reading, network)
     val limit = tile[STAT_LIMIT].toInt()
     val tint = { reading: Shown? -> if (reading != null && reading.over(limit)) palette.danger else palette.accent }
     Card(title = if (readings.size > 1) "Readings" else tile.reading.title, detail = ReadingSheet(tile.reading, tile[graphSpan]), corner = { if (readings.size == 1 && !shown?.corner.isNullOrEmpty()) Line(shown.corner, style = Type.label) }) {
         if (readings.size > 1) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
             readings.forEach { reading ->
-                val each = stats?.shown(reading)
+                val each = stats?.shown(reading, network)
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
                         Line(reading.title, Modifier.weight(1f).alignByBaseline(), Type.small, palette.muted)
@@ -165,8 +171,9 @@ private fun Shown.over(limit: Int) = limit > 0 && top != null && share * 100 >= 
 @Composable
 private fun Sparkline(reading: Reading, color: Color, modifier: Modifier) {
     val history by LocalSlate.current.history.collectAsStateWithLifecycle()
+    val network = LocalUnits.current.network
     Canvas(modifier) {
-        val points = history.mapNotNull { sample -> sample.stats.shown(reading)?.let { sample.at to it } }
+        val points = history.mapNotNull { sample -> sample.stats.shown(reading, network)?.let { sample.at to it } }
         val top = points.lastOrNull()?.second?.top ?: points.maxOfOrNull { it.second.level }?.coerceAtLeast(1.0) ?: return@Canvas
         val now = SystemClock.elapsedRealtime()
         val line = Path()
@@ -183,7 +190,8 @@ private fun Sparkline(reading: Reading, color: Color, modifier: Modifier) {
 fun GraphWidget(tile: Tile) {
     val palette = LocalPalette.current
     val history by LocalSlate.current.history.collectAsStateWithLifecycle()
-    val points = history.mapNotNull { sample -> sample.stats.shown(tile.reading)?.let { sample.at to it } }
+    val network = LocalUnits.current.network
+    val points = history.mapNotNull { sample -> sample.stats.shown(tile.reading, network)?.let { sample.at to it } }
     val latest = points.lastOrNull()?.second
     val top = latest?.top ?: (points.maxOfOrNull { (_, shown) -> maxOf(shown.level, shown.second ?: 0.0) }?.times(1.15)?.coerceAtLeast(tile.reading.graphFloor) ?: 1.0)
     Card(detail = ReadingSheet(tile.reading, tile[graphSpan])) {
@@ -223,7 +231,7 @@ fun GraphWidget(tile: Tile) {
             )
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                 Line("3 min ago", style = Type.small, color = palette.muted)
-                Line("Top ${if (tile.reading == Reading.NETWORK || tile.reading == Reading.UP) speed(top.toLong()).text else "${top.roundToInt()} ${latest?.unit.orEmpty()}"}", style = Type.small, color = palette.muted)
+                Line("Top ${if (tile.reading == Reading.NETWORK || tile.reading == Reading.UP) speed(top.toLong(), network = network).text else "${top.roundToInt()} ${latest?.unit.orEmpty()}"}", style = Type.small, color = palette.muted)
                 Line("Now", style = Type.small, color = palette.muted)
             }
         }

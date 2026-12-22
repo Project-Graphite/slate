@@ -110,6 +110,7 @@ val settings = listOf(
     choice(UNITS, "degrees", "Temperature", Degrees.entries, { it.title }, { it.units.degrees }) { copy(units = units.copy(degrees = it)) },
     choice(UNITS, "wind", "Wind", Wind.entries, { it.title }, { it.units.wind }) { copy(units = units.copy(wind = it)) },
     choice(UNITS, "rain", "Rain and volume", Rain.entries, { it.title }, { it.units.rain }) { copy(units = units.copy(rain = it)) },
+    choice(UNITS, "network", "Network speed", Traffic.entries, { it.title }, { it.units.network }) { copy(units = units.copy(network = it)) },
     choice(UNITS, "pressure", "Pressure", Pressure.entries, { it.title }, { it.units.pressure }) { copy(units = units.copy(pressure = it)) },
     toggle(REST, "aod", "When nobody touches it, show", "Always-on display", "The page, dimmed", { it.aod }) { copy(aod = it) },
     number(REST, "dimAfter", "After", listOf(1 to "1 min", 5 to "5 min", 15 to "15 min", 0 to "Never"), { it.dimAfter }) { copy(dimAfter = it) },

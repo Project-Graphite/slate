@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
+import com.projectgraphite.slate.board.Traffic
 import com.projectgraphite.slate.board.Reading
 import com.projectgraphite.slate.link.ActionFailed
 import com.projectgraphite.slate.link.PcProcess
@@ -64,8 +65,8 @@ private fun bytes(count: Long) = when {
     else -> "%.1f GB".format(Locale.ROOT, count / 1e9)
 }
 
-private fun amount(reading: Reading, value: Double) = when (reading) {
-    Reading.NETWORK, Reading.UP -> speed(value.toLong()).text
+private fun amount(reading: Reading, value: Double, network: Traffic) = when (reading) {
+    Reading.NETWORK, Reading.UP -> speed(value.toLong(), network = network).text
     Reading.RAM, Reading.VRAM -> "%.1f GB".format(Locale.ROOT, value)
     Reading.CPU_TEMP, Reading.GPU_TEMP -> "${value.roundToInt()} °C"
     Reading.CPU_POWER, Reading.GPU_POWER -> "${value.roundToInt()} W"
@@ -124,8 +125,9 @@ class ReadingSheet(private val reading: Reading, private val start: String = "3"
         val palette = LocalPalette.current
         val trend by LocalSlate.current.trend.collectAsStateWithLifecycle()
         val window = minutes * 60_000L
+        val network = LocalUnits.current.network
         val now = SystemClock.elapsedRealtime()
-        val points = trend.filter { now - it.at <= window }.mapNotNull { sample -> sample.stats.shown(reading)?.let { sample.at to it } }
+        val points = trend.filter { now - it.at <= window }.mapNotNull { sample -> sample.stats.shown(reading, network)?.let { sample.at to it } }
         if (points.isEmpty()) return Line(if (trend.isEmpty()) "Waiting for the PC" else "The PC does not give this reading", color = palette.muted)
         val values = points.map { it.second.level }
         val top = points.last().second.top ?: (values.max() * 1.15).coerceAtLeast(reading.graphFloor)
@@ -144,9 +146,9 @@ class ReadingSheet(private val reading: Reading, private val start: String = "3"
                 drawPath(line, palette.ink, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
             },
         )
-        Fact("Lowest", amount(reading, values.min()))
-        Fact("Average", amount(reading, values.average()))
-        Fact("Highest", amount(reading, values.max()))
+        Fact("Lowest", amount(reading, values.min(), network))
+        Fact("Average", amount(reading, values.average(), network))
+        Fact("Highest", amount(reading, values.max(), network))
         if (now - points.first().first < window - 10_000) {
             Line("Kept since ${span(now - points.first().first)} ago, while readings are on screen", style = Type.small, color = palette.muted)
         }
@@ -274,11 +276,12 @@ class ReadingSheet(private val reading: Reading, private val start: String = "3"
         val adapters by LocalSlate.current.link.topics.adapters.value.collectAsStateWithLifecycle()
         val processes by LocalSlate.current.link.topics.processes.value.collectAsStateWithLifecycle()
         val known = adapters ?: return
+        val units = LocalUnits.current
         known.adapters.forEach { adapter ->
             Heading(adapter.name)
             Line(adapter.device, style = Type.small, color = LocalPalette.current.muted)
             Fact("Link", if (adapter.up) "${adapter.link} Mbps" else "Not connected")
-            if (adapter.down != null) Fact("Now", "Down ${speed(adapter.down).text}, up ${speed(adapter.sent ?: 0).text}")
+            if (adapter.down != null) Fact("Now", "Down ${speed(adapter.down, network = units.network).text}, up ${speed(adapter.sent ?: 0, network = units.network).text}")
             if (adapter.todayDown != null) Fact("Today", "Down ${bytes(adapter.todayDown)}, up ${bytes(adapter.todayUp ?: 0)}")
         }
         Heading("Programs with open connections")
