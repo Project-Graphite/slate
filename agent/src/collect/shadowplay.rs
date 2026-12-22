@@ -12,21 +12,24 @@ use windows::core::{HSTRING, PCWSTR, w};
 const KEY: PCWSTR = w!(r"Software\NVIDIA Corporation\Global\ShadowPlay\NVSPCAPS");
 const ACCEPT: &str = "application/json, text/event-stream";
 const PATIENCE: Duration = Duration::from_secs(6);
+static SESSION: Mutex<Option<(String, String)>> = Mutex::new(None);
 
 pub struct ShadowPlay {
     agent: Agent,
-    session: Mutex<Option<(String, String)>>,
     since: Mutex<Option<u64>>,
 }
 
 impl ShadowPlay {
     pub fn new() -> Self {
+        Self::waiting(Duration::from_secs(4))
+    }
+
+    pub fn waiting(patience: Duration) -> Self {
         Self {
             agent: Agent::config_builder()
-                .timeout_global(Some(Duration::from_secs(4)))
+                .timeout_global(Some(patience))
                 .build()
                 .into(),
-            session: Mutex::new(None),
             since: Mutex::new(None),
         }
     }
@@ -57,7 +60,7 @@ impl ShadowPlay {
     }
 
     fn connect(&self) -> Result<(String, String), String> {
-        let mut session = self.session.lock().unwrap();
+        let mut session = SESSION.lock().unwrap();
         if let Some(session) = &*session {
             return Ok(session.clone());
         }
@@ -86,7 +89,7 @@ impl ShadowPlay {
         Ok(session.insert((url, id)).clone())
     }
 
-    fn call(&self, tool: &str, arguments: Value) -> Result<Value, String> {
+    pub fn call(&self, tool: &str, arguments: Value) -> Result<Value, String> {
         let (url, id) = self.connect()?;
         let (_, reply) = self
             .post(
@@ -94,18 +97,24 @@ impl ShadowPlay {
                 Some(&id),
                 &json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": tool, "arguments": arguments}}),
             )
-            .inspect_err(|_| *self.session.lock().unwrap() = None)?;
+            .inspect_err(|_| self.forget())?;
         let result = &reply["result"];
         if result.is_object() && result["isError"] != true {
             return Ok(result["structuredContent"].clone());
         }
-        *self.session.lock().unwrap() = None;
+        self.forget();
         Err(result
             .pointer("/content/0/text")
             .or_else(|| reply.pointer("/error/message"))
             .and_then(Value::as_str)
             .unwrap_or("The NVIDIA app refused")
             .to_owned())
+    }
+
+    fn forget(&self) {
+        if let Some((url, id)) = SESSION.lock().unwrap().take() {
+            let _ = self.agent.delete(url).header("Mcp-Session-Id", id).call();
+        }
     }
 
     fn status(&self) -> Result<Value, String> {

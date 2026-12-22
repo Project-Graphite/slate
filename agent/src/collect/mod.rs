@@ -94,6 +94,8 @@ pub fn start(hub: &Arc<Hub>, config: &Arc<Config>, actions: &Arc<Actions>) {
     spawn("capture", Box::new(move |hub| shadowplay.run(&hub)));
     let windows = actions.windows.clone();
     spawn("windows", Box::new(move |hub| windows.run(&hub)));
+    let stats = actions.docker.clone();
+    spawn("dockerstats", Box::new(move |hub| stats.run_stats(&hub)));
     let docker = actions.docker.clone();
     spawn("docker", Box::new(move |hub| docker.run(&hub)));
     let github = actions.github.clone();
