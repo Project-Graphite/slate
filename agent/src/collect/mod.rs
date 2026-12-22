@@ -4,6 +4,7 @@ pub mod batteries;
 pub mod calendar;
 pub mod lattice;
 pub mod media;
+pub mod policy;
 pub mod processes;
 pub mod quotas;
 pub mod shadowplay;
