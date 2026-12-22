@@ -41,6 +41,8 @@ import com.projectgraphite.slate.link.wire
 import kotlinx.serialization.json.decodeFromJsonElement
 import com.projectgraphite.slate.widgets.Ready
 import com.projectgraphite.slate.widgets.choices
+import com.projectgraphite.slate.widgets.playlistKeys
+import com.projectgraphite.slate.widgets.soundChoices
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -99,6 +101,8 @@ fun DeskShare(desk: Desk, board: Board, page: String, goTo: (String) -> Unit) {
         }
     }
 
+    val more = soundChoices() + playlistKeys() + rooms
+
     fun screen(): DeskScreen {
         val width = window.decorView.width.toFloat()
         val height = window.decorView.height.toFloat()
@@ -117,11 +121,11 @@ fun DeskShare(desk: Desk, board: Board, page: String, goTo: (String) -> Unit) {
 
     fun message(current: Board, extra: Map<String, JsonPrimitive> = emptyMap(), showing: String = shown) = buildJsonObject {
         put("t", "desk")
-        put("desk", deskDocument(current, showing, desk.undoes(current), screen(), rooms))
+        put("desk", deskDocument(current, showing, desk.undoes(current), screen(), more))
         extra.forEach(::put)
     }
 
-    LaunchedEffect(board, page, desk.grid, rooms) {
+    LaunchedEffect(board, page, desk.grid, more.map(Ready::label)) {
         delay(100)
         link.send(message(board))
     }
