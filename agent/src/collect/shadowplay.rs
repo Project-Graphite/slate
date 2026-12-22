@@ -11,8 +11,8 @@ use windows::core::{HSTRING, PCWSTR, w};
 
 const KEY: PCWSTR = w!(r"Software\NVIDIA Corporation\Global\ShadowPlay\NVSPCAPS");
 const PATIENCE: Duration = Duration::from_secs(6);
-const PACE: Duration = Duration::from_secs(20);
-const BUSY: &str = "The NVIDIA app takes only a few requests a minute";
+pub const PACE: Duration = Duration::from_secs(20);
+pub const BUSY: &str = "The NVIDIA app takes only a few requests a minute";
 
 pub struct ShadowPlay {
     agent: Agent,
@@ -46,9 +46,13 @@ impl Film {
 
 impl ShadowPlay {
     pub fn new() -> Self {
+        Self::waiting(Duration::from_secs(4))
+    }
+
+    pub fn waiting(patience: Duration) -> Self {
         Self {
             agent: Agent::config_builder()
-                .timeout_global(Some(Duration::from_secs(4)))
+                .timeout_global(Some(patience))
                 .build()
                 .into(),
             since: Mutex::new(None),
@@ -57,7 +61,7 @@ impl ShadowPlay {
         }
     }
 
-    fn call(&self, tool: &str, arguments: Value) -> Result<Value, String> {
+    pub fn call(&self, tool: &str, arguments: Value) -> Result<Value, String> {
         let file = PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default())
             .join(r"NVIDIA Corporation\NVIDIA app\McpServer\server.json");
         let url = fs::read(file)

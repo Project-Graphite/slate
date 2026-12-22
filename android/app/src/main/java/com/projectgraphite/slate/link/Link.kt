@@ -146,10 +146,10 @@ class Link(context: Context, private val scope: CoroutineScope) {
         waiting[id] = answer
         try {
             open.send(buildJsonObject {
-                put("t", "do")
-                put("id", id)
-                put("act", action)
                 build()
+                put("t", "do")
+                put("ask", id)
+                put("act", action)
             })
             return withTimeoutOrNull(15_000) { answer.await() } ?: throw ActionFailed("The PC did not answer")
         } finally {
@@ -315,7 +315,7 @@ class Link(context: Context, private val scope: CoroutineScope) {
             "share" -> asked.value = message["on"]?.jsonPrimitive?.booleanOrNull == true
             "edit" -> changes.tryEmit(message)
             "done" -> {
-                val answer = message["id"]?.jsonPrimitive?.longOrNull?.let(waiting::get) ?: return
+                val answer = message["ask"]?.jsonPrimitive?.longOrNull?.let(waiting::get) ?: return
                 if (message["ok"]?.jsonPrimitive?.booleanOrNull == true) answer.complete(message["v"] ?: JsonNull)
                 else answer.completeExceptionally(ActionFailed(message["error"]?.jsonPrimitive?.contentOrNull ?: "The PC refused"))
             }

@@ -52,6 +52,14 @@ The window is a Microsoft Edge app window on a page that Slate serves to this PC
 | Agenda, Month | Events and tasks from Google Calendar and Strata, in one list. Add, move, edit and delete events, answer invitations, tick off and reschedule Strata tasks, and get a reminder before an event |
 | Trackpad, Typing | The tablet as the PC's touchpad and keyboard |
 | Power | Sleep, restart, shut down or sign out, now or later |
+| Open windows | Every window with its app and screen: bring to front, minimise, maximise, close, snap, move to another screen and keep on top |
+| Docker | Containers by compose project with health, CPU, memory and ports: start, stop, restart, pause, last log lines. Never deletes |
+| GitHub | Review requests, your pull requests with checks, issues, notifications and workflow runs, through the signed-in `gh` CLI. Re-run, approve and merge with a hold |
+| Monitors | Brightness, contrast, input and power of each screen that answers DDC/CI |
+| Network | Connection, ping history and loss, your own targets, and waking devices by MAC address |
+| Microphone and camera | Which app is listening or watching, mute, and bring it to front |
+| Clipboard | The PC's copied text or picture, copy from the tablet, and saved snippets. What password managers copy is never shown |
+| Games | Installed Steam games and the NVIDIA app's library with covers, search and launch, and what is running |
 | Weather | Current weather, sunrise, sunset and rain, with hours, days, air quality and saved places behind it |
 | Clock, World clock, Timer, Note | Kept on the tablet. World clock compares hours across cities |
 
@@ -161,6 +169,8 @@ When an action fails, `slate.log` in the settings folder keeps the reason too.
 - The connection is TLS 1.3 or 1.2 to a certificate the tablet pins when it pairs. The code on both screens proves nobody is in between.
 - The PC answers only paired tablets on the local network. It keeps a hash of each tablet's token, and seals its own key with Windows data protection. The tablet seals its token with the Android Keystore.
 - A paired tablet can move the mouse, type, press keys, open installed apps and web links, and start a coding agent in a folder that Lattice knows. That is as much as someone sitting at the PC can do, so pair only tablets you trust and forget the ones you no longer use.
+- It can also read the clipboard, close windows, stop containers, and approve and merge pull requests as you.
+- Snippets are kept in `config.json` as plain text. Games without a local cover are looked up by name on the Steam store.
 
 ## Development
 

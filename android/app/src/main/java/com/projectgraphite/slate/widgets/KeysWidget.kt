@@ -85,7 +85,7 @@ fun KeyButton(key: DeckKey, named: Boolean, colour: Boolean, icon: Dp, modifier:
     val own = key.label != ready?.label
     val careful = ready?.careful == true
     val run = rememberPress { ready?.sheet?.let(sheets::open) ?: slate.run(face.tap ?: key.action, goTo) }
-    val hold = rememberPress { slate.run(if (careful) face.tap ?: key.action else ready?.held ?: key.action, goTo) }
+    val hold = rememberPress { slate.run((if (careful) null else ready?.held) ?: face.tap ?: key.action, goTo) }
     val label = if (own) key.label else face.label ?: key.label
     var down by remember { mutableStateOf(false) }
     val lit = face.on || down

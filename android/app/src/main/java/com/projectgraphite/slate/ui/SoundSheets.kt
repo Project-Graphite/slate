@@ -44,7 +44,7 @@ private fun onOff(on: Boolean) = if (on) "On" else "Off"
 @Composable
 private fun VolumeRow(volume: Int, muted: Boolean, name: String, onMute: () -> Unit, onVolume: (Int) -> Unit) =
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        Slide(volume, muted, name, Modifier.weight(1f), onVolume)
+        Slide(volume, muted, name, Modifier.weight(1f), onChange = onVolume)
         Line("$volume", Modifier.width(36.dp), Type.strong)
         GlyphButton("volumeMute", if (muted) "Unmute $name" else "Mute $name", active = muted, onClick = onMute)
     }

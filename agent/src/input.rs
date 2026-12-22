@@ -117,7 +117,7 @@ pub fn gather(message: &mut Value, waiting: &mut VecDeque<Value>) {
     }
     while waiting
         .front()
-        .is_some_and(|next| next["act"] == message["act"] && next["id"].is_null())
+        .is_some_and(|next| next["act"] == message["act"] && next["ask"].is_null())
     {
         let Some(next) = waiting.pop_front() else {
             return;

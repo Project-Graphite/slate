@@ -1,5 +1,6 @@
 package com.projectgraphite.slate.board
 
+import com.projectgraphite.slate.link.Topic
 import com.projectgraphite.slate.link.Topics
 import com.projectgraphite.slate.tools.Tools
 import com.projectgraphite.slate.widgets.readyFor
@@ -21,6 +22,14 @@ private val Topics.byKind
         Kind.AGENTS to listOf(agents, lattice),
         Kind.LIMITS to listOf(plans, lattice),
         Kind.TOKENS to listOf(lattice),
+        Kind.WINDOWS to listOf(openWindows),
+        Kind.DOCKER to listOf(docker),
+        Kind.GITHUB to listOf(github),
+        Kind.MONITORS to listOf(monitors),
+        Kind.NETWORK to listOf(network),
+        Kind.PRIVACY to listOf(privacy),
+        Kind.CLIPBOARD to listOf(clipboard),
+        Kind.GAMES to listOf(games),
         Kind.DISCORD to listOf(discord, discordLists),
         Kind.STARTUP to listOf(startup),
         Kind.MACHINE to listOf(machine),
@@ -43,6 +52,9 @@ fun Topics.plan(tiles: List<Tile>, slow: Boolean, opened: List<String> = emptyLi
             calendar.key -> 300_000
             batteries.key, drives.key, plans.key -> if (slow) 180_000 else 60_000
             processes.key -> if (slow) 5_000 else 2_000
+            github.key -> 60_000
+            monitors.key, network.key, games.key -> if (slow) 30_000 else 5_000
+            docker.key, dockerStats.key, privacy.key -> if (slow) 10_000 else 2_000
             startup.key, machine.key -> 60_000
             else -> if (slow) 3_000 else 1_000
         }

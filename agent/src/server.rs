@@ -23,7 +23,7 @@ const STRANGERS: usize = 8;
 const GREETING: Duration = Duration::from_secs(10);
 const SILENCE: Duration = Duration::from_secs(50);
 const HELD_PATIENCE: Duration = Duration::from_secs(3);
-const LINE_LIMIT: usize = 64 * 1024;
+const LINE_LIMIT: usize = 128 * 1024;
 const SHARED_LINE_LIMIT: usize = 1024 * 1024;
 
 pub struct Server {
@@ -300,7 +300,7 @@ impl Server {
                 } else {
                     server.actions.run(&message, &mut held)
                 };
-                if message["id"].is_null() {
+                if message["ask"].is_null() {
                     if let Err(error) = done
                         && error != failed
                     {
@@ -327,7 +327,7 @@ impl Server {
                         json!({"t": "done", "ok": false, "error": error})
                     }
                 };
-                reply["id"] = message["id"].clone();
+                reply["ask"] = message["ask"].clone();
                 let _ = out.send(format!("{reply}\n").into());
             }
             held.release();

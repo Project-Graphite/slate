@@ -12,7 +12,14 @@ import java.util.concurrent.ConcurrentHashMap
 object Icons {
     private val drawn = ConcurrentHashMap<String, ImageVector>()
     private val paths = mapOf(
+        "micOff" to "M9 9v2a3 3 0 0 0 5 2.2M15 10V6a3 3 0 0 0-5.7-1.3M6 11a6 6 0 0 0 9.5 4.9M18 11a6 6 0 0 1-.4 2.2M12 17v4M9 21h6M4 4l16 16",
+        "pull" to "M6 3.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM6 15.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM18 15.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM6 8.5v7M18 15.5V9a3 3 0 0 0-3-3h-3M14 3.5 11.5 6 14 8.5",
         "home" to "M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z",
+        "docker" to "M3 12.5h18c0 4-3.5 6.5-9 6.5s-9-2.5-9-6.5zM5.5 9.5h3v3h-3zM10.5 9.5h3v3h-3zM15.5 9.5h3v3h-3zM10.5 5h3v3h-3z",
+        "windows" to "M4 9h11v11H4zM4 12.5h11M9 9V4h11v11h-5",
+        "maximise" to "M5 5h14a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM4 9h16",
+        "snapLeft" to "M4 5h16v14H4zM12 5v14M6.5 9h3M6.5 12h3",
+        "snapRight" to "M4 5h16v14H4zM12 5v14M14.5 9h3M14.5 12h3",
         "clock" to "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 7.5V12l3 2",
         "note" to "M6 4h12a1 1 0 0 1 1 1v9l-5 6H6a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM14 20v-6h5",
         "mixer" to "M6 4v6M6 14v6M12 4v2M12 10v10M18 4v9M18 17v3M4 12h4M10 8h4M16 15h4",

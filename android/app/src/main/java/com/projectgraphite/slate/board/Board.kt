@@ -48,6 +48,14 @@ enum class Kind(
     TRACKPAD("Trackpad", "Move, click and scroll on the PC", 6, 5, 3, 3, listOf(PAD_SPEED, PAD_SCROLL, PAD_TAPS)),
     TYPING("Typing", "Type on the PC, with numbers and media keys", 4, 3, 2, 2),
     POWER("Power", "Sleep, restart or shut down the PC, now or later", 4, 3, 2, 2),
+    WINDOWS("Open windows", "What is open on the PC, and where", 5, 6, 3, 2, listOf(WINDOW_TAP, MINIMISED_WINDOWS, WINDOW_SCREEN)),
+    DOCKER("Docker", "Containers by project, with start and stop", 5, 5, 3, 2, listOf(DOCKER_STOPPED, DOCKER_PORTS)),
+    GITHUB("GitHub", "Reviews, pull requests, checks and notifications", 5, 6, 3, 2, listOf(GITHUB_LIST, GITHUB_COUNTS)),
+    MONITORS("Monitors", "Brightness, contrast and input of each screen", 4, 4, 2, 2, listOf(MONITOR_SLIDERS, MONITOR_CONTRAST)),
+    NETWORK("Network", "Connection, ping and wake a device", 4, 4, 2, 2, listOf(NETWORK_GRAPHS, NETWORK_WAKE)),
+    PRIVACY("Microphone and camera", "Which app is listening or watching", 3, 3, 2, 1, listOf(PRIVACY_NAMES)),
+    CLIPBOARD("Clipboard", "What the PC copied, and saved snippets", 4, 4, 2, 2, listOf(COPIED, SNIPPETS)),
+    GAMES("Games", "Your Steam and NVIDIA games, ready to launch", 6, 5, 3, 2, listOf(GAME_ORDER, GAME_SOURCE, GAME_TITLES)),
 }
 
 @Serializable
@@ -174,6 +182,7 @@ data class Preferences(
     val aodBatteries: Boolean = true,
     val aodSize: Int = 100,
     val kiosk: Boolean = false,
+    val quietApps: List<String> = emptyList(),
 )
 
 @Serializable

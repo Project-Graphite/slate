@@ -4,7 +4,7 @@ use std::sync::mpsc::Sender;
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
-pub const TOPICS: [&str; 29] = [
+pub const TOPICS: [&str; 38] = [
     "pc",
     "stats",
     "processes",
@@ -21,6 +21,15 @@ pub const TOPICS: [&str; 29] = [
     "calendar",
     "drives",
     "capture",
+    "windows",
+    "docker",
+    "dockerstats",
+    "github",
+    "monitors",
+    "network",
+    "privacy",
+    "clipboard",
+    "games",
     "discord",
     "discordlist",
     "cores",

@@ -25,6 +25,18 @@ pub struct Command {
     pub args: Vec<String>,
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Wake {
+    pub name: String,
+    pub mac: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Snippet {
+    pub name: String,
+    pub text: String,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Room {
     pub id: String,
@@ -41,6 +53,9 @@ pub struct Settings {
     pub places: Vec<Place>,
     pub commands: BTreeMap<String, Command>,
     pub quiet: bool,
+    pub targets: Option<Vec<String>>,
+    pub wake: Vec<Wake>,
+    pub snippets: Vec<Snippet>,
     pub discord_favourites: Vec<Room>,
     pub discord_recent: Vec<Room>,
 }
