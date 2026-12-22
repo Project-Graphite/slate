@@ -198,7 +198,7 @@ class DiscordSheet(private val pictured: Boolean, private val colour: Boolean) :
             TextButton("Chat of this channel", Modifier.fillMaxWidth(), "message") { sheets.open(ChatSheet(call.id, call.name)) }
             TextButton("Leave the call", Modifier.fillMaxWidth(), "callEnd") { slate.act("discord.leave") }
             if (state.canShare) TextButton(if (state.sharing) "Stop sharing" else "Share a screen", Modifier.fillMaxWidth(), "screen", strong = state.sharing) {
-                if (state.sharing) slate.act("discord.share") { put("value", false) } else sheets.open(ShareSheet())
+                slate.shareScreen(state)
             }
         }
         Rooms("Favourites", state.favourites, state.favourites)
@@ -305,12 +305,17 @@ class ChatSheet(private val channel: String, name: String) : Sheet(name, wide = 
     }
 }
 
+fun Slate.shareScreen(state: Discord) = if (state.sharing) act("discord.share") { put("value", false) } else sheets.open(ShareSheet())
+
 class ShareSheet : Sheet("Share a screen") {
     @Composable
     override fun ColumnScope.Content() {
         val slate = LocalSlate.current
         val sheets = LocalSheets.current
+        val state = discordState()
         val windows by produceState<List<SharedWindow>?>(null) { value = slate.fetch("browse.windows") }
+        if (state?.canShare == false) return Text("Discord has not allowed screen sharing. Disconnect Discord on the PC and connect it again.", color = LocalPalette.current.muted, style = Type.body)
+        if (state?.call == null) Text("Join a voice channel to share", color = LocalPalette.current.muted, style = Type.body)
         val share = { pid: Long? ->
             slate.act("discord.share") {
                 put("value", true)
@@ -318,9 +323,11 @@ class ShareSheet : Sheet("Share a screen") {
             }
             sheets.back()
         }
-        TextButton("Choose on the PC", Modifier.fillMaxWidth(), "monitor", strong = true) { share(null) }
-        Heading("Open apps")
+        Heading("An open app")
         windows?.forEach { Choice(it.name, false, Modifier.fillMaxWidth()) { share(it.pid) } }
+        Heading("A whole screen")
+        Text("Discord lets Slate share an app, but not a screen. This opens Discord's own list on the PC. While a game runs, Discord shares the game instead of asking.", color = LocalPalette.current.muted, style = Type.body)
+        TextButton("Choose on the PC", Modifier.fillMaxWidth(), "monitor") { share(null) }
     }
 }
 

@@ -51,11 +51,14 @@ import com.projectgraphite.slate.ui.Line
 import com.projectgraphite.slate.ui.LocalSheets
 import com.projectgraphite.slate.ui.PersonRow
 import com.projectgraphite.slate.ui.PersonSheet
+import com.projectgraphite.slate.ui.ShareSheet
+import com.projectgraphite.slate.ui.Sheet
 import com.projectgraphite.slate.ui.TalkButton
 import com.projectgraphite.slate.ui.Type
 import com.projectgraphite.slate.ui.discordState
 import com.projectgraphite.slate.ui.join
 import com.projectgraphite.slate.ui.openChat
+import com.projectgraphite.slate.ui.shareScreen
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -101,8 +104,8 @@ fun Modifier.holdToTalk(begin: KeyAction.Do = TALK, end: KeyAction.Do = does("ta
     }
 }
 
-private fun discordKey(label: String, icon: String, action: KeyAction, face: (Discord) -> Face?) =
-    Ready("Discord", label, icon, action, topics = { listOf(discord) }) {
+private fun discordKey(label: String, icon: String, action: KeyAction, sheet: Sheet? = null, face: (Discord) -> Face?) =
+    Ready("Discord", label, icon, action, sheet = sheet, topics = { listOf(discord) }) {
         discordState()?.let { if (it.ready) face(it) else Face(note = "Not connected") }
     }
 
@@ -111,7 +114,9 @@ val discordKeys = listOf(
     discordKey("Deafen in Discord", "headphones", does("discord.deafen")) { if (it.deaf) Face(on = true, icon = "headphonesOff", note = "Deafened") else null },
     discordKey("Push to talk", "mic", TALK) { if (it.talking) Face(on = true, note = "Talking") else Face(note = "Hold") },
     discordKey("Leave the call", "callEnd", does("discord.leave")) { state -> state.call?.let { Face(note = it.name) } },
-    discordKey("Share a screen", "screen", does("discord.share")) { if (it.sharing) Face(on = true, label = "Stop sharing", note = "Sharing") else null },
+    discordKey("Share a screen", "screen", does("discord.share"), ShareSheet()) {
+        if (it.sharing) Face(on = true, label = "Stop sharing", note = "Sharing", tap = does("discord.share", "value" to JsonPrimitive(false))) else null
+    },
     discordKey("Discord input mode", "keyboard", does("discord.mode")) { Face(note = if (it.mode == "PUSH_TO_TALK") "Push to talk" else "Voice activity") },
     discordKey("Discord noise suppression", "bolt", does("discord.toggle", "what" to JsonPrimitive("noise_suppression"))) {
         val on = it.toggles["noise_suppression"] == true
@@ -150,7 +155,7 @@ private fun Controls(state: Discord, talk: Boolean) {
             GlyphButton(if (state.deaf) "headphonesOff" else "headphones", if (state.deaf) "Undeafen" else "Deafen", active = state.deaf) { slate.act("discord.deafen") }
             if (state.call != null) GlyphButton("callEnd", "Leave the call") { slate.act("discord.leave") }
             if (state.call != null && state.canShare && room > 3) {
-                GlyphButton("screen", if (state.sharing) "Stop sharing" else "Share a screen", active = state.sharing) { slate.act("discord.share") }
+                GlyphButton("screen", if (state.sharing) "Stop sharing" else "Share a screen", active = state.sharing) { slate.shareScreen(state) }
             }
         }
     }

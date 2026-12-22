@@ -38,6 +38,7 @@ const TOGGLES: [(&str, &str); 5] = [
 const TICK: Duration = Duration::from_millis(500);
 const HELD: Duration = Duration::from_secs(3);
 const CONFIRM: Duration = Duration::from_secs(4);
+const GAME_SHARED: Duration = Duration::from_secs(2);
 const LINGER: Duration = Duration::from_secs(10 * 60);
 const RECENT: usize = 5;
 const NOTIFICATIONS: usize = 20;
@@ -1034,6 +1035,11 @@ impl Discord {
             program.map_or_else(|| json!({}), |pid| json!({"pid": pid})),
         )?;
         if on && program.is_none() {
+            if until(GAME_SHARED, || {
+                self.live.lock().unwrap().sharing == Some(true)
+            }) {
+                return Ok("Discord shared the game that is running".into());
+            }
             apps::execute("discord://-/")?;
             return Ok("Choose what to share on the PC".into());
         }
