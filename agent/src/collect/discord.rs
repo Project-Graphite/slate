@@ -224,6 +224,7 @@ pub struct Discord {
     asked: AtomicBool,
     kept: AtomicBool,
     changed: AtomicU64,
+    talking: Mutex<()>,
     pictures: Mutex<HashMap<String, String>>,
 }
 
@@ -240,6 +241,7 @@ impl Discord {
             asked: AtomicBool::new(false),
             kept: AtomicBool::new(false),
             changed: AtomicU64::new(0),
+            talking: Mutex::new(()),
             pictures: Mutex::default(),
         }
     }
@@ -272,7 +274,9 @@ impl Discord {
 
     fn restart(&self) {
         self.changed.fetch_add(1, Ordering::SeqCst);
-        if let Some(link) = self.link.lock().unwrap().take() {
+        let link = self.link.lock().unwrap().take();
+        if let Some(link) = link {
+            self.let_go(&link);
             link.close();
         }
         self.hub.poke("discord");
@@ -281,7 +285,7 @@ impl Discord {
     pub fn run(&self) -> ! {
         let mut failures = 0u64;
         loop {
-            self.hub.wait_for("discord", |watched| {
+            self.hub.wait_for("discord", Duration::MAX, |watched| {
                 watched || self.asked.load(Ordering::SeqCst)
             });
             let version = self.changed.load(Ordering::SeqCst);
@@ -313,7 +317,7 @@ impl Discord {
             match done {
                 Ok(()) => {
                     failures = 0;
-                    self.update(|live| live.status = "connecting");
+                    self.update(|live| live.status = "asleep");
                 }
                 Err(failure) => {
                     let after = saved().map(|app| login::step(&app, false));
@@ -331,7 +335,12 @@ impl Discord {
                         live.problem = Some(problem);
                     });
                     failures = (failures + 1).min(6);
-                    self.hub.rest("discord", Duration::from_secs(5 * failures));
+                    self.hub
+                        .wait_for("discord", Duration::from_secs(5 * failures), |watched| {
+                            !watched
+                                || self.asked.load(Ordering::SeqCst)
+                                || self.changed.load(Ordering::SeqCst) != version
+                        });
                 }
             }
         }
@@ -346,7 +355,7 @@ impl Discord {
                 live.problem = None;
             }
         });
-        self.hub.wait_for("discord", |_| {
+        self.hub.wait_for("discord", Duration::MAX, |_| {
             self.changed.load(Ordering::SeqCst) != version || self.asked.load(Ordering::SeqCst)
         });
     }
@@ -363,12 +372,17 @@ impl Discord {
         let (rpc, events) = Rpc::connect(&pipes, &app.id)?;
         let rpc = Arc::new(rpc);
         *self.link.lock().unwrap() = Some(rpc.clone());
+        if self.changed.load(Ordering::SeqCst) != version {
+            self.link.lock().unwrap().take();
+            return Ok(());
+        }
         let mut next = app.clone();
         let signed = next.log_in(&rpc, asked, &login::exchange);
         if next != app && self.changed.load(Ordering::SeqCst) == version {
             store(&next);
         }
         let done = signed.and_then(|signed| self.follow(&rpc, &events, &signed, asked, version));
+        self.let_go(&rpc);
         rpc.close();
         self.link.lock().unwrap().take();
         self.kept.store(false, Ordering::SeqCst);
@@ -438,10 +452,8 @@ impl Discord {
             if !watched && held.is_none() && !self.kept.load(Ordering::SeqCst) {
                 return Ok(());
             }
-            if held.is_some_and(|until| until < Instant::now())
-                && let Err(error) = self.release(rpc, None)
-            {
-                crate::log::write(&format!("discord: {error}"));
+            if held.is_some_and(|until| until < Instant::now()) {
+                self.let_go_if_expired(rpc);
             }
             let wanted = call.filter(|_| watched);
             if wanted != followed {
@@ -560,7 +572,7 @@ impl Discord {
             !self.asked.load(Ordering::SeqCst) && self.status() != "connecting"
         });
         match self.status() {
-            "ready" => Ok("Discord is connected".to_owned()),
+            "ready" | "asleep" => Ok("Discord is connected".to_owned()),
             "connecting" => Ok("Press Authorize in Discord on the PC".to_owned()),
             _ => Err(self
                 .live
@@ -573,6 +585,7 @@ impl Discord {
     }
 
     pub fn disconnect(&self) -> Result<String, String> {
+        self.changed.fetch_add(1, Ordering::SeqCst);
         if saved().is_some() {
             credentials::delete(credentials::DISCORD).map_err(|error| error.message())?;
         }
@@ -589,7 +602,9 @@ impl Discord {
     }
 
     fn rpc(&self) -> Result<Arc<Rpc>, String> {
-        until(CONFIRM, || self.status() != "connecting");
+        until(CONFIRM, || {
+            !matches!(self.status(), "connecting" | "asleep")
+        });
         let link = self.link.lock().unwrap().clone();
         link.filter(|_| self.status() == "ready")
             .ok_or_else(|| "Discord is not connected".to_owned())
@@ -603,20 +618,47 @@ impl Discord {
     }
 
     fn release(&self, rpc: &Rpc, client: Option<u64>) -> Result<bool, String> {
-        let previous = {
-            let mut live = self.live.lock().unwrap();
-            match &live.held {
-                Some(held) if client.is_none_or(|client| client == held.client) => {
-                    live.held.take().map(|held| held.previous)
-                }
-                _ => None,
-            }
-        };
-        let Some(previous) = previous else {
+        let Some(previous) = self
+            .live
+            .lock()
+            .unwrap()
+            .held
+            .as_ref()
+            .filter(|held| client.is_none_or(|client| client == held.client))
+            .map(|held| held.previous.clone())
+        else {
             return Ok(false);
         };
-        self.set_voice(rpc, previous)?;
+        let now = self.set_voice(rpc, previous.clone())?;
+        if now["mute"] != previous["mute"] || now["mode"]["type"] != previous["mode"]["type"] {
+            return Err("Discord did not put your mic back".to_owned());
+        }
+        self.update(|live| live.held = None);
         Ok(true)
+    }
+
+    fn let_go(&self, rpc: &Rpc) {
+        let _one = self.talking.lock().unwrap();
+        if let Err(error) = self.release(rpc, None) {
+            crate::log::write(&format!("discord: {error}"));
+        }
+    }
+
+    fn let_go_if_expired(&self, rpc: &Rpc) {
+        let _one = self.talking.lock().unwrap();
+        let expired = self
+            .live
+            .lock()
+            .unwrap()
+            .held
+            .as_ref()
+            .is_some_and(|held| held.until < Instant::now());
+        if expired && let Err(error) = self.release(rpc, None) {
+            crate::log::write(&format!("discord: {error}"));
+            if let Some(held) = &mut self.live.lock().unwrap().held {
+                held.until = Instant::now() + HELD;
+            }
+        }
     }
 
     fn talk(&self, message: &Value) -> Result<Value, String> {
@@ -624,7 +666,8 @@ impl Discord {
         match message["act"].as_str().unwrap_or_default() {
             "talk.start" => {
                 let rpc = self.rpc()?;
-                let previous = {
+                let _one = self.talking.lock().unwrap();
+                {
                     let mut live = self.live.lock().unwrap();
                     if let Some(held) = live.held.as_mut().filter(|held| held.client == client) {
                         held.until = Instant::now() + HELD;
@@ -643,10 +686,9 @@ impl Discord {
                     live.held = Some(Held {
                         client,
                         until: Instant::now() + HELD,
-                        previous: previous.clone(),
+                        previous,
                     });
-                    previous
-                };
+                }
                 let opened = self.set_voice(
                     &rpc,
                     json!({"mute": false, "mode": {"type": "VOICE_ACTIVITY"}}),
@@ -654,8 +696,7 @@ impl Discord {
                 match opened {
                     Ok(voice) if voice["mute"] == false => Ok("Your mic is open".into()),
                     opened => {
-                        self.live.lock().unwrap().held = None;
-                        self.set_voice(&rpc, previous)?;
+                        self.release(&rpc, Some(client))?;
                         Err(opened
                             .err()
                             .unwrap_or_else(|| "Discord kept you muted".to_owned()))
@@ -666,7 +707,9 @@ impl Discord {
                 if self.live.lock().unwrap().held.is_none() {
                     return Ok(Value::Null);
                 }
-                let released = self.release(&*self.rpc()?, Some(client))?;
+                let rpc = self.rpc()?;
+                let _one = self.talking.lock().unwrap();
+                let released = self.release(&rpc, Some(client))?;
                 Ok(if released && stop == "talk.stop" {
                     "Your mic is back to how it was".into()
                 } else {

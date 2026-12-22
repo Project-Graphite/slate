@@ -154,11 +154,15 @@ impl Hub {
         }
     }
 
-    pub fn wait_for(&self, topic: &str, ready: impl Fn(bool) -> bool) {
-        let mut state = self.state.lock().unwrap();
-        while !ready(state.interval(topic).is_some()) {
-            state = self.changed.wait(state).unwrap();
-        }
+    pub fn wait_for(&self, topic: &str, patience: Duration, ready: impl Fn(bool) -> bool) {
+        let state = self.state.lock().unwrap();
+        drop(
+            self.changed
+                .wait_timeout_while(state, patience, |state| {
+                    !ready(state.interval(topic).is_some())
+                })
+                .unwrap(),
+        );
     }
 
     pub fn poke(&self, topic: &'static str) {

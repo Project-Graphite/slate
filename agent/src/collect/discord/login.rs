@@ -124,23 +124,16 @@ impl Saved {
             Err(Failure::Refused(why)) if why.contains("invalid_scope") => ask(BASE.to_vec()),
             granted => granted,
         };
-        let tokens = granted.and_then(|granted| {
-            exchange(&[
-                ("grant_type", "authorization_code"),
-                ("code", granted["code"].as_str().ok_or(Failure::Silent)?),
-                ("redirect_uri", "http://127.0.0.1"),
-                ("client_id", &self.id),
-                ("client_secret", &self.secret),
-            ])
-        });
-        match tokens {
-            Ok(tokens) => self.take(&tokens)?,
-            Err(Failure::Gone) => return Err(Failure::Gone),
-            Err(failure) => {
-                self.refused = true;
-                return Err(failure);
-            }
-        }
+        let granted = granted.inspect_err(|failure| self.refused = *failure != Failure::Gone)?;
+        let tokens = exchange(&[
+            ("grant_type", "authorization_code"),
+            ("code", granted["code"].as_str().ok_or(Failure::Silent)?),
+            ("redirect_uri", "http://127.0.0.1"),
+            ("client_id", &self.id),
+            ("client_secret", &self.secret),
+        ])
+        .inspect_err(|failure| self.refused = matches!(failure, Failure::Refused(_)))?;
+        self.take(&tokens)?;
         self.authenticate(rpc)
     }
 
@@ -280,6 +273,15 @@ mod tests {
         assert_eq!(step(&revoked, false), Step::NeedsLogin);
         assert!(!revoked.refused);
         assert_eq!(asked_for_consent(&heard), 0);
+    }
+
+    #[test]
+    fn a_token_service_that_does_not_answer_is_not_a_refusal() {
+        let (rpc, _) = discord(approves);
+        let mut saved = app(None);
+        let silent = |_: &[(&str, &str)]| Err(Failure::Silent);
+        assert_eq!(saved.log_in(&rpc, true, &silent), Err(Failure::Silent));
+        assert!(!saved.refused);
     }
 
     #[test]

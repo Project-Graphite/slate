@@ -7,7 +7,7 @@ use std::os::windows::io::AsRawHandle;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, channel, sync_channel};
 use std::sync::{Arc, Mutex};
-use std::thread;
+use std::thread::{self, JoinHandle};
 use std::time::Duration;
 use windows::Win32::Foundation::{CloseHandle, ERROR_IO_PENDING, HANDLE};
 use windows::Win32::Storage::FileSystem::{FILE_FLAG_OVERLAPPED, ReadFile, WriteFile};
@@ -139,6 +139,7 @@ impl Line {
 
 pub struct Rpc {
     line: Arc<Line>,
+    reader: Mutex<Option<JoinHandle<()>>>,
     next: AtomicU64,
 }
 
@@ -164,11 +165,13 @@ impl Rpc {
             .map_err(|_| Failure::Gone)?;
         let (events, heard) = channel();
         let reading = line.clone();
-        thread::Builder::new()
+        let reader = thread::Builder::new()
             .name("discord-pipe".to_owned())
             .stack_size(512 * 1024)
             .spawn(move || {
-                while let Ok((op, body)) = read_frame(&mut &reading.pipe) {
+                while reading.waiting.lock().unwrap().is_some()
+                    && let Ok((op, body)) = read_frame(&mut &reading.pipe)
+                {
                     match op {
                         FRAME => {
                             let asked = body["nonce"].as_str().and_then(|nonce| {
@@ -196,6 +199,7 @@ impl Rpc {
             .expect("the Discord pipe thread starts");
         let rpc = Self {
             line,
+            reader: Mutex::new(Some(reader)),
             next: AtomicU64::new(1),
         };
         match heard.recv_timeout(PATIENCE) {
@@ -254,8 +258,13 @@ impl Rpc {
 
     pub fn close(&self) {
         self.line.waiting.lock().unwrap().take();
-        unsafe {
-            let _ = CancelIoEx(self.line.pipe.handle(), None);
+        if let Some(reader) = self.reader.lock().unwrap().take() {
+            while !reader.is_finished() {
+                unsafe {
+                    let _ = CancelIoEx(self.line.pipe.handle(), None);
+                }
+                thread::sleep(Duration::from_millis(1));
+            }
         }
     }
 }
