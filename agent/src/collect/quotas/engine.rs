@@ -310,7 +310,7 @@ mod tests {
 
 #[cfg(test)]
 pub mod fake {
-    use std::io::{BufRead, BufReader, Write};
+    use std::io::{BufRead, BufReader, Read, Write};
     use std::net::TcpListener;
 
     pub fn serve(replies: Vec<(u16, &'static str, String)>) -> String {
@@ -322,6 +322,17 @@ pub mod fake {
                 let mut reader = BufReader::new(stream.try_clone().unwrap());
                 let mut line = String::new();
                 while reader.read_line(&mut line).unwrap() > 0 && !line.ends_with("\r\n\r\n") {}
+                let length = line
+                    .lines()
+                    .find_map(|line| {
+                        line.to_ascii_lowercase()
+                            .strip_prefix("content-length:")?
+                            .trim()
+                            .parse::<usize>()
+                            .ok()
+                    })
+                    .unwrap_or_default();
+                reader.read_exact(&mut vec![0; length]).unwrap();
                 write!(
                     stream,
                     "HTTP/1.1 {status} X\r\n{headers}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
