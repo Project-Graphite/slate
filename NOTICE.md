@@ -4,11 +4,11 @@
 
 Slate replaces [PhoneBox](https://github.com/ersinkoc/phonebox) by Ersin KOÇ and is built on its ideas. Most of Slate's features follow PhoneBox's, and these parts are adapted from its code:
 
-- **Devices:** Razer, Corsair, Sonix and Bluetooth batteries, Corsair device names, MSI Afterburner's shared memory, login codes in notifications, battery care, and the subnet check of Wake-on-LAN.
+- **Devices:** Razer, Corsair, Sonix and Bluetooth batteries, Corsair device names, MSI Afterburner's shared memory, login codes in notifications, battery care, pairing over wireless debugging, and the subnet check of Wake-on-LAN.
 - **Agents:** where each coding agent keeps its sessions and how their state is read, plan limits, the approval hooks, llama-swap and Hermes.
 - **People and work:** Discord, mail, Slack, Trello, Gitea, GitHub stars and workflows, and Steam friends.
 - **Home:** Home Assistant and Assist, MQTT, and Klipper, Bambu Lab and OctoPrint printers.
-- **Sound and media:** lyrics matching, spectrum bars, OBS sign-in, lowering music while you talk, sound profiles, radio, Plex queues, Jellyfin, photo folders, camera streams and the microphone buffer.
+- **Sound and media:** lyrics matching, spectrum bars, OBS sign-in, lowering music while you talk, sound profiles, radio, the sleep timer, Plex queues, Jellyfin, photo folders, camera streams and the microphone buffer.
 - **Web:** stocks, stock forums, feeds, website checks, pushed values and exchange rates.
 - **Time and control:** prayer times, the word clock, time gone, breathing, quotes, Pomodoro and focus history, the pet's moods, stacks, the rule engine, command values and jobs.
 - **Look:** the tones, ideas for templates and appearance, and the translations.
