@@ -47,11 +47,20 @@ class Topics {
     val power = Topic("power", PowerPlan.serializer())
     val front = Topic("front", Front.serializer())
 
-    private val all = listOf(pc, stats, drives, processes, media, art, sound, peaks, sonar, batteries, agents, lattice, plans, weather, calendar, capture, power, front).associateBy { it.key }
+    val cores = Topic("cores", Cores.serializer())
+    val graphics = Topic("graphics", Graphics.serializer())
+    val memory = Topic("memory", Memory.serializer())
+    val adapters = Topic("adapters", Adapters.serializer())
+    val health = Topic("health", Health.serializer())
+    val startup = Topic("startup", ListSerializer(StartupApp.serializer()))
+    val machine = Topic("machine", Machine.serializer())
+
+
+    private val all = listOf(cores, graphics, memory, adapters, health, startup, machine, pc, stats, drives, processes, media, art, sound, peaks, sonar, batteries, agents, lattice, plans, weather, calendar, capture, power, front).associateBy { it.key }
 
     internal fun accept(key: String, element: JsonElement) {
         all[key]?.accept(element)
     }
 
-    internal fun clear() = listOf(stats, processes, media, art, sound, peaks, sonar, agents, lattice, capture, power, front).forEach { it.clear() }
+    internal fun clear() = listOf(cores, graphics, memory, adapters, stats, processes, media, art, sound, peaks, sonar, agents, lattice, capture, power, front).forEach { it.clear() }
 }

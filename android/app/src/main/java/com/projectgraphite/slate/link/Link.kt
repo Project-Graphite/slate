@@ -81,6 +81,8 @@ class Link(context: Context, private val scope: CoroutineScope) {
     @Volatile private var session: Session? = null
     @Volatile private var clockSkew = 0L
     @Volatile private var watched: Map<String, Int> = emptyMap()
+    private var shown: Map<String, Int> = emptyMap()
+    private val held = mutableMapOf<Any, Map<String, Int>>()
 
     private val networkBack = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
@@ -105,6 +107,17 @@ class Link(context: Context, private val scope: CoroutineScope) {
     }
 
     fun watch(topics: Map<String, Int>) {
+        shown = topics
+        ask()
+    }
+
+    fun hold(holder: Any, topics: Map<String, Int>?) {
+        if (topics == null) held.remove(holder) else held[holder] = topics
+        ask()
+    }
+
+    private fun ask() {
+        val topics = held.values.fold(shown) { all, more -> all + more.mapValues { (key, every) -> minOf(every, all[key] ?: every) } }
         if (topics == watched) return
         watched = topics
         session?.watch(topics)

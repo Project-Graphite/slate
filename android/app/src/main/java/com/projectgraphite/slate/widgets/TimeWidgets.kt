@@ -1,15 +1,19 @@
 package com.projectgraphite.slate.widgets
 
+import com.projectgraphite.slate.board.get
 import android.text.format.DateFormat
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -24,6 +28,9 @@ import com.projectgraphite.slate.board.DATE
 import com.projectgraphite.slate.board.SECONDS
 import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.board.shows
+import com.projectgraphite.slate.board.weekNumbers
+import com.projectgraphite.slate.ui.LocalSheets
+import com.projectgraphite.slate.ui.MonthSheet
 import com.projectgraphite.slate.ui.Card
 import com.projectgraphite.slate.ui.Figure
 import com.projectgraphite.slate.ui.Hint
@@ -90,16 +97,19 @@ fun offsetText(here: ZonedDateTime, there: ZonedDateTime): String {
 }
 
 @Composable
-fun CalendarWidget() {
+fun CalendarWidget(tile: Tile) {
     val palette = LocalPalette.current
     val today = Instant.ofEpochMilli(rememberTick(60_000)).atZone(ZoneId.systemDefault()).toLocalDate()
     val weeks = WeekFields.of(Locale.getDefault())
     val first = today.withDayOfMonth(1).with(weeks.dayOfWeek(), 1)
     val events = rememberAgenda()
     val busy = remember(events, first) { (0L..41L).map(first::plusDays).filter { day -> events.any { it.covers(day) } }.toSet() }
-    Card(title = DateTimeFormatter.ofPattern("MMMM yyyy").format(today)) {
+    val numbered = tile[weekNumbers] == "on"
+    val sheets = LocalSheets.current
+    Card(title = DateTimeFormatter.ofPattern("MMMM yyyy").format(today), detail = MonthSheet(numbered = numbered)) {
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth()) {
+                if (numbered) Box(Modifier.width(24.dp))
                 (0L..6L).forEach { day ->
                     Box(Modifier.weight(1f), Alignment.Center) {
                         Line(first.plusDays(day).dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.getDefault()), style = Type.small, color = palette.muted)
@@ -108,7 +118,8 @@ fun CalendarWidget() {
             }
             generateSequence(first) { it.plusWeeks(1) }.takeWhile { it <= today.with(java.time.temporal.TemporalAdjusters.lastDayOfMonth()) }.forEach { week ->
                 Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                    (0L..6L).forEach { day -> week.plusDays(day).let { Day(it, today, it in busy, Modifier.weight(1f)) } }
+                    if (numbered) Line("${week.get(weeks.weekOfWeekBasedYear())}", Modifier.width(24.dp), Type.small, palette.faint)
+                    (0L..6L).forEach { day -> week.plusDays(day).let { Day(it, today, it in busy, Modifier.weight(1f).fillMaxHeight().clickable { sheets.open(MonthSheet(it, numbered)) }) } }
                 }
             }
         }

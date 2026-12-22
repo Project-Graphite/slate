@@ -1,6 +1,11 @@
+use crate::config;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::ffi::c_void;
+use std::fs;
+use std::path::PathBuf;
+use std::sync::Mutex;
 use std::thread;
 use std::time::Duration;
 use windows::Win32::Devices::DeviceAndDriverInstallation::{
@@ -41,6 +46,16 @@ const PRO_X_2: &str = "vid_046d&pid_0af7";
 const RAZER_REPORT: usize = 91;
 const HEADSET_REPORT: usize = 64;
 const HEADSET_QUESTION: [u8; 10] = [0x51, 0x08, 0x00, 0x03, 0x1a, 0x00, 0x03, 0x00, 0x04, 0x0a];
+const POINTS: usize = 500;
+const ICONS: [&str; 7] = [
+    "headphones",
+    "mouse",
+    "keyboard",
+    "controller",
+    "phone",
+    "laptop",
+    "other",
+];
 
 struct Battery {
     name: String,
@@ -51,8 +66,203 @@ struct Battery {
     seen: Option<u64>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+struct Point {
+    at: u64,
+    level: u8,
+    charging: bool,
+}
+
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Kept {
+    points: Vec<Point>,
+    label: Option<String>,
+    icon: Option<String>,
+    warn: Option<u8>,
+    hidden: bool,
+    pinned: bool,
+}
+
 #[derive(Default)]
-pub struct Shelf(BTreeMap<String, Battery>);
+pub struct Store {
+    file: PathBuf,
+    kept: Mutex<BTreeMap<String, Kept>>,
+}
+
+impl Store {
+    pub fn open(folder: &std::path::Path) -> Self {
+        let file = folder.join("batteries.json");
+        let kept = match fs::read(&file) {
+            Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|error| {
+                crate::log::write(&format!("batteries: {error}"));
+                BTreeMap::new()
+            }),
+            Err(_) => BTreeMap::new(),
+        };
+        Self {
+            file,
+            kept: Mutex::new(kept),
+        }
+    }
+
+    fn save(&self, kept: &BTreeMap<String, Kept>) -> Result<(), String> {
+        serde_json::to_vec(kept)
+            .map_err(std::io::Error::from)
+            .and_then(|bytes| config::write(&self.file, &bytes))
+            .map_err(|error| format!("The PC could not save it: {error}"))
+    }
+
+    fn record(&self, found: &[Battery], now: u64) {
+        let mut kept = self.kept.lock().unwrap();
+        let mut changed = false;
+        for battery in found.iter().filter(|battery| !battery.away) {
+            let points = &mut kept.entry(battery.name.clone()).or_default().points;
+            let point = Point {
+                at: now,
+                level: battery.level,
+                charging: battery.charging == Some(true),
+            };
+            if points
+                .last()
+                .is_none_or(|last| (last.level, last.charging) != (point.level, point.charging))
+            {
+                points.push(point);
+                points.drain(..points.len().saturating_sub(POINTS));
+                changed = true;
+            }
+        }
+        if changed && let Err(error) = self.save(&kept) {
+            crate::log::write(&format!("batteries: {error}"));
+        }
+    }
+
+    pub fn act(&self, message: &Value) -> Result<Value, String> {
+        let action = message["act"].as_str().unwrap_or_default();
+        if action == "batteries.report" {
+            return Ok(Value::from(report(&self.kept.lock().unwrap())));
+        }
+        let name = message["name"].as_str().ok_or("a device is needed")?;
+        let mut kept = self.kept.lock().unwrap();
+        let Some(device) = kept.get(name) else {
+            return Err("The PC has not seen that device yet".to_owned());
+        };
+        match action {
+            "batteries.history" => Ok(json!({"points": device.points})),
+            "batteries.set" => {
+                let next = changed(device, message)?;
+                let said = said(name, &next, message);
+                let before = kept.insert(name.to_owned(), next);
+                if let Err(error) = self.save(&kept) {
+                    kept.extend(before.map(|device| (name.to_owned(), device)));
+                    return Err(error);
+                }
+                Ok(Value::from(said))
+            }
+            _ => Err(format!("unknown action {action}")),
+        }
+    }
+}
+
+fn changed(device: &Kept, message: &Value) -> Result<Kept, String> {
+    let mut next = device.clone();
+    if let Some(label) = message["label"].as_str() {
+        next.label =
+            Some(label.trim().chars().take(40).collect()).filter(|l: &String| !l.is_empty());
+    }
+    if let Some(icon) = message["icon"].as_str() {
+        next.icon = Some(icon.to_owned()).filter(|icon| ICONS.contains(&icon.as_str()));
+    }
+    if let Some(warn) = message["warn"].as_u64() {
+        if warn > 90 {
+            return Err("The warning level goes up to 90%".to_owned());
+        }
+        next.warn = Some(warn as u8).filter(|warn| *warn > 0);
+    }
+    if let Some(hidden) = message["hidden"].as_bool() {
+        next.hidden = hidden;
+    }
+    if let Some(pinned) = message["pinned"].as_bool() {
+        next.pinned = pinned;
+    }
+    Ok(next)
+}
+
+fn said(name: &str, device: &Kept, message: &Value) -> String {
+    let name = device.label.as_deref().unwrap_or(name);
+    if message["hidden"].is_boolean() {
+        format!(
+            "{name} is {}",
+            if device.hidden { "hidden" } else { "shown" }
+        )
+    } else if message["pinned"].is_boolean() {
+        format!(
+            "{name} is {}",
+            if device.pinned {
+                "pinned"
+            } else {
+                "not pinned"
+            }
+        )
+    } else if message["warn"].is_u64() {
+        match device.warn {
+            Some(warn) => format!("{name} warns at {warn}%"),
+            None => format!("{name} uses the usual warning level"),
+        }
+    } else if message["icon"].is_string() {
+        format!("The icon of {name} is changed")
+    } else {
+        format!("The device is called {name}")
+    }
+}
+
+fn report(kept: &BTreeMap<String, Kept>) -> String {
+    kept.iter()
+        .filter(|(_, device)| !device.hidden)
+        .filter_map(|(name, device)| {
+            Some((
+                device.points.last()?.level,
+                device.label.as_ref().unwrap_or(name),
+            ))
+        })
+        .min()
+        .map_or_else(
+            || "No device has reported a level yet".to_owned(),
+            |(level, name)| format!("{name} is at {level}%"),
+        )
+}
+
+fn last_charged(points: &[Point]) -> Option<u64> {
+    points
+        .iter()
+        .rev()
+        .find(|point| point.charging)
+        .map(|point| point.at)
+}
+
+fn seconds_left(points: &[Point], now: u64) -> Option<u64> {
+    let last = points.last().filter(|point| !point.charging)?;
+    let first = points
+        .iter()
+        .rev()
+        .zip(points.iter().rev().skip(1))
+        .take_while(|(later, earlier)| !earlier.charging && earlier.level >= later.level)
+        .last()
+        .map(|(_, earlier)| earlier)?;
+    let dropped = u64::from(first.level - last.level);
+    let took = last.at.saturating_sub(first.at);
+    if dropped < 2 || took < 600 {
+        return None;
+    }
+    let left = (u64::from(last.level) * took / dropped).saturating_sub(now.saturating_sub(last.at));
+    Some(left / 600 * 600).filter(|left| *left > 0)
+}
+
+#[derive(Default)]
+pub struct Shelf {
+    found: BTreeMap<String, Battery>,
+    store: std::sync::Arc<Store>,
+}
 
 struct DeviceList(HDEVINFO);
 
@@ -83,6 +293,13 @@ impl Drop for Handle {
 }
 
 impl Shelf {
+    pub fn new(store: std::sync::Arc<Store>) -> Self {
+        Self {
+            found: BTreeMap::new(),
+            store,
+        }
+    }
+
     pub fn read(&mut self) -> Value {
         let mut found = bluetooth();
         for path in hid_paths() {
@@ -97,21 +314,24 @@ impl Shelf {
     }
 
     fn update(&mut self, found: Vec<Battery>, now: u64) -> Value {
-        for known in self.0.values_mut() {
+        self.store.record(&found, now);
+        for known in self.found.values_mut() {
             known.away = true;
         }
         for mut battery in found {
             battery.seen = if battery.away {
-                self.0.get(&battery.name).and_then(|known| known.seen)
+                self.found.get(&battery.name).and_then(|known| known.seen)
             } else {
                 Some(now)
             };
-            self.0.insert(battery.name.clone(), battery);
+            self.found.insert(battery.name.clone(), battery);
         }
-        let mut list = self.0.values().collect::<Vec<_>>();
+        let kept = self.store.kept.lock().unwrap();
+        let mut list = self.found.values().collect::<Vec<_>>();
         list.sort_by_key(|battery| (battery.charging == Some(true), battery.level));
         list.into_iter()
             .map(|battery| {
+                let device = kept.get(&battery.name).cloned().unwrap_or_default();
                 json!({
                     "name": battery.name,
                     "level": battery.level,
@@ -119,6 +339,13 @@ impl Shelf {
                     "charging": battery.charging.filter(|_| !battery.away),
                     "away": battery.away,
                     "seen": battery.seen.filter(|_| battery.away),
+                    "label": device.label,
+                    "icon": device.icon,
+                    "warn": device.warn,
+                    "hidden": device.hidden,
+                    "pinned": device.pinned,
+                    "charged": last_charged(&device.points),
+                    "left": seconds_left(&device.points, now).filter(|_| !battery.away),
                 })
             })
             .collect()
@@ -520,15 +747,48 @@ mod tests {
         let list = shelf.update(found, 100);
         assert_eq!(
             list[0],
-            json!({"name": "Phone", "level": 41, "kind": "phone", "charging": null, "away": false, "seen": null})
+            json!({"name": "Phone", "level": 41, "kind": "phone", "charging": null, "away": false, "seen": null, "label": null, "icon": null, "warn": null, "hidden": false, "pinned": false, "charged": null, "left": null})
         );
         assert_eq!(
             list[1],
-            json!({"name": "Xbox Wireless Controller", "level": 80, "kind": "controller", "charging": null, "away": true, "seen": null})
+            json!({"name": "Xbox Wireless Controller", "level": 80, "kind": "controller", "charging": null, "away": true, "seen": null, "label": null, "icon": null, "warn": null, "hidden": false, "pinned": false, "charged": null, "left": null})
         );
         let later = shelf.update(Vec::new(), 160);
         assert_eq!(later[0]["away"], true);
         assert_eq!(later[0]["seen"], 100);
+    }
+
+    fn point(at: u64, level: u8, charging: bool) -> Point {
+        Point {
+            at,
+            level,
+            charging,
+        }
+    }
+
+    #[test]
+    fn time_left_comes_from_the_drain_since_the_last_charge() {
+        let points = [
+            point(0, 100, true),
+            point(1_000, 90, false),
+            point(4_600, 80, false),
+        ];
+        assert_eq!(seconds_left(&points, 4_600), Some(28_800));
+        assert_eq!(last_charged(&points), Some(0));
+        assert_eq!(seconds_left(&points[..2], 1_000), None);
+        assert_eq!(seconds_left(&[point(0, 50, true)], 10), None);
+    }
+
+    #[test]
+    fn a_device_keeps_the_name_and_warning_it_was_given() {
+        let next = changed(
+            &Kept::default(),
+            &json!({"label": " Desk mouse ", "warn": 30, "icon": "nonsense"}),
+        )
+        .unwrap();
+        assert_eq!(next.label.as_deref(), Some("Desk mouse"));
+        assert_eq!((next.warn, next.icon), (Some(30), None));
+        assert!(changed(&Kept::default(), &json!({"warn": 100})).is_err());
     }
 
     #[test]
