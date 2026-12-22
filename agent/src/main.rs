@@ -2,6 +2,7 @@
 
 mod actions;
 mod apps;
+mod board;
 mod clipboard;
 mod collect;
 mod config;

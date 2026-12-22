@@ -1,4 +1,5 @@
 use crate::actions::{Actions, family, permit, superseded};
+use crate::board::Boards;
 use crate::config::{Access, Config, Device};
 use crate::hub::Hub;
 use crate::identity::{Identity, pairing_code, sha256, tls_config};
@@ -19,19 +20,20 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 pub const PORT: u16 = 47830;
-pub const VERSION: u64 = 1;
+pub const VERSION: u64 = 2;
 const STRANGERS: usize = 8;
 const GREETING: Duration = Duration::from_secs(10);
 const SILENCE: Duration = Duration::from_secs(50);
 const HELD_PATIENCE: Duration = Duration::from_secs(3);
 const LINE_LIMIT: usize = 128 * 1024;
-const SHARED_LINE_LIMIT: usize = 24 * 1024 * 1024;
+const PAIRED_LINE_LIMIT: usize = 24 * 1024 * 1024;
 
 pub struct Server {
     pub hub: Arc<Hub>,
     pub config: Arc<Config>,
     pub actions: Arc<Actions>,
     pub window: Window,
+    pub boards: Boards,
     pub fingerprint: [u8; 32],
     tls: Arc<ServerConfig>,
     strangers: AtomicUsize,
@@ -47,7 +49,8 @@ impl Server {
         identity: Identity,
     ) -> Result<Self, rustls::Error> {
         Ok(Self {
-            window: Window::new(config.folder()),
+            window: Window::default(),
+            boards: Boards::new(config.folder()),
             hub,
             config,
             actions,
@@ -95,7 +98,7 @@ impl Server {
             .update(|settings| settings.devices.retain(|known| known.id != id))
             .map_err(|error| format!("The tablet was not forgotten: {error}"))?;
         self.hub.drop_device(id);
-        self.window.forget(id);
+        self.window.tablets_changed();
         tray::refresh();
         Ok(())
     }
@@ -129,7 +132,7 @@ impl Server {
         socket.set_nodelay(true)?;
         socket.set_write_timeout(Some(GREETING))?;
         let mut line = Line::new(socket, self.tls.clone())?;
-        let hello = line.read(GREETING, || LINE_LIMIT)?;
+        let hello = line.read(GREETING, LINE_LIMIT)?;
         match hello["t"].as_str() {
             _ if hello["v"] != VERSION => {
                 line.write(&json!({"t": "denied", "why": "version"}))?;
@@ -180,7 +183,7 @@ impl Server {
         };
         let nonce = random::<16>()?;
         line.write(&json!({"t": "nonce", "nonce": hex(&nonce)}))?;
-        let reveal = line.read(GREETING, || LINE_LIMIT)?;
+        let reveal = line.read(GREETING, LINE_LIMIT)?;
         let revealed = reveal["nonce"].as_str().and_then(unhex).unwrap_or_default();
         if revealed.len() != 16 || hex(&sha256(&revealed)) != commit {
             return Ok(None);
@@ -277,6 +280,7 @@ impl Server {
             )
             .into(),
         );
+        let _ = out.send(self.boards.hello());
         if self.window.sharing() {
             let _ = out.send(window::SHARE.into());
         }
@@ -286,14 +290,7 @@ impl Server {
             writer.close();
         });
         let mut lanes = HashMap::<String, Sender<Value>>::new();
-        let limit = || {
-            if self.window.sharing() {
-                SHARED_LINE_LIMIT
-            } else {
-                LINE_LIMIT
-            }
-        };
-        while let Ok(message) = line.read(SILENCE, limit) {
+        while let Ok(message) = line.read(SILENCE, PAIRED_LINE_LIMIT) {
             if !self.knows(&device) {
                 break;
             }
@@ -317,7 +314,13 @@ impl Server {
                         .or_insert_with(|| self.lane(out.clone()));
                     let _ = lane.send(message);
                 }
-                Some("desk" | "picture") => self.window.received(&device.id, message),
+                Some("picture") => self.window.received(&device.id, message),
+                Some("desk") if !self.window.sharing() => {}
+                Some(
+                    "desk" | "catalogue" | "board.join" | "board.put" | "file.want" | "file.put",
+                ) => {
+                    self.boards.received(self, &device, message, &out);
+                }
                 _ => {}
             }
         }
@@ -484,14 +487,14 @@ impl Line {
         self.writer.send(format!("{message}\n").as_bytes())
     }
 
-    fn read(&mut self, patience: Duration, limit: impl Fn() -> usize) -> io::Result<Value> {
+    fn read(&mut self, patience: Duration, limit: usize) -> io::Result<Value> {
         let deadline = Instant::now() + patience;
         loop {
             if let Some(end) = self.pending.iter().position(|byte| *byte == b'\n') {
                 let line = self.pending.drain(..=end).collect::<Vec<_>>();
                 return Ok(serde_json::from_slice(&line)?);
             }
-            if self.pending.len() > limit() {
+            if self.pending.len() > limit {
                 return Err(io::Error::other("the line is too long"));
             }
             let left = deadline.saturating_duration_since(Instant::now());

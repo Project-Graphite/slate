@@ -1,6 +1,7 @@
-import { store, h, glyph, redraw, field, edit, current, toast, render } from "/app.js";
+import { store, h, glyph, redraw, field, edit, current, toast, render, tr } from "/app.js";
 
 let page = null;
+let turned = null;
 let selected = null;
 let editing = null;
 let dragging = false;
@@ -12,6 +13,7 @@ let size = 0;
 
 const clamp = (value, low, high) => Math.min(Math.max(value, low), high);
 const percent = (share) => `${share * 100}%`;
+const NEW_PAGES = ["add", "page.add", "page.duplicate", "page.template"];
 
 export function mark(desk, icon) {
   if (icon?.startsWith("text:")) return h("b", { class: "mark" }, icon.slice(5));
@@ -55,6 +57,11 @@ export function board() {
     const live = Boolean(tabletDesk?.live && desk);
     if (desk) {
       if (live) page = desk.shown;
+      if (desk.pages.some((one) => one.id === turned)) {
+        page = turned;
+        selected = null;
+        turned = null;
+      }
       if (!desk.pages.some((one) => one.id === page)) page = desk.pages[0]?.id ?? null;
     }
     const shownPage = desk?.pages.find((one) => one.id === page) ?? null;
@@ -130,7 +137,7 @@ export function board() {
     return svg;
   }
 
-  function templateList(desk, live, shownPage) {
+  function templateList(desk, shownPage) {
     return [
       h("header", null, h("div", { class: "words" }, h("h2", null, "Ready-made pages"), h("p", { class: "hint" }, "Only pages the PC can fill are offered.")), h("button", { class: "quiet icon", "data-key": "close", "aria-label": "Back to the widget list", onclick: () => ((picking = false), draw()) }, glyph(desk.icons.close))),
       h(
@@ -141,7 +148,6 @@ export function board() {
             "button",
             {
               "data-key": `template ${template.id}`,
-              disabled: !live,
               onclick: async () => {
                 if (await send({ op: "page.template", after: shownPage.id, template: template.id }, `${template.title} added`)) {
                   picking = false;
@@ -221,8 +227,26 @@ export function board() {
 
   async function send(op, said) {
     const reply = await edit(op);
-    if (reply.ok) toast(said);
-    return reply.ok;
+    if (!reply.ok) return false;
+    toast(said);
+    if (NEW_PAGES.includes(op.op) && reply.v) {
+      turned = reply.v;
+      draw();
+    }
+    return true;
+  }
+
+  function copier(others) {
+    if (!others?.length) return null;
+    return field(
+      "Copy the layout of",
+      h(
+        "select",
+        { "data-key": "copy layout", value: "", onchange: (event) => event.target.value && send({ op: "copy", from: event.target.value }, "Layout copied") },
+        h("option", { value: "" }, "Choose a device"),
+        others.map(([id, name]) => h("option", { value: id }, name)),
+      ),
+    );
   }
 
   function drawHeader({ tabletDesk, desk, live }) {
@@ -254,10 +278,10 @@ export function board() {
             desk.sizes.map((one, index) => h("option", { value: String(index) }, `${one.name}, ${one.width} by ${one.height}`)),
           )
         : null,
-      h("button", { class: "quiet", "data-key": "undo", disabled: !live || !desk.undo, onclick: () => send({ op: "undo" }, "Undone") }, "Undo"),
-      h("button", { class: "quiet", "data-key": "export", disabled: !live, onclick: download }, "Back up"),
-      h("button", { class: "quiet", "data-key": "import", disabled: !live, onclick: () => file.click() }, "Restore"),
-      h("button", { class: "quiet", "data-key": "reset", title: "Bring back the first layout", disabled: !live, onclick: () => send({ op: "reset" }, "The first layout is back. Undo brings yours back") }, "Reset"),
+      h("button", { class: "quiet", "data-key": "undo", disabled: !desk?.undo, onclick: () => send({ op: "undo" }, "Undone") }, "Undo"),
+      h("button", { class: "quiet", "data-key": "export", disabled: !desk, onclick: download }, "Back up"),
+      h("button", { class: "quiet", "data-key": "import", disabled: !desk, onclick: () => file.click() }, "Restore"),
+      h("button", { class: "quiet", "data-key": "reset", title: "Bring back the first layout", disabled: !desk, onclick: () => send({ op: "reset" }, "The first layout is back. Undo brings yours back") }, "Reset"),
       file,
     );
   }
@@ -272,12 +296,12 @@ export function board() {
   }
 
   function drawNotice({ tabletDesk, desk, live }) {
-    notice.hidden = live;
-    if (live) return;
-    if (!tabletDesk) notice.textContent = "No phone or tablet is paired. Pair one under Devices, then its board appears here.";
-    else if (!desk && tabletDesk.live) notice.textContent = "Waiting for the board. If nothing appears, update Slate on the phone or tablet.";
-    else if (!desk) notice.textContent = "Connect the device once while this window is open to see its board.";
-    else notice.textContent = "Not live. This is the last known board, drawn here. Connect the device to make changes.";
+    notice.hidden = live && Boolean(desk);
+    if (notice.hidden) return;
+    if (!tabletDesk) return redraw(notice, tr("No phone or tablet is paired. Pair one under Devices, then its board appears here."));
+    if (desk) return redraw(notice, tr("The device is not connected. Changes are kept on this PC and it gets them when it connects."));
+    if (tabletDesk.live) return redraw(notice, tr("Waiting for the board. If nothing appears, update Slate on the phone or tablet."));
+    redraw(notice, tr("Connect the device once to see its board, or copy the layout of another device."), copier(tabletDesk.others));
   }
 
   function place(element, tile, size) {
@@ -287,12 +311,11 @@ export function board() {
     element.style.height = `calc(${percent(tile.h / size.rows)} - 4px)`;
   }
 
-  function drawScreen({ desk, live, view }) {
+  function drawScreen({ desk, view }) {
     tablet.hidden = !desk;
     if (!desk) return;
     const chosen = desk.sizes?.[size] ?? { ...desk.screen, areaHeight: 0 };
     tablet.style.setProperty("--ratio", chosen.width / chosen.height);
-    screen.classList.toggle("stale", !live);
     screen.classList.toggle("other", size > 0);
     const [left, top, width, height] = size
       ? [14 / chosen.width, 14 / chosen.height, chosen.areaWidth / chosen.width, chosen.areaHeight / chosen.height]
@@ -300,10 +323,10 @@ export function board() {
     const tall = view?.row ? Math.max(view.rows * view.row, chosen.areaHeight) / chosen.areaHeight : 1;
     for (const [side, share] of Object.entries({ left, top, width, height: height * tall })) grid.style[side] = percent(share);
     redraw(bar, desk.pages.map((one) => h(one.id === page ? "b" : "span", null, one.name)));
-    redraw(grid, (view?.tiles ?? []).map((tile) => tileButton(desk, live, view, tile)));
+    redraw(grid, (view?.tiles ?? []).map((tile) => tileButton(desk, view, tile)));
   }
 
-  function tileButton(desk, live, shownPage, tile) {
+  function tileButton(desk, shownPage, tile) {
     const kind = desk.kinds.find((one) => one.kind === tile.kind);
     const element = h(
       "button",
@@ -313,8 +336,8 @@ export function board() {
         "aria-pressed": String(tile.id === selected),
         "aria-label": `${tile.title}, column ${tile.x + 1}, row ${tile.y + 1}, ${tile.w} by ${tile.h}`,
         onclick: () => choose(tile.id),
-        onkeydown: (event) => live && keyboard(event, shownPage, tile),
-        onpointerdown: (event) => live && drag(event, element, desk, kind, shownPage, tile),
+        onkeydown: (event) => keyboard(event, shownPage, tile),
+        onpointerdown: (event) => drag(event, element, desk, kind, shownPage, tile),
       },
       glyph(desk.icons[kind?.icon]),
       h("span", null, tile.title),
@@ -378,7 +401,7 @@ export function board() {
     };
   }
 
-  function drawPages({ desk, live, page: shownPage }) {
+  function drawPages({ desk, page: shownPage }) {
     if (!desk) return redraw(pages);
     const index = desk.pages.indexOf(shownPage);
     const move = (by) => send({ op: "page.move", page: shownPage.id, to: index + by });
@@ -401,37 +424,37 @@ export function board() {
           maxlength: 24,
           value: shownPage?.name ?? "",
           defaultValue: shownPage?.name ?? "",
-          disabled: !live,
           onchange: (event) => event.target.value.trim() && send({ op: "page.rename", page, name: event.target.value.trim() }, "Page renamed"),
         }),
-        h("button", { class: "quiet icon", "data-key": "page left", title: "Move this page left", "aria-label": "Move this page left", disabled: !live || index <= 0, onclick: () => move(-1) }, glyph(desk.icons.back)),
-        h("button", { class: "quiet icon", "data-key": "page right", title: "Move this page right", "aria-label": "Move this page right", disabled: !live || index >= desk.pages.length - 1, onclick: () => move(1) }, glyph(desk.icons.forward)),
-        h("button", { class: "quiet", "data-key": "page template", disabled: !live, onclick: () => ((picking = true), (selected = null), draw()) }, "Ready-made"),
-        h("button", { class: "quiet icon", "data-key": "page add", title: "Add a page", "aria-label": "Add a page", disabled: !live, onclick: () => send({ op: "page.add", after: page, name: `Page ${desk.pages.length + 1}` }, "Page added") }, glyph(desk.icons.plus)),
-        h("button", { class: "quiet icon", "data-key": "page copy", title: "Duplicate this page", "aria-label": "Duplicate this page", disabled: !live, onclick: () => send({ op: "page.duplicate", page }, "Page duplicated") }, glyph(desk.icons.copy)),
-        h("button", { class: "quiet icon", "data-key": "page delete", title: "Delete this page", "aria-label": "Delete this page", disabled: !live || desk.pages.length < 2, onclick: () => send({ op: "page.delete", page }, "Page deleted. Undo brings it back") }, glyph(desk.icons.trash)),
+        h("button", { class: "quiet icon", "data-key": "page left", title: "Move this page left", "aria-label": "Move this page left", disabled: index <= 0, onclick: () => move(-1) }, glyph(desk.icons.back)),
+        h("button", { class: "quiet icon", "data-key": "page right", title: "Move this page right", "aria-label": "Move this page right", disabled: index >= desk.pages.length - 1, onclick: () => move(1) }, glyph(desk.icons.forward)),
+        h("button", { class: "quiet", "data-key": "page template", onclick: () => ((picking = true), (selected = null), draw()) }, "Ready-made"),
+        h("button", { class: "quiet icon", "data-key": "page add", title: "Add a page", "aria-label": "Add a page", onclick: () => send({ op: "page.add", after: page, name: `Page ${desk.pages.length + 1}` }, "Page added") }, glyph(desk.icons.plus)),
+        h("button", { class: "quiet icon", "data-key": "page copy", title: "Duplicate this page", "aria-label": "Duplicate this page", onclick: () => send({ op: "page.duplicate", page }, "Page duplicated") }, glyph(desk.icons.copy)),
+        h("button", { class: "quiet icon", "data-key": "page delete", title: "Delete this page", "aria-label": "Delete this page", disabled: desk.pages.length < 2, onclick: () => send({ op: "page.delete", page }, "Page deleted. Undo brings it back") }, glyph(desk.icons.trash)),
       ),
     );
   }
 
-  function drawInspector({ desk, live, page: shownPage, view, tile }) {
+  function drawInspector({ tabletDesk, desk, page: shownPage, view, tile }) {
     inspector.hidden = !desk;
     if (!desk) return;
-    if (picking && !tile) return redraw(inspector, templateList(desk, live, shownPage));
+    if (picking && !tile) return redraw(inspector, templateList(desk, shownPage));
     if (!tile) {
       redraw(
         inspector,
         h("header", null, h("div", { class: "words" }, h("h2", null, "Add a widget"), h("p", { class: "hint" }, "Select a widget on the board to set it up. Drag it to move it, drag its corner to resize it. With the keyboard, arrows move, shift and arrows resize, Delete removes."))),
         h("input", { type: "search", "data-key": "find widget", "aria-label": "Search widgets", placeholder: "Search widgets", value: wanted, oninput: (event) => ((wanted = event.target.value), draw()) }),
-        copied?.tile ? h("button", { "data-key": "paste widget", disabled: !live, onclick: () => send({ op: "tile.copy", tile: copied.tile, page: shownPage.id }, "Widget pasted") }, "Paste the copied widget") : null,
-        kindList(desk, live, shownPage),
+        copied?.tile ? h("button", { "data-key": "paste widget", onclick: () => send({ op: "tile.copy", tile: copied.tile, page: shownPage.id }, "Widget pasted") }, "Paste the copied widget") : null,
+        kindList(desk, shownPage),
         h(
           "fieldset",
-          { class: "all", disabled: !live },
+          { class: "all" },
           iconPicker(desk, "Icon of this page in the dock", shownPage.icon, (icon) => send({ op: "page.icon", page: shownPage.id, icon })),
           ownIcon("page icon", (icon) => send({ op: "page.icon", page: shownPage.id, icon })),
           pageSettings(desk, shownPage),
           layouts(desk),
+          copier(tabletDesk.others),
         ),
       );
       return;
@@ -447,7 +470,7 @@ export function board() {
       ),
       h(
         "fieldset",
-        { class: "all", disabled: !live },
+        { class: "all" },
         (kind?.options ?? []).map((option) => optionControl(tile, option)),
         kind?.keys ? keyList(desk, tile, kind.sets) : null,
         h(
@@ -462,7 +485,7 @@ export function board() {
     );
   }
 
-  function kindList(desk, live, shownPage) {
+  function kindList(desk, shownPage) {
     const text = wanted.trim().toLowerCase();
     const found = desk.kinds.filter((kind) => !kind.off && [kind.title, kind.about, kind.group ?? ""].some((words) => words.toLowerCase().includes(text)));
     if (!found.length) return h("p", { class: "empty" }, "No widget is called that.");
@@ -476,7 +499,7 @@ export function board() {
           .map((kind) =>
             h(
               "button",
-              { "data-key": `add ${kind.kind}`, disabled: !live, onclick: () => send({ op: "add", page: shownPage.id, kind: kind.kind }, `${kind.title} added`) },
+              { "data-key": `add ${kind.kind}`, onclick: () => send({ op: "add", page: shownPage.id, kind: kind.kind }, `${kind.title} added`) },
               glyph(desk.icons[kind.icon]),
               h("span", null, kind.title, h("small", null, kind.about)),
             ),

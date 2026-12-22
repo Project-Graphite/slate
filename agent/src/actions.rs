@@ -141,6 +141,7 @@ impl Actions {
 
     fn now(&self, change: impl FnOnce(&mut Pc)) {
         abilities::publish(&self.hub, change);
+        routines::wake_rules();
     }
 
     pub fn run(&self, message: &Value, held: &mut Held) -> Result<Value, String> {
@@ -387,6 +388,9 @@ pub fn permit(access: Access, message: &Value) -> Result<(), String> {
             | "radio.picture"
             | "routine.choices"
             | "rules.kinds"
+            | "rules.actions"
+            | "rules.power"
+            | "rules.presets"
             | "sound.keys"
             | "spotify.playlists"
             | "steammore.games"

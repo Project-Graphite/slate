@@ -134,6 +134,7 @@ pub fn act(server: &Server, body: &Value) -> Result<Value, String> {
         }
         "mod" => {
             server.actions.turn(text("id")?, body["on"] == true)?;
+            server.window.change(|state| state.desk += 1);
             String::new()
         }
         "startup" => {

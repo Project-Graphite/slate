@@ -307,6 +307,11 @@ pub fn register(registry: &mut Registry, store: &Arc<Store>) {
     let acting = store.clone();
     registry.family("pushed", &[], move |message| {
         match message["act"].as_str().unwrap_or_default() {
+            "pushed.set" => acting.push(
+                message["key"].as_str().ok_or("a key is needed")?,
+                &message["value"],
+                None,
+            ),
             "pushed.remove" => acting.remove(message["key"].as_str().ok_or("a key is needed")?),
             other => Err(format!("unknown action {other}")),
         }

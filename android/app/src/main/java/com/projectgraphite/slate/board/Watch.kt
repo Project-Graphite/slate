@@ -41,7 +41,7 @@ private val Topics.byKind
     )
 
 private val HANDS = setOf("trackpad", "typing", "numbers")
-private val needs = mapOf(
+val neededActions = mapOf(
     Kind.TRACKPAD to "input",
     Kind.TYPING to "input",
     Kind.HOME_DASHBOARD to "ha",
@@ -55,9 +55,9 @@ private val needs = mapOf(
     Kind.TABLET_MIC to "microphone",
 )
 
-private fun Topics.shows(kind: Kind) = byKind[kind].orEmpty() + families.flatMap { it.shownBy[kind].orEmpty() }
+fun Topics.shows(kind: Kind) = byKind[kind].orEmpty() + families.flatMap { it.shownBy[kind].orEmpty() }
 
-fun Topics.offers(kind: Kind, off: Off?): Boolean = off == null || shows(kind).firstOrNull()?.key !in off.topics && needs[kind] !in off.actions
+fun Topics.offers(kind: Kind, off: Off?): Boolean = off == null || shows(kind).firstOrNull()?.key !in off.topics && neededActions[kind] !in off.actions
 
 fun Topics.offers(ready: Ready, off: Off?): Boolean {
     if (off == null) return true
@@ -67,7 +67,7 @@ fun Topics.offers(ready: Ready, off: Off?): Boolean {
 
 private fun family(action: KeyAction) = if (action is KeyAction.Tool && action.what in HANDS) "input" else action.request()?.act?.substringBefore('.')
 
-fun Topics.uses(kind: Kind): List<String> = listOfNotNull(shows(kind).firstOrNull()?.key, needs[kind])
+fun Topics.uses(kind: Kind): List<String> = listOfNotNull(shows(kind).firstOrNull()?.key, neededActions[kind])
 
 fun Topics.uses(ready: Ready): List<String> = listOfNotNull(ready.topics(this).firstOrNull()?.key ?: family(ready.action))
 

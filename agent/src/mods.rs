@@ -524,6 +524,12 @@ impl Mods {
         );
     }
 
+    pub fn hides(&self, topic: &str) -> Option<String> {
+        self.off()
+            .find(|one| one.topics.contains(&topic))
+            .map(|one| format!("{} is switched off in Slate on the PC", one.name))
+    }
+
     pub fn refuses(&self, action: &str) -> Option<String> {
         let family = action.split('.').next().unwrap_or_default();
         self.off()

@@ -1,7 +1,10 @@
+mod callout;
 mod commands;
 mod desk;
 mod displays;
 mod jobs;
+mod kinds;
+mod presets;
 mod process;
 mod rules;
 mod runner;
@@ -10,6 +13,7 @@ mod winservices;
 mod world;
 
 use crate::actions::Actions;
+use crate::collect::house;
 use crate::collect::openwindows::{self, Spot};
 use crate::config::{Command, Config};
 use crate::icons;
@@ -207,6 +211,15 @@ fn choices(config: &Config) -> Value {
             json!({"name": rule.name}),
         ));
     }
+    for account in config.accounts(callout::SERVICE.id) {
+        all.push(choice(
+            "Web addresses",
+            format!("Call {}", account.text("name")),
+            "link",
+            "callout.send",
+            json!({"id": account.id}),
+        ));
+    }
     for layout in &kept.layouts {
         all.push(choice(
             "Window layouts",
@@ -246,8 +259,9 @@ static MODS: [Mod; 5] = [
         "When this happens on the PC, do that",
         icons::REFRESH,
         &["rules"],
-        &["rules"],
-    ),
+        &["rules", "callout"],
+    )
+    .services(&["callout"]),
     Mod::new(
         CONTROL,
         "commands",
@@ -310,11 +324,19 @@ pub fn wake() {
     screentime::restart();
 }
 
+pub fn wake_rules() {
+    runner::wake();
+}
+
 pub fn register(registry: &mut Registry) {
     MODS.iter().for_each(|one| registry.integration(one));
     registry.service(&jobs::JOB);
     registry.service(&jobs::PROJECT);
     registry.service(&winservices::SERVICE);
+    registry.service(&callout::SERVICE);
+    house::listen(wake_rules);
+    let kept = registry.config.clone();
+    registry.family("callout", &[], move |message| callout::act(&kept, message));
     let hub = registry.hub.clone();
     hub.know("rules");
     let shared = registry.config.clone();

@@ -25,14 +25,16 @@ data class PcStep(
     val label: String = "",
     val text: String = "",
     val page: String = "",
+    val device: String = "",
     val run: JsonElement? = null,
     val key: JsonElement? = null,
 ) {
     val words get() = when (kind) {
         "page" -> "Turn to ${label.ifEmpty { "a page" }}"
         "message" -> "Show “$text”"
-        "notify" -> "Tell the PC “$text”"
-        "dim" -> "Dim the tablet"
+        "notify" -> "Show in Windows “$text”"
+        "dim" -> "Dim"
+        "sound" -> "Play a sound"
         else -> label
     }
 }
@@ -50,13 +52,27 @@ data class PcRule(
     val rest: Long = 0,
     val back: Boolean = true,
     val says: String = "",
+    val blocked: String? = null,
+    val ran: RuleRan? = null,
 )
 
 @Serializable
-data class Holding(val id: String, val since: Long)
+data class RuleRan(val at: Long, val why: String = "", val failed: String? = null)
 
 @Serializable
-data class RulesState(val paused: Long? = null, val holding: List<Holding> = emptyList(), val rules: List<PcRule> = emptyList()) {
+data class RuleDevice(val id: String, val name: String)
+
+@Serializable
+data class Holding(val id: String, val since: Long, val fired: Long = 0, val detail: String = "")
+
+@Serializable
+data class RulesState(
+    val paused: Long? = null,
+    val devices: List<RuleDevice> = emptyList(),
+    val wants: List<String> = emptyList(),
+    val holding: List<Holding> = emptyList(),
+    val rules: List<PcRule> = emptyList(),
+) {
     val held get() = rules.filter { rule -> holding.any { it.id == rule.id } }
 }
 

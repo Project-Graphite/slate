@@ -19,6 +19,7 @@ use windows::core::{GUID, Result};
 
 const WIDE: u32 = 1920;
 const MARK: u32 = 192;
+const LARGEST_SIDE: u32 = 2048;
 const LARGEST: u64 = 40 * 1024 * 1024;
 const LISTED: usize = 200;
 
@@ -181,6 +182,16 @@ fn icon(url: &str) -> std::result::Result<Value, String> {
                 .ok()
         })
         .ok_or_else(|| "That site has no icon Slate can use".to_owned())
+}
+
+pub fn stored(bytes: &[u8]) -> std::result::Result<Vec<u8>, String> {
+    crate::collect::audio::prepare();
+    let format = if bytes.starts_with(b"\x89PNG") {
+        GUID_ContainerFormatPng
+    } else {
+        GUID_ContainerFormatJpeg
+    };
+    resized(bytes, LARGEST_SIDE, &format).map_err(|_| "That is not a picture".to_owned())
 }
 
 fn shown(bytes: &[u8], widest: u32, clear: bool) -> std::result::Result<Value, String> {

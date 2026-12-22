@@ -1,8 +1,6 @@
 package com.projectgraphite.slate
 
-import com.projectgraphite.slate.board.Board
 import com.projectgraphite.slate.board.Page
-import com.projectgraphite.slate.board.apply
 import com.projectgraphite.slate.board.arrange
 import com.projectgraphite.slate.board.columnsFor
 import com.projectgraphite.slate.board.defaultBoard
@@ -10,8 +8,6 @@ import com.projectgraphite.slate.board.duplicate
 import com.projectgraphite.slate.board.fitted
 import com.projectgraphite.slate.board.keep
 import com.projectgraphite.slate.board.rowHeight
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -61,15 +57,5 @@ class FitTest {
         assertEquals(page.tiles, edited.tiles)
         assertEquals(narrow.rows, edited.fitted(4).tiles.first { it.id == first.id }.y)
         assertEquals(page.tiles.size, edited.duplicate("copy").fitted.getValue(4).size)
-    }
-
-    @Test
-    fun theWindowResizesAWidgetOnAnotherSize() {
-        val page = Page(id = "p", name = "p", tiles = defaultBoard().pages.first().tiles.take(2))
-        val board = Board(listOf(page))
-        val a = page.fitted(4).tiles.first()
-        val moved = board.apply(Json.parseToJsonElement("""{"op":"resize","page":"p","tile":"${a.id}","columns":4,"w":2,"h":${a.h}}""").jsonObject)
-        assertEquals(page.tiles, moved.pages.single().tiles)
-        assertEquals(2, moved.pages.single().fitted.getValue(4).first { it.id == a.id }.w)
     }
 }

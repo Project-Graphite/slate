@@ -180,7 +180,7 @@ fun SavedButton(spotify: Spotify, colour: Boolean) {
         Alignment.CenterHorizontally,
     ) {
         Glyph(if (playlists.isEmpty()) "plus" else "check", size = 20.dp)
-        Line(savedLabel(playlists), style = Type.small, color = if (playlists.isEmpty()) palette.muted else palette.ink)
+        Text(savedLabel(playlists), color = if (playlists.isEmpty()) palette.muted else palette.ink, style = Type.small, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 

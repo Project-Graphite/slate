@@ -11,26 +11,13 @@ use crate::mods::{HOME, Mod};
 use crate::registry::Registry;
 use std::sync::{Arc, Mutex, OnceLock};
 
-#[derive(Clone, Debug, PartialEq)]
-pub enum Signal {
-    Home {
-        entity: String,
-        state: String,
-    },
-    Mqtt {
-        name: String,
-        topic: String,
-        value: String,
-    },
-}
-
 #[derive(Clone, Default)]
 pub struct Followed {
     pub home: Vec<String>,
     pub mqtt: Vec<String>,
 }
 
-type Listener = Arc<dyn Fn(&Signal) + Send + Sync>;
+type Listener = fn();
 
 static FOLLOWED: Mutex<Followed> = Mutex::new(Followed {
     home: Vec::new(),
@@ -43,19 +30,17 @@ fn followed() -> Followed {
     FOLLOWED.lock().unwrap().clone()
 }
 
-fn tell(signal: &Signal) {
+fn tell() {
     let listeners = LISTENERS.lock().unwrap().clone();
     for listener in listeners {
-        listener(signal);
+        listener();
     }
 }
 
-#[allow(dead_code)]
-pub fn listen(listener: impl Fn(&Signal) + Send + Sync + 'static) {
-    LISTENERS.lock().unwrap().push(Arc::new(listener));
+pub fn listen(listener: Listener) {
+    LISTENERS.lock().unwrap().push(listener);
 }
 
-#[allow(dead_code)]
 pub fn follow(entities: Vec<String>, values: Vec<String>) {
     *FOLLOWED.lock().unwrap() = Followed {
         home: entities,
@@ -67,13 +52,11 @@ pub fn follow(entities: Vec<String>, values: Vec<String>) {
     }
 }
 
-#[allow(dead_code)]
 pub fn home_state(entity: &str) -> Option<String> {
     let (_, home, _) = HOUSE.get()?;
     home.states.lock().unwrap().get(entity).cloned()
 }
 
-#[allow(dead_code)]
 pub fn mqtt_value(name: &str) -> Option<String> {
     HOUSE.get()?.2.value(name)
 }

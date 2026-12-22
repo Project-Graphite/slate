@@ -28,6 +28,7 @@ import com.projectgraphite.slate.board.COLUMNS
 import com.projectgraphite.slate.board.Layout
 import com.projectgraphite.slate.board.MARK_PICTURE
 import com.projectgraphite.slate.board.MARK_TEXT
+import com.projectgraphite.slate.board.OWN_FONT_FILE
 import com.projectgraphite.slate.board.PAGE_LOOKS
 import com.projectgraphite.slate.board.Page
 import com.projectgraphite.slate.board.ROWS
@@ -174,7 +175,9 @@ fun FontChooser() {
     val context = LocalContext.current
     val picked = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { from ->
         if (from != null) slate.scope.launch {
+            if (!slate.link.synced) return@launch slate.sync.away()
             val works = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(from)?.use { slate.pictures.typeface(it.readBytes()) } == true }
+            if (works) slate.sync.offer(OWN_FONT_FILE)
             slate.notify(if (works) "The font is ready. Choose “Your own file” as the font" else "That file is not a font", works)
         }
     }
@@ -258,9 +261,9 @@ class LayoutsSheet : Sheet("Layouts and backup") {
                 try {
                     val text = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(from)?.use { it.readBytes().decodeToString() }.orEmpty() }
                     val back = restored(text, store.board.value)
+                    if (!slate.link.synced) return@launch slate.sync.away()
                     withContext(Dispatchers.IO) { back.files.forEach(slate.pictures::put) }
-                    store.change { back.board }
-                    slate.notify("The backup is back", true)
+                    if (store.change { back.board }) slate.notify("The backup is back", true)
                 } catch (error: IOException) {
                     slate.notify("The file could not be read: ${error.message}", false)
                 } catch (refused: Refused) {
