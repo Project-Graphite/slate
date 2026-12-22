@@ -53,7 +53,7 @@ enum class Kind(
     ROUTING(Group.SOUND, "speaker", "Sonar routing", "Output, microphone and voice preset", 5, 6, 3, 3),
     KEYS(Group.CONTROL, "keyboard", "Keys", "Apps, hotkeys, links and actions", 6, 4, 1, 1, listOf(KEY_NAMES, KEY_COLUMNS)),
     BATTERIES(Group.PC, "battery", "Batteries", "Every wireless device, lowest first", 3, 4, 2, 2, listOf(batteryOrder)),
-    AGENTS(Group.WORK, "sparkle", "Agents", "Approvals and every Claude Code, Codex and Antigravity session", 8, 8, 4, 3, AGENT_WIDGET_OPTIONS),
+    AGENTS(Group.WORK, "sparkle", "Agents", "Approvals and every coding agent session", 8, 8, 4, 3, AGENT_WIDGET_OPTIONS),
     LIMITS(Group.WORK, "sparkle", "Plan limits", "How much of each plan is used", 4, 4, 2, 2, LIMIT_WIDGET_OPTIONS),
     TOKENS(Group.WORK, "sparkle", "Tokens", "What each agent and model used in 30 days", 4, 4, 3, 3, TOKEN_WIDGET_OPTIONS),
     DISCORD(Group.WORK, "message", "Discord", "Your call, mute and channels to join", 4, 5, 2, 2, listOf(DISCORD_IDLE, DISCORD_WORDS, DISCORD_FACES, DISCORD_TALK)),
@@ -111,8 +111,8 @@ enum class Kind(
     STARS(Group.WORK, "sparkle", "GitHub stars", "Stars of your repositories, and how they grow", 4, 4, 2, 2, listOf(STAR_LINE)),
     FRIENDS(Group.PC, "game", "Steam friends", "Who is online and what they play", 4, 5, 2, 2, listOf(FRIENDS_OFFLINE, FRIENDS_PICTURES)),
 
-    MODELS(Group.WORK, "sparkle", "Local models", "What llama-swap has loaded, and how fast it answers", 4, 4, 2, 2),
-    HERMES(Group.WORK, "sparkle", "Hermes", "Hermes profiles, boards, tokens and cost", 5, 5, 3, 2),
+    MODELS(Group.WORK, "sparkle", "Local models", "What llama-swap, Ollama and LM Studio have loaded, and load or unload it", 4, 4, 2, 2, MODEL_WIDGET_OPTIONS),
+    HERMES(Group.WORK, "sparkle", "Hermes", "Hermes profiles, boards, tokens and cost", 5, 5, 3, 2, HERMES_WIDGET_OPTIONS),
 
     RULES(Group.CONTROL, "refresh", "Rules", "What your rules do right now, with a pause", 4, 4, 2, 2),
     OUTPUT(Group.CONTROL, "keyboard", "Command output", "What a command of yours prints, renewed as you like", 4, 3, 2, 1, listOf(OUTPUT_COMMAND)),

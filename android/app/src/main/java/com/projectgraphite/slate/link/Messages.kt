@@ -107,10 +107,19 @@ data class Battery(
 )
 
 @Serializable
-data class LimitWindow(val name: String, val used: Double, val resets: JsonElement? = null, val minutes: Long? = null)
+data class LimitWindow(val name: String, val used: Double, val resets: JsonElement? = null, val minutes: Long? = null, val note: String? = null)
 
 @Serializable
-data class Plan(val name: String, val windows: List<LimitWindow> = emptyList(), val at: JsonElement? = null)
+data class Plan(
+    val name: String,
+    val windows: List<LimitWindow> = emptyList(),
+    val at: JsonElement? = null,
+    val id: String = "",
+    val plan: String? = null,
+    val extra: String? = null,
+    val error: String? = null,
+    val details: List<String>? = null,
+)
 
 @Serializable
 data class LatticeSession(

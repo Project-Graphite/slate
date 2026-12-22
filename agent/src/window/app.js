@@ -1,7 +1,7 @@
 import { board } from "/board.js";
 import { routines } from "/routines.js";
 import { scripts } from "/web.js";
-import { tabletSettings, tablets, features, connections, actions, commands, thisPc } from "/pc.js";
+import { tabletSettings, tablets, features, connections, approvals, actions, commands, thisPc } from "/pc.js";
 
 export const store = { pc: null, desks: [], device: null, picture: {} };
 
@@ -98,6 +98,7 @@ const sections = [
   ["features", "Features", "M8 6h8a4 4 0 0 1 0 8H8a4 4 0 0 1 0-8zM8 8.5v3M10 18h4", features],
   ["connections", "Connections", "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1", connections],
   ["scripts", "Scripts", "M9 8l-4 4 4 4M15 8l4 4-4 4", scripts],
+  ["approvals", "Approvals", "M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6zM9 12l2 2 4-4", approvals],
   ["actions", "Action results", "M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 20.5a2 2 0 0 0 4 0", actions],
   ["commands", "Commands", "M4 6h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zM7 10l3 2-3 2M12.5 15h4", commands],
   ["routines", "Routines", "M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7", routines],

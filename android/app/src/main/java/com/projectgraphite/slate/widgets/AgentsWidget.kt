@@ -23,8 +23,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
-import com.projectgraphite.slate.board.AGENT_FILTER
 import com.projectgraphite.slate.board.AGENT_ROWS
+import com.projectgraphite.slate.board.AGENT_SHOWN
 import com.projectgraphite.slate.board.RECENT
 import com.projectgraphite.slate.board.get
 import com.projectgraphite.slate.link.AgentRequest
@@ -44,9 +44,9 @@ import com.projectgraphite.slate.ui.SessionSheet
 import com.projectgraphite.slate.ui.TextButton
 import com.projectgraphite.slate.ui.Type
 import com.projectgraphite.slate.ui.decide
+import com.projectgraphite.slate.ui.rememberRequests
 import com.projectgraphite.slate.ui.rememberPress
 import com.projectgraphite.slate.ui.rememberTick
-import kotlinx.serialization.json.put
 
 @Composable
 fun AgentsWidget() {
@@ -55,26 +55,28 @@ fun AgentsWidget() {
     val tile = checkNotNull(LocalTile.current)
     val agents by slate.link.topics.agents.value.collectAsStateWithLifecycle()
     val lattice by slate.link.topics.lattice.value.collectAsStateWithLifecycle()
+    val own by slate.link.topics.assistants.sessions.value.collectAsStateWithLifecycle()
     val now = rememberTick(60_000)
-    val filter = tile[AGENT_FILTER]
+    val asked = rememberRequests()
+    val answerable by slate.link.topics.approvals.value.collectAsStateWithLifecycle()
+    val filter = tile[AGENT_SHOWN]
     Card(
         title = "Agents",
         detail = AgentsSheet(),
         corner = agents?.snoozedUntil?.let { { Line("Snoozed", style = Type.small, color = LocalPalette.current.muted) } },
     ) {
         val known = agents ?: return@Card Hint("Waiting for the PC")
-        val groups = agentRows(known, lattice, filter, tile[RECENT].toInt(), now)
-        val requests = known.requests.filter { request -> filter == "all" || known.sessions.firstOrNull { it.id == request.session }?.provider == filter }
+        val groups = agentRows(known, lattice, filter, tile[RECENT].toInt(), now, own)
+        val requests = asked.filter { request -> filter == "all" || (request.provider ?: known.sessions.firstOrNull { it.id == request.session }?.provider) == filter }
         LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(requests, { "request-${it.id}" }) { request -> RequestCard(request, known.sessions.firstOrNull { it.id == request.session }?.title) }
-            if (!known.running) item("beacon") { Line("Beacon is not running, so approvals cannot be answered here", style = Type.small, color = LocalPalette.current.muted) }
+            items(requests, { "request-${it.id}" }) { request -> RequestCard(request, known.sessions.firstOrNull { it.id == request.session }?.title ?: request.folder?.let(::folderName)) }
+            if (!known.running && answerable?.on != true) item("approvals") { Line("Turn on approvals in Slate on the PC, under Approvals", style = Type.small, color = LocalPalette.current.muted) }
             groups.forEach { (standing, rows) ->
                 item(standing.name) { Line("${standing.title} (${rows.size})", Modifier.padding(top = 4.dp), Type.label, LocalPalette.current.muted) }
                 items(rows, { it.id }) { row -> SessionRow(row, tile[AGENT_ROWS] == "compact", now) { sheets.open(SessionSheet(row.id)) } }
             }
             if (requests.isEmpty() && groups.isEmpty()) item("quiet") { Line("No agent is doing anything", style = Type.small, color = LocalPalette.current.muted) }
             if (lattice?.running == true) item("new") { TextButton("New session", Modifier.fillMaxWidth(), "plus") { sheets.open(NewSessionSheet()) } }
-            else item("lattice") { TextButton("Open Lattice to see every session", Modifier.fillMaxWidth()) { slate.act("open") { put("app", "Lattice") } } }
         }
     }
 }
@@ -142,7 +144,7 @@ private fun RequestCard(request: AgentRequest, title: String?) = Column(
             TextButton("Deny", Modifier.weight(1f)) { slate.decide(request, "deny") }
             HoldButton("Hold to allow", Modifier.weight(1f), "check") { slate.decide(request, "allow") }
         } else {
-            TextButton(if (request.kind == "plan") "Read the plan" else "Answer", Modifier.weight(1f), strong = true) { sheets.open(RequestSheet(request.id)) }
+            TextButton(if (request.kind == "plan") "Read the plan" else if (request.kind == "reply") "Reply" else "Answer", Modifier.weight(1f), strong = true) { sheets.open(RequestSheet(request.id)) }
         }
     }
 }
@@ -150,5 +152,6 @@ private fun RequestCard(request: AgentRequest, title: String?) = Column(
 fun wants(request: AgentRequest) = when (request.kind) {
     "question" -> "Has a question"
     "plan" -> "Wants to start its plan"
+    "reply" -> "Finished its turn"
     else -> "Wants to use ${request.tool}"
 }

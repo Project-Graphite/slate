@@ -42,7 +42,13 @@ data class AgentRequest(
     val folder: String? = null,
     val created: Long = 0,
     val expires: Long = 0,
+    val provider: String? = null,
+    val own: Boolean = false,
+    val stop: Boolean = true,
 )
+
+@Serializable
+data class Approvals(val on: Boolean = false, val requests: List<AgentRequest> = emptyList())
 
 @Serializable
 data class Agents(

@@ -1,3 +1,4 @@
+use crate::collect::assistants::approvals;
 use crate::collect::bridge::{updates, usb};
 use crate::collect::sensors::helper;
 use crate::collect::{calendar, discord, routines, shadowplay, weather};
@@ -143,6 +144,14 @@ pub fn act(server: &Server, body: &Value) -> Result<Value, String> {
             tray::set_startup(body["on"] == true)
                 .map_err(|error| format!("Windows did not change it: {}", error.message()))?;
             String::new()
+        }
+        request if request.starts_with("approvals.") => {
+            let answer = approvals::window(server.config.folder(), body)?;
+            if request == "approvals.list" {
+                return Ok(answer);
+            }
+            server.hub.poke("approvals");
+            answer.as_str().unwrap_or_default().to_owned()
         }
         request if request.starts_with("service.") => {
             let done = server.actions.services.act(&server.config, body);

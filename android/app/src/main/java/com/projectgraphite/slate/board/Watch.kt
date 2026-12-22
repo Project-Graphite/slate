@@ -21,7 +21,7 @@ private val Topics.byKind
         Kind.MIXER to listOf(sound, peaks),
         Kind.SONAR to listOf(sonar),
         Kind.ROUTING to listOf(sonar),
-        Kind.AGENTS to listOf(agents, lattice),
+        Kind.AGENTS to listOf(agents, lattice, approvals),
         Kind.LIMITS to listOf(plans, lattice),
         Kind.TOKENS to listOf(lattice),
         Kind.WINDOWS to listOf(openWindows),

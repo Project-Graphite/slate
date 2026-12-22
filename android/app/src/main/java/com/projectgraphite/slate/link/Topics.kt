@@ -55,6 +55,7 @@ class Topics {
     val batteries = Topic("batteries", ListSerializer(Battery.serializer()))
     val agents = Topic("agents", Agents.serializer())
     val lattice = Topic("lattice", Lattice.serializer())
+    val approvals = Topic("approvals", Approvals.serializer())
     val plans = Topic("quotas", ListSerializer(Plan.serializer()))
     val capture = Topic("capture", Capture.serializer())
     val discord = Topic("discord", Discord.serializer())
@@ -95,7 +96,7 @@ class Topics {
     val sensors = SensorsTopics()
     val families = listOf(house, studio, library, web, people, assistants, routines, bridge, sensors)
 
-    private val all = (listOf(cores, graphics, memory, adapters, health, startup, machine, pc, off, stagehand, stats, drives, processes, media, art, sound, peaks, sonar, batteries, agents, lattice, plans, weather, calendar, capture, discord, discordLists, spotify, lyrics, power, front, openWindows, docker, dockerStats, github, monitors, network, privacy, clipboard, games) + families.flatMap { it.all }).groupBy { it.key }
+    private val all = (listOf(cores, graphics, memory, adapters, health, startup, machine, pc, off, stagehand, stats, drives, processes, media, art, sound, peaks, sonar, batteries, agents, lattice, approvals, plans, weather, calendar, capture, discord, discordLists, spotify, lyrics, power, front, openWindows, docker, dockerStats, github, monitors, network, privacy, clipboard, games) + families.flatMap { it.all }).groupBy { it.key }
 
     val latest = ConcurrentHashMap<String, JsonElement>()
     private val arrived = MutableSharedFlow<String>(extraBufferCapacity = 64)
@@ -109,5 +110,5 @@ class Topics {
 
     internal fun reset() = all.values.flatten().forEach { it.clear() }
 
-    internal fun clear() = (listOf(cores, graphics, memory, adapters, stagehand, stats, processes, media, art, sound, peaks, sonar, agents, lattice, capture, discord, discordLists, spotify, lyrics, power, front, openWindows, docker, dockerStats, github, monitors, network, privacy, clipboard, games) + families.flatMap { it.all - it.kept }).forEach { it.clear() }
+    internal fun clear() = (listOf(cores, graphics, memory, adapters, stagehand, stats, processes, media, art, sound, peaks, sonar, agents, lattice, approvals, capture, discord, discordLists, spotify, lyrics, power, front, openWindows, docker, dockerStats, github, monitors, network, privacy, clipboard, games) + families.flatMap { it.all - it.kept }).forEach { it.clear() }
 }
