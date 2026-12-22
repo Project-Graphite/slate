@@ -2,6 +2,7 @@ pub mod agents;
 pub mod audio;
 pub mod batteries;
 pub mod calendar;
+pub mod discord;
 pub mod lattice;
 pub mod media;
 pub mod processes;
@@ -84,6 +85,8 @@ pub fn start(hub: &Arc<Hub>, config: &Arc<Config>, actions: &Arc<Actions>) {
     );
     let shadowplay = actions.shadowplay.clone();
     spawn("capture", Box::new(move |hub| shadowplay.run(&hub)));
+    let discord = actions.discord.clone();
+    spawn("discord", Box::new(move |_| discord.run()));
     let media = actions.media.clone();
     spawn("media", Box::new(move |hub| media.run(&hub)));
     let config = config.clone();

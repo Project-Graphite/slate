@@ -4,7 +4,7 @@ use std::sync::mpsc::Sender;
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
-pub const TOPICS: [&str; 16] = [
+pub const TOPICS: [&str; 18] = [
     "pc",
     "stats",
     "processes",
@@ -21,6 +21,8 @@ pub const TOPICS: [&str; 16] = [
     "calendar",
     "drives",
     "capture",
+    "discord",
+    "discordlist",
 ];
 
 pub struct Client {
@@ -148,6 +150,13 @@ impl Hub {
             if let Some(interval) = state.interval(topic) {
                 return Duration::from_millis(interval.into());
             }
+            state = self.changed.wait(state).unwrap();
+        }
+    }
+
+    pub fn wait_for(&self, topic: &str, ready: impl Fn(bool) -> bool) {
+        let mut state = self.state.lock().unwrap();
+        while !ready(state.interval(topic).is_some()) {
             state = self.changed.wait(state).unwrap();
         }
     }

@@ -1,4 +1,4 @@
-use crate::credentials;
+use crate::credentials::{self, STRATA as ENTRY};
 use serde_json::{Value, json};
 use std::time::Duration;
 use ureq::Agent;
@@ -10,7 +10,7 @@ const STRATA: &str = "https://strata.project-graphite.com";
 const DAY: i64 = 864_000_000_000;
 
 pub fn connected() -> bool {
-    credentials::read().is_some()
+    credentials::read(ENTRY).is_some()
 }
 
 pub fn token_page() -> String {
@@ -26,12 +26,12 @@ pub fn connect(copied: &str) -> Result<bool, String> {
         ureq::Error::StatusCode(401 | 403) => "Strata did not accept the copied token.".to_owned(),
         error => format!("Strata did not answer: {error}"),
     })?;
-    credentials::write(token).map_err(|error| error.message())?;
+    credentials::write(ENTRY, token).map_err(|error| error.message())?;
     Ok(true)
 }
 
 pub fn read() -> Option<Value> {
-    let Some(token) = credentials::read() else {
+    let Some(token) = credentials::read(ENTRY) else {
         return Some(json!({"strata": "off"}));
     };
     let refreshed = agent()
