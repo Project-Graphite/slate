@@ -8,8 +8,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -129,9 +132,9 @@ fun PictureSources(webAction: String, webHint: String, onChoose: (String) -> Uni
             if (id == null) slate.notify("That is not a picture", false) else onChoose(id)
         }
     }
-    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-        TextButton("From this device", Modifier.weight(1f), "image") { picked.launch("image/*") }
-        TextButton("From the PC", Modifier.weight(1f), "monitor") { sheets.open(PcPicturesSheet(onChoose)) }
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
+        TextButton("From this device", Modifier.weight(1f).fillMaxHeight(), "image") { picked.launch("image/*") }
+        TextButton("From the PC", Modifier.weight(1f).fillMaxHeight(), "monitor") { sheets.open(PcPicturesSheet(onChoose)) }
     }
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         TextBox(address, webHint, Modifier.weight(1f), keyboard = KeyboardType.Uri) { address = it }
