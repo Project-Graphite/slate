@@ -1,5 +1,7 @@
 package com.projectgraphite.slate.widgets
 
+import java.time.LocalDateTime
+import com.projectgraphite.slate.board.MOON_SUN
 import com.projectgraphite.slate.board.get
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -264,12 +266,16 @@ fun MoonWidget(tile: Tile) {
     val palette = LocalPalette.current
     val now = rememberNowAt(600_000)
     val moon = moonAt(now.toInstant())
+    val weather by LocalSlate.current.link.topics.weather.value.collectAsStateWithLifecycle()
+    val today = weather?.days?.firstOrNull()?.takeIf { tile.shows(MOON_SUN) && it.sunrise != null && it.sunset != null }
+    val clock = clockFormat()
     Card(detail = MoonSheet(tile.id)) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val wide = maxWidth > maxHeight * 1.7f
             val words: @Composable () -> Unit = {
                 Line(moon.name, style = Type.strong)
                 Line("${(moon.lit * 100).toInt()}% lit", style = Type.small, color = palette.muted)
+                if (today != null) Line("Sun ${clock.format(LocalDateTime.parse(today.sunrise))} to ${clock.format(LocalDateTime.parse(today.sunset))}", style = Type.small)
                 if (min(maxWidth.value, maxHeight.value) > 120 || wide) {
                     Line("Full ${daysUntil(moon.nextFull, now)}", style = Type.small, color = palette.muted)
                     Line("New ${daysUntil(moon.nextNew, now)}", style = Type.small, color = palette.muted)

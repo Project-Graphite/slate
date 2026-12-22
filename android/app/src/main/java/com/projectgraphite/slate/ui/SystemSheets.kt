@@ -101,6 +101,43 @@ private fun Top(title: String, order: (PcProcess) -> Double, value: (PcProcess) 
     }
 }
 
+@Composable
+fun GraphicsFigures() {
+    val sheets = LocalSheets.current
+    val graphics by LocalSlate.current.link.topics.graphics.value.collectAsStateWithLifecycle()
+    val processes by LocalSlate.current.link.topics.processes.value.collectAsStateWithLifecycle()
+    val card = graphics ?: return
+    Heading(card.name)
+    if (card.clock != null) Fact("GPU clock", "${card.clock} of ${card.clockMax ?: "–"} MHz")
+    if (card.memoryClock != null) Fact("Memory clock", "${card.memoryClock} of ${card.memoryClockMax ?: "–"} MHz")
+    if (card.fans.isNotEmpty()) Fact("Fans", card.fans.joinToString { "$it%" })
+    card.rpm?.let { Fact("Fan speed", "$it rpm") }
+    if (card.watts != null && card.limit != null) {
+        Fact("Power", "${card.watts} of ${card.limit} W")
+        Bar(card.watts.toFloat() / card.limit, Modifier.fillMaxWidth().height(4.dp))
+    } else {
+        card.watts?.let { Fact("Power", "$it W") }
+    }
+    if (card.encoder != null) Fact("Encoder", if ((card.encoding ?: 0) > 0) "${card.encoder}%, ${if (card.encoding == 1) "1 session" else "${card.encoding} sessions"}, ${card.fps ?: 0} fps" else "${card.encoder}%")
+    if (card.decoder != null) Fact("Decoder", "${card.decoder}%")
+    card.vram?.let { Fact("VRAM", "%.1f of %.1f GB".format(Locale.ROOT, it.used, it.total)) }
+    card.cards.drop(1).forEach { other ->
+        Heading(other.name)
+        if (other.asleep) Line("Asleep to save power", style = Type.small, color = LocalPalette.current.muted)
+        other.load?.let { Fact("Load", "$it%") }
+        other.temp?.let { Fact("Temperature", "$it °C") }
+        other.mhz?.let { Fact("GPU clock", "$it MHz") }
+        other.fan?.let { Fact("Fans", "$it%") }
+        other.rpm?.let { Fact("Fan speed", "$it rpm") }
+        other.watts?.let { Fact("Power", "$it W") }
+        if (other.used != null && other.total != null) Fact("Memory", "%.1f of %.1f GB".format(Locale.ROOT, other.used, other.total))
+    }
+    Heading("Programs on the GPU")
+    card.processes.forEach { program ->
+        Entry(program.name, size(program.mb), if (program.load > 0) "${program.load}%" else "", if (processes.orEmpty().any { it.name == program.name }) ({ sheets.open(ProcessSheet(program.name)) }) else null)
+    }
+}
+
 class ReadingSheet(private val reading: Reading, private val start: String = "3") : Sheet(reading.title, wide = true) {
     @Composable
     override fun ColumnScope.Content() {
@@ -112,7 +149,10 @@ class ReadingSheet(private val reading: Reading, private val start: String = "3"
         when (reading) {
             Reading.CPU, Reading.CPU_TEMP, Reading.CPU_POWER -> Processor()
             Reading.FAN -> Sensors()
-            Reading.GPU, Reading.GPU_TEMP, Reading.GPU_POWER, Reading.VRAM -> GraphicsCard()
+            Reading.GPU, Reading.GPU_TEMP, Reading.GPU_POWER, Reading.VRAM -> {
+                Watching(2_000) { listOf(graphics) }
+                GraphicsFigures()
+            }
             Reading.RAM -> Committed()
             Reading.DISK -> Drives()
             Reading.NETWORK, Reading.UP -> Network()
@@ -189,44 +229,6 @@ class ReadingSheet(private val reading: Reading, private val start: String = "3"
         known.fans.forEach { Fact(it.name, "${it.rpm} rpm") }
         if (known.from.isNotEmpty()) Line("From ${known.from.joinToString(" and ")}", style = Type.small, color = LocalPalette.current.muted)
         known.note?.let { Line(it, style = Type.small, color = LocalPalette.current.muted) }
-    }
-
-    @Composable
-    private fun GraphicsCard() {
-        Watching(2_000) { listOf(graphics) }
-        val sheets = LocalSheets.current
-        val graphics by LocalSlate.current.link.topics.graphics.value.collectAsStateWithLifecycle()
-        val processes by LocalSlate.current.link.topics.processes.value.collectAsStateWithLifecycle()
-        val card = graphics ?: return
-        Heading(card.name)
-        if (card.clock != null) Fact("GPU clock", "${card.clock} of ${card.clockMax ?: "–"} MHz")
-        if (card.memoryClock != null) Fact("Memory clock", "${card.memoryClock} of ${card.memoryClockMax ?: "–"} MHz")
-        if (card.fans.isNotEmpty()) Fact("Fans", card.fans.joinToString { "$it%" })
-        card.rpm?.let { Fact("Fan speed", "$it rpm") }
-        if (card.watts != null && card.limit != null) {
-            Fact("Power", "${card.watts} of ${card.limit} W")
-            Bar(card.watts.toFloat() / card.limit, Modifier.fillMaxWidth().height(4.dp))
-        } else {
-            card.watts?.let { Fact("Power", "$it W") }
-        }
-        if (card.encoder != null) Fact("Encoder", if ((card.encoding ?: 0) > 0) "${card.encoder}%, ${if (card.encoding == 1) "1 session" else "${card.encoding} sessions"}, ${card.fps ?: 0} fps" else "${card.encoder}%")
-        if (card.decoder != null) Fact("Decoder", "${card.decoder}%")
-        card.vram?.let { Fact("VRAM", "%.1f of %.1f GB".format(Locale.ROOT, it.used, it.total)) }
-        card.cards.drop(1).forEach { other ->
-            Heading(other.name)
-            if (other.asleep) Line("Asleep to save power", style = Type.small, color = LocalPalette.current.muted)
-            other.load?.let { Fact("Load", "$it%") }
-            other.temp?.let { Fact("Temperature", "$it °C") }
-            other.mhz?.let { Fact("GPU clock", "$it MHz") }
-            other.fan?.let { Fact("Fans", "$it%") }
-            other.rpm?.let { Fact("Fan speed", "$it rpm") }
-            other.watts?.let { Fact("Power", "$it W") }
-            if (other.used != null && other.total != null) Fact("Memory", "%.1f of %.1f GB".format(Locale.ROOT, other.used, other.total))
-        }
-        Heading("Programs on the GPU")
-        card.processes.forEach { program ->
-            Entry(program.name, size(program.mb), if (program.load > 0) "${program.load}%" else "", if (processes.orEmpty().any { it.name == program.name }) ({ sheets.open(ProcessSheet(program.name)) }) else null)
-        }
     }
 
     @Composable

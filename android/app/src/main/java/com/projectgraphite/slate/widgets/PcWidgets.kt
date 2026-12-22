@@ -2,6 +2,7 @@ package com.projectgraphite.slate.widgets
 
 import com.projectgraphite.slate.board.Traffic
 import com.projectgraphite.slate.ui.LocalUnits
+import com.projectgraphite.slate.ui.GraphicsFigures
 import com.projectgraphite.slate.board.STAT_MORE
 import com.projectgraphite.slate.board.STAT_LOOK
 import com.projectgraphite.slate.board.STAT_LIMIT
@@ -130,6 +131,9 @@ fun StatWidget(tile: Tile) {
     val shown = stats?.shown(tile.reading, network)
     val limit = tile[STAT_LIMIT].toInt()
     val tint = { reading: Shown? -> if (reading != null && reading.over(limit)) palette.danger else palette.accent }
+    if (tile[STAT_LOOK] == "graphics") return Card(title = "Graphics", detail = ReadingSheet(Reading.GPU, tile[graphSpan])) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) { GraphicsFigures() }
+    }
     Card(title = if (readings.size > 1) "Readings" else tile.reading.title, detail = ReadingSheet(tile.reading, tile[graphSpan]), corner = { if (readings.size == 1 && !shown?.corner.isNullOrEmpty()) Line(shown.corner, style = Type.label) }) {
         if (readings.size > 1) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
             readings.forEach { reading ->

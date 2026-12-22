@@ -72,6 +72,8 @@ fun Topics.uses(ready: Ready): List<String> = listOfNotNull(ready.topics(this).f
 
 private fun Topics.byOptions(tile: Tile) = when {
     tile.kind == Kind.PET -> listOf(agents, stats, github, media, plans)
+    tile.kind == Kind.STAT && tile[STAT_LOOK] == "graphics" -> listOf(graphics, processes)
+    tile.kind == Kind.MOON && tile.shows(MOON_SUN) -> listOf(weather)
     tile.kind == Kind.CLOCK -> listOfNotNull(weather.takeIf { tile.shows(CLOCK_WEATHER) }, plans.takeIf { tile.shows(CLOCK_STATUS) })
     tile.kind == Kind.STACK && tile[STACK_ORDER] == "important" -> tile.stack.flatMap {
         when (it.kind) {

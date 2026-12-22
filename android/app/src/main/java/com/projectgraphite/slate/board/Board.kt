@@ -129,7 +129,7 @@ enum class Kind(
     PROGRESS(Group.TIME, "calendar", "Time gone", "How much of the day, week, month and year has passed", 4, 3, 2, 1, PROGRESS_ROWS),
     NEXT_UP(Group.TIME, "calendar", "Next up", "Your next event, large, with a countdown", 4, 2, 2, 1, listOf(NEXT_ALL_DAY)),
     PRAYER(Group.TIME, "clock", "Prayer times", "Today's times, worked out on the PC", 3, 5, 2, 2, listOf(PRAYER_SUNRISE)),
-    MOON(Group.TIME, "moon", "Moon", "Tonight's moon, and the next full and new one", 3, 3, 2, 2, listOf(MOON_VIEW)),
+    MOON(Group.TIME, "moon", "Moon", "Tonight's moon, and the next full and new one", 3, 3, 2, 2, listOf(MOON_VIEW, MOON_SUN)),
     FOCUS(Group.TIME, "clock", "Focus history", "Minutes of focus on each day of the week", 4, 3, 2, 2),
     WATER(Group.PERSONAL, "check", "Water", "What you drank today, with reminders", 3, 3, 2, 2),
     COUNTER(Group.PERSONAL, "plus", "Counter", "Tap to count anything", 2, 2, 1, 1, listOf(COUNTER_STEP, COUNTER_TARGET)),
