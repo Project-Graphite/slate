@@ -141,7 +141,7 @@ private fun Dashboard(tile: Tile) {
 }
 
 @Composable
-fun VoiceWidget(tile: Tile) {
+fun HomeVoiceWidget(tile: Tile) {
     val slate = LocalSlate.current
     val context = LocalContext.current
     val palette = LocalPalette.current

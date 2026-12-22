@@ -4,6 +4,7 @@ use crate::collect::discord::Discord;
 use crate::collect::docker::Docker;
 use crate::collect::games::Games;
 use crate::collect::github::GitHub;
+use crate::collect::library::spotify_web::Web;
 use crate::collect::media::Media;
 use crate::collect::monitors::Monitors;
 use crate::collect::network::Network;
@@ -24,7 +25,7 @@ use crate::features::Features;
 use crate::hub::Hub;
 use crate::input::{self, Held};
 use crate::local::BEACON;
-use crate::registry::{Family, Registry};
+use crate::registry::{Family, Registry, Stream};
 use crate::services::Services;
 use crate::wait::until;
 use crate::{apps, keys, tray};
@@ -65,6 +66,7 @@ pub struct Actions {
     pub services: Services,
     pub features: Features,
     families: HashMap<&'static str, Family>,
+    pub streams: HashMap<&'static str, Stream>,
 }
 
 impl Actions {
@@ -73,12 +75,14 @@ impl Actions {
             hub,
             config,
             families,
+            streams,
             services,
             features,
             ..
         } = registry;
         let folder = config.folder().to_owned();
         let features = Features::new(hub.clone(), config.clone(), features);
+        let spotify = Arc::new(Spotify::with(Web::new(config.clone())));
         let actions = Self {
             power: Power::new(hub.clone()),
             discord: Arc::new(Discord::new(hub.clone(), config.clone())),
@@ -96,11 +100,12 @@ impl Actions {
             media: Arc::default(),
             batteries: Arc::new(batteries::Store::open(&folder)),
             sonar: Arc::new(Sonar::new()),
-            spotify: Arc::default(),
+            spotify,
             shadowplay: Arc::new(ShadowPlay::new()),
             services,
             features,
             families,
+            streams,
         };
         actions.set_locked(false);
         actions
@@ -307,22 +312,75 @@ pub fn permit(access: Access, message: &Value) -> Result<(), String> {
             | "avatar"
             | "batteries.history"
             | "browse"
+            | "browse.chat"
             | "browse.keys"
+            | "calendars.range"
+            | "camera.frame"
             | "clip.picture"
             | "commands"
+            | "console.keys"
+            | "device.keys"
             | "docker.logs"
             | "front"
             | "game.cover"
+            | "ha.dashboard"
+            | "ha.entities"
+            | "ha.history"
             | "icon"
+            | "jellyfin.art"
+            | "jellyfin.browse"
+            | "listen"
+            | "mailtext"
+            | "midi.keys"
+            | "mqtt.actions"
+            | "news.article"
+            | "news.picture"
+            | "obs.keys"
+            | "osc.keys"
+            | "photos.list"
+            | "photos.picture"
+            | "picture.get"
             | "places"
+            | "plex.art"
+            | "plex.browse"
+            | "printer.files"
+            | "printer.list"
+            | "printer.picture"
             | "process.info"
+            | "radio.keys"
+            | "radio.picture"
+            | "routine.choices"
+            | "rules.kinds"
+            | "sound.keys"
             | "spotify.playlists"
+            | "steammore.games"
+            | "steammore.picture"
+            | "stocks.chart"
             | "tablet.battery"
+            | "trellocard"
+            | "webpage.file"
+            | "webpage.load"
+            | "webpage.widgets"
+            | "workflow.list"
     );
     match access {
         Access::Everything => Ok(()),
         _ if looks => Ok(()),
-        Access::Media if matches!(family(message), "media" | "spotify" | "audio" | "sonar") => {
+        Access::Media
+            if matches!(
+                family(message),
+                "media"
+                    | "spotify"
+                    | "audio"
+                    | "sonar"
+                    | "device"
+                    | "console"
+                    | "sound"
+                    | "radio"
+                    | "plex"
+                    | "jellyfin"
+            ) =>
+        {
             Ok(())
         }
         Access::Media => {

@@ -152,7 +152,7 @@ pub fn endpoints(flow: EDataFlow) -> Result<Vec<IMMDevice>> {
     }
 }
 
-fn devices(flow: EDataFlow) -> Result<Vec<Value>> {
+pub fn devices(flow: EDataFlow) -> Result<Vec<Value>> {
     let key = PROPERTYKEY {
         fmtid: DEVPKEY_Device_FriendlyName.fmtid,
         pid: DEVPKEY_Device_FriendlyName.pid,

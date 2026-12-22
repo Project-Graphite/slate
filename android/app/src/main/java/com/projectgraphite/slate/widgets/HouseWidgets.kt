@@ -133,7 +133,7 @@ fun HouseWidgets(tile: Tile) {
     when (tile.kind) {
         Kind.HOME_ASSISTANT -> EntitiesWidget(tile)
         Kind.HOME_DASHBOARD -> DashboardWidget(tile)
-        Kind.HOME_VOICE -> VoiceWidget(tile)
+        Kind.HOME_VOICE -> HomeVoiceWidget(tile)
         Kind.PRINTERS -> PrintersWidget(tile)
         else -> MqttWidget(tile)
     }

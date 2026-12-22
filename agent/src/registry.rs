@@ -4,10 +4,20 @@ use crate::hub::Hub;
 use crate::services::{Service, Services};
 use serde_json::Value;
 use std::collections::HashMap;
+use std::io;
 use std::sync::Arc;
+use std::time::Duration;
 
 type Run = Box<dyn FnOnce(Arc<Hub>) + Send>;
 type Act = Box<dyn Fn(&Value) -> Result<Value, String> + Send + Sync>;
+
+pub trait Pipe {
+    fn send(&mut self, bytes: &[u8]) -> io::Result<()>;
+    fn take(&mut self, patience: Duration) -> io::Result<Vec<u8>>;
+    fn alive(&self) -> bool;
+}
+
+pub type Stream = Box<dyn Fn(&Value, &mut dyn Pipe) + Send + Sync>;
 
 pub struct Family {
     pub topics: &'static [&'static str],
@@ -20,6 +30,7 @@ pub struct Registry {
     pub watched: Vec<(&'static str, Run)>,
     pub always: Vec<(&'static str, Run)>,
     pub families: HashMap<&'static str, Family>,
+    pub streams: HashMap<&'static str, Stream>,
     pub services: Services,
     pub features: Vec<&'static Feature>,
 }
@@ -32,6 +43,7 @@ impl Registry {
             watched: Vec::new(),
             always: Vec::new(),
             families: HashMap::new(),
+            streams: HashMap::new(),
             services: Services::default(),
             features: Vec::new(),
         }
@@ -59,6 +71,14 @@ impl Registry {
                 act: Box::new(act),
             },
         );
+    }
+
+    pub fn stream(
+        &mut self,
+        name: &'static str,
+        run: impl Fn(&Value, &mut dyn Pipe) + Send + Sync + 'static,
+    ) {
+        self.streams.insert(name, Box::new(run));
     }
 
     pub fn service(&mut self, service: &'static Service) {

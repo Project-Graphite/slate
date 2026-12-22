@@ -48,6 +48,9 @@ private val needs = mapOf(
     Kind.APP_KEYS to "keys",
     Kind.WEB_PAGE to "webpage",
     Kind.PICTURE to "picture",
+    Kind.PHOTOS to "photos",
+    Kind.LISTEN to "listen",
+    Kind.TABLET_MIC to "microphone",
 )
 
 private fun Topics.shows(kind: Kind) = byKind[kind].orEmpty() + families.flatMap { it.shownBy[kind].orEmpty() }

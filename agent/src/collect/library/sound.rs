@@ -1,0 +1,497 @@
+use crate::collect::audio;
+use crate::config::Config;
+use crate::registry::{Pipe, Registry};
+use crate::services::{Account, Ask, Field, Service};
+use serde_json::{Value, json};
+use std::collections::VecDeque;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread;
+use std::time::{Duration, Instant};
+use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
+use windows::Win32::Media::Audio::{
+    AUDCLNT_BUFFERFLAGS_SILENT, AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM,
+    AUDCLNT_STREAMFLAGS_LOOPBACK, AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY, IAudioCaptureClient,
+    IAudioClient, IAudioRenderClient, IMMDevice, WAVE_FORMAT_PCM, WAVEFORMATEX, eRender,
+};
+use windows::Win32::System::Com::CLSCTX_ALL;
+use windows::core::HSTRING;
+
+const RATE: u32 = 48_000;
+const CHECK: Duration = Duration::from_secs(1);
+const QUIET_LIMIT: Duration = Duration::from_secs(10);
+const PLAYING_AHEAD: u32 = RATE / 25;
+
+const fn bytes_of(milliseconds: u32, channels: u16) -> usize {
+    (RATE / 1000 * milliseconds) as usize * channels as usize * 2
+}
+
+pub static SERVICE: Service = Service {
+    id: "sound",
+    name: "Tablet sound",
+    about: "Hear this PC on a tablet, or use a tablet as a microphone",
+    group: "Media",
+    help: "Windows has no virtual microphone of its own. To use a tablet as a microphone, install a virtual audio cable, choose its input here, then choose its output as the microphone in your apps.",
+    page: "",
+    many: false,
+    fields: &[
+        Field {
+            key: "listen",
+            title: "Let tablets hear this PC",
+            ask: Ask::Switch,
+            needed: false,
+        },
+        Field {
+            key: "from",
+            title: "Sound a tablet hears",
+            ask: Ask::Pick(sources),
+            needed: false,
+        },
+        Field {
+            key: "into",
+            title: "Play a tablet microphone into",
+            ask: Ask::Pick(targets),
+            needed: false,
+        },
+    ],
+    topics: &[],
+    check,
+};
+
+fn outputs() -> Vec<(String, String)> {
+    audio::prepare();
+    audio::devices(eRender)
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|device| {
+            Some((
+                device["id"].as_str()?.to_owned(),
+                device["name"].as_str()?.to_owned(),
+            ))
+        })
+        .collect()
+}
+
+fn sources() -> Vec<(String, String)> {
+    let mut choices = vec![(String::new(), "Whatever Windows plays to".to_owned())];
+    choices.extend(outputs());
+    choices
+}
+
+fn targets() -> Vec<(String, String)> {
+    let mut choices = vec![(String::new(), "Nothing, the microphone is off".to_owned())];
+    choices.extend(outputs());
+    choices
+}
+
+fn check(account: &Account) -> Result<String, String> {
+    let into = account.text("into");
+    let microphone = match outputs().into_iter().find(|(id, _)| id == into) {
+        Some((_, name)) => format!("the microphone plays into {name}"),
+        None if into.is_empty() => "the microphone is off".to_owned(),
+        None => return Err("The device for the microphone is not connected".to_owned()),
+    };
+    let listening = if account.on("listen") {
+        "Tablets may hear this PC"
+    } else {
+        "Tablets may not hear this PC"
+    };
+    Ok(format!("{listening} and {microphone}"))
+}
+
+fn may_listen(config: &Config) -> bool {
+    config
+        .account(SERVICE.id)
+        .is_some_and(|account| account.on("listen"))
+}
+
+fn chosen(config: &Config, key: &str) -> String {
+    config
+        .account(SERVICE.id)
+        .map_or_else(String::new, |account| account.text(key).to_owned())
+}
+
+fn answer(pipe: &mut dyn Pipe, said: Result<&str, &str>) -> bool {
+    let line = match said {
+        Ok(say) => json!({"ok": true, "say": say, "rate": RATE}),
+        Err(say) => json!({"ok": false, "say": say}),
+    };
+    pipe.send(format!("{line}\n").as_bytes()).is_ok()
+}
+
+fn device(id: &str) -> windows::core::Result<IMMDevice> {
+    if id.is_empty() {
+        audio::default_device(eRender)
+    } else {
+        unsafe { audio::enumerator()?.GetDevice(&HSTRING::from(id)) }
+    }
+}
+
+fn identity(device: &IMMDevice) -> windows::core::Result<String> {
+    Ok(audio::take(unsafe { device.GetId()? }))
+}
+
+fn client(device: &IMMDevice, channels: u16, flags: u32) -> windows::core::Result<IAudioClient> {
+    let block = channels * 2;
+    let format = WAVEFORMATEX {
+        wFormatTag: WAVE_FORMAT_PCM as u16,
+        nChannels: channels,
+        nSamplesPerSec: RATE,
+        nAvgBytesPerSec: RATE * u32::from(block),
+        nBlockAlign: block,
+        wBitsPerSample: 16,
+        cbSize: 0,
+    };
+    unsafe {
+        let client: IAudioClient = device.Activate(CLSCTX_ALL, None)?;
+        client.Initialize(
+            AUDCLNT_SHAREMODE_SHARED,
+            flags | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY,
+            2_000_000,
+            0,
+            &format,
+            None,
+        )?;
+        Ok(client)
+    }
+}
+
+struct Loopback {
+    client: IAudioClient,
+    capture: IAudioCaptureClient,
+    id: String,
+}
+
+impl Loopback {
+    fn open(device: &IMMDevice) -> windows::core::Result<Self> {
+        let client = client(device, 2, AUDCLNT_STREAMFLAGS_LOOPBACK)?;
+        unsafe {
+            let capture = client.GetService()?;
+            client.Start()?;
+            Ok(Self {
+                client,
+                capture,
+                id: identity(device)?,
+            })
+        }
+    }
+
+    fn read(&self) -> windows::core::Result<Vec<u8>> {
+        let mut sound = Vec::new();
+        unsafe {
+            while self.capture.GetNextPacketSize()? > 0 {
+                let (mut data, mut frames, mut flags) = (std::ptr::null_mut(), 0, 0);
+                self.capture
+                    .GetBuffer(&mut data, &mut frames, &mut flags, None, None)?;
+                let length = frames as usize * 4;
+                if flags & AUDCLNT_BUFFERFLAGS_SILENT.0 as u32 == 0 {
+                    sound.extend_from_slice(std::slice::from_raw_parts(data, length));
+                } else {
+                    sound.resize(sound.len() + length, 0);
+                }
+                self.capture.ReleaseBuffer(frames)?;
+            }
+        }
+        Ok(sound)
+    }
+}
+
+impl Drop for Loopback {
+    fn drop(&mut self) {
+        if let Err(error) = unsafe { self.client.Stop() } {
+            crate::log::write(&format!("listen: {}", error.message()));
+        }
+    }
+}
+
+struct Hushed(IAudioEndpointVolume);
+
+impl Hushed {
+    fn over(device: &IMMDevice) -> windows::core::Result<Option<Self>> {
+        unsafe {
+            let volume: IAudioEndpointVolume = device.Activate(CLSCTX_ALL, None)?;
+            if volume.GetMute()?.as_bool() {
+                return Ok(None);
+            }
+            volume.SetMute(true, std::ptr::null())?;
+            Ok(Some(Self(volume)))
+        }
+    }
+}
+
+impl Drop for Hushed {
+    fn drop(&mut self) {
+        if let Err(error) = unsafe { self.0.SetMute(false, std::ptr::null()) } {
+            crate::log::write(&format!("the PC could not be unmuted: {}", error.message()));
+        }
+    }
+}
+
+fn listen(config: &Config, hello: &Value, pipe: &mut dyn Pipe) {
+    if !may_listen(config) {
+        answer(
+            pipe,
+            Err("Turn on Let tablets hear this PC under Tablet sound in the PC window"),
+        );
+        return;
+    }
+    audio::prepare();
+    let from = chosen(config, "from");
+    let opened = device(&from).and_then(|device| Ok((Loopback::open(&device)?, device)));
+    let Ok((loopback, device)) = opened else {
+        answer(pipe, Err("The PC could not capture its sound"));
+        return;
+    };
+    let hushed = if hello["mute"] == true {
+        match Hushed::over(&device) {
+            Ok(hushed) => hushed,
+            Err(_) => {
+                answer(pipe, Err("The PC could not be muted"));
+                return;
+            }
+        }
+    } else {
+        None
+    };
+    let say = if hello["mute"] == true {
+        "Hearing the PC, which is muted"
+    } else {
+        "Hearing the PC"
+    };
+    if answer(pipe, Ok(say))
+        && let Err(error) = send_sound(config, &from, &loopback, pipe)
+    {
+        crate::log::write(&format!("listen: {}", error.message()));
+    }
+    drop(hushed);
+}
+
+fn send_sound(
+    config: &Config,
+    from: &str,
+    loopback: &Loopback,
+    pipe: &mut dyn Pipe,
+) -> windows::core::Result<()> {
+    let mut sent = Instant::now();
+    let mut checked = Instant::now();
+    loop {
+        let mut sound = loopback.read()?;
+        if sound.is_empty() && sent.elapsed() > CHECK {
+            sound.resize(bytes_of(10, 2), 0);
+        }
+        if !sound.is_empty() {
+            if pipe.send(&sound).is_err() {
+                return Ok(());
+            }
+            sent = Instant::now();
+        }
+        if checked.elapsed() > CHECK {
+            if !pipe.alive()
+                || !may_listen(config)
+                || chosen(config, "from") != from
+                || identity(&device(from)?)? != loopback.id
+            {
+                return Ok(());
+            }
+            checked = Instant::now();
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+}
+
+struct Waiting {
+    sound: VecDeque<u8>,
+    kept: usize,
+}
+
+impl Waiting {
+    fn keeping(milliseconds: u64) -> Self {
+        Self {
+            sound: VecDeque::new(),
+            kept: bytes_of(milliseconds.clamp(30, 300) as u32, 1),
+        }
+    }
+
+    fn add(&mut self, sound: Vec<u8>) {
+        self.sound.extend(sound);
+        if self.sound.len() > self.kept * 5 / 2 {
+            let excess = (self.sound.len() - self.kept) & !1;
+            self.sound.drain(..excess);
+        }
+    }
+
+    fn take(&mut self, frames: usize) -> Vec<u8> {
+        let length = (frames * 2).min(self.sound.len() & !1);
+        self.sound.drain(..length).collect()
+    }
+}
+
+struct Speaker {
+    client: IAudioClient,
+    render: IAudioRenderClient,
+}
+
+impl Speaker {
+    fn open(id: &str) -> windows::core::Result<Self> {
+        let client = client(&device(id)?, 1, 0)?;
+        unsafe {
+            let render = client.GetService()?;
+            client.Start()?;
+            Ok(Self { client, render })
+        }
+    }
+
+    fn play(&self, waiting: &mut Waiting) -> windows::core::Result<()> {
+        unsafe {
+            let room = PLAYING_AHEAD.saturating_sub(self.client.GetCurrentPadding()?);
+            let sound = waiting.take(room as usize);
+            if !sound.is_empty() {
+                let frames = (sound.len() / 2) as u32;
+                let data = self.render.GetBuffer(frames)?;
+                std::ptr::copy_nonoverlapping(sound.as_ptr(), data, sound.len());
+                self.render.ReleaseBuffer(frames, 0)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+impl Drop for Speaker {
+    fn drop(&mut self) {
+        if let Err(error) = unsafe { self.client.Stop() } {
+            crate::log::write(&format!("tablet microphone: {}", error.message()));
+        }
+    }
+}
+
+fn microphone(config: &Config, busy: &AtomicBool, hello: &Value, pipe: &mut dyn Pipe) {
+    let into = chosen(config, "into");
+    if into.is_empty() {
+        answer(
+            pipe,
+            Err("Choose where the microphone plays under Tablet sound in the PC window"),
+        );
+        return;
+    }
+    if busy.swap(true, Ordering::Relaxed) {
+        answer(pipe, Err("Another tablet is already the microphone"));
+        return;
+    }
+    audio::prepare();
+    match Speaker::open(&into) {
+        Ok(speaker) => {
+            if answer(pipe, Ok("This tablet is the microphone"))
+                && let Err(error) = play_voice(
+                    config,
+                    &into,
+                    &speaker,
+                    Waiting::keeping(hello["delay"].as_u64().unwrap_or(60)),
+                    pipe,
+                )
+            {
+                crate::log::write(&format!("tablet microphone: {}", error.message()));
+            }
+        }
+        Err(_) => {
+            answer(pipe, Err("The device for the microphone is not connected"));
+        }
+    }
+    busy.store(false, Ordering::Relaxed);
+}
+
+fn play_voice(
+    config: &Config,
+    into: &str,
+    speaker: &Speaker,
+    mut waiting: Waiting,
+    pipe: &mut dyn Pipe,
+) -> windows::core::Result<()> {
+    let mut heard = Instant::now();
+    let mut checked = Instant::now();
+    loop {
+        let Ok(sound) = pipe.take(Duration::from_millis(5)) else {
+            return Ok(());
+        };
+        if !sound.is_empty() {
+            heard = Instant::now();
+            waiting.add(sound);
+        }
+        speaker.play(&mut waiting)?;
+        if checked.elapsed() > CHECK {
+            if !pipe.alive() || chosen(config, "into") != into || heard.elapsed() > QUIET_LIMIT {
+                return Ok(());
+            }
+            checked = Instant::now();
+        }
+    }
+}
+
+pub fn register(registry: &mut Registry) {
+    registry.service(&SERVICE);
+    let config = registry.config.clone();
+    registry.stream("listen", move |hello, pipe| listen(&config, hello, pipe));
+    let config = registry.config.clone();
+    let busy = Arc::new(AtomicBool::new(false));
+    registry.stream("microphone", move |hello, pipe| {
+        microphone(&config, &busy, hello, pipe)
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io;
+
+    #[derive(Default)]
+    struct Heard(Vec<u8>);
+
+    impl Pipe for Heard {
+        fn send(&mut self, bytes: &[u8]) -> io::Result<()> {
+            self.0.extend_from_slice(bytes);
+            Ok(())
+        }
+
+        fn take(&mut self, _: Duration) -> io::Result<Vec<u8>> {
+            Err(io::ErrorKind::UnexpectedEof.into())
+        }
+
+        fn alive(&self) -> bool {
+            true
+        }
+    }
+
+    #[test]
+    fn nothing_is_captured_or_played_until_the_pc_allows_it() {
+        let folder = std::env::temp_dir().join(format!("slate-sound-{}", std::process::id()));
+        let config = Config::at(folder.clone()).unwrap();
+        let mut listening = Heard::default();
+        listen(&config, &json!({"mute": true}), &mut listening);
+        let mut speaking = Heard::default();
+        microphone(
+            &config,
+            &AtomicBool::new(false),
+            &Value::Null,
+            &mut speaking,
+        );
+        for heard in [listening, speaking] {
+            let reply: Value = serde_json::from_slice(&heard.0).unwrap();
+            assert_eq!(reply["ok"], false);
+            assert!(reply["say"].as_str().unwrap().contains("PC window"));
+        }
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn a_late_microphone_drops_its_oldest_sound_in_whole_samples() {
+        let mut waiting = Waiting::keeping(60);
+        let most = bytes_of(150, 1);
+        waiting.add(vec![1; most]);
+        assert_eq!(waiting.sound.len(), most);
+        waiting.add(vec![2; 3]);
+        assert_eq!(waiting.sound.len(), bytes_of(60, 1) + 1);
+        assert_eq!(waiting.take(2).len(), 4);
+        let rest = waiting.take(most);
+        assert_eq!(rest.len() % 2, 0);
+        assert_eq!(waiting.sound.len(), 1);
+    }
+}

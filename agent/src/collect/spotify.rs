@@ -1,8 +1,9 @@
+use crate::collect::library::spotify_web::Web;
 use crate::collect::stagehand::Stagehand;
 use crate::hub::Hub;
 use crate::wait::until;
 use serde_json::{Map, Value, json};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 const SETTLES: Duration = Duration::from_secs(3);
@@ -34,18 +35,26 @@ const FIELDS: [(&str, &str); 6] = [
 pub struct Spotify {
     stagehand: Stagehand,
     turned: Mutex<Option<(i64, Instant)>>,
+    web: Option<Arc<Web>>,
 }
 
 impl Spotify {
+    pub fn with(web: Arc<Web>) -> Self {
+        Self {
+            web: Some(web),
+            ..Self::default()
+        }
+    }
+
     pub fn run(&self, hub: &Hub) -> ! {
         hub.collect("spotify", Duration::from_secs(1), || Some(self.state()))
     }
 
     fn state(&self) -> Value {
-        let mut state = self
-            .stagehand
-            .get("spotify-remote")
-            .map_or(Value::Null, |remote| reduce(&remote));
+        let mut state = match self.stagehand.get("spotify-remote") {
+            Some(remote) => reduce(&remote),
+            None => self.signed_in().map_or(Value::Null, |web| web.state()),
+        };
         let mut turned = self.turned.lock().unwrap();
         if let Some((volume, at)) = *turned {
             if state.is_null() || state["volume"] == volume || at.elapsed() > SETTLES {
@@ -55,6 +64,15 @@ impl Spotify {
             }
         }
         state
+    }
+
+    fn signed_in(&self) -> Option<&Arc<Web>> {
+        self.web.as_ref().filter(|web| web.signed_in())
+    }
+
+    fn without_stagehand(&self) -> Option<&Arc<Web>> {
+        self.signed_in()
+            .filter(|_| self.stagehand.get("spotify-remote").is_none())
     }
 
     fn ask(&self, request: Map<String, Value>) -> Result<Value, String> {
@@ -67,6 +85,9 @@ impl Spotify {
             .as_str()
             .unwrap_or_default()
             .trim_start_matches("spotify.");
+        if let Some(web) = self.without_stagehand() {
+            return web.act(name, message);
+        }
         if name == "like" {
             return self.like(message["value"].as_bool()).map(Value::from);
         }
@@ -92,6 +113,9 @@ impl Spotify {
     }
 
     fn turn(&self, volume: i64) -> Result<(), String> {
+        if let Some(web) = self.without_stagehand() {
+            return web.volume(volume);
+        }
         self.ask(Map::from_iter([
             ("Name".to_owned(), json!("volume")),
             ("Value".to_owned(), json!(volume)),
@@ -172,7 +196,7 @@ mod tests {
         (
             Spotify {
                 stagehand,
-                turned: Mutex::default(),
+                ..Spotify::default()
             },
             heard,
         )

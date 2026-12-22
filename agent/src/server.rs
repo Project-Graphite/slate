@@ -3,6 +3,7 @@ use crate::config::{Access, Config, Device};
 use crate::hub::Hub;
 use crate::identity::{Identity, pairing_code, sha256, tls_config};
 use crate::input::{self, Held};
+use crate::registry::Pipe;
 use crate::tray;
 use crate::window::{self, Window};
 use ring::rand::{SecureRandom, SystemRandom};
@@ -113,14 +114,18 @@ impl Server {
             thread::spawn(move || {
                 let greeted = server.greet(socket);
                 server.strangers.fetch_sub(1, Ordering::Relaxed);
-                if let Ok(Some((mut line, device))) = greeted {
-                    server.serve(&mut line, device);
+                if let Ok(Some((mut line, device, hello))) = greeted {
+                    if hello["t"] == "stream" {
+                        server.stream(line, device, &hello);
+                    } else {
+                        server.serve(&mut line, device);
+                    }
                 }
             });
         }
     }
 
-    fn greet(&self, socket: TcpStream) -> io::Result<Option<(Line, Device)>> {
+    fn greet(&self, socket: TcpStream) -> io::Result<Option<(Line, Device, Value)>> {
         socket.set_nodelay(true)?;
         socket.set_write_timeout(Some(GREETING))?;
         let mut line = Line::new(socket, self.tls.clone())?;
@@ -130,7 +135,7 @@ impl Server {
                 line.write(&json!({"t": "denied", "why": "version"}))?;
                 Ok(None)
             }
-            Some("hello") => {
+            Some("hello" | "stream") => {
                 let hash = hex(&sha256(
                     hello["token"].as_str().unwrap_or_default().as_bytes(),
                 ));
@@ -142,14 +147,16 @@ impl Server {
                         .cloned()
                 });
                 match device {
-                    Some(device) => Ok(Some((line, device))),
+                    Some(device) => Ok(Some((line, device, hello))),
                     None => {
                         line.write(&json!({"t": "denied", "why": "unpaired"}))?;
                         Ok(None)
                     }
                 }
             }
-            Some("pair") => self.pair(line, &hello),
+            Some("pair") => Ok(self
+                .pair(line, &hello)?
+                .map(|(line, device)| (line, device, Value::Null))),
             _ => Ok(None),
         }
     }
@@ -233,6 +240,25 @@ impl Server {
                 .iter()
                 .any(|known| known.id == device.id && known.token_hash == device.token_hash)
         })
+    }
+
+    fn stream(&self, line: Line, device: Device, hello: &Value) {
+        let writer = line.writer.clone();
+        let of = hello["of"].as_str().unwrap_or_default();
+        if permit(self.access(&device.id), &json!({"act": of})).is_ok()
+            && self.actions.features.refuses(of).is_none()
+            && let Some(run) = self.actions.streams.get(of)
+        {
+            run(
+                hello,
+                &mut Raw {
+                    server: self,
+                    line,
+                    device,
+                },
+            );
+        }
+        writer.close();
     }
 
     fn serve(self: &Arc<Self>, line: &mut Line, device: Device) {
@@ -364,6 +390,35 @@ impl Server {
             held.release();
         });
         lane
+    }
+}
+
+struct Raw<'a> {
+    server: &'a Server,
+    line: Line,
+    device: Device,
+}
+
+impl Pipe for Raw<'_> {
+    fn send(&mut self, bytes: &[u8]) -> io::Result<()> {
+        self.line.writer.send(bytes)
+    }
+
+    fn take(&mut self, patience: Duration) -> io::Result<Vec<u8>> {
+        if self.line.pending.is_empty()
+            && let Err(error) = self.line.receive(patience)
+            && !matches!(
+                error.kind(),
+                io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock
+            )
+        {
+            return Err(error);
+        }
+        Ok(std::mem::take(&mut self.line.pending))
+    }
+
+    fn alive(&self) -> bool {
+        self.server.knows(&self.device)
     }
 }
 

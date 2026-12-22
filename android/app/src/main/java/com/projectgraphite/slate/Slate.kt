@@ -9,6 +9,7 @@ import com.projectgraphite.slate.board.BoardStore
 import com.projectgraphite.slate.board.Results
 import com.projectgraphite.slate.calendar.Reminders
 import com.projectgraphite.slate.calendar.TabletCalendar
+import com.projectgraphite.slate.library.TabletSound
 import com.projectgraphite.slate.link.ActionFailed
 import com.projectgraphite.slate.link.Battery
 import com.projectgraphite.slate.link.batteryNews
@@ -58,6 +59,7 @@ class Slate(context: Context, val scope: CoroutineScope) {
     val reminders = Reminders(context, scope, calendar, link.topics.calendar.value)
     val bridge = Bridge(context, this)
     private val sound by lazy(::MediaActionSound)
+    val tabletSound = TabletSound(scope, link, ::notify)
 
     private val samples = MutableStateFlow<List<Sample>>(emptyList())
     val history: StateFlow<List<Sample>> = samples
