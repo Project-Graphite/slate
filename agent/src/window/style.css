@@ -132,6 +132,9 @@ main:focus { outline: none; }
 .row .words strong { font-weight: 500; overflow-wrap: anywhere; }
 .row select { width: auto; min-width: 180px; }
 .row .entry { display: flex; gap: 8px; margin-top: 8px; }
+.list > .entry { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 11px 16px; }
+.list > .entry > input { flex: 1; min-width: 180px; }
+.row .chips button { padding-inline: 9px; }
 .hint { color: var(--muted); font-size: 13px; line-height: 18px; max-width: 64ch; }
 .empty { padding: 16px; color: var(--muted); font-size: 13px; }
 

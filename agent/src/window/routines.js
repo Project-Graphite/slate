@@ -13,7 +13,7 @@ export function routines() {
   const names = { layout: "", screens: "", ignore: null };
   const element = h("div", { class: "sheet" });
 
-  const group = (title, ...rows) => h("section", { class: "group" }, h("h3", null, title), h("div", { class: "list" }, rows));
+  const group = (title, ...rows) => (rows.flat().some(Boolean) ? h("section", { class: "group" }, h("h3", null, title), h("div", { class: "list" }, rows)) : null);
   const row = (title, detail, ...controls) => h("div", { class: "row" }, h("div", { class: "words" }, h("strong", null, title), detail ? h("p", null, detail) : null), controls);
   const button = (key, label, act, kind) => h("button", { type: "button", "data-key": key, class: kind, onclick: act }, label);
   const select = (key, label, value, options, change) =>
