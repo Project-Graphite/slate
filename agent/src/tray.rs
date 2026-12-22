@@ -1,7 +1,7 @@
-use crate::collect::{calendar, discord};
+use crate::clipboard;
+use crate::collect::discord;
 use crate::server::Server;
 use crate::window;
-use crate::{clipboard, credentials};
 use std::ffi::OsStr;
 use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -31,7 +31,6 @@ const STARTUP: usize = 2;
 const FOLDER: usize = 3;
 const QUIT: usize = 4;
 const WINDOW_ITEM: usize = 9;
-const STRATA: usize = 5;
 const DISCORD: usize = 6;
 const DISCORD_DISCONNECT: usize = 8;
 const FORGET: usize = 100;
@@ -315,12 +314,6 @@ unsafe fn show_menu(window: HWND) {
                 add(MF_POPUP, forget.0 as usize, "Forget");
             }
         }
-        let strata = if calendar::connected() {
-            "Disconnect Strata"
-        } else {
-            "Connect Strata"
-        };
-        add(MF_STRING, STRATA, strata);
         match discord::set_up() {
             None => {
                 add(MF_STRING, DISCORD, "Connect Discord");
@@ -363,9 +356,6 @@ fn choose(window: HWND, item: usize) {
             if let Err(error) = toggle_startup() {
                 crate::log::write(&format!("start with Windows: {error}"));
             }
-        }
-        STRATA => {
-            std::thread::spawn(|| connect_strata(server));
         }
         DISCORD => {
             let source = if discord::set_up().is_some() {
@@ -418,26 +408,6 @@ pub fn open(target: &OsStr) {
             SW_SHOWNORMAL,
         );
     }
-}
-
-fn connect_strata(server: &Server) {
-    if calendar::connected() {
-        if let Err(error) = credentials::delete(credentials::STRATA) {
-            alert(&error.message());
-        }
-    } else {
-        match calendar::connect(&clipboard::text().unwrap_or_default()) {
-            Ok(true) => alert_info("Strata is connected. Its calendar is on the tablet now."),
-            Ok(false) => {
-                open(calendar::token_page().as_ref());
-                alert_info(
-                    "Create an access token that can read and change items on the page that just opened and copy it.\n\nThen choose Connect Strata here again.",
-                );
-            }
-            Err(problem) => alert(&problem),
-        }
-    }
-    server.hub.poke("calendar");
 }
 
 fn report(done: Result<String, String>) {

@@ -92,6 +92,7 @@ pub struct Settings {
     pub services: BTreeMap<String, Vec<Entry>>,
     pub off: BTreeSet<String>,
     pub routines: crate::collect::routines::Kept,
+    pub calendar: crate::collect::calendar::Prefs,
 }
 
 pub struct Config {

@@ -112,6 +112,7 @@ impl Feeds {
                         "notes": event.notes,
                         "link": event.link,
                         "calendar": name,
+                        "calendarId": account.id,
                     })
                 })),
                 Err(why) => problems.push(format!("{name}: {why}")),
@@ -134,16 +135,4 @@ pub fn events(from: &str, to: &str) -> (Vec<Value>, Vec<String>) {
         (Some(feeds), Some(from), Some(to)) => feeds.read(from, to),
         _ => (Vec::new(), Vec::new()),
     }
-}
-
-pub fn range(message: &Value) -> Result<Value, String> {
-    let from = super::rest::words(message, "from")?;
-    let to = super::rest::words(message, "to")?;
-    if day_of(from)
-        .zip(day_of(to))
-        .is_none_or(|(from, to)| to - from > 400 || to < from)
-    {
-        return Err("Those dates do not look right".to_owned());
-    }
-    Ok(events(from, to).0.into())
 }

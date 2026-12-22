@@ -162,7 +162,6 @@ export function tablets() {
 
 export function connections() {
   let found = null;
-  let token = "";
   let secret = "";
   const forms = services();
   const view = sheet("Connections", (draw) => [
@@ -174,24 +173,6 @@ export function connections() {
             row(
               [
                 words(one.name, one.ok ? `Connected. ${one.about}.` : `${one.why}.`, !one.ok),
-                one.id === "strata" && !one.ok
-                  ? h(
-                      "form",
-                      {
-                        class: "entry",
-                        onsubmit: async (event) => {
-                          event.preventDefault();
-                          if ((await pc({ do: "strata.connect", token })).ok) {
-                            token = "";
-                            check();
-                          }
-                        },
-                      },
-                      h("input", { type: "password", "data-key": "token", "aria-label": "Strata access token", placeholder: "Paste an access token", autocomplete: "off", value: token, oninput: (event) => (token = event.target.value) }),
-                      h("button", { type: "submit", class: "strong", "data-key": "connect" }, "Connect"),
-                      button("token page", "Get a token", () => pc({ do: "strata.page" }), "quiet"),
-                    )
-                  : null,
                 one.id === "discord" && !one.saved
                   ? h(
                       "form",
@@ -215,12 +196,6 @@ export function connections() {
                   : null,
               ],
               h("span", { class: one.ok ? "dot on" : "dot bad" }),
-              one.id === "strata" && one.ok
-                ? button("disconnect", "Disconnect", async () => {
-                    await pc({ do: "strata.disconnect" });
-                    check();
-                  }, "danger")
-                : null,
               one.id === "discord" && !one.ok && one.saved
                 ? button("discord sign in", "Sign in", () => discord({ do: "discord.connect" }))
                 : null,
@@ -333,6 +308,7 @@ const actionNames = {
   talk: "Discord",
   quotas: "Plan limits",
   strata: "Strata",
+  calendar: "Calendars",
   process: "Processes",
   startup: "Startup apps",
   batteries: "Batteries",
@@ -472,10 +448,52 @@ export function commands() {
   });
 }
 
+const leads = [
+  [-1, "Off"],
+  [0, "At the start"],
+  [5, "5 minutes before"],
+  [10, "10 minutes before"],
+  [15, "15 minutes before"],
+  [30, "30 minutes before"],
+  [60, "1 hour before"],
+];
+
+function calendarSection(known, change) {
+  if (!known) return group("Calendar", h("p", { class: "empty" }, "Reading the calendars."));
+  return group(
+    "Calendar",
+    row(
+      words("Remind before an event", "Shown on the PC and on every connected tablet."),
+      h("select", { "data-key": "lead", "aria-label": "Remind before an event", value: String(known.lead), onchange: (event) => change({ act: "calendar.lead", minutes: Number(event.target.value) }) }, leads.map(([value, label]) => h("option", { value: String(value) }, label))),
+    ),
+    row(words("Reminder sound", "Played by the tablet."), toggle("reminder sound", "Reminder sound", known.sound, (on) => change({ act: "calendar.sound", on }))),
+    known.calendars.map((one) =>
+      row(
+        words(one.name, one.about),
+        h("select", { "data-key": `colour ${one.id}`, "aria-label": `Colour of ${one.name}`, value: one.colour ?? "", onchange: (event) => change({ act: "calendar.colour", calendar: one.id, colour: event.target.value }) }, known.colours.map(([value, label]) => h("option", { value }, label))),
+        toggle(`shown ${one.id}`, `Show ${one.name}`, one.shown, (shown) => change({ act: "calendar.show", calendar: one.id, shown })),
+      ),
+    ),
+    known.problems.map((why) => row(words("Not read", why, true))),
+    known.calendars.length ? null : h("p", { class: "empty" }, "Add Strata or a calendar link under Connections."),
+  );
+}
+
 export function thisPc() {
   let query = "";
   let places = null;
-  return sheet("This PC", (draw) => {
+  let calendars = null;
+  const calendar = async (message) => pc({ do: "calendar", message });
+  const load = async () => {
+    const reply = await calendar({ act: "agenda.calendars" });
+    calendars = reply.ok ? reply.v : null;
+    view.draw();
+  };
+  const change = async (message) => {
+    await calendar(message);
+    await load();
+  };
+  const view = sheet("This PC", (draw) => {
     const { version, startup, weather, sensors, update } = store.pc;
     return [
       group(
@@ -509,6 +527,7 @@ export function thisPc() {
           ),
         ),
       ),
+      calendarSection(calendars, change),
       group(
         "CPU temperature",
         row(
@@ -539,4 +558,6 @@ export function thisPc() {
       ),
     ];
   });
+  load();
+  return view;
 }

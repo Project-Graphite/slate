@@ -72,6 +72,9 @@ impl Account {
     }
 
     fn place(&self, key: &str) -> String {
+        if self.service == crate::collect::calendar::SERVICE.id && key == "token" {
+            return credentials::STRATA.to_owned();
+        }
         format!("Slate/{}/{}/{key}", self.service, self.id)
     }
 

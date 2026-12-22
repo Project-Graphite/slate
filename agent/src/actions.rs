@@ -16,9 +16,7 @@ use crate::collect::sensors::abilities::{self, Pc};
 use crate::collect::shadowplay::ShadowPlay;
 use crate::collect::sonar::Sonar;
 use crate::collect::spotify::Spotify;
-use crate::collect::{
-    agents, audio, calendar, front, lattice, process, processes, startup, stats, weather,
-};
+use crate::collect::{agents, audio, front, lattice, process, processes, startup, stats, weather};
 use crate::config::{Access, Config};
 use crate::features::Features;
 use crate::hub::Hub;
@@ -182,8 +180,6 @@ impl Actions {
             "system" => self.system(text("what")?).map(Value::from),
             "agents" => agents::act(&BEACON, message),
             "quotas" => then_poke("quotas", self.quotas.act(message)),
-            "strata" => then_poke("calendar", calendar::act(message)),
-            "agenda" => calendar::look(message),
             "lattice" => lattice::act(message).map(Value::from),
             "process" => then_poke("processes", process::act(message)),
             "startup" => then_poke("startup", startup::act(message).map(Value::from)),
@@ -301,6 +297,7 @@ pub fn permit(access: Access, message: &Value) -> Result<(), String> {
     let looks = matches!(
         message["act"].as_str().unwrap_or_default(),
         "agenda"
+            | "agenda.calendars"
             | "agenda.details"
             | "agenda.range"
             | "apps"
