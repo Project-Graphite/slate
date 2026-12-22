@@ -2,13 +2,20 @@ pub mod agents;
 pub mod audio;
 pub mod batteries;
 pub mod calendar;
+pub mod detail;
+pub mod discord;
+pub mod graphics;
 pub mod lattice;
 pub mod media;
+pub mod pdh;
+pub mod process;
 pub mod processes;
 pub mod quotas;
 pub mod shadowplay;
 pub mod sonar;
+pub mod startup;
 pub mod stats;
+pub mod transcript;
 pub mod weather;
 
 use crate::actions::Actions;
@@ -48,12 +55,54 @@ pub fn start(hub: &Arc<Hub>, config: &Arc<Config>, actions: &Arc<Actions>) {
             hub.collect("processes", Duration::from_secs(1), move || list.read())
         }),
     );
+    spawn(
+        "cores",
+        Box::new(|hub| {
+            let mut cores = detail::Cores::default();
+            hub.collect("cores", Duration::from_secs(1), move || cores.read())
+        }),
+    );
+    spawn(
+        "graphics",
+        Box::new(|hub| {
+            let mut graphics = graphics::Graphics::new();
+            hub.collect("graphics", Duration::from_secs(2), move || graphics.read())
+        }),
+    );
+    spawn(
+        "memory",
+        Box::new(|hub| hub.collect("memory", Duration::from_secs(2), detail::memory)),
+    );
+    spawn(
+        "adapters",
+        Box::new(|hub| {
+            let mut adapters = detail::Adapters::default();
+            hub.collect("adapters", Duration::from_secs(1), move || adapters.read())
+        }),
+    );
+    spawn(
+        "health",
+        Box::new(|hub| hub.collect("health", Duration::from_secs(60), || Some(detail::health()))),
+    );
+    spawn(
+        "startup",
+        Box::new(|hub| hub.collect("startup", Duration::from_secs(10), || Some(startup::list()))),
+    );
+    spawn(
+        "machine",
+        Box::new(|hub| {
+            hub.collect("machine", Duration::from_secs(60), || {
+                Some(detail::machine())
+            })
+        }),
+    );
     spawn("audio", Box::new(|hub| audio::run(&hub)));
     spawn("peaks", Box::new(|hub| audio::run_peaks(&hub)));
+    let store = actions.batteries.clone();
     spawn(
         "batteries",
-        Box::new(|hub| {
-            let mut shelf = batteries::Shelf::default();
+        Box::new(move |hub| {
+            let mut shelf = batteries::Shelf::new(store);
             hub.collect("batteries", Duration::from_secs(30), move || {
                 Some(shelf.read())
             })
@@ -67,9 +116,10 @@ pub fn start(hub: &Arc<Hub>, config: &Arc<Config>, actions: &Arc<Actions>) {
         "lattice",
         Box::new(|hub| LATTICE.run(&hub, "lattice", lattice::reduce)),
     );
+    let quotas = actions.quotas.clone();
     spawn(
         "quotas",
-        Box::new(|hub| hub.collect("quotas", Duration::from_secs(30), quotas::read)),
+        Box::new(move |hub| hub.collect("quotas", Duration::from_secs(30), || quotas.read())),
     );
     spawn(
         "calendar",
@@ -84,6 +134,8 @@ pub fn start(hub: &Arc<Hub>, config: &Arc<Config>, actions: &Arc<Actions>) {
     );
     let shadowplay = actions.shadowplay.clone();
     spawn("capture", Box::new(move |hub| shadowplay.run(&hub)));
+    let discord = actions.discord.clone();
+    spawn("discord", Box::new(move |_| discord.run()));
     let media = actions.media.clone();
     spawn("media", Box::new(move |hub| media.run(&hub)));
     let config = config.clone();

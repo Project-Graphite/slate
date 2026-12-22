@@ -46,7 +46,7 @@ data class Stats(
 data class Drive(val name: String, val used: Double, val total: Double)
 
 @Serializable
-data class PcProcess(val name: String, val cpu: Double, val mb: Long, val count: Int, val pid: Long, val born: String, val safe: Boolean)
+data class PcProcess(val name: String, val cpu: Double, val mb: Long, val count: Int, val pid: Long, val born: String, val safe: Boolean, val io: Long = 0)
 
 @Serializable
 data class Media(
@@ -108,43 +108,27 @@ data class Sonar(
 )
 
 @Serializable
-data class Battery(val name: String, val level: Int, val kind: String = "other", val charging: Boolean? = null, val away: Boolean = false, val seen: Long? = null)
-
-@Serializable
-data class AgentSession(
-    val id: String,
-    val title: String? = null,
-    val provider: String? = null,
-    val project: String? = null,
-    val state: String = "idle",
-    val doing: String? = null,
-    val at: Long = 0,
-    val done: Int = 0,
-    val tasks: Int = 0,
+data class Battery(
+    val name: String,
+    val level: Int,
+    val kind: String = "other",
+    val charging: Boolean? = null,
+    val away: Boolean = false,
+    val seen: Long? = null,
+    val label: String? = null,
+    val icon: String? = null,
+    val warn: Int? = null,
+    val hidden: Boolean = false,
+    val pinned: Boolean = false,
+    val charged: Long? = null,
+    val left: Long? = null,
 )
 
 @Serializable
-data class Question(val text: String, val multi: Boolean = false, val options: List<String> = emptyList())
+data class LimitWindow(val name: String, val used: Double, val resets: JsonElement? = null, val minutes: Long? = null)
 
 @Serializable
-data class AgentRequest(
-    val id: Long,
-    val session: String,
-    val kind: String = "tool",
-    val tool: String = "",
-    val preview: String? = null,
-    val plan: String? = null,
-    val questions: List<Question> = emptyList(),
-)
-
-@Serializable
-data class Agents(val running: Boolean = false, val sessions: List<AgentSession> = emptyList(), val requests: List<AgentRequest> = emptyList())
-
-@Serializable
-data class LimitWindow(val name: String, val used: Double, val resets: JsonElement? = null)
-
-@Serializable
-data class Plan(val name: String, val windows: List<LimitWindow> = emptyList())
+data class Plan(val name: String, val windows: List<LimitWindow> = emptyList(), val at: JsonElement? = null)
 
 @Serializable
 data class LatticeSession(
@@ -202,10 +186,19 @@ data class StrataEntry(
     val start: String,
     val end: String? = null,
     val location: String? = null,
+    val itemId: String? = null,
+    val calendarId: String? = null,
+    val uid: String? = null,
 )
 
 @Serializable
-data class StrataCalendar(val strata: String = "off", val events: List<StrataEntry> = emptyList())
+data class StrataCalendar(
+    val strata: String = "off",
+    val events: List<StrataEntry> = emptyList(),
+    val writable: Boolean = false,
+    val from: String? = null,
+    val to: String? = null,
+)
 
 @Serializable
 data class PcApp(val name: String, val id: String)

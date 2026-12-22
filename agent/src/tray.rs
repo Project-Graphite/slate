@@ -1,4 +1,4 @@
-use crate::collect::calendar;
+use crate::collect::{calendar, discord};
 use crate::server::Server;
 use crate::window;
 use crate::{clipboard, credentials};
@@ -30,8 +30,11 @@ const PAIR: usize = 1;
 const STARTUP: usize = 2;
 const FOLDER: usize = 3;
 const QUIT: usize = 4;
-const WINDOW_ITEM: usize = 6;
+const WINDOW_ITEM: usize = 9;
 const STRATA: usize = 5;
+const DISCORD: usize = 6;
+const DISCORD_PHONEBOX: usize = 7;
+const DISCORD_DISCONNECT: usize = 8;
 const FORGET: usize = 100;
 const TELL: u32 = WM_APP + 3;
 const OPEN: u32 = WM_APP + 4;
@@ -300,6 +303,24 @@ unsafe fn show_menu(window: HWND) {
             "Connect Strata"
         };
         add(MF_STRING, STRATA, strata);
+        match discord::set_up() {
+            None => {
+                add(MF_STRING, DISCORD, "Connect Discord");
+                if discord::phonebox_has_app() {
+                    add(
+                        MF_STRING,
+                        DISCORD_PHONEBOX,
+                        "Use the app you made for PhoneBox",
+                    );
+                }
+            }
+            Some(signed_in) => {
+                if !signed_in {
+                    add(MF_STRING, DISCORD, "Sign in to Discord");
+                }
+                add(MF_STRING, DISCORD_DISCONNECT, "Disconnect Discord");
+            }
+        }
         let checked = if starts_with_windows() {
             MF_CHECKED
         } else {
@@ -335,6 +356,32 @@ fn choose(window: HWND, item: usize) {
         STRATA => {
             std::thread::spawn(|| connect_strata(server));
         }
+        DISCORD => {
+            let source = if discord::set_up().is_some() {
+                Some(discord::Source::Saved)
+            } else {
+                discord::from_text(&clipboard::text().unwrap_or_default())
+            };
+            match source {
+                Some(source) => {
+                    std::thread::spawn(|| report(server.actions.discord.connect(source)));
+                }
+                None => {
+                    open("https://discord.com/developers/applications".as_ref());
+                    alert_info(
+                        "1. On the page that just opened, create an application.\n2. Under OAuth2, add the redirect http://127.0.0.1 and save.\n3. Copy the client ID, a space, then the client secret.\n\nThen choose Connect Discord here again.",
+                    );
+                }
+            }
+        }
+        DISCORD_PHONEBOX => {
+            std::thread::spawn(|| {
+                report(server.actions.discord.connect(discord::Source::PhoneBox));
+            });
+        }
+        DISCORD_DISCONNECT => {
+            std::thread::spawn(|| report(server.actions.discord.disconnect()));
+        }
         FOLDER => open(server.config.folder().as_os_str()),
         QUIT => unsafe {
             let _ = DestroyWindow(window);
@@ -369,7 +416,7 @@ pub fn open(target: &OsStr) {
 
 fn connect_strata(server: &Server) {
     if calendar::connected() {
-        if let Err(error) = credentials::delete() {
+        if let Err(error) = credentials::delete(credentials::STRATA) {
             alert(&error.message());
         }
     } else {
@@ -378,13 +425,20 @@ fn connect_strata(server: &Server) {
             Ok(false) => {
                 open(calendar::token_page().as_ref());
                 alert_info(
-                    "Create an access token that can read items on the page that just opened and copy it.\n\nThen choose Connect Strata here again.",
+                    "Create an access token that can read and change items on the page that just opened and copy it.\n\nThen choose Connect Strata here again.",
                 );
             }
             Err(problem) => alert(&problem),
         }
     }
     server.hub.poke("calendar");
+}
+
+fn report(done: Result<String, String>) {
+    match done {
+        Ok(said) => tell(&said),
+        Err(problem) => alert(&problem),
+    }
 }
 
 fn alert_info(text: &str) {

@@ -12,6 +12,7 @@ import com.projectgraphite.slate.board.deskSettings
 import com.projectgraphite.slate.ui.Icons
 import com.projectgraphite.slate.ui.glyph
 import com.projectgraphite.slate.ui.kindIcon
+import com.projectgraphite.slate.widgets.Ready
 import com.projectgraphite.slate.widgets.catalogue
 import com.projectgraphite.slate.widgets.cityName
 import kotlinx.serialization.json.JsonArray
@@ -69,7 +70,7 @@ private fun values(tile: Tile) = buildJsonObject {
 
 private fun title(tile: Tile) = tile.name.ifEmpty { if (tile.kind == Kind.STAT || tile.kind == Kind.GRAPH) tile.reading.title else tile.kind.title }
 
-fun deskDocument(board: Board, shown: String, undo: Boolean, screen: DeskScreen): JsonObject = buildJsonObject {
+fun deskDocument(board: Board, shown: String, undo: Boolean, screen: DeskScreen, more: List<Ready> = emptyList()): JsonObject = buildJsonObject {
     put("columns", COLUMNS)
     put("rows", ROWS)
     putJsonObject("screen") {
@@ -134,7 +135,7 @@ fun deskDocument(board: Board, shown: String, undo: Boolean, screen: DeskScreen)
         }
     }
     putJsonArray("catalogue") {
-        catalogue.forEach { ready ->
+        (catalogue + more).forEach { ready ->
             addJsonObject {
                 put("group", ready.group)
                 put("label", ready.label)

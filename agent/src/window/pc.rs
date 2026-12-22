@@ -1,4 +1,4 @@
-use crate::collect::{calendar, weather};
+use crate::collect::{calendar, discord, weather};
 use crate::config::Command;
 use crate::local::{BEACON, LATTICE};
 use crate::server::{Server, computer_name};
@@ -88,11 +88,24 @@ pub fn act(server: &Server, body: &Value) -> Result<Value, String> {
             "Strata is connected".to_owned()
         }
         "strata.disconnect" => {
-            credentials::delete().map_err(|error| error.message())?;
+            credentials::delete(credentials::STRATA).map_err(|error| error.message())?;
             server.hub.poke("calendar");
             "Strata is disconnected".to_owned()
         }
         "strata.page" => apps::open_link(&calendar::token_page())?,
+        "discord.connect" => {
+            let source = if body["phonebox"] == true {
+                discord::Source::PhoneBox
+            } else if discord::set_up().is_some() {
+                discord::Source::Saved
+            } else {
+                discord::from_text(text("token")?)
+                    .ok_or("Paste the client ID, a space, then the client secret")?
+            };
+            server.actions.discord.connect(source)?
+        }
+        "discord.disconnect" => server.actions.discord.disconnect()?,
+        "discord.page" => apps::open_link("https://discord.com/developers/applications")?,
         "notify" => {
             let quiet = body["on"] != true;
             save(&|settings| settings.quiet = quiet)?;
@@ -166,6 +179,19 @@ fn connections(server: &Server) -> Value {
     } else {
         Ok(())
     };
+    let signed_in = discord::set_up();
+    let mut voice = one(
+        "discord",
+        "Discord",
+        "Calls, people and voice settings",
+        match signed_in {
+            Some(true) => server.actions.discord.check(),
+            Some(false) => Err("Sign in again, then press Authorize in Discord".to_owned()),
+            None => Err("Not set up yet".to_owned()),
+        },
+    );
+    voice["saved"] = signed_in.is_some().into();
+    voice["phonebox"] = discord::phonebox_has_app().into();
     let github = std::process::Command::new("gh")
         .args(["auth", "status", "--active"])
         .creation_flags(0x0800_0000)
@@ -179,6 +205,7 @@ fn connections(server: &Server) -> Value {
         });
     json!([
         one("strata", "Strata", "Calendar events and tasks", strata),
+        voice,
         one(
             "github",
             "GitHub",

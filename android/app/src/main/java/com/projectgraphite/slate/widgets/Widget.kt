@@ -22,8 +22,8 @@ fun Widget(tile: Tile, preferences: Preferences, tablet: Power) {
 private fun Content(tile: Tile, preferences: Preferences, tablet: Power) = when (tile.kind) {
     Kind.CLOCK -> ClockWidget(tile)
     Kind.WORLD_CLOCK -> WorldClockWidget(tile)
-    Kind.CALENDAR -> CalendarWidget()
-    Kind.AGENDA -> AgendaWidget()
+    Kind.CALENDAR -> CalendarWidget(tile)
+    Kind.AGENDA -> AgendaWidget(tile)
     Kind.TIMER -> TimerWidget(tile)
     Kind.NOTE -> NoteWidget(tile)
     Kind.WEATHER -> WeatherWidget()
@@ -36,8 +36,11 @@ private fun Content(tile: Tile, preferences: Preferences, tablet: Power) = when 
     Kind.SONAR -> SonarWidget()
     Kind.ROUTING -> RoutingWidget()
     Kind.KEYS -> KeysWidget(tile, preferences.colour)
-    Kind.BATTERIES -> BatteriesWidget(tablet, preferences.lowBattery)
+    Kind.BATTERIES -> BatteriesWidget(tile, tablet, preferences.lowBattery)
     Kind.AGENTS -> AgentsWidget()
     Kind.LIMITS -> LimitsWidget()
     Kind.TOKENS -> TokensWidget()
+    Kind.DISCORD -> DiscordWidget(tile, preferences.colour)
+    Kind.STARTUP -> StartupWidget(tile)
+    Kind.MACHINE -> MachineWidget()
 }

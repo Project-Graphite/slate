@@ -25,6 +25,14 @@ pub struct Command {
     pub args: Vec<String>,
 }
 
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Room {
+    pub id: String,
+    pub name: String,
+    pub server: Option<String>,
+    pub place: Option<String>,
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -32,6 +40,8 @@ pub struct Settings {
     pub weather: Option<Place>,
     pub commands: BTreeMap<String, Command>,
     pub quiet: bool,
+    pub discord_favourites: Vec<Room>,
+    pub discord_recent: Vec<Room>,
 }
 
 pub struct Config {

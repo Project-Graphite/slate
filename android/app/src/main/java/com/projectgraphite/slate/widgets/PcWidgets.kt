@@ -1,5 +1,13 @@
 package com.projectgraphite.slate.widgets
 
+import com.projectgraphite.slate.board.get
+import com.projectgraphite.slate.board.graphSpan
+import com.projectgraphite.slate.ui.ReadingSheet
+import com.projectgraphite.slate.ui.ProcessesSheet
+import com.projectgraphite.slate.ui.ProcessSheet
+import com.projectgraphite.slate.ui.LocalSheets
+import com.projectgraphite.slate.ui.TextButton
+import androidx.compose.ui.draw.alpha
 import android.os.SystemClock
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -25,7 +33,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -38,15 +45,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.HISTORY_MILLIS
 import com.projectgraphite.slate.LocalSlate
-import com.projectgraphite.slate.Power
 import com.projectgraphite.slate.board.BAR
 import com.projectgraphite.slate.board.FILL
 import com.projectgraphite.slate.board.Reading
 import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.board.shows
-import com.projectgraphite.slate.link.Battery
 import com.projectgraphite.slate.link.Disk
-import com.projectgraphite.slate.link.LimitWindow
 import com.projectgraphite.slate.link.PcProcess
 import com.projectgraphite.slate.link.Stats
 import com.projectgraphite.slate.ui.Bar
@@ -60,10 +64,7 @@ import com.projectgraphite.slate.ui.Line
 import com.projectgraphite.slate.ui.LocalPalette
 import com.projectgraphite.slate.ui.Type
 import com.projectgraphite.slate.ui.rememberTick
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
-import java.time.OffsetDateTime
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -106,7 +107,7 @@ fun StatWidget(tile: Tile) {
     val palette = LocalPalette.current
     val stats by LocalSlate.current.link.topics.stats.value.collectAsStateWithLifecycle()
     val shown = stats?.shown(tile.reading)
-    Card(title = tile.reading.title, corner = { if (!shown?.corner.isNullOrEmpty()) Line(shown.corner, style = Type.label) }) {
+    Card(title = tile.reading.title, detail = ReadingSheet(tile.reading, tile[graphSpan]), corner = { if (!shown?.corner.isNullOrEmpty()) Line(shown.corner, style = Type.label) }) {
         Column(Modifier.fillMaxSize(), Arrangement.spacedBy(8.dp)) {
             Figure(shown?.value ?: "–", Modifier.weight(1f).fillMaxWidth(), shown?.unit.orEmpty(), 72.dp)
             if (tile.h > 1) Line(shown?.detail.orEmpty(), style = Type.small, color = palette.muted)
@@ -122,7 +123,7 @@ fun GraphWidget(tile: Tile) {
     val points = history.mapNotNull { sample -> sample.stats.shown(tile.reading)?.let { sample.at to it } }
     val latest = points.lastOrNull()?.second
     val top = latest?.top ?: (points.maxOfOrNull { (_, shown) -> maxOf(shown.level, shown.second ?: 0.0) }?.times(1.15)?.coerceAtLeast(if (tile.reading == Reading.GPU_POWER) 100.0 else 1e6) ?: 1.0)
-    Card {
+    Card(detail = ReadingSheet(tile.reading, tile[graphSpan])) {
         Column(Modifier.fillMaxSize(), Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
                 Line(tile.reading.title, Modifier.alignByBaseline(), Type.label)
@@ -173,7 +174,7 @@ fun ProcessesWidget() {
     var byMemory by rememberSaveable { mutableStateOf(false) }
     var chosen by rememberSaveable { mutableStateOf<String?>(null) }
     val palette = LocalPalette.current
-    Card {
+    Card(detail = ProcessesSheet()) {
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Line("Processes", Modifier.weight(1f), Type.label, palette.muted)
@@ -212,6 +213,8 @@ private fun ProcessRow(process: PcProcess, open: Boolean, onOpen: () -> Unit, on
         Line(if (process.mb < 1_024) "${process.mb} MB" else "%.1f GB".format(Locale.ROOT, process.mb / 1_024.0), Modifier.width(66.dp).wrapContentWidth(Alignment.End), Type.small, palette.muted)
     }
     if (open) {
+        val sheets = LocalSheets.current
+        TextButton("Details", Modifier.fillMaxWidth().padding(bottom = 8.dp), "more") { sheets.open(ProcessSheet(process.name)) }
         if (process.safe) HoldButton("Hold to end $name", Modifier.fillMaxWidth().padding(bottom = 8.dp), "close", onEnd)
         else Line("Windows needs this process", Modifier.padding(bottom = 10.dp), Type.small, palette.muted)
     }
@@ -222,7 +225,7 @@ fun DrivesWidget() {
     val topics = LocalSlate.current.link.topics
     val drives by topics.drives.value.collectAsStateWithLifecycle()
     val stats by topics.stats.value.collectAsStateWithLifecycle()
-    Card(title = "Disks") {
+    Card(title = "Disks", detail = ReadingSheet(Reading.DISK)) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val columns = if (maxWidth > 320.dp) 2 else 1
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
@@ -256,37 +259,6 @@ fun batteryIcon(kind: String) = when (kind) {
     else -> "battery"
 }
 
-fun allBatteries(pc: List<Battery>?, tablet: Power) = (pc.orEmpty() + Battery("This tablet", tablet.level, "tablet", tablet.plugged))
-    .sortedWith(compareBy({ it.charging == true }, { it.level }))
-
-fun Battery.isLow(threshold: Int) = charging != true && level <= threshold
-
-@Composable
-fun BatteriesWidget(tablet: Power, threshold: Int) {
-    val palette = LocalPalette.current
-    val batteries by LocalSlate.current.link.topics.batteries.value.collectAsStateWithLifecycle()
-    val now = rememberTick(60_000)
-    Card(title = "Batteries") {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), Arrangement.spacedBy(16.dp)) {
-            allBatteries(batteries, tablet).forEach { battery ->
-                val low = battery.isLow(threshold)
-                Row(Modifier.fillMaxWidth().alpha(if (battery.away) 0.6f else 1f), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                    Glyph(batteryIcon(battery.kind), tint = if (low) palette.danger else palette.ink)
-                    Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
-                        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                            Line(battery.name, Modifier.weight(1f), Type.label)
-                            if (battery.charging == true) Glyph("bolt", size = 16.dp, description = "Charging")
-                            Line("${battery.level}%", style = Type.strong, color = if (low) palette.danger else palette.ink)
-                        }
-                        Bar(battery.level / 100f, Modifier.fillMaxWidth().height(4.dp), if (low) palette.danger else palette.ink)
-                        if (battery.away) Line(battery.seen?.let { "Away, seen ${ago(now - it * 1_000)}" } ?: "Away, last known level", style = Type.small, color = palette.muted)
-                    }
-                }
-            }
-        }
-    }
-}
-
 fun ago(millis: Long): String {
     val minutes = millis / 60_000
     return when {
@@ -294,44 +266,5 @@ fun ago(millis: Long): String {
         minutes < 60 -> "$minutes min ago"
         minutes < 1_440 -> "${minutes / 60} h ago"
         else -> "${minutes / 1_440} d ago"
-    }
-}
-
-@Composable
-fun LimitsWidget() {
-    val palette = LocalPalette.current
-    val topics = LocalSlate.current.link.topics
-    val own by topics.plans.value.collectAsStateWithLifecycle()
-    val lattice by topics.lattice.value.collectAsStateWithLifecycle()
-    val plans = lattice?.limits?.takeIf { it.isNotEmpty() } ?: own
-    val now = rememberTick(60_000)
-    Card(title = "Plan limits") {
-        if (plans?.isEmpty() == true) Hint("No Claude or Codex usage was found on the PC")
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), Arrangement.spacedBy(14.dp)) {
-            plans.orEmpty().forEach { plan ->
-                Line(plan.name, style = Type.headline)
-                plan.windows.forEach { window ->
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
-                            Line(window.name, Modifier.weight(1f).alignByBaseline(), Type.label)
-                            Line("${window.used.roundToInt()}%", Modifier.alignByBaseline(), Type.strong)
-                        }
-                        Bar((window.used / 100).toFloat(), Modifier.fillMaxWidth().height(4.dp), if (window.used >= 90) palette.danger else palette.ink)
-                        window.resetsAt()?.let { Line(if (it > now) "Resets in ${span(it - now)}" else "Has reset", style = Type.small, color = palette.muted) }
-                    }
-                }
-            }
-        }
-    }
-}
-
-fun LimitWindow.resetsAt(): Long? = resets?.jsonPrimitive?.let { it.longOrNull ?: OffsetDateTime.parse(it.content).toInstant().toEpochMilli() }
-
-fun span(millis: Long): String {
-    val minutes = millis / 60_000
-    return when {
-        minutes < 60 -> "$minutes min"
-        minutes < 1_440 -> "${minutes / 60} h ${minutes % 60} min"
-        else -> "${minutes / 1_440} d ${minutes % 1_440 / 60} h"
     }
 }

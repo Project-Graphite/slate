@@ -1,9 +1,15 @@
+use crate::collect::batteries;
+use crate::collect::discord::Discord;
 use crate::collect::media::Media;
+use crate::collect::quotas::Quotas;
 use crate::collect::shadowplay::ShadowPlay;
 use crate::collect::sonar::Sonar;
-use crate::collect::{agents, audio, lattice, processes, weather};
+use crate::collect::{
+    agents, audio, calendar, lattice, process, processes, startup, stats, weather,
+};
 use crate::config::Config;
 use crate::hub::Hub;
+use crate::local::BEACON;
 use crate::wait::until;
 use crate::{apps, keys, server, tray};
 use serde_json::{Value, json};
@@ -19,26 +25,33 @@ use windows::Win32::UI::WindowsAndMessaging::{
     HWND_BROADCAST, PostMessageW, SC_MONITORPOWER, WM_SYSCOMMAND,
 };
 
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const GRACE: &str = "10";
 
 pub struct Actions {
     hub: Arc<Hub>,
     config: Arc<Config>,
     pub media: Arc<Media>,
+    pub batteries: Arc<batteries::Store>,
     pub sonar: Arc<Sonar>,
     pub shadowplay: Arc<ShadowPlay>,
+    pub discord: Arc<Discord>,
+    pub quotas: Arc<Quotas>,
     locked: AtomicBool,
 }
 
 impl Actions {
     pub fn new(hub: Arc<Hub>, config: Arc<Config>) -> Self {
+        let folder = config.folder().to_owned();
         let actions = Self {
+            discord: Arc::new(Discord::new(hub.clone(), config.clone())),
             hub,
             config,
             media: Arc::default(),
+            batteries: Arc::new(batteries::Store::open(&folder)),
             sonar: Arc::new(Sonar::new()),
             shadowplay: Arc::new(ShadowPlay::new()),
+            quotas: Arc::default(),
             locked: AtomicBool::new(false),
         };
         actions.set_locked(false);
@@ -65,6 +78,7 @@ impl Actions {
             done
         };
         match family(message) {
+            "batteries" => then_poke("batteries", self.batteries.act(message)),
             "media" => self
                 .media
                 .act(action.trim_start_matches("media."), &message["value"])
@@ -72,13 +86,22 @@ impl Actions {
             "audio" => then_poke("audio", audio::act(message)),
             "sonar" => then_poke("sonar", self.sonar.act(message)),
             "capture" => then_poke("capture", self.shadowplay.act(message)),
+            "discord" | "talk" => self.discord.act(message),
+            "browse" => self.discord.browse(message),
+            "avatar" => self.discord.picture(message),
             "keys" => keys::press(text("keys")?).map(Value::from),
             "open" => apps::open(text("app")?).map(Value::from),
             "link" => apps::open_link(text("url")?).map(Value::from),
             "command" => self.command(text("name")?).map(Value::from),
             "system" => self.system(text("what")?).map(Value::from),
-            "agents" => agents::decide(message).map(Value::from),
+            "agents" => agents::act(&BEACON, message),
+            "quotas" => then_poke("quotas", self.quotas.act(message)),
+            "strata" => then_poke("calendar", calendar::act(message)),
+            "agenda" => calendar::look(message),
             "lattice" => lattice::act(message).map(Value::from),
+            "process" => then_poke("processes", process::act(message)),
+            "startup" => then_poke("startup", startup::act(message).map(Value::from)),
+            "disk" => open_drive(text("drive")?).map(Value::from),
             "end" => {
                 let id = message["pid"].as_u64().ok_or("a process is needed")? as u32;
                 let born = text("born")?.parse().map_err(|_| "a process is needed")?;
@@ -164,6 +187,13 @@ impl Actions {
             other => Err(format!("unknown system action {other}")),
         }
     }
+}
+
+fn open_drive(drive: &str) -> Result<String, String> {
+    if !stats::fixed_drives().any(|fixed| fixed == drive) {
+        return Err(format!("{drive} is not a disk in this PC"));
+    }
+    process::show_in_explorer(&format!("{drive}\\"), drive)
 }
 
 fn shutdown(arguments: &[&str]) -> Result<(), String> {

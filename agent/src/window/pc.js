@@ -114,6 +114,7 @@ export function tablets() {
 export function connections() {
   let found = null;
   let token = "";
+  let secret = "";
   const view = sheet("Connections", (draw) => [
     h("div", { class: "actions" }, button("check", found === false ? "Checking" : "Check again", check)),
     found
@@ -141,6 +142,28 @@ export function connections() {
                       button("token page", "Get a token", () => pc({ do: "strata.page" }), "quiet"),
                     )
                   : null,
+                one.id === "discord" && !one.saved
+                  ? h(
+                      "form",
+                      {
+                        class: "entry",
+                        onsubmit: async (event) => {
+                          event.preventDefault();
+                          if ((await pc({ do: "discord.connect", token: secret })).ok) {
+                            secret = "";
+                            check();
+                          }
+                        },
+                      },
+                      h("input", { type: "password", "data-key": "secret", "aria-label": "Discord client ID and secret", placeholder: "Client ID, a space, then the secret", autocomplete: "off", value: secret, oninput: (event) => (secret = event.target.value) }),
+                      h("button", { type: "submit", class: "strong", "data-key": "discord connect" }, "Connect"),
+                      button("discord page", "Get them", () => pc({ do: "discord.page" }), "quiet"),
+                      one.phonebox ? button("discord phonebox", "Use PhoneBox's app", () => discord({ do: "discord.connect", phonebox: true })) : null,
+                    )
+                  : null,
+                one.id === "discord" && !one.saved
+                  ? h("p", null, "Create an application there and add the redirect http://127.0.0.1 under OAuth2.")
+                  : null,
               ],
               h("span", { class: one.ok ? "dot on" : "dot bad" }),
               one.id === "strata" && one.ok
@@ -149,11 +172,19 @@ export function connections() {
                     check();
                   }, "danger")
                 : null,
+              one.id === "discord" && !one.ok && one.saved
+                ? button("discord sign in", "Sign in", () => discord({ do: "discord.connect" }))
+                : null,
+              one.id === "discord" && one.saved ? button("discord disconnect", "Disconnect", () => discord({ do: "discord.disconnect" }), "danger") : null,
             ),
           ),
         )
       : h("p", { class: "hint" }, "Checking what Slate can reach on this PC."),
   ]);
+  async function discord(body) {
+    await pc(body);
+    check();
+  }
   async function check() {
     found = found ? found : false;
     const reply = await pc({ do: "connections" });
@@ -176,6 +207,14 @@ const actionNames = {
   system: "Power",
   agents: "Agents",
   lattice: "Lattice",
+  discord: "Discord",
+  talk: "Discord",
+  quotas: "Plan limits",
+  strata: "Strata",
+  process: "Processes",
+  startup: "Startup apps",
+  batteries: "Batteries",
+  disk: "Disk",
   end: "End process",
   place: "Weather place",
 };
