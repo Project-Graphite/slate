@@ -90,7 +90,9 @@ fn listed(about: &[u8]) -> Vec<(u32, c_int)> {
             .map_or(0, |found| u32::from_le_bytes(*found))
     };
     about
-        .chunks_exact(ADAPTER_BYTES)
+        .as_chunks::<ADAPTER_BYTES>()
+        .0
+        .iter()
         .map(|adapter| (number(adapter, BUS_AT), number(adapter, 4) as c_int))
         .collect()
 }

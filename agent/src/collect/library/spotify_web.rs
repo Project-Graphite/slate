@@ -346,7 +346,7 @@ fn id_of<'a>(uri: &'a str, kind: &str) -> Result<&'a str, String> {
         .ok_or_else(|| "That is not something Spotify listed".to_owned())
 }
 
-fn song<'a>(uri: &'a str) -> Result<&'a str, String> {
+fn song(uri: &str) -> Result<&str, String> {
     id_of(uri, "track")
         .or_else(|_| id_of(uri, "episode"))
         .map(|_| uri)
