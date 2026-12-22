@@ -225,7 +225,7 @@ static BUILT_IN: [Feature; 27] = [
         "Coding agents",
         "Sessions, approvals and tokens",
         &["agents", "lattice", "sessions"],
-        &["agents", "lattice"],
+        &["agents", "lattice", "sessions"],
     ),
     feature(
         WORK,

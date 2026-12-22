@@ -17,6 +17,7 @@ mod vibe;
 mod workbuddy;
 mod zcode;
 
+use crate::collect::transcript;
 use crate::config::Config;
 use crate::hub::Hub;
 use crate::registry::Registry;
@@ -26,7 +27,8 @@ use files::Cache;
 use home::Home;
 use serde_json::{Value, json};
 use std::cmp::Reverse;
-use std::sync::Arc;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 const WINDOW: u64 = 3 * 3_600_000;
@@ -59,6 +61,7 @@ pub struct Session {
     since: Option<u64>,
     tokens: Option<u64>,
     distro: Option<String>,
+    transcript: Option<PathBuf>,
 }
 
 impl Session {
@@ -260,13 +263,32 @@ fn published(found: Vec<(&'static str, Vec<Session>)>, titles: bool) -> Value {
     json!({"sessions": all.iter().map(|session| session.shown(titles)).collect::<Vec<_>>()})
 }
 
-fn run(hub: &Hub, config: &Config) -> ! {
+type Latest = Arc<Mutex<Vec<Session>>>;
+
+fn run(hub: &Hub, config: &Config, latest: &Latest) -> ! {
     let mut reader = Reader::default();
     hub.collect("sessions", Duration::from_secs(3), move || {
         let account = config.account(SERVICE.id);
         let titles = account.as_ref().is_some_and(|account| account.on("titles"));
-        Some(published(reader.read(account.as_ref(), now_ms()), titles))
+        let found = reader.read(account.as_ref(), now_ms());
+        *latest.lock().unwrap() = found
+            .iter()
+            .flat_map(|(_, sessions)| sessions.clone())
+            .collect();
+        Some(published(found, titles))
     })
+}
+
+fn messages(found: &[Session], id: &str, titles: bool) -> Result<Value, String> {
+    if !titles {
+        return Err("Chat text stays on the PC. To read it here, switch on Show chat titles and last words under Agent sessions".to_owned());
+    }
+    let session = found
+        .iter()
+        .find(|session| format!("{}:{}", session.provider, session.id) == id)
+        .ok_or("That session is no longer listed")?;
+    let path = session.transcript.as_ref().and_then(|path| path.to_str());
+    Ok(json!({"messages": transcript::recent(path, &json!(session.words))}))
 }
 
 fn check(account: &Account) -> Result<String, String> {
@@ -325,8 +347,20 @@ pub fn running(pid: u64) -> bool {
 
 pub fn register(registry: &mut Registry) {
     registry.service(&SERVICE);
+    let latest = Latest::default();
     let config: Arc<Config> = registry.config.clone();
-    registry.topic("sessions", move |hub| run(&hub, &config));
+    let found = latest.clone();
+    registry.topic("sessions", move |hub| run(&hub, &config, &found));
+    let config: Arc<Config> = registry.config.clone();
+    registry.family("sessions", &["sessions"], move |message| {
+        messages(
+            &latest.lock().unwrap(),
+            message["session"].as_str().unwrap_or_default(),
+            config
+                .account(SERVICE.id)
+                .is_some_and(|account| account.on("titles")),
+        )
+    });
 }
 
 #[cfg(test)]
@@ -350,6 +384,22 @@ mod tests {
         assert!(hidden["title"].is_null() && hidden["doing"].is_null());
         assert_eq!(session.shown(true)["title"], "Secret plan");
         assert_eq!(session.shown(true)["doing"], "the words");
+    }
+
+    #[test]
+    fn chat_text_is_read_only_when_titles_are_shown() {
+        let sessions = [Session {
+            provider: "codex",
+            id: "a".into(),
+            words: Some("the words".into()),
+            ..Session::default()
+        }];
+        assert!(messages(&sessions, "codex:a", false).is_err());
+        assert!(messages(&sessions, "codex:b", true).is_err());
+        assert_eq!(
+            messages(&sessions, "codex:a", true).unwrap()["messages"][0]["text"],
+            "the words"
+        );
     }
 
     #[test]

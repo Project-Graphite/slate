@@ -32,6 +32,7 @@ import com.projectgraphite.slate.link.AgentRequest
 import com.projectgraphite.slate.link.OwnSession
 import com.projectgraphite.slate.link.RequestBlock
 import com.projectgraphite.slate.link.RequestBody
+import com.projectgraphite.slate.link.SaidMessage
 import com.projectgraphite.slate.link.SessionDetail
 import com.projectgraphite.slate.link.read
 import com.projectgraphite.slate.widgets.SessionRow
@@ -311,15 +312,7 @@ class SessionSheet(private val id: String) : Sheet("Session", wide = true) {
                 }
             }
         }
-        if (known.messages.isNotEmpty()) {
-            Heading("Recent messages, newest first")
-            known.messages.asReversed().forEach { message ->
-                Column(Modifier.fillMaxWidth().clip(ControlShape).background(if (message.mine) palette.raised else palette.surface).padding(12.dp)) {
-                    Line(if (message.mine) "You" else "Agent", style = Type.small, color = palette.muted)
-                    Text(message.text, style = Type.small)
-                }
-            }
-        }
+        SaidMessages(known.messages)
         if (known.steps.isNotEmpty()) {
             Heading("Activity, newest first")
             known.steps.asReversed().forEach { step ->
@@ -328,6 +321,19 @@ class SessionSheet(private val id: String) : Sheet("Session", wide = true) {
                     Line(if (step.status == "running") "Now" else ago(slate.link.pcNow() - step.at), style = Type.small, color = palette.muted)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SaidMessages(messages: List<SaidMessage>) {
+    val palette = LocalPalette.current
+    if (messages.isEmpty()) return
+    Heading("Recent messages, newest first")
+    messages.asReversed().forEach { message ->
+        Column(Modifier.fillMaxWidth().clip(ControlShape).background(if (message.mine) palette.raised else palette.surface).padding(12.dp)) {
+            Line(if (message.mine) "You" else "Agent", style = Type.small, color = palette.muted)
+            Text(message.text, style = Type.small)
         }
     }
 }
@@ -350,6 +356,9 @@ private fun DirectSession(session: OwnSession, now: Long) {
         "Inside WSL" to session.where,
         "Turn running for" to session.since?.let { span(now - it) },
     )
+    val said = fetched("sessions.messages", session.id, session.at, build = { put("session", session.id) }) { it.read<SessionDetail>() }
+    said?.exceptionOrNull()?.let { Text(it.message.orEmpty(), style = Type.small, color = LocalPalette.current.muted) }
+    said?.getOrNull()?.let { SaidMessages(it.messages) }
 }
 
 @Composable
