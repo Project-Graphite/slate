@@ -8,6 +8,7 @@ import com.projectgraphite.slate.board.KeyAction
 import com.projectgraphite.slate.link.Capture
 import com.projectgraphite.slate.link.Topic
 import com.projectgraphite.slate.link.Topics
+import com.projectgraphite.slate.ui.Sheet
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.put
@@ -28,6 +29,7 @@ class Ready(
     val action: KeyAction,
     val held: KeyAction? = null,
     val careful: Boolean = false,
+    val sheet: Sheet? = null,
     val topics: Topics.() -> List<Topic<*>> = { emptyList() },
     val face: (@Composable Slate.() -> Face?)? = null,
 )
@@ -104,7 +106,7 @@ private val pcKeys = listOf(
     Ready("PC", "Cancel the shutdown", "close", KeyAction.System("stay")),
 )
 
-val catalogue = captureKeys + musicKeys + soundKeys + pcKeys
+val catalogue = captureKeys + musicKeys + soundKeys + pcKeys + agentKeys
 
 fun Slate.run(action: KeyAction, goTo: (String) -> Unit) = when (action) {
     is KeyAction.App -> act("open") { put("app", action.id) }
