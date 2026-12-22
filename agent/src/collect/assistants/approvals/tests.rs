@@ -6,7 +6,7 @@ use super::{pipe, tool_server};
 use crate::hub::Hub;
 use crate::wait::until;
 use serde_json::{Value, json};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::channel;
 use std::time::Duration;
@@ -141,7 +141,7 @@ fn each_agent_is_answered_in_its_own_words() {
     assert!(request("cursor", &json!({"hook_event_name": "stop"})).is_none());
 }
 
-fn gate(folder: &PathBuf, watched: bool) -> (Arc<Gate>, Arc<Hub>, u64) {
+fn gate(folder: &Path, watched: bool) -> (Arc<Gate>, Arc<Hub>, u64) {
     let hub = Arc::new(Hub::default());
     hub.know("approvals");
     let (out, lines) = channel();
@@ -161,7 +161,7 @@ fn gate(folder: &PathBuf, watched: bool) -> (Arc<Gate>, Arc<Hub>, u64) {
     );
     settings.write(folder).unwrap();
     (
-        Arc::new(Gate::new(hub.clone(), folder.clone())),
+        Arc::new(Gate::new(hub.clone(), folder.to_owned())),
         hub,
         tablet,
     )
