@@ -25,12 +25,27 @@ pub struct Command {
     pub args: Vec<String>,
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Wake {
+    pub name: String,
+    pub mac: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Snippet {
+    pub name: String,
+    pub text: String,
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
     pub devices: Vec<Device>,
     pub weather: Option<Place>,
     pub commands: BTreeMap<String, Command>,
+    pub targets: Option<Vec<String>>,
+    pub wake: Vec<Wake>,
+    pub snippets: Vec<Snippet>,
 }
 
 pub struct Config {

@@ -1,4 +1,12 @@
+use crate::collect::clipboard::Clipboard;
+use crate::collect::docker::Docker;
+use crate::collect::games::Games;
+use crate::collect::github::GitHub;
 use crate::collect::media::Media;
+use crate::collect::monitors::Monitors;
+use crate::collect::network::Network;
+use crate::collect::openwindows::OpenWindows;
+use crate::collect::privacy::Privacy;
 use crate::collect::shadowplay::ShadowPlay;
 use crate::collect::sonar::Sonar;
 use crate::collect::{agents, audio, lattice, processes, weather};
@@ -28,6 +36,14 @@ pub struct Actions {
     pub media: Arc<Media>,
     pub sonar: Arc<Sonar>,
     pub shadowplay: Arc<ShadowPlay>,
+    pub windows: Arc<OpenWindows>,
+    pub docker: Arc<Docker>,
+    pub github: Arc<GitHub>,
+    pub monitors: Arc<Monitors>,
+    pub network: Arc<Network>,
+    pub privacy: Arc<Privacy>,
+    pub clipboard: Arc<Clipboard>,
+    pub games: Arc<Games>,
     locked: AtomicBool,
 }
 
@@ -35,6 +51,14 @@ impl Actions {
     pub fn new(hub: Arc<Hub>, config: Arc<Config>) -> Self {
         let actions = Self {
             hub,
+            windows: Arc::default(),
+            docker: Arc::default(),
+            github: Arc::default(),
+            monitors: Arc::default(),
+            network: Arc::new(Network::new(config.clone())),
+            privacy: Arc::default(),
+            clipboard: Arc::new(Clipboard::new(config.clone())),
+            games: Arc::new(Games::new(config.clone())),
             config,
             media: Arc::default(),
             sonar: Arc::new(Sonar::new()),
@@ -72,6 +96,14 @@ impl Actions {
             "audio" => then_poke("audio", audio::act(message)),
             "sonar" => then_poke("sonar", self.sonar.act(message)),
             "capture" => then_poke("capture", self.shadowplay.act(message)),
+            "window" => then_poke("windows", self.windows.act(message)),
+            "docker" => then_poke("docker", self.docker.act(message)),
+            "github" => then_poke("github", self.github.act(message)),
+            "monitor" => then_poke("monitors", self.monitors.act(message)),
+            "network" => then_poke("network", self.network.act(message)),
+            "privacy" => then_poke("privacy", self.privacy.act(message)),
+            "clip" => then_poke("clipboard", self.clipboard.act(message)),
+            "game" => then_poke("games", self.games.act(message)),
             "keys" => keys::press(text("keys")?).map(Value::from),
             "open" => apps::open(text("app")?).map(Value::from),
             "link" => apps::open_link(text("url")?).map(Value::from),
@@ -185,14 +217,15 @@ pub fn family(message: &Value) -> &str {
 }
 
 pub fn superseded(message: &Value, waiting: &VecDeque<Value>) -> bool {
-    message["act"]
-        .as_str()
-        .is_some_and(|action| action.ends_with(".volume"))
-        && waiting.iter().any(|later| {
-            ["act", "app", "channel", "side"]
-                .iter()
-                .all(|key| later[key] == message[key])
-        })
+    message["act"].as_str().is_some_and(|action| {
+        [".volume", ".brightness", ".contrast"]
+            .iter()
+            .any(|drag| action.ends_with(drag))
+    }) && waiting.iter().any(|later| {
+        ["act", "app", "channel", "side", "monitor"]
+            .iter()
+            .all(|key| later[key] == message[key])
+    })
 }
 
 #[cfg(test)]
