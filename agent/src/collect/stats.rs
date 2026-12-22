@@ -16,6 +16,10 @@ use windows::Win32::System::Ioctl::{DISK_PERFORMANCE, IOCTL_DISK_PERFORMANCE};
 use windows::Win32::System::LibraryLoader::{
     GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW,
 };
+use windows::Win32::System::Performance::{
+    PDH_FMT_COUNTERVALUE, PDH_FMT_LONG, PDH_HCOUNTER, PDH_HQUERY, PdhAddEnglishCounterW,
+    PdhCollectQueryData, PdhGetFormattedCounterValue, PdhOpenQueryW,
+};
 use windows::Win32::System::SystemInformation::{
     GetTickCount64, GlobalMemoryStatusEx, MEMORYSTATUSEX,
 };
@@ -98,12 +102,22 @@ impl Gpu {
         }
     }
 
+    fn clock(&self) -> Option<c_uint> {
+        unsafe {
+            let ask: extern "C" fn(Device, c_int, *mut c_uint) -> c_int =
+                std::mem::transmute(GetProcAddress(self.library, s!("nvmlDeviceGetClockInfo"))?);
+            let mut value = 0;
+            (ask(self.device, 0, &mut value) == 0).then_some(value)
+        }
+    }
+
     fn read(&self) -> Value {
         let memory = self.ask::<Memory>(s!("nvmlDeviceGetMemoryInfo"));
         json!({
             "name": self.name,
             "load": self.ask::<Rates>(s!("nvmlDeviceGetUtilizationRates")).map(|rates| rates.gpu),
             "temp": self.temperature(),
+            "mhz": self.clock(),
             "watts": self.ask::<c_uint>(s!("nvmlDeviceGetPowerUsage")).map(|power| power / 1_000),
             "fan": self.ask::<c_uint>(s!("nvmlDeviceGetFanSpeed")),
             "used": memory.as_ref().map(|memory| gigabytes(memory.used)),
@@ -112,8 +126,43 @@ impl Gpu {
     }
 }
 
+struct Clock {
+    query: PDH_HQUERY,
+    counter: PDH_HCOUNTER,
+}
+
+impl Clock {
+    fn open() -> Option<Self> {
+        let mut clock = Self {
+            query: PDH_HQUERY::default(),
+            counter: PDH_HCOUNTER::default(),
+        };
+        unsafe {
+            (PdhOpenQueryW(None, 0, &mut clock.query) == 0
+                && PdhAddEnglishCounterW(
+                    clock.query,
+                    w!(r"\Processor Information(_Total)\Actual Frequency"),
+                    0,
+                    &mut clock.counter,
+                ) == 0)
+                .then_some(clock)
+        }
+    }
+
+    fn read(&self) -> Option<u32> {
+        let mut value = PDH_FMT_COUNTERVALUE::default();
+        unsafe {
+            (PdhCollectQueryData(self.query) == 0
+                && PdhGetFormattedCounterValue(self.counter, PDH_FMT_LONG, None, &mut value) == 0)
+                .then_some(value.Anonymous.longValue as u32)
+                .filter(|mhz| *mhz > 0)
+        }
+    }
+}
+
 pub struct Meter {
     gpu: Option<Gpu>,
+    clock: Option<Clock>,
     cpu: Option<(u64, u64)>,
     net: Option<(Instant, u64, u64)>,
     disks: HashMap<String, DISK_PERFORMANCE>,
@@ -123,6 +172,7 @@ impl Meter {
     pub fn new() -> Self {
         Self {
             gpu: Gpu::open(),
+            clock: Clock::open(),
             cpu: None,
             net: None,
             disks: HashMap::new(),
@@ -140,6 +190,7 @@ impl Meter {
         let (down, up) = self.network();
         json!({
             "cpu": self.processor(),
+            "cpuMhz": self.clock.as_ref().and_then(Clock::read),
             "used": memory.map(|memory| gigabytes(memory.ullTotalPhys - memory.ullAvailPhys)),
             "total": memory.map(|memory| gigabytes(memory.ullTotalPhys)),
             "gpu": self.gpu.as_ref().map(Gpu::read),

@@ -1,6 +1,7 @@
 package com.projectgraphite.slate.board
 
 import com.projectgraphite.slate.link.Topics
+import com.projectgraphite.slate.widgets.readyFor
 
 private val Topics.byKind
     get() = mapOf(
@@ -20,19 +21,11 @@ private val Topics.byKind
         Kind.TOKENS to listOf(lattice),
     )
 
-private val DeckKey.topic
-    get(): (Topics.() -> String)? = when (action) {
-        is KeyAction.SonarMute, is KeyAction.SonarSwap -> ({ sonar.key })
-        is KeyAction.WindowsMute -> ({ sound.key })
-        is KeyAction.Media -> ({ media.key })
-        else -> null
-    }
-
 fun Topics.glance(): Map<String, Int> =
     mapOf(pc.key to 3_000, media.key to 3_000, agents.key to 3_000, batteries.key to 180_000, weather.key to 900_000, calendar.key to 900_000)
 
 fun Topics.plan(tiles: List<Tile>, slow: Boolean): Map<String, Int> {
-    val wanted = tiles.flatMap { tile -> byKind[tile.kind].orEmpty().map { it.key } + tile.keys.mapNotNull { key -> key.topic?.invoke(this) } }
+    val wanted = tiles.flatMap { tile -> byKind[tile.kind].orEmpty().map { it.key } + tile.keys.flatMap { key -> readyFor(key.action)?.topics?.invoke(this).orEmpty().map { it.key } } }
     val keys = wanted.toSet() + pc.key + batteries.key - if (slow) setOf(peaks.key) else emptySet()
     return keys.associateWith { key ->
         when (key) {
