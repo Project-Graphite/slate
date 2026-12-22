@@ -1,6 +1,8 @@
 use crate::collect::calendar;
 use crate::server::Server;
+use crate::window;
 use crate::{clipboard, credentials};
+use std::ffi::OsStr;
 use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use windows::Win32::Foundation::{
@@ -28,9 +30,12 @@ const PAIR: usize = 1;
 const STARTUP: usize = 2;
 const FOLDER: usize = 3;
 const QUIT: usize = 4;
+const WINDOW_ITEM: usize = 6;
 const STRATA: usize = 5;
 const FORGET: usize = 100;
 const TELL: u32 = WM_APP + 3;
+const OPEN: u32 = WM_APP + 4;
+const PAIRING: PCWSTR = w!("Pair a tablet with Slate");
 const DISPLAY_STATE: GUID = GUID::from_u128(0x6fe69556_704a_47a0_8f24_c28d936fda47);
 const RUN_KEY: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Run");
 
@@ -42,7 +47,16 @@ static SAID: Mutex<String> = Mutex::new(String::new());
 pub fn claim_single_instance() -> windows::core::Result<Option<HANDLE>> {
     unsafe {
         let mutex = CreateMutexW(None, true, w!("Local\\ProjectGraphite.Slate"))?;
-        Ok((GetLastError() != ERROR_ALREADY_EXISTS).then_some(mutex))
+        if GetLastError() != ERROR_ALREADY_EXISTS {
+            return Ok(Some(mutex));
+        }
+        if let Ok(running) = FindWindowW(w!("SlateAgent"), w!("Slate")) {
+            let mut process = 0;
+            GetWindowThreadProcessId(running, Some(&mut process));
+            let _ = AllowSetForegroundWindow(process);
+            PostMessageW(Some(running), OPEN, WPARAM(0), LPARAM(0))?;
+        }
+        Ok(None)
     }
 }
 
@@ -65,9 +79,24 @@ pub fn confirm_pairing(name: &str, code: &str) -> bool {
         MessageBoxW(
             None,
             &HSTRING::from(text),
-            w!("Pair a tablet with Slate"),
+            PAIRING,
             MB_OKCANCEL | MB_ICONQUESTION | MB_DEFBUTTON2 | MB_SETFOREGROUND | MB_TOPMOST,
         ) == IDOK
+    }
+}
+
+pub fn answer_pairing(accept: bool) -> Result<(), String> {
+    let button = if accept { IDOK } else { IDCANCEL };
+    unsafe {
+        let asking = FindWindowW(w!("#32770"), PAIRING)
+            .map_err(|_| "No tablet is waiting to pair".to_owned())?;
+        PostMessageW(
+            Some(asking),
+            WM_COMMAND,
+            WPARAM(button.0 as usize),
+            LPARAM(0),
+        )
+        .map_err(|error| error.message())
     }
 }
 
@@ -199,9 +228,9 @@ unsafe extern "system" fn procedure(
 ) -> LRESULT {
     unsafe {
         match message {
-            ICON_EVENT if matches!(lparam.0 as u32, WM_RBUTTONUP | WM_LBUTTONUP) => {
-                show_menu(window);
-            }
+            ICON_EVENT if lparam.0 as u32 == WM_RBUTTONUP => show_menu(window),
+            ICON_EVENT if lparam.0 as u32 == WM_LBUTTONUP => open_window(),
+            OPEN => open_window(),
             REFRESH => notify_icon(window, NIM_MODIFY, ""),
             TELL => notify_icon(window, NIM_MODIFY, &SAID.lock().unwrap()),
             WM_POWERBROADCAST if wparam.0 as u32 == PBT_POWERSETTINGCHANGE => {
@@ -234,6 +263,12 @@ fn taskbar_created() -> u32 {
     *MESSAGE.get_or_init(|| unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) })
 }
 
+fn open_window() {
+    if let Some(server) = SERVER.get() {
+        std::thread::spawn(|| window::open(server));
+    }
+}
+
 unsafe fn show_menu(window: HWND) {
     let Some(server) = SERVER.get() else { return };
     unsafe {
@@ -243,6 +278,7 @@ unsafe fn show_menu(window: HWND) {
         };
         add(MF_STRING | MF_GRAYED, 0, &format!("Slate: {}", status()));
         add(MF_SEPARATOR, 0, "");
+        add(MF_STRING, WINDOW_ITEM, "Open Slate");
         add(MF_STRING, PAIR, "Pair a tablet");
         if let Ok(forget) = CreatePopupMenu() {
             let devices = server.config.read(|settings| settings.devices.clone());
@@ -284,6 +320,7 @@ unsafe fn show_menu(window: HWND) {
 fn choose(window: HWND, item: usize) {
     let Some(server) = SERVER.get() else { return };
     match item {
+        WINDOW_ITEM => open_window(),
         PAIR => {
             server.open_pairing();
             alert_info(
@@ -298,7 +335,7 @@ fn choose(window: HWND, item: usize) {
         STRATA => {
             std::thread::spawn(|| connect_strata(server));
         }
-        FOLDER => open(&HSTRING::from(server.config.folder())),
+        FOLDER => open(server.config.folder().as_os_str()),
         QUIT => unsafe {
             let _ = DestroyWindow(window);
         },
@@ -309,22 +346,24 @@ fn choose(window: HWND, item: usize) {
             else {
                 return;
             };
-            if let Err(error) = server
-                .config
-                .update(|settings| settings.devices.retain(|known| known.id != device.id))
-            {
-                crate::log::write(&format!("forget: {error}"));
+            if let Err(error) = server.forget(&device.id) {
+                crate::log::write(&error);
             }
-            server.hub.drop_device(&device.id);
-            refresh();
         }
         _ => {}
     }
 }
 
-fn open(target: &HSTRING) {
+pub fn open(target: &OsStr) {
     unsafe {
-        ShellExecuteW(None, w!("open"), target, None, None, SW_SHOWNORMAL);
+        ShellExecuteW(
+            None,
+            w!("open"),
+            &HSTRING::from(target),
+            None,
+            None,
+            SW_SHOWNORMAL,
+        );
     }
 }
 
@@ -337,7 +376,7 @@ fn connect_strata(server: &Server) {
         match calendar::connect(&clipboard::text().unwrap_or_default()) {
             Ok(true) => alert_info("Strata is connected. Its calendar is on the tablet now."),
             Ok(false) => {
-                open(&HSTRING::from(calendar::token_page()));
+                open(calendar::token_page().as_ref());
                 alert_info(
                     "Create an access token that can read items on the page that just opened and copy it.\n\nThen choose Connect Strata here again.",
                 );
@@ -360,7 +399,7 @@ fn alert_info(text: &str) {
     });
 }
 
-fn starts_with_windows() -> bool {
+pub fn starts_with_windows() -> bool {
     unsafe {
         RegGetValueW(
             HKEY_CURRENT_USER,
@@ -372,6 +411,14 @@ fn starts_with_windows() -> bool {
             None,
         )
         .is_ok()
+    }
+}
+
+pub fn set_startup(on: bool) -> windows::core::Result<()> {
+    if on == starts_with_windows() {
+        Ok(())
+    } else {
+        toggle_startup()
     }
 }
 

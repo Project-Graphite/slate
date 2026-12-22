@@ -28,6 +28,12 @@ You need Windows 10 or 11, an Android 8 or newer tablet on the same network, [Ru
 
 To add another tablet later, choose **Pair a tablet** from the tray icon first. **Start with Windows** and **Forget** are in the same menu.
 
+## The window on the PC
+
+Click the tray icon, or start Slate again from the Start menu, to open its window. It shows the tablet's screen live, and you can move, resize, add and set up widgets there, edit pages and keys, undo, and export or import the whole layout. It also pairs, renames and forgets tablets, shows what Slate is connected to and what the last actions did, edits your own commands, and sets the weather place and start with Windows.
+
+The window is a Microsoft Edge app window on a page that Slate serves to this PC only, and only while the window is open. The tablet sends its board and pictures of its screen only during that time.
+
 ## Widgets
 
 | Widget | What it does |
@@ -64,7 +70,7 @@ Slate finds [Lattice](https://github.com/Project-Graphite/lattice) and [Beacon](
 
 ### Your own commands
 
-A tablet can only start commands that you list on the PC. Choose **Open the settings folder** from the tray icon, then add them to `config.json` and restart Slate:
+A tablet can only start commands that you list on the PC. Add them under **Commands** in the window on the PC, where you can also test them. They are kept in `config.json` in the settings folder:
 
 ```json
 "commands": {

@@ -3,6 +3,7 @@ use crate::config::{Config, Device};
 use crate::hub::Hub;
 use crate::identity::{Identity, pairing_code, sha256, tls_config};
 use crate::tray;
+use crate::window::{self, Window};
 use ring::rand::{SecureRandom, SystemRandom};
 use rustls::{ServerConfig, ServerConnection};
 use serde_json::{Value, json};
@@ -21,11 +22,13 @@ const STRANGERS: usize = 8;
 const GREETING: Duration = Duration::from_secs(10);
 const SILENCE: Duration = Duration::from_secs(50);
 const LINE_LIMIT: usize = 64 * 1024;
+const SHARED_LINE_LIMIT: usize = 1024 * 1024;
 
 pub struct Server {
     pub hub: Arc<Hub>,
     pub config: Arc<Config>,
     pub actions: Arc<Actions>,
+    pub window: Window,
     pub fingerprint: [u8; 32],
     tls: Arc<ServerConfig>,
     strangers: AtomicUsize,
@@ -41,6 +44,7 @@ impl Server {
         identity: Identity,
     ) -> Result<Self, rustls::Error> {
         Ok(Self {
+            window: Window::new(config.folder()),
             hub,
             config,
             actions,
@@ -57,12 +61,40 @@ impl Server {
     }
 
     pub fn pairing_open(&self) -> bool {
-        self.config.read(|settings| settings.devices.is_empty())
-            || self
-                .pairing_until
-                .lock()
-                .unwrap()
-                .is_some_and(|until| Instant::now() < until)
+        self.config.read(|settings| settings.devices.is_empty()) || self.pairing_left() > 0
+    }
+
+    pub fn pairing_left(&self) -> u64 {
+        self.pairing_until.lock().unwrap().map_or(0, |until| {
+            until.saturating_duration_since(Instant::now()).as_secs()
+        })
+    }
+
+    pub fn rename(&self, id: &str, name: &str) -> Result<(), String> {
+        let name = tidy(name);
+        self.config
+            .update(|settings| {
+                for device in &mut settings.devices {
+                    if device.id == id {
+                        device.name.clone_from(&name);
+                    }
+                }
+            })
+            .map_err(|error| format!("The name was not saved: {error}"))?;
+        self.hub.rename(id, &name);
+        self.window.tablets_changed();
+        tray::refresh();
+        Ok(())
+    }
+
+    pub fn forget(&self, id: &str) -> Result<(), String> {
+        self.config
+            .update(|settings| settings.devices.retain(|known| known.id != id))
+            .map_err(|error| format!("The tablet was not forgotten: {error}"))?;
+        self.hub.drop_device(id);
+        self.window.forget(id);
+        tray::refresh();
+        Ok(())
     }
 
     pub fn listen(self: Arc<Self>, listener: TcpListener) {
@@ -90,7 +122,7 @@ impl Server {
         socket.set_nodelay(true)?;
         socket.set_write_timeout(Some(GREETING))?;
         let mut line = Line::new(socket, self.tls.clone())?;
-        let hello = line.read(GREETING)?;
+        let hello = line.read(GREETING, || LINE_LIMIT)?;
         match hello["t"].as_str() {
             _ if hello["v"] != VERSION => {
                 line.write(&json!({"t": "denied", "why": "version"}))?;
@@ -139,14 +171,17 @@ impl Server {
         };
         let nonce = random::<16>()?;
         line.write(&json!({"t": "nonce", "nonce": hex(&nonce)}))?;
-        let reveal = line.read(GREETING)?;
+        let reveal = line.read(GREETING, || LINE_LIMIT)?;
         let revealed = reveal["nonce"].as_str().and_then(unhex).unwrap_or_default();
         if revealed.len() != 16 || hex(&sha256(&revealed)) != commit {
             return Ok(None);
         }
         let name = tidy(request["name"].as_str().unwrap_or_default());
         let code = pairing_code(&self.fingerprint, &revealed, &nonce);
-        if !tray::confirm_pairing(&name, &code) {
+        self.window.asking(Some((name.clone(), code.clone())));
+        let accepted = tray::confirm_pairing(&name, &code);
+        self.window.asking(None);
+        if !accepted {
             line.write(&json!({"t": "denied", "why": "declined"}))?;
             return Ok(None);
         }
@@ -188,12 +223,23 @@ impl Server {
             )
             .into(),
         );
+        if self.window.sharing() {
+            let _ = out.send(window::SHARE.into());
+        }
+        self.window.tablets_changed();
         thread::spawn(move || {
             writer.pump(lines);
             writer.close();
         });
         let mut lanes = HashMap::<String, Sender<Value>>::new();
-        while let Ok(message) = line.read(SILENCE) {
+        let limit = || {
+            if self.window.sharing() {
+                SHARED_LINE_LIMIT
+            } else {
+                LINE_LIMIT
+            }
+        };
+        while let Ok(message) = line.read(SILENCE, limit) {
             if !self.knows(&device) {
                 break;
             }
@@ -208,16 +254,18 @@ impl Server {
                         .or_insert_with(|| self.lane(out.clone()));
                     let _ = lane.send(message);
                 }
+                Some("desk" | "picture") => self.window.received(&device.id, message),
                 _ => {}
             }
         }
         self.hub.leave(client);
+        self.window.left();
         tray::refresh();
     }
 
-    fn lane(&self, out: Sender<Arc<str>>) -> Sender<Value> {
+    fn lane(self: &Arc<Self>, out: Sender<Arc<str>>) -> Sender<Value> {
         let (lane, messages) = channel::<Value>();
-        let actions = self.actions.clone();
+        let server = self.clone();
         thread::spawn(move || {
             let mut waiting = VecDeque::new();
             while let Some(message) = waiting.pop_front().or_else(|| messages.recv().ok()) {
@@ -225,9 +273,13 @@ impl Server {
                 let done = if superseded(&message, &waiting) {
                     Ok(Value::Null)
                 } else {
-                    actions.run(&message)
+                    server.actions.run(&message)
                 };
+                server
+                    .window
+                    .record(message["act"].as_str().unwrap_or_default(), &done);
                 if message["tell"] == true
+                    && !server.config.read(|settings| settings.quiet)
                     && let Some(text) = done
                         .as_ref()
                         .map_or_else(|error| Some(error.as_str()), Value::as_str)
@@ -309,14 +361,14 @@ impl Line {
         self.writer.send(format!("{message}\n").as_bytes())
     }
 
-    fn read(&mut self, patience: Duration) -> io::Result<Value> {
+    fn read(&mut self, patience: Duration, limit: impl Fn() -> usize) -> io::Result<Value> {
         let deadline = Instant::now() + patience;
         loop {
             if let Some(end) = self.pending.iter().position(|byte| *byte == b'\n') {
                 let line = self.pending.drain(..=end).collect::<Vec<_>>();
                 return Ok(serde_json::from_slice(&line)?);
             }
-            if self.pending.len() > LINE_LIMIT {
+            if self.pending.len() > limit() {
                 return Err(io::Error::other("the line is too long"));
             }
             let left = deadline.saturating_duration_since(Instant::now());
@@ -389,7 +441,7 @@ fn tidy(name: &str) -> String {
     }
 }
 
-fn random<const N: usize>() -> io::Result<[u8; N]> {
+pub fn random<const N: usize>() -> io::Result<[u8; N]> {
     let mut bytes = [0; N];
     SystemRandom::new()
         .fill(&mut bytes)

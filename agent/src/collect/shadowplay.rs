@@ -108,7 +108,7 @@ impl ShadowPlay {
             .to_owned())
     }
 
-    fn status(&self) -> Result<Value, String> {
+    pub fn status(&self) -> Result<Value, String> {
         self.call("nvapp_overlay_get_status", json!({}))
     }
 

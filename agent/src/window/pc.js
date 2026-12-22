@@ -1,0 +1,301 @@
+import { store, h, glyph, redraw, field, pc, edit, current, toast } from "/app.js";
+
+function sheet(title, content) {
+  const element = h("div", { class: "sheet" });
+  const draw = () => redraw(element, h("header", null, h("h1", null, title)), content(draw));
+  return { element, draw };
+}
+
+const group = (title, ...rows) => h("section", { class: "group" }, title ? h("h3", null, title) : null, h("div", { class: "list" }, rows));
+
+const row = (words, ...controls) => h("div", { class: "row" }, h("div", { class: "words" }, words), controls);
+
+const words = (title, detail, bad) => [h("strong", null, title), detail ? h("p", { class: bad ? "bad" : null }, detail) : null];
+
+const toggle = (key, label, on, change, disabled) =>
+  h("input", { type: "checkbox", class: "switch", role: "switch", "data-key": key, "aria-label": label, checked: on, disabled, onchange: (event) => change(event.target.checked) });
+
+const button = (key, label, act, kind) => h("button", { type: "button", "data-key": key, class: kind, onclick: act }, label);
+
+export function tabletSettings() {
+  return sheet("Tablet settings", () => {
+    const tablet = current();
+    const desk = tablet?.desk;
+    if (!desk) return h("p", { class: "hint" }, "These are kept on the tablet. Connect it while this window is open to see them.");
+    const live = tablet.live;
+    const groups = [...new Set(desk.settings.map((setting) => setting.group ?? ""))];
+    const set = (key, value) => edit({ op: "setting", key, value });
+    return [
+      live ? null : h("div", { class: "notice" }, `${tablet.name} is not connected. These are its last known settings, and changes wait until it is.`),
+      groups.map((name) =>
+        group(
+          name,
+          desk.settings
+            .filter((setting) => (setting.group ?? "") === name)
+            .map((setting) => {
+              const control = h(
+                "select",
+                { "data-key": setting.key, "aria-label": setting.title, disabled: !live, value: setting.value, onchange: (event) => set(setting.key, event.target.value) },
+                setting.choices.map(([value, label]) => h("option", { value }, label)),
+              );
+              return row(words(setting.title, setting.about), control);
+            }),
+        ),
+      ),
+    ];
+  });
+}
+
+export function tablets() {
+  let renaming = null;
+  let asked = 0;
+  let ticking;
+  return sheet("Tablets", (draw) => {
+    const { tablets: known, pairing } = store.pc;
+    clearTimeout(ticking);
+    if (pairing.seconds > 0) {
+      asked ||= Date.now();
+      ticking = setTimeout(draw, 1000);
+    } else asked = 0;
+    const left = Math.max(0, pairing.seconds - Math.round((Date.now() - asked) / 1000));
+    return [
+      pairing.code
+        ? group(
+            "Waiting to pair",
+            row(
+              [h("strong", null, pairing.name), h("p", { class: "code" }, pairing.code), h("p", null, "Pair it only if the tablet shows this code.")],
+              button("accept", "Pair", () => pc({ do: "pairing.answer", accept: true }), "strong"),
+              button("decline", "Decline", () => pc({ do: "pairing.answer", accept: false })),
+            ),
+          )
+        : null,
+      group(
+        "Paired",
+        known.length
+          ? known.map((tablet) =>
+              renaming === tablet.id
+                ? h(
+                    "form",
+                    {
+                      class: "row",
+                      onsubmit: async (event) => {
+                        event.preventDefault();
+                        if ((await pc({ do: "tablet.rename", id: tablet.id, name: event.target.elements.name.value })).ok) renaming = null;
+                        draw();
+                      },
+                    },
+                    h("div", { class: "words" }, h("input", { type: "text", name: "name", "data-key": "rename", "aria-label": "Tablet name", maxlength: 40, value: tablet.name, defaultValue: tablet.name })),
+                    h("button", { type: "submit", class: "strong", "data-key": "rename save" }, "Save"),
+                    button("rename cancel", "Cancel", () => ((renaming = null), draw()), "quiet"),
+                  )
+                : row(
+                    words(tablet.name, tablet.connected ? "Connected now" : "Not connected"),
+                    h("span", { class: tablet.connected ? "dot on" : "dot" }),
+                    button(`rename ${tablet.id}`, "Rename", () => ((renaming = tablet.id), draw())),
+                    button(`forget ${tablet.id}`, "Forget", () => pc({ do: "tablet.forget", id: tablet.id }), "danger"),
+                  ),
+            )
+          : h("p", { class: "empty" }, "No tablet is paired yet."),
+      ),
+      group(
+        null,
+        row(
+          words(
+            "Pair a tablet",
+            pairing.seconds > 0 ? `Open Slate on the tablet and choose this PC. Open for ${left} seconds more.` : known.length ? "Lets one more tablet ask to pair for three minutes." : "Open Slate on the tablet and choose this PC.",
+          ),
+          button("pair", "Pair a tablet", () => pc({ do: "pair" }), "strong"),
+        ),
+      ),
+    ];
+  });
+}
+
+export function connections() {
+  let found = null;
+  let token = "";
+  const view = sheet("Connections", (draw) => [
+    h("div", { class: "actions" }, button("check", found === false ? "Checking" : "Check again", check)),
+    found
+      ? group(
+          null,
+          found.map((one) =>
+            row(
+              [
+                words(one.name, one.ok ? `Connected. ${one.about}.` : `${one.why}.`, !one.ok),
+                one.id === "strata" && !one.ok
+                  ? h(
+                      "form",
+                      {
+                        class: "entry",
+                        onsubmit: async (event) => {
+                          event.preventDefault();
+                          if ((await pc({ do: "strata.connect", token })).ok) {
+                            token = "";
+                            check();
+                          }
+                        },
+                      },
+                      h("input", { type: "password", "data-key": "token", "aria-label": "Strata access token", placeholder: "Paste an access token", autocomplete: "off", value: token, oninput: (event) => (token = event.target.value) }),
+                      h("button", { type: "submit", class: "strong", "data-key": "connect" }, "Connect"),
+                      button("token page", "Get a token", () => pc({ do: "strata.page" }), "quiet"),
+                    )
+                  : null,
+              ],
+              h("span", { class: one.ok ? "dot on" : "dot bad" }),
+              one.id === "strata" && one.ok
+                ? button("disconnect", "Disconnect", async () => {
+                    await pc({ do: "strata.disconnect" });
+                    check();
+                  }, "danger")
+                : null,
+            ),
+          ),
+        )
+      : h("p", { class: "hint" }, "Checking what Slate can reach on this PC."),
+  ]);
+  async function check() {
+    found = found ? found : false;
+    const reply = await pc({ do: "connections" });
+    found = reply.ok ? reply.v : null;
+    view.draw();
+  }
+  check();
+  return view;
+}
+
+const actionNames = {
+  media: "Media",
+  audio: "Windows audio",
+  sonar: "Sonar",
+  capture: "Capture",
+  keys: "Key press",
+  open: "Open app",
+  link: "Open link",
+  command: "Command",
+  system: "Power",
+  agents: "Agents",
+  lattice: "Lattice",
+  end: "End process",
+  place: "Weather place",
+};
+
+export function actions() {
+  return sheet("Action results", () => {
+    const { notify, done } = store.pc;
+    const clock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    return [
+      group(null, row(words("Windows notification", "Shows the result on this PC when the tablet asks for one."), toggle("notify", "Windows notification", notify, (on) => pc({ do: "notify", on })))),
+      group(
+        "Since Slate started",
+        done.length
+          ? done.map((entry) =>
+              row(
+                words(entry.said, `${actionNames[entry.act.split(".")[0]] ?? entry.act}, ${clock.format(entry.at)}${entry.ok ? "" : ", did not happen"}`, !entry.ok),
+                h("span", { class: entry.ok ? "dot on" : "dot bad" }),
+              ),
+            )
+          : h("p", { class: "empty" }, "Nothing yet. Actions from the tablet appear here with what happened."),
+      ),
+    ];
+  });
+}
+
+function splitArguments(text) {
+  return [...text.matchAll(/"([^"]*)"|(\S+)/g)].map((match) => match[1] ?? match[2]);
+}
+
+const joinArguments = (args) => args.map((arg) => (/\s|^$/.test(arg) ? `"${arg}"` : arg)).join(" ");
+
+export function commands() {
+  let form = null;
+  return sheet("Commands", (draw) => {
+    const all = Object.entries(store.pc.commands);
+    const open = (name, command) => ((form = { old: name, name: name ?? "", path: command?.path ?? "", args: joinArguments(command?.args ?? []) }), draw());
+    const input = (label, key, placeholder) =>
+      field(label, h("input", { type: "text", "data-key": key, placeholder, value: form[key], oninput: (event) => (form[key] = event.target.value) }));
+    return [
+      h("p", { class: "hint" }, "Programs and scripts a key on the tablet can run. The tablet only chooses from this list."),
+      group(
+        null,
+        all.length
+          ? all.map(([name, command]) =>
+              row(
+                words(name, [command.path, joinArguments(command.args ?? [])].join(" ").trim()),
+                button(`test ${name}`, "Test", () => pc({ do: "command.test", name })),
+                button(`edit ${name}`, "Edit", () => open(name, command)),
+                button(`remove ${name}`, "Remove", () => pc({ do: "command.remove", name }), "danger"),
+              ),
+            )
+          : h("p", { class: "empty" }, "No commands yet."),
+      ),
+      form
+        ? h(
+            "form",
+            {
+              class: "editor",
+              onsubmit: async (event) => {
+                event.preventDefault();
+                const reply = await pc({ do: "command.save", old: form.old, name: form.name, path: form.path, args: splitArguments(form.args) });
+                if (reply.ok) form = null;
+                draw();
+              },
+            },
+            h("h2", null, form.old ? `Edit ${form.old}` : "New command"),
+            input("Name", "name", "Backup"),
+            input("Program or script", "path", "C:\\Tools\\backup.exe"),
+            input("Arguments", "args", "--fast \"D:\\My files\""),
+            h("div", { class: "actions" }, h("button", { type: "submit", class: "strong", "data-key": "save" }, "Save command"), button("cancel", "Cancel", () => ((form = null), draw()), "quiet")),
+          )
+        : h("div", { class: "actions" }, button("add", "Add a command", () => open(undefined), "strong")),
+    ];
+  });
+}
+
+export function thisPc() {
+  let query = "";
+  let places = null;
+  return sheet("This PC", (draw) => {
+    const { version, startup, weather } = store.pc;
+    return [
+      group(
+        "Weather",
+        row([
+          words(weather ? weather.name : "No place yet", weather ? "The tablet shows the weather for this place." : "Search for a place to show its weather on the tablet."),
+          h(
+            "form",
+            {
+              class: "entry",
+              onsubmit: async (event) => {
+                event.preventDefault();
+                if (!query.trim()) return;
+                const reply = await pc({ do: "places", query });
+                places = reply.ok ? reply.v : null;
+                draw();
+              },
+            },
+            h("input", { type: "search", "data-key": "query", "aria-label": "Search for a place", placeholder: "City or town", value: query, oninput: (event) => (query = event.target.value) }),
+            h("button", { type: "submit", "data-key": "search" }, "Search"),
+          ),
+        ]),
+        places && !places.length ? h("p", { class: "empty" }, "No place has that name.") : null,
+        (places ?? []).map((place, index) =>
+          row(
+            words(place.name, place.region),
+            button(`place ${index}`, "Use", async () => {
+              if ((await pc({ do: "place", place: { name: place.name, latitude: place.latitude, longitude: place.longitude } })).ok) places = null;
+              draw();
+            }),
+          ),
+        ),
+      ),
+      group(
+        "Slate",
+        row(words("Start with Windows", "Slate waits in the tray after you sign in."), toggle("startup", "Start with Windows", startup, (on) => pc({ do: "startup", on }))),
+        row(words("Log", "What went wrong, and when."), button("log", "Open the log", () => pc({ do: "log" }))),
+        row(words("Settings folder", "Paired tablets, commands and the last known board."), button("folder", "Open the folder", () => pc({ do: "folder" }))),
+        row(words("Version", version)),
+      ),
+    ];
+  });
+}

@@ -42,7 +42,7 @@ impl Sonar {
         }
     }
 
-    fn address(&self) -> Result<String, String> {
+    pub fn address(&self) -> Result<String, String> {
         let mut address = self.address.lock().unwrap();
         if let Some(address) = &*address {
             return Ok(address.clone());

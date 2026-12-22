@@ -15,6 +15,7 @@ mod log;
 mod server;
 mod tray;
 mod wait;
+mod window;
 
 use std::error::Error;
 use std::net::{IpAddr, Ipv4Addr};
