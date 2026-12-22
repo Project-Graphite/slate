@@ -90,10 +90,10 @@ class Topics {
     val sensors = SensorsTopics()
     val families = listOf(house, studio, library, web, people, assistants, routines, bridge, sensors)
 
-    private val all = (listOf(cores, graphics, memory, adapters, health, startup, machine, pc, stats, drives, processes, media, art, sound, peaks, sonar, batteries, agents, lattice, plans, weather, calendar, capture, discord, discordLists, spotify, lyrics, power, front, openWindows, docker, dockerStats, github, monitors, network, privacy, clipboard, games) + families.flatMap { it.all }).associateBy { it.key }
+    private val all = (listOf(cores, graphics, memory, adapters, health, startup, machine, pc, stats, drives, processes, media, art, sound, peaks, sonar, batteries, agents, lattice, plans, weather, calendar, capture, discord, discordLists, spotify, lyrics, power, front, openWindows, docker, dockerStats, github, monitors, network, privacy, clipboard, games) + families.flatMap { it.all }).groupBy { it.key }
 
     internal fun accept(key: String, element: JsonElement) {
-        all[key]?.accept(element)
+        all[key]?.forEach { it.accept(element) }
     }
 
     internal fun clear() = (listOf(cores, graphics, memory, adapters, stats, processes, media, art, sound, peaks, sonar, agents, lattice, capture, discord, discordLists, spotify, lyrics, power, front, openWindows, docker, dockerStats, github, monitors, network, privacy, clipboard, games) + families.flatMap { it.all - it.kept }).forEach { it.clear() }

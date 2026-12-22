@@ -49,6 +49,7 @@ import com.projectgraphite.slate.widgets.catalogue
 import com.projectgraphite.slate.widgets.cityName
 import com.projectgraphite.slate.widgets.playlistKeys
 import com.projectgraphite.slate.widgets.soundChoices
+import com.projectgraphite.slate.widgets.studioChoices
 import java.util.TimeZone
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonObjectBuilder
@@ -306,7 +307,7 @@ fun ColumnScope.ActionPicker(chosen: KeyAction?, onChoose: (Ready) -> Unit) {
     val slate = LocalSlate.current
     var query by remember { mutableStateOf("") }
     val commands by produceState(emptyList<String>()) { value = slate.ask("commands") }
-    val choices = soundChoices()
+    val choices = soundChoices() + studioChoices()
     val playlists = playlistKeys()
     val discord by produceState(emptyList<Ready>()) { value = slate.discordChoices() }
     TextBox(query, "Search actions") { query = it }

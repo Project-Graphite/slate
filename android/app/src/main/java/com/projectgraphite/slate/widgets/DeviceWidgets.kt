@@ -1,0 +1,135 @@
+package com.projectgraphite.slate.widgets
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.projectgraphite.slate.LocalSlate
+import com.projectgraphite.slate.board.OUTPUTS_WHICH
+import com.projectgraphite.slate.board.Tile
+import com.projectgraphite.slate.board.VOICE_DEVICE
+import com.projectgraphite.slate.board.VOICE_LOOK
+import com.projectgraphite.slate.board.get
+import com.projectgraphite.slate.link.Endpoint
+import com.projectgraphite.slate.ui.Bar
+import com.projectgraphite.slate.ui.Card
+import com.projectgraphite.slate.ui.ControlShape
+import com.projectgraphite.slate.ui.Glyph
+import com.projectgraphite.slate.ui.GlyphButton
+import com.projectgraphite.slate.ui.Heading
+import com.projectgraphite.slate.ui.Hint
+import com.projectgraphite.slate.ui.LevelRow
+import com.projectgraphite.slate.ui.Line
+import com.projectgraphite.slate.ui.LocalPalette
+import com.projectgraphite.slate.ui.LocalSheets
+import com.projectgraphite.slate.ui.SoundDeviceSheet
+import com.projectgraphite.slate.ui.SoundDevicesSheet
+import com.projectgraphite.slate.ui.Type
+import kotlinx.serialization.json.put
+
+@Composable
+fun OutputsWidget(tile: Tile) {
+    val slate = LocalSlate.current
+    val devices by slate.link.topics.studio.devices.value.collectAsStateWithLifecycle()
+    val peaks by slate.link.topics.studio.devicePeaks.value.collectAsStateWithLifecycle()
+    Card(
+        title = "Sound devices",
+        detail = SoundDevicesSheet(),
+        corner = { GlyphButton("volumeMute", "Mute everything", size = 36.dp, glyph = 18.dp) { slate.act("device.panic") } },
+    ) {
+        val known = devices ?: return@Card Hint("Waiting for the PC")
+        val which = tile[OUTPUTS_WHICH]
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+            if (which != "inputs") {
+                Heading("Outputs")
+                known.outputs.forEach { DeviceRow(it, peaks?.get(it.id) ?: 0) }
+            }
+            if (which != "outputs") {
+                Heading("Microphones")
+                known.inputs.forEach { DeviceRow(it, peaks?.get(it.id) ?: 0) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DeviceRow(device: Endpoint, peak: Int) {
+    val sheets = LocalSheets.current
+    Column(Modifier.fillMaxWidth()) {
+        Line(
+            if (device.default) "${device.name} (default)" else device.name,
+            Modifier.fillMaxWidth().clip(ControlShape).clickable(onClickLabel = "Open ${device.name}") { sheets.open(SoundDeviceSheet(device.id, device.name)) }.padding(vertical = 6.dp),
+            Type.label,
+        )
+        LevelRow(device)
+        Bar(peak / 100f, Modifier.fillMaxWidth().height(4.dp))
+    }
+}
+
+@Composable
+fun VoiceWidget(tile: Tile) {
+    val slate = LocalSlate.current
+    val devices by slate.link.topics.studio.devices.value.collectAsStateWithLifecycle()
+    val peaks by slate.link.topics.studio.devicePeaks.value.collectAsStateWithLifecycle()
+    val wanted = tile[VOICE_DEVICE]
+    Card(padding = 10.dp) {
+        val known = devices ?: return@Card Hint("Waiting for the PC")
+        val microphone = known.microphone(wanted) ?: return@Card Hint(if (wanted.isBlank()) "This PC has no microphone" else "No microphone is called $wanted")
+        val mute = { slate.act("device.mute") { put("id", microphone.id) } }
+        if (tile[VOICE_LOOK] == "mute") return@Card MuteKey(microphone, Modifier.fillMaxSize(), mute)
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            if (maxHeight < 110.dp) {
+                Row(Modifier.fillMaxSize(), Arrangement.spacedBy(8.dp)) {
+                    MuteKey(microphone, Modifier.weight(1f).fillMaxSize(), mute)
+                    TalkKey(microphone, Modifier.weight(1f).fillMaxSize())
+                }
+            } else {
+                Column(Modifier.fillMaxSize(), Arrangement.spacedBy(8.dp)) {
+                    Line(microphone.name, style = Type.label)
+                    Bar(if (microphone.muted) 0f else (peaks?.get(microphone.id) ?: 0) / 100f, Modifier.fillMaxWidth().height(6.dp))
+                    LevelRow(microphone)
+                    TalkKey(microphone, Modifier.weight(1f).fillMaxWidth())
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MuteKey(microphone: Endpoint, modifier: Modifier, mute: () -> Unit) {
+    val palette = LocalPalette.current
+    Box(
+        modifier.clip(ControlShape).background(if (microphone.muted) palette.accent else palette.raised)
+            .clickable(onClickLabel = if (microphone.muted) "Unmute" else "Mute", onClick = mute),
+        Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Glyph(if (microphone.muted) "micOff" else "mic", tint = if (microphone.muted) palette.onInk else palette.ink, size = 28.dp)
+            Line(if (microphone.muted) "Muted" else "On", style = Type.small, color = if (microphone.muted) palette.onInk else palette.muted)
+        }
+    }
+}
+
+@Composable
+private fun TalkKey(microphone: Endpoint, modifier: Modifier) {
+    val palette = LocalPalette.current
+    Box(modifier.clip(ControlShape).background(palette.raised).holdToTalk(talking(true, microphone.id), talking(false, microphone.id)), Alignment.Center) {
+        Line("Hold to talk", style = Type.label)
+    }
+}

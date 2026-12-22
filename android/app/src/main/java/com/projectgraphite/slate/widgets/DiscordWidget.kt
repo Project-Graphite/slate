@@ -61,29 +61,29 @@ import kotlinx.serialization.json.contentOrNull
 val TALK = does("talk.start")
 
 @Composable
-fun Modifier.holdToTalk(): Modifier {
+fun Modifier.holdToTalk(begin: KeyAction.Do = TALK, end: KeyAction.Do = does("talk.stop")): Modifier {
     val slate = LocalSlate.current
     val view = LocalView.current
     val scope = rememberCoroutineScope()
-    val talk = remember {
+    val talk = remember(begin) {
         object {
             var holding: Job? = null
 
             fun start() {
-                holding = scope.launch { while (slate.perform("talk.start")) delay(1_000) }
+                holding = scope.launch { while (slate.perform(begin.act) { begin.with.forEach(::put) }) delay(1_000) }
             }
 
             fun stop() {
                 holding?.let {
                     it.cancel()
                     holding = null
-                    slate.act("talk.stop")
+                    slate.act(end.act) { end.with.forEach(::put) }
                 }
             }
         }
     }
-    DisposableEffect(Unit) { onDispose(talk::stop) }
-    return semantics(mergeDescendants = true) { role = Role.Button }.pointerInput(Unit) {
+    DisposableEffect(begin) { onDispose(talk::stop) }
+    return semantics(mergeDescendants = true) { role = Role.Button }.pointerInput(begin) {
         awaitEachGesture {
             awaitFirstDown().consume()
             view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)

@@ -43,6 +43,7 @@ import com.projectgraphite.slate.widgets.Ready
 import com.projectgraphite.slate.widgets.choices
 import com.projectgraphite.slate.widgets.playlistKeys
 import com.projectgraphite.slate.widgets.soundChoices
+import com.projectgraphite.slate.widgets.studioChoices
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -101,7 +102,7 @@ fun DeskShare(desk: Desk, board: Board, page: String, goTo: (String) -> Unit) {
         }
     }
 
-    val more = soundChoices() + playlistKeys() + rooms
+    val more = soundChoices() + studioChoices() + playlistKeys() + rooms
 
     fun screen(): DeskScreen {
         val width = window.decorView.width.toFloat()
