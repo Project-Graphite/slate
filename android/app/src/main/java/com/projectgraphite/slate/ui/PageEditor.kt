@@ -53,6 +53,7 @@ fun kindIcon(kind: Kind) = when (kind) {
     Kind.NOTE -> "note"
     Kind.WEATHER -> "partCloud"
     Kind.MEDIA -> "music"
+    Kind.LYRICS -> "lyrics"
     Kind.STAT, Kind.GRAPH, Kind.PROCESSES -> "dashboard"
     Kind.DRIVES -> "folder"
     Kind.MIXER -> "mixer"
