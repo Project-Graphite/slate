@@ -28,6 +28,7 @@ use windows::core::{GUID, HSTRING, PCWSTR, w};
 const ICON_EVENT: u32 = WM_APP + 1;
 const REFRESH: u32 = WM_APP + 2;
 const PAIR: usize = 1;
+const REST: usize = 5;
 const STARTUP: usize = 2;
 const FOLDER: usize = 3;
 const QUIT: usize = 4;
@@ -312,6 +313,7 @@ unsafe fn show_menu(window: HWND) {
         }
         add(MF_STRING, WINDOW_ITEM, "Open Slate");
         add(MF_STRING, PAIR, "Pair a tablet");
+        add(MF_STRING, REST, "Rest the device screens");
         if let Ok(forget) = CreatePopupMenu() {
             let devices = server.config.read(|settings| settings.devices.clone());
             for (index, device) in devices.iter().enumerate() {
@@ -364,6 +366,7 @@ fn choose(window: HWND, item: usize) {
                 "Open Slate on the tablet and choose this PC.\n\nPairing stays open for three minutes.",
             );
         }
+        REST => report(server.rest_devices()),
         STARTUP => {
             if let Err(error) = toggle_startup() {
                 crate::log::write(&format!("start with Windows: {error}"));

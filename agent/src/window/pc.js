@@ -178,6 +178,7 @@ export function tablets() {
           ),
           button("pair", "Pair a device", () => pc({ do: "pair" }), "strong"),
         ),
+        known.length ? row(words("Rest the screens", "Dims every connected device until it is touched."), button("rest devices", "Rest", () => pc({ do: "devices.rest" }))) : null,
       ),
     ];
   });

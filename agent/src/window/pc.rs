@@ -100,6 +100,7 @@ pub fn act(server: &Server, body: &Value) -> Result<Value, String> {
             tray::answer_pairing(body["accept"] == true)?;
             String::new()
         }
+        "devices.rest" => server.rest_devices()?,
         "tablet.rename" => {
             server.rename(text("id")?, text("name")?)?;
             "Renamed".to_owned()

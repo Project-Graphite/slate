@@ -229,10 +229,10 @@ static BUILT_IN: [Mod; 27] = [
         CONTROL,
         "power",
         "Power and lock",
-        "Lock, displays off, sleep, restart and shut down",
+        "Lock, displays off, sleep, restart and shut down, and resting the screens of your devices",
         icons::POWER,
         &["power"],
-        &["power", "system"],
+        &["power", "system", "devices"],
     ),
     Mod::new(
         CONTROL,
