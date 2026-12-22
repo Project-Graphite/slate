@@ -1,6 +1,5 @@
 package com.projectgraphite.slate.board
 
-import com.projectgraphite.slate.tools.Tools
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
@@ -43,7 +42,7 @@ enum class Kind(
     CALENDAR(Group.TIME, "calendar", "Month", "This month, with a dot on busy days", 4, 4, 3, 3, listOf(weekNumbers, MONTH_LIST)),
     AGENDA(Group.TIME, "calendar", "Agenda", "Events and tasks from Strata and your calendar links", 4, 6, 3, 2, listOf(agendaDays, agendaTasks)),
     TIMER(Group.TIME, "clock", "Timer", "Countdown for focus or breaks", 3, 4, 2, 2, listOf(MINUTES, TIMER_SHOWS, TIMER_PRESETS)),
-    NOTE(Group.PERSONAL, "note", "Note", "Text and checklists kept on this device", 4, 4, 2, 2, listOf(NOTE_SIZE, NOTE_ALIGN)),
+    NOTE(Group.PERSONAL, "note", "Note", "Text and checklists kept on the PC", 4, 4, 2, 2, listOf(NOTE_SIZE, NOTE_ALIGN)),
     WEATHER(Group.TIME, "partCloud", "Weather", "Now, the next hours and five days", 4, 4, 2, 2, listOf(WEATHER_VIEW, WEATHER_DETAILS)),
     MEDIA(Group.SOUND, "music", "Now playing", "Cover, position and controls", 5, 4, 3, 2, listOf(playerVolume, playerQueue, playerLike, playerSaved, playerName, coverSize)),
     LYRICS(Group.SOUND, "lyrics", "Lyrics", "Words of the song from lrclib.net, looked up only while shown", 4, 6, 3, 2, listOf(lyricSize)),
@@ -129,11 +128,12 @@ enum class Kind(
     WORDS(Group.TIME, "clock", "Word clock", "The time in words", 4, 3, 2, 2, listOf(WORD_DATE)),
     PROGRESS(Group.TIME, "calendar", "Time gone", "How much of the day, week, month and year has passed", 4, 3, 2, 1, PROGRESS_ROWS),
     NEXT_UP(Group.TIME, "calendar", "Next up", "Your next event, large, with a countdown", 4, 2, 2, 1, listOf(NEXT_ALL_DAY)),
-    PRAYER(Group.TIME, "clock", "Prayer times", "Today's times, worked out on the device", 3, 5, 2, 2, listOf(PRAYER_METHOD, PRAYER_ASR, PRAYER_HIGH, PRAYER_SUNRISE, PRAYER_NOTICE, PRAYER_PLACE)),
+    PRAYER(Group.TIME, "clock", "Prayer times", "Today's times, worked out on the PC", 3, 5, 2, 2, listOf(PRAYER_SUNRISE)),
     MOON(Group.TIME, "moon", "Moon", "Tonight's moon, and the next full and new one", 3, 3, 2, 2, listOf(MOON_VIEW)),
-    FOCUS(Group.TIME, "clock", "Focus history", "Minutes of focus on each day of the week", 4, 3, 2, 2, listOf(FOCUS_GOAL)),
-    WATER(Group.PERSONAL, "check", "Water", "What you drank today, with reminders", 3, 3, 2, 2, listOf(WATER_GOAL, WATER_GLASS, WATER_REMIND, WATER_SOUND)),
-    COUNTER(Group.PERSONAL, "plus", "Counter", "Tap to count anything", 2, 2, 1, 1, listOf(COUNTER_STEP, COUNTER_TARGET, COUNTER_DAILY)),
+    FOCUS(Group.TIME, "clock", "Focus history", "Minutes of focus on each day of the week", 4, 3, 2, 2),
+    WATER(Group.PERSONAL, "check", "Water", "What you drank today, with reminders", 3, 3, 2, 2),
+    COUNTER(Group.PERSONAL, "plus", "Counter", "Tap to count anything", 2, 2, 1, 1, listOf(COUNTER_STEP, COUNTER_TARGET)),
+    HABITS(Group.PERSONAL, "check", "Habits", "Tick what you did today", 3, 4, 2, 2),
     BREATHE(Group.PERSONAL, "sparkle", "Breathe", "Slow breathing to follow", 3, 3, 2, 2, listOf(BREATHE_RHYTHM, BREATHE_OWN)),
     QUOTE(Group.PERSONAL, "note", "Quotes", "One quote at a time, or your own", 4, 2, 2, 1, listOf(QUOTE_EVERY, QUOTE_FROM)),
     PET(Group.PERSONAL, "sparkle", "Pet", "A small companion that reacts to your PC and your agents", 3, 3, 2, 2, listOf(PET_CAPTION, PET_AGENTS, PET_LOAD, PET_CPU, PET_CHECKS, PET_QUOTA, PET_MUSIC, PET_SLEEP)),
@@ -375,7 +375,7 @@ data class Layout(val name: String, val pages: List<Page>)
 data class Board(
     val pages: List<Page>,
     val preferences: Preferences = Preferences(),
-    val tools: Tools = Tools(),
+    val tools: JsonObject? = null,
     val saved: List<Layout> = emptyList(),
     val fresh: Boolean = false,
 ) {

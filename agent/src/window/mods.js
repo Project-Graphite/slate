@@ -25,6 +25,10 @@ const extras = {
   pages: widgetsPanel,
   commands: elsewhere("Commands", "The programs and scripts a key can run.", "commands"),
   rules: elsewhere("Routines", "Rules, what starts them and what they do.", "routines"),
+  timers: elsewhere("Time and notes", "Timers, alarms and what is ringing.", "time"),
+  notes: elsewhere("Time and notes", "Notes and checklists, and where they are kept.", "time"),
+  habits: elsewhere("Time and notes", "Habits, water and counters.", "time"),
+  prayer: elsewhere("Time and notes", "How prayer times are worked out.", "time"),
   screentime: elsewhere("Routines", "Switch computer time on and choose what it leaves out.", "routines"),
 };
 

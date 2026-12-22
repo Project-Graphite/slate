@@ -11,9 +11,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.Slate
 import com.projectgraphite.slate.board.DeckKey
 import com.projectgraphite.slate.board.KeyAction
+import com.projectgraphite.slate.tools.isOn
 import com.projectgraphite.slate.tools.span
+import com.projectgraphite.slate.ui.clocks
+import com.projectgraphite.slate.ui.pcData
+import com.projectgraphite.slate.ui.rememberPcNow
 import com.projectgraphite.slate.ui.alarmTime
-import com.projectgraphite.slate.ui.rememberTick
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.buildJsonObject
@@ -21,6 +24,9 @@ import kotlinx.serialization.json.put
 
 private fun tool(group: String, label: String, icon: String, what: String, face: (@Composable Slate.() -> Face?)? = null) =
     Ready(group, label, icon, KeyAction.Tool(what), face = face)
+
+private fun timeKey(label: String, icon: String, what: String, face: @Composable Slate.() -> Face?) =
+    Ready("Time", label, icon, KeyAction.Tool(what), topics = { listOf(pad.timers) }, face = face)
 
 private fun powerKey(label: String, icon: String, what: String, seconds: Int, careful: Boolean) = Ready(
     "PC",
@@ -44,23 +50,20 @@ val handsKeys = listOf(
     powerKey("Sleep in 1 hour", "moon", "sleep", 3_600, careful = false),
     powerKey("Sign out", "lock", "signout", 10, careful = true),
     tool("Time", "Timers", "bell", "timers"),
-    tool("Time", "Pomodoro", "timer", "pomodoro.toggle") {
-        val board by store.board.collectAsStateWithLifecycle()
-        val session = board.tools.pomodoro
+    timeKey("Pomodoro", "timer", "pomodoro.toggle") {
+        val session = clocks()?.pomodoro ?: return@timeKey null
         if (session.idle) null else {
-            val now = maxOf(rememberTick(1_000), System.currentTimeMillis())
-            Face(on = session.running, label = session.phase.title, note = span(session.remaining(now) + 999))
+            val now = rememberPcNow(1_000)
+            Face(on = session.running, label = session.title, note = span(session.remaining(now) + 999))
         }
     },
-    tool("Time", "Stopwatch", "timer", "stopwatch.toggle") {
-        val board by store.board.collectAsStateWithLifecycle()
-        val watch = board.tools.stopwatch
-        if (watch.running) Face(on = true, note = span(maxOf(rememberTick(1_000), System.currentTimeMillis()) - watch.since + watch.before))
+    timeKey("Stopwatch", "timer", "stopwatch.toggle") {
+        val watch = clocks()?.stopwatch ?: return@timeKey null
+        if (watch.running) Face(on = true, note = span(watch.total(rememberPcNow(1_000))))
         else if (watch.before > 0) Face(note = span(watch.before)) else null
     },
-    tool("Time", "Alarms", "bell", "alarms") {
-        val board by store.board.collectAsStateWithLifecycle()
-        board.tools.alarms.filter { it.on }.minByOrNull { it.at }?.let { Face(note = alarmTime(it)) }
+    timeKey("Alarms", "bell", "alarms") {
+        clocks()?.alarms?.filter { it.on }?.minByOrNull { it.at }?.let { Face(note = alarmTime(it)) }
     },
     Ready("Sky", "Weather", "partCloud", KeyAction.Tool("weather"), topics = { listOf(weather) }) {
         val weather by link.topics.weather.value.collectAsStateWithLifecycle()
@@ -72,8 +75,8 @@ val handsKeys = listOf(
 @Composable
 fun Slate.liveFace(key: DeckKey): Face? = when (val action = key.action) {
     is KeyAction.Toggle -> {
-        val board by store.board.collectAsStateWithLifecycle()
-        val on = action in board.tools.on
+        pcData(link.topics.pad.keys)
+        val on = isOn(action)
         Face(on = on, note = if (on) "On" else "Off")
     }
     is KeyAction.Hold -> Face(note = "Hold to talk").takeIf { key.icon == "mic" }

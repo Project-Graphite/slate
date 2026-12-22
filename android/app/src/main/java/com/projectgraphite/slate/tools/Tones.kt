@@ -44,11 +44,11 @@ fun wave(tone: Tone, volume: Int): ShortArray {
     return samples
 }
 
-suspend fun play(tone: Tone, volume: Int) = withContext(Dispatchers.IO) {
+suspend fun play(tone: Tone, volume: Int, usage: Int = AudioAttributes.USAGE_NOTIFICATION) = withContext(Dispatchers.IO) {
     val samples = wave(tone, volume)
     if (samples.isEmpty()) return@withContext
     val track = AudioTrack.Builder()
-        .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build())
+        .setAudioAttributes(AudioAttributes.Builder().setUsage(usage).build())
         .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(RATE).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
         .setTransferMode(AudioTrack.MODE_STATIC)
         .setBufferSizeInBytes(samples.size * 2)

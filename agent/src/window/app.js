@@ -1,6 +1,7 @@
 import { board } from "/board.js";
 import { routines } from "/routines.js";
 import { mods } from "/mods.js";
+import { pad } from "/pad.js";
 import { tabletSettings, tablets, actions, commands, thisPc } from "/pc.js";
 
 export const store = { pc: null, desks: [], device: null, picture: {} };
@@ -116,6 +117,7 @@ const sections = [
   ["actions", "Action results", "M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 20.5a2 2 0 0 0 4 0", actions],
   ["commands", "Commands", "M4 6h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zM7 10l3 2-3 2M12.5 15h4", commands],
   ["routines", "Routines", "M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7", routines],
+  ["time", "Time and notes", "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4l3 2", pad],
   ["pc", "This PC", "M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM9 21h6M12 17v4", thisPc],
 ];
 

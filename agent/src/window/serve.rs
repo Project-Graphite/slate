@@ -27,7 +27,12 @@ const WORDS: [(&str, &str); 24] = words!(
     "ar", "cs", "de", "el", "es", "fa", "fr", "hi", "id", "it", "ja", "ko", "nl", "pl", "pt",
     "pt-BR", "ro", "ru", "th", "tr", "uk", "vi", "zh", "zh-Hant"
 );
-const PAGES: [(&str, &str, &str); 8] = [
+const PAGES: [(&str, &str, &str); 9] = [
+    (
+        "/pad.js",
+        "text/javascript; charset=utf-8",
+        include_str!("pad.js"),
+    ),
     (
         "/routines.js",
         "text/javascript; charset=utf-8",

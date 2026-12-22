@@ -84,7 +84,8 @@ Settings on a device also has **Mods**, to see each state and switch one on or o
 | Photo frame | Pictures from folders on the PC or an Immich album, shrunk on the PC before they are sent |
 | Camera | An IP camera over RTSP, MJPEG or snapshots, with ONVIF pan, tilt and zoom, or a PC screen or window you allow |
 | Listen, Tablet microphone | The PC's sound on the tablet, and the tablet as the PC's microphone through a virtual audio cable |
-| Clock, World clock, Timer, Note | Kept on the tablet. World clock compares hours across cities |
+| Clock, World clock | World clock compares hours across cities |
+| Timer, Note, Prayer times, Water, Counter, Habits, Focus history | Kept and run on the PC, the same on every device. See **Time and notes** |
 
 Tap a widget to open what is behind it. Tap the pencil to edit a page, or hold a page's bubble in the dock to rename it and choose its icon. Drag a widget to move it, drop it on another to swap them, and pull its corner to resize it.
 
@@ -187,7 +188,7 @@ Without the NVIDIA app, Record, Save clip and Screenshot use the Windows Game Ba
 - **Typing.** What you type on the tablet goes to the PC's front window, with arrows, latching modifiers, media keys and a number pad.
 - **Keys** can also type a saved text, run several steps with waits between them, alternate between two actions, hold a key down for as long as your finger stays, or open a folder of more keys. A run of steps stops at the first one that fails and says which.
 - **Power.** A delayed sleep, restart, shut down or sign out shows a countdown on every page, with a way to cancel it. A planned restart or shutdown does not force apps to close.
-- **Time.** Pomodoro, stopwatch, countdowns to a date, alarms that ring with the screen off, several timers that can run a key action when they end, and several notes and checklists. Android 13 and newer asks to show notifications the first time you open the alarms.
+- **Time and notes.** Pomodoro, stopwatch, countdowns to a date, alarms, several timers that can run a PC action when they end, meeting timers, notes and checklists, habits, water, counters and prayer times. All of it lives on the PC, which also rings: it shows a notification and plays a sound, and every connected device shows the same ring with Stop, Snooze and Start again. The device sets no Android alarms and rings only while Slate is open and connected. An alarm can wake a sleeping PC if Windows allows wake timers. While the PC is away, widgets show the last known state. **Time and notes** in the window on the PC changes everything with no device connected, and can keep notes and habits in Strata too.
 - **Pages that follow the PC.** In Settings, show a chosen page while an app or any full-screen game is in front, and go back afterwards.
 
 The PC releases held keys and mouse buttons when the tablet disconnects or stops answering.

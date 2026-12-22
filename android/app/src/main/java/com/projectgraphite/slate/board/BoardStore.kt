@@ -2,7 +2,6 @@ package com.projectgraphite.slate.board
 
 import android.util.AtomicFile
 import android.util.Log
-import com.projectgraphite.slate.tools.Tools
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -35,7 +34,7 @@ private fun throughNvidia(key: DeckKey) = when (key.action) {
     else -> key
 }
 
-fun Board.shared() = copy(tools = Tools(), fresh = false)
+fun Board.shared() = copy(tools = null, fresh = false)
 
 @OptIn(FlowPreview::class)
 class BoardStore(folder: File, scope: CoroutineScope, private val keep: (Board) -> Boolean) {
