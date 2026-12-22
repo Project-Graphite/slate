@@ -44,7 +44,7 @@ fn session(row: &[Value]) -> Option<Session> {
     })
 }
 
-fn root(home: &Home) -> PathBuf {
+pub fn root(home: &Home) -> PathBuf {
     home.env("HERMES_HOME").unwrap_or_else(|| {
         let local = home.local.join("hermes");
         if local.is_dir() {

@@ -315,6 +315,14 @@ static SERVICE: Service = Service {
     check,
 };
 
+pub fn hermes_home() -> std::path::PathBuf {
+    hermes::root(&Home::native(Vec::new()))
+}
+
+pub fn running(pid: u64) -> bool {
+    Home::native(Vec::new()).alive(pid, None)
+}
+
 pub fn register(registry: &mut Registry) {
     registry.service(&SERVICE);
     let config: Arc<Config> = registry.config.clone();

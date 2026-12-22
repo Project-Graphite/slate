@@ -2,7 +2,7 @@ mod antigravity;
 mod claude;
 mod codex;
 mod codexbar;
-mod engine;
+pub mod engine;
 mod remote;
 mod services;
 
