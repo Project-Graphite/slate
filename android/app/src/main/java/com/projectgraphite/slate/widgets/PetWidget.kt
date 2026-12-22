@@ -133,7 +133,7 @@ fun PetWidget(tile: Tile) {
     LaunchedEffect(current) {
         if (current == heard) return@LaunchedEffect
         heard = current
-        if (tile.shows(PET_SOUNDS)) chirp(current, slate.store.board.value.preferences.volume)
+        if (shown && tile.shows(PET_SOUNDS)) chirp(current, slate.store.board.value.preferences.volume)
     }
     LaunchedEffect(signals.copy(quiet = false), tile.options[PET_SLEEP.key]) {
         quiet = false
