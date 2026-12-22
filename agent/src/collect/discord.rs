@@ -190,7 +190,7 @@ impl Live {
         });
         let devices = |side: &str| {
             json!({
-                "volume": voice[side]["volume"].as_f64().map(f64::round),
+                "volume": voice[side]["volume"].as_f64().map(|volume| volume.round() as u32),
                 "device": voice[side]["device_id"],
                 "devices": voice[side]["available_devices"],
             })
@@ -1473,6 +1473,17 @@ mod tests {
             ),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn volumes_reach_the_device_as_whole_numbers() {
+        let state = Live {
+            voice: json!({"input": {"volume": 100.0}, "output": {"volume": 169.0441}}),
+            ..Default::default()
+        }
+        .state();
+        assert_eq!(state["input"]["volume"].to_string(), "100");
+        assert_eq!(state["output"]["volume"].to_string(), "169");
     }
 
     #[test]
