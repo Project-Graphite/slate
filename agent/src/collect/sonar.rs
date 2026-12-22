@@ -560,7 +560,10 @@ impl Sonar {
         if !matches!(mode, "classic" | "stream") {
             return Err("unknown Sonar mode".to_owned());
         }
-        *self.solo.lock().unwrap() = None;
+        let alone = self.solo.lock().unwrap().as_ref().map(|solo| solo.channel);
+        if let Some(channel) = alone {
+            self.solo(channel)?;
+        }
         self.put(&format!("mode/{mode}"))?;
         if !until(Duration::from_secs(5), || {
             self.mode().is_ok_and(|now| now == mode)
