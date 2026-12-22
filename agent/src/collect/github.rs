@@ -47,10 +47,10 @@ pub struct GitHub {
     cache: Mutex<Cache>,
 }
 
-struct Reply {
-    status: u16,
+pub struct Reply {
+    pub status: u16,
     headers: HeaderMap,
-    body: Value,
+    pub body: Value,
 }
 
 impl Reply {
@@ -70,7 +70,7 @@ impl Reply {
         }
     }
 
-    fn expect(self, status: u16) -> Result<Value, String> {
+    pub fn expect(self, status: u16) -> Result<Value, String> {
         if self.status == status {
             Ok(self.body)
         } else {
@@ -97,6 +97,15 @@ impl Default for GitHub {
 }
 
 impl GitHub {
+    #[cfg(test)]
+    pub fn at(api: String) -> Self {
+        Self {
+            api,
+            token: Mutex::new(Some("test".to_owned())),
+            ..Self::default()
+        }
+    }
+
     pub fn run(&self, hub: &Hub) -> ! {
         hub.collect("github", RARELY, || Some(self.state()))
     }
@@ -116,7 +125,7 @@ impl GitHub {
         cache.state.clone()
     }
 
-    fn token(&self) -> Result<String, String> {
+    pub fn token(&self) -> Result<String, String> {
         let mut token = self.token.lock().unwrap();
         if let Some(token) = &*token {
             return Ok(token.clone());
@@ -133,7 +142,7 @@ impl GitHub {
         Ok(token.insert(found).clone())
     }
 
-    fn send(
+    pub fn send(
         &self,
         method: &str,
         path: &str,
@@ -411,7 +420,7 @@ fn unanswered(error: ureq::Error) -> String {
     format!("GitHub did not answer: {error}")
 }
 
-fn repo_of(message: &Value) -> Result<&str, String> {
+pub fn repo_of(message: &Value) -> Result<&str, String> {
     let part = |part: &str| {
         !part.is_empty()
             && part != "."
@@ -528,7 +537,7 @@ fn involved(lists: [&Vec<Value>; 3]) -> Vec<String> {
     repos
 }
 
-fn workflow_run(repo: &str, run: &Value) -> Value {
+pub fn workflow_run(repo: &str, run: &Value) -> Value {
     let status = match (run["status"].as_str(), run["conclusion"].as_str()) {
         (Some("completed"), Some("success")) => "passing",
         (Some("completed"), Some("failure" | "timed_out" | "startup_failure")) => "failing",
