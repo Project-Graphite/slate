@@ -159,7 +159,6 @@ export function connections() {
                       h("input", { type: "password", "data-key": "secret", "aria-label": "Discord client ID and secret", placeholder: "Client ID, a space, then the secret", autocomplete: "off", value: secret, oninput: (event) => (secret = event.target.value) }),
                       h("button", { type: "submit", class: "strong", "data-key": "discord connect" }, "Connect"),
                       button("discord page", "Get them", () => pc({ do: "discord.page" }), "quiet"),
-                      one.phonebox ? button("discord phonebox", "Use PhoneBox's app", () => discord({ do: "discord.connect", phonebox: true })) : null,
                     )
                   : null,
                 one.id === "discord" && !one.saved
