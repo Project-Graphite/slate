@@ -21,6 +21,8 @@ pub struct Usb {
     pub on: bool,
     pub adb: String,
     pub serial: String,
+    pub ignored: Vec<String>,
+    pub open: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

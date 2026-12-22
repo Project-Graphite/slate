@@ -91,8 +91,11 @@ function usbSection(folder, draw) {
       row(
         words(found.model || found.serial, found.state === "device" ? found.serial : "Allow USB debugging on it"),
         usb.serial === found.serial ? h("span", { class: "dot on" }) : button(`use ${found.serial}`, "Use this one", () => pc({ do: "usb.choose", serial: found.serial })),
+        button(`ignore ${found.serial}`, "Ignore", () => pc({ do: "usb.ignore", serial: found.serial })),
       ),
     ),
+    usb.ignored.map((serial) => row(words(serial, "Ignored"), button(`heed ${serial}`, "Show again", () => pc({ do: "usb.heed", serial })))),
+    row(words("Open Slate when the cable connects", "Brings Slate to the front on the chosen device."), toggle("usb open", "Open Slate when the cable connects", usb.open, (open) => pc({ do: "usb.open", open }))),
     row(
       words("Without a cable", "On the device open Developer options, then Wireless debugging. Pair once with the address and code under Pair device with pairing code, then connect with the address on the first screen."),
       h(
