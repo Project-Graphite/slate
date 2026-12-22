@@ -64,6 +64,8 @@ class ActionFailed(message: String) : Exception(message)
 
 class Link(context: Context, private val scope: CoroutineScope) {
     val topics = Topics()
+    private val another = MutableStateFlow(false)
+    val adding: StateFlow<Boolean> = another
     private val asked = MutableStateFlow(false)
     val sharing: StateFlow<Boolean> = asked
     private val changes = MutableSharedFlow<JsonObject>(extraBufferCapacity = 16)
@@ -165,11 +167,32 @@ class Link(context: Context, private val scope: CoroutineScope) {
         })
     }
 
+    fun addAnother(on: Boolean) {
+        cancelPairing()
+        another.value = on
+    }
+
     fun forget() {
         trust.forget()
-        topics.clear()
-        currentState.value = LinkState.Unpaired
+        dropped()
+    }
+
+    fun forget(fingerprint: String) {
+        val current = trust.load()?.fingerprint == fingerprint
+        trust.forget(fingerprint)
+        if (current) dropped()
+    }
+
+    fun switchTo(fingerprint: String) {
+        trust.switch(fingerprint)
+        dropped()
+    }
+
+    private fun dropped() {
+        topics.reset()
+        currentState.value = trust.load()?.let { LinkState.Connecting(it.name) } ?: LinkState.Unpaired
         session?.close()
+        wake.trySend(Unit)
     }
 
     fun pair(found: Found) {
@@ -180,8 +203,8 @@ class Link(context: Context, private val scope: CoroutineScope) {
             val outcome = try {
                 val pc = exchange(found)
                 trust.save(pc)
-                currentState.value = LinkState.Connecting(pc.name)
-                wake.trySend(Unit)
+                another.value = false
+                dropped()
                 PairState.Idle
             } catch (error: IOException) {
                 PairState.Failed(error.message ?: "The PC could not be reached")
@@ -254,7 +277,7 @@ class Link(context: Context, private val scope: CoroutineScope) {
                 "The PC closed the connection"
             } catch (_: NotKnown) {
                 trust.forget()
-                topics.clear()
+                topics.reset()
                 continue
             } catch (_: SSLHandshakeException) {
                 "Another PC answered at ${pc.host}"
@@ -267,11 +290,23 @@ class Link(context: Context, private val scope: CoroutineScope) {
             }
             currentCoroutineContext().ensureActive()
             Log.i("Slate", "disconnected: $reason")
+            if (trust.load()?.fingerprint != pc.fingerprint) {
+                failures = 0
+                continue
+            }
             failures++
-            if (trust.load() == null) continue
             if (failures > 1) currentState.value = LinkState.Away(pc.name, reason)
-            val seen = withTimeoutOrNull(2_500) { finder.search().first { it.fingerprint == pc.fingerprint } }
-            if (seen != null) trust.moved(seen.host, seen.port)
+            var seen = withTimeoutOrNull(2_500) { finder.search().first { it.fingerprint == pc.fingerprint } }
+            if (seen == null && trust.follow) {
+                val others = trust.paired().others.map { it.fingerprint }
+                seen = if (others.isEmpty()) null else withTimeoutOrNull(2_500) { finder.search().first { it.fingerprint in others } }
+                if (seen != null && trust.load()?.fingerprint == pc.fingerprint) {
+                    trust.switch(seen.fingerprint)
+                    topics.reset()
+                    failures = 0
+                }
+            }
+            if (seen != null && trust.load()?.fingerprint == seen.fingerprint) trust.moved(seen.host, seen.port)
             withTimeoutOrNull(if (seen != null) 1_000 else minOf(10_000, 1_000L * failures)) { wake.receive() }
         }
     }

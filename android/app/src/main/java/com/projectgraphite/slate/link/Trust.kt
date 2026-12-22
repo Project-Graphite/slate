@@ -7,6 +7,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import androidx.core.content.edit
+import kotlinx.serialization.Serializable
 import java.security.GeneralSecurityException
 import java.security.KeyStore
 import java.security.MessageDigest
@@ -21,7 +22,18 @@ import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLSocketFactory
 import javax.net.ssl.X509TrustManager
 
+@Serializable
 data class Pc(val name: String, val host: String, val port: Int, val fingerprint: String, val token: String)
+
+data class Paired(val current: Pc? = null, val others: List<Pc> = emptyList()) {
+    val all get() = (listOfNotNull(current) + others).sortedBy { it.name.lowercase() }
+
+    fun with(pc: Pc) = Paired(pc, (listOfNotNull(current) + others).filter { it.fingerprint != pc.fingerprint })
+
+    fun switched(fingerprint: String) = others.firstOrNull { it.fingerprint == fingerprint }?.let(::with) ?: this
+
+    fun without(fingerprint: String) = if (current?.fingerprint == fingerprint) Paired(others.firstOrNull(), others.drop(1)) else copy(others = others.filter { it.fingerprint != fingerprint })
+}
 
 class Trust(context: Context) {
     private val store = context.getSharedPreferences("trust", Context.MODE_PRIVATE)
@@ -30,13 +42,27 @@ class Trust(context: Context) {
 
     val deviceName: String = Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME) ?: Build.MODEL
 
+    var follow: Boolean
+        get() = store.getBoolean("follow", false)
+        set(value) = store.edit { putBoolean("follow", value) }
+
+    fun paired() = Paired(load(), others())
+
+    private fun others(): List<Pc> = store.getString("others", null)?.let { wire.decodeFromString<List<Pc>>(it) }.orEmpty().mapNotNull {
+        try {
+            it.copy(token = open(it.token))
+        } catch (_: GeneralSecurityException) {
+            null
+        }
+    }
+
     fun load(): Pc? {
         val sealed = store.getString("token", null) ?: return null
         val token = try {
             open(sealed)
         } catch (_: GeneralSecurityException) {
             forget()
-            return null
+            return load()
         }
         return Pc(
             name = store.getString("name", null) ?: return null,
@@ -47,12 +73,22 @@ class Trust(context: Context) {
         )
     }
 
-    fun save(pc: Pc) = store.edit {
-        putString("name", pc.name)
-        putString("host", pc.host)
-        putInt("port", pc.port)
-        putString("fingerprint", pc.fingerprint)
-        putString("token", seal(pc.token))
+    fun save(pc: Pc) = write(paired().with(pc))
+
+    fun switch(fingerprint: String) = write(paired().switched(fingerprint))
+
+    fun forget(fingerprint: String) = write(paired().without(fingerprint))
+
+    private fun write(paired: Paired) = store.edit {
+        val pc = paired.current
+        if (pc == null) listOf("name", "host", "port", "fingerprint", "token").forEach(::remove) else {
+            putString("name", pc.name)
+            putString("host", pc.host)
+            putInt("port", pc.port)
+            putString("fingerprint", pc.fingerprint)
+            putString("token", seal(pc.token))
+        }
+        putString("others", wire.encodeToString(paired.others.map { it.copy(token = seal(it.token)) }))
     }
 
     fun moved(host: String, port: Int) = store.edit {
@@ -60,8 +96,9 @@ class Trust(context: Context) {
         putInt("port", port)
     }
 
-    fun forget() = store.edit {
-        listOf("name", "host", "port", "fingerprint", "token").forEach(::remove)
+    fun forget() {
+        val others = others()
+        write(Paired(others.firstOrNull(), others.drop(1)))
     }
 
     private fun key(): SecretKey {

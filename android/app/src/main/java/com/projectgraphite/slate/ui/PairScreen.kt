@@ -62,7 +62,10 @@ fun PairScreen() {
                     Text(now.reason, color = LocalPalette.current.muted)
                     TextButton("Back", strong = true, onClick = link::cancelPairing)
                 }
-                PairState.Idle -> Search()
+                PairState.Idle -> {
+                    Search()
+                    if (link.adding.collectAsStateWithLifecycle().value) TextButton("Back to the board") { link.addAnother(false) }
+                }
             }
         }
     }
