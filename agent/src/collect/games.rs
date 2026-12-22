@@ -1,5 +1,5 @@
 use crate::apps::base64;
-use crate::collect::shadowplay::ShadowPlay;
+use crate::collect::shadowplay::{PACE, ShadowPlay};
 use crate::config::{Config, write};
 use crate::hub::Hub;
 use crate::server::now_ms;
@@ -41,6 +41,7 @@ pub struct Games {
     web: Agent,
     tried: Mutex<Option<Instant>>,
     since: Mutex<Option<(String, u64)>>,
+    seen: Mutex<Option<(Instant, Value)>>,
 }
 
 impl Games {
@@ -54,6 +55,7 @@ impl Games {
                 .into(),
             tried: Mutex::new(None),
             since: Mutex::new(None),
+            seen: Mutex::new(None),
         }
     }
 
@@ -129,15 +131,23 @@ impl Games {
         Ok(names.len())
     }
 
-    fn current(&self) -> Value {
-        self.nvidia
+    fn current(&self, age: Duration) -> Value {
+        let mut seen = self.seen.lock().unwrap();
+        if let Some((at, current)) = &*seen
+            && at.elapsed() < age
+        {
+            return current.clone();
+        }
+        let current = self
+            .nvidia
             .call("nvapp_overlay_get_current_game_info", json!({}))
-            .unwrap_or_default()
+            .unwrap_or_else(|_| seen.take().map(|(_, last)| last).unwrap_or_default());
+        seen.insert((Instant::now(), current)).1.clone()
     }
 
     fn state(&self, scanning: bool) -> Value {
         let games = self.library();
-        let running = running(&games, steam_running(), &self.current());
+        let running = running(&games, steam_running(), &self.current(PACE));
         let mut since = self.since.lock().unwrap();
         *since = running.as_ref().map(|(_, name, _)| match since.take() {
             Some((known, at)) if known == *name => (known, at),
@@ -179,7 +189,7 @@ impl Games {
                 .map_err(|error| format!("Steam did not start: {error}"))?;
             until(START, || steam_running() == Some(app))
         } else {
-            let current = self.current();
+            let current = self.current(PACE);
             let wanted = |current: &Value| {
                 current["gameName"]
                     .as_str()
@@ -191,8 +201,8 @@ impl Games {
             self.nvidia
                 .call("nvapp_client_launch_application", json!({"game": name}))?;
             until(START, || {
-                std::thread::sleep(Duration::from_secs(1));
-                wanted(&self.current())
+                std::thread::sleep(Duration::from_secs(5));
+                wanted(&self.current(Duration::ZERO))
             })
         };
         started

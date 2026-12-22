@@ -4,19 +4,44 @@ use serde_json::{Value, json};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use ureq::Agent;
 use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_BINARY, RegGetValueW};
 use windows::core::{HSTRING, PCWSTR, w};
 
 const KEY: PCWSTR = w!(r"Software\NVIDIA Corporation\Global\ShadowPlay\NVSPCAPS");
-const ACCEPT: &str = "application/json, text/event-stream";
 const PATIENCE: Duration = Duration::from_secs(6);
-static SESSION: Mutex<Option<(String, String)>> = Mutex::new(None);
+pub const PACE: Duration = Duration::from_secs(20);
+const BUSY: &str = "The NVIDIA app takes only a few requests a minute";
 
 pub struct ShadowPlay {
     agent: Agent,
     since: Mutex<Option<u64>>,
+    seen: Mutex<Option<(Instant, Value)>>,
+    film: Mutex<Film>,
+}
+
+#[derive(Default)]
+struct Film {
+    path: PathBuf,
+    size: u64,
+    still: u32,
+}
+
+impl Film {
+    fn turned(&mut self, path: PathBuf, size: u64) -> bool {
+        if path != self.path {
+            *self = Self {
+                path,
+                size,
+                still: 0,
+            };
+            return true;
+        }
+        self.still = if size == self.size { self.still + 1 } else { 0 };
+        self.size = size;
+        self.still == 3
+    }
 }
 
 impl ShadowPlay {
@@ -31,39 +56,12 @@ impl ShadowPlay {
                 .build()
                 .into(),
             since: Mutex::new(None),
+            seen: Mutex::new(None),
+            film: Mutex::default(),
         }
     }
 
-    fn post(
-        &self,
-        url: &str,
-        session: Option<&str>,
-        body: &Value,
-    ) -> Result<(String, Value), String> {
-        let mut request = self.agent.post(url).header("Accept", ACCEPT);
-        if let Some(session) = session {
-            request = request.header("Mcp-Session-Id", session);
-        }
-        let mut reply = request.send_json(body).map_err(unanswered)?;
-        let id = reply
-            .headers()
-            .get("mcp-session-id")
-            .and_then(|id| id.to_str().ok())
-            .unwrap_or_default()
-            .to_owned();
-        let text = reply.body_mut().read_to_string().map_err(unanswered)?;
-        let json = text
-            .lines()
-            .find_map(|line| line.strip_prefix("data: "))
-            .unwrap_or(&text);
-        Ok((id, serde_json::from_str(json).unwrap_or_default()))
-    }
-
-    fn connect(&self) -> Result<(String, String), String> {
-        let mut session = SESSION.lock().unwrap();
-        if let Some(session) = &*session {
-            return Ok(session.clone());
-        }
+    pub fn call(&self, tool: &str, arguments: Value) -> Result<Value, String> {
         let file = PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default())
             .join(r"NVIDIA Corporation\NVIDIA app\McpServer\server.json");
         let url = fs::read(file)
@@ -72,69 +70,63 @@ impl ShadowPlay {
             .and_then(|server| server["http"].as_str().map(str::to_owned))
             .filter(|url| url.starts_with("http://127.0.0.1:"))
             .ok_or("The NVIDIA app is not running")?;
-        let (id, _) = self.post(
-            &url,
-            None,
-            &json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
-                "protocolVersion": "2025-06-18",
-                "capabilities": {},
-                "clientInfo": {"name": "Slate", "version": env!("CARGO_PKG_VERSION")},
-            }}),
-        )?;
-        self.post(
-            &url,
-            Some(&id),
-            &json!({"jsonrpc": "2.0", "method": "notifications/initialized"}),
-        )?;
-        Ok(session.insert((url, id)).clone())
-    }
-
-    pub fn call(&self, tool: &str, arguments: Value) -> Result<Value, String> {
-        let (url, id) = self.connect()?;
-        let (_, reply) = self
-            .post(
-                &url,
-                Some(&id),
-                &json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": tool, "arguments": arguments}}),
-            )
-            .inspect_err(|_| self.forget())?;
+        let text = self
+            .agent
+            .post(&url)
+            .header("Accept", "application/json, text/event-stream")
+            .send_json(json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": tool, "arguments": arguments}}))
+            .and_then(|mut reply| reply.body_mut().read_to_string())
+            .map_err(|error| format!("The NVIDIA app did not answer: {error}"))?;
+        let reply = serde_json::from_str::<Value>(
+            text.lines()
+                .find_map(|line| line.strip_prefix("data: "))
+                .unwrap_or(&text),
+        )
+        .unwrap_or_default();
         let result = &reply["result"];
         if result.is_object() && result["isError"] != true {
             return Ok(result["structuredContent"].clone());
         }
-        self.forget();
         Err(result
             .pointer("/content/0/text")
             .or_else(|| reply.pointer("/error/message"))
             .and_then(Value::as_str)
             .unwrap_or("The NVIDIA app refused")
-            .to_owned())
+            .replace("Rate limited: too many tool calls", BUSY))
     }
 
-    fn forget(&self) {
-        if let Some((url, id)) = SESSION.lock().unwrap().take() {
-            let _ = self.agent.delete(url).header("Mcp-Session-Id", id).call();
+    fn status(&self, age: Duration) -> Result<Value, String> {
+        let mut seen = self.seen.lock().unwrap();
+        if let Some((at, status)) = &*seen
+            && at.elapsed() < age
+        {
+            return Ok(status.clone());
         }
-    }
-
-    fn status(&self) -> Result<Value, String> {
-        self.call("nvapp_overlay_get_status", json!({}))
+        let status = self.call("nvapp_overlay_get_status", json!({}))?;
+        Ok(seen.insert((Instant::now(), status)).1.clone())
     }
 
     pub fn run(&self, hub: &Hub) -> ! {
-        hub.collect("capture", Duration::from_secs(1), || {
-            Some(self.state().unwrap_or_else(|_| json!({"running": false})))
+        hub.collect("capture", Duration::from_secs(1), || match self.state() {
+            Ok(state) => Some(state),
+            Err(error) if error.starts_with(BUSY) => None,
+            Err(_) => Some(json!({"running": false})),
         })
     }
 
     fn state(&self) -> Result<Value, String> {
-        let status = self.status()?;
+        let latest = newest("mp4");
+        let turned = latest.as_ref().is_some_and(|(path, _)| {
+            let size = fs::metadata(path).map_or(0, |film| film.len());
+            self.film.lock().unwrap().turned(path.clone(), size)
+        });
+        let status = self.status(if turned { Duration::from_secs(1) } else { PACE })?;
         let recording = status["recordingActive"] == true;
         let mut since = self.since.lock().unwrap();
         *since = match *since {
             _ if !recording => None,
             Some(since) => Some(since),
-            None => newest("mp4").map(|(_, at)| at),
+            None => latest.map(|(_, at)| at),
         };
         Ok(json!({
             "running": true,
@@ -148,11 +140,13 @@ impl ShadowPlay {
     }
 
     fn becomes(&self, field: &str, wanted: bool) -> Result<(), String> {
-        until(PATIENCE, || {
-            self.status().is_ok_and(|status| status[field] == wanted)
-        })
-        .then_some(())
-        .ok_or_else(|| "The NVIDIA app did not do it. Its overlay may be off".to_owned())
+        for _ in 0..4 {
+            std::thread::sleep(Duration::from_millis(900));
+            if self.status(Duration::ZERO)?[field] == wanted {
+                return Ok(());
+            }
+        }
+        Err("The NVIDIA app did not do it. Its overlay may be off".to_owned())
     }
 
     fn capture(&self, action: &str, enable: Option<bool>) -> Result<(), String> {
@@ -164,7 +158,7 @@ impl ShadowPlay {
     }
 
     pub fn act(&self, message: &Value) -> Result<Value, String> {
-        let status = self.status()?;
+        let status = self.status(PACE)?;
         let next = |field: &str| message["value"].as_bool().unwrap_or(status[field] != true);
         let said = match message["act"].as_str().unwrap_or_default() {
             "capture.record" => {
@@ -217,10 +211,6 @@ impl ShadowPlay {
         .then(|| named(now))
         .ok_or_else(|| "The NVIDIA app accepted it, but no new file appeared".to_owned())
     }
-}
-
-fn unanswered(error: ureq::Error) -> String {
-    format!("The NVIDIA app did not answer: {error}")
 }
 
 fn named(file: Option<(PathBuf, u64)>) -> String {
@@ -307,6 +297,18 @@ mod tests {
         let found = newest_in(&root, "mp4").unwrap().0;
         fs::remove_dir_all(&root).unwrap();
         assert_eq!(found.file_name().unwrap(), "new.mp4");
+    }
+
+    #[test]
+    fn a_new_or_finished_recording_asks_the_nvidia_app_at_once() {
+        let mut film = Film::default();
+        assert!(film.turned("a.mp4".into(), 1));
+        assert!(!film.turned("a.mp4".into(), 2));
+        let still = (0..5)
+            .map(|_| film.turned("a.mp4".into(), 2))
+            .collect::<Vec<_>>();
+        assert_eq!(still, [false, false, true, false, false]);
+        assert!(film.turned("b.mp4".into(), 0));
     }
 
     #[test]
