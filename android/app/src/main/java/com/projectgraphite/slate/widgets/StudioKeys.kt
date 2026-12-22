@@ -15,7 +15,6 @@ import com.projectgraphite.slate.link.Endpoint
 import com.projectgraphite.slate.link.Topic
 import com.projectgraphite.slate.link.Topics
 import com.projectgraphite.slate.ui.SliderSheet
-import com.projectgraphite.slate.ui.ask
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -126,7 +125,7 @@ data class Offered(val act: String, val with: JsonObject = JsonObject(emptyMap()
 fun studioChoices(): List<Ready> {
     val slate = LocalSlate.current
     val offered by produceState(emptyList<Offered>()) {
-        value = listOf("obs", "device", "sound", "radio", "console", "midi", "osc").flatMap { slate.ask<Offered>("$it.keys") }
+        value = listOf("obs", "device", "sound", "radio", "console", "midi", "osc").flatMap { slate.offered<Offered>("$it.keys") }
     }
     return offered.mapNotNull { studioReady(KeyAction.Do(it.act, it.with)) }
 }
