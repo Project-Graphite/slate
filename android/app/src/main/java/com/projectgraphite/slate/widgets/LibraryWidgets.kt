@@ -47,6 +47,8 @@ import com.projectgraphite.slate.board.MIC_GAIN
 import com.projectgraphite.slate.board.MIC_MUTED
 import com.projectgraphite.slate.board.KeyAction
 import com.projectgraphite.slate.library.TabletSound
+import com.projectgraphite.slate.ui.SleepSheet
+import com.projectgraphite.slate.ui.rememberTick
 import com.projectgraphite.slate.board.PHOTO_FIT
 import com.projectgraphite.slate.board.PHOTO_INTERVAL
 import com.projectgraphite.slate.board.PHOTO_ORDER
@@ -92,6 +94,11 @@ fun TabletSound.listen(tile: Tile) = listen(tile[LISTEN_PC] == "yes")
 fun TabletSound.speak(tile: Tile) = speak(tile[MIC_GAIN].toInt(), tile[MIC_DELAY].toInt(), tile.shows(MIC_MUTED))
 
 val libraryKeys = listOf(
+    Ready("Sound", "Sleep timer", "moon", does("sleeptimer.set"), sheet = SleepSheet(), topics = { listOf(library.sleep) }) {
+        val timer by link.topics.library.sleep.value.collectAsStateWithLifecycle()
+        val left = timer?.ends?.minus(rememberTick(30_000))?.takeIf { it > 0 }
+        Face(on = left != null, note = left?.let(::span))
+    },
     Ready("Sound", "Listen to the PC", "headphones", KeyAction.Tool("listen")) {
         val on by tabletSound.listening.collectAsStateWithLifecycle()
         Face(on = on, icon = if (on) "headphones" else "headphonesOff")

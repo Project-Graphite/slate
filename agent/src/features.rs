@@ -176,8 +176,8 @@ static BUILT_IN: [Feature; 27] = [
         "media",
         "Now playing",
         "What plays on the PC, with its controls",
-        &["media", "art"],
-        &["media"],
+        &["media", "art", "sleeptimer"],
+        &["media", "sleeptimer"],
     ),
     feature(
         SOUND,

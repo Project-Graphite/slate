@@ -34,6 +34,7 @@ pub mod quotas;
 pub mod routines;
 pub mod sensors;
 pub mod shadowplay;
+mod sleeptimer;
 pub mod sonar;
 pub mod spotify;
 pub mod stagehand;
@@ -69,6 +70,7 @@ pub fn register(registry: &mut Registry) {
     bridge::register(registry);
     stagehand::register(registry);
     dictation::register(registry);
+    sleeptimer::register(registry);
     looks::register(registry);
     registry.service(&games::SERVICE);
 }
