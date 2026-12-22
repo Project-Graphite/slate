@@ -46,18 +46,22 @@ pub fn read(config: &Config) -> Option<Value> {
     );
     let forecast = logged(get(&format!(
         "{FORECAST}?{at}&forecast_days=10\
-         &current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,wind_direction_10m,precipitation,uv_index,is_day\
+         &current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,wind_direction_10m,precipitation,uv_index,is_day,pressure_msl\
          &hourly=temperature_2m,weather_code,is_day,precipitation_probability,precipitation,wind_speed_10m,relative_humidity_2m,uv_index&forecast_hours=48\
          &daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_sum,precipitation_probability_max,wind_speed_10m_max"
     )))?;
     let mut shaped = shape(&place.name, &forecast);
     if let Some(air) = logged(get(&format!(
-        "https://air-quality-api.open-meteo.com/v1/air-quality?{at}&current=european_aqi,pm2_5,pm10"
+        "https://air-quality-api.open-meteo.com/v1/air-quality?{at}&current=european_aqi,pm2_5,pm10,nitrogen_dioxide,ozone,sulphur_dioxide,carbon_monoxide"
     ))) {
         shaped["air"] = json!({
             "index": air["current"]["european_aqi"],
             "fine": air["current"]["pm2_5"],
             "coarse": air["current"]["pm10"],
+            "no2": air["current"]["nitrogen_dioxide"],
+            "o3": air["current"]["ozone"],
+            "so2": air["current"]["sulphur_dioxide"],
+            "co": air["current"]["carbon_monoxide"],
         });
     }
     let list = |pick: fn(&Place) -> f64| {
@@ -119,6 +123,7 @@ fn shape(place: &str, forecast: &Value) -> Value {
         "direction": now["wind_direction_10m"],
         "rain": now["precipitation"],
         "uv": now["uv_index"],
+        "pressure": now["pressure_msl"],
         "code": now["weather_code"],
         "day": now["is_day"] == 1,
         "hours": row("hourly", &[("time", "time"), ("temp", "temperature_2m"), ("code", "weather_code"), ("day", "is_day"),
@@ -199,12 +204,13 @@ mod tests {
     fn columns_become_rows() {
         let shaped = shape(
             "Cairo",
-            &json!({"current": {"temperature_2m": 18.2, "is_day": 1},
+            &json!({"current": {"temperature_2m": 18.2, "is_day": 1, "pressure_msl": 1018.4},
                 "hourly": {"time": ["2026-12-22T19:00"], "temperature_2m": [16.1], "weather_code": [0], "is_day": [0], "precipitation_probability": [40]},
                 "daily": {"time": ["2026-12-22"], "weather_code": [3], "temperature_2m_max": [20], "temperature_2m_min": [11], "sunrise": ["2026-12-22T06:46"]}}),
         );
         assert_eq!(shaped["days"][0]["high"], 20);
         assert_eq!(shaped["day"], true);
+        assert_eq!(shaped["pressure"], 1018.4);
         assert_eq!(shaped["hours"][0]["day"], 0);
         assert_eq!(shaped["hours"][0]["chance"], 40);
         assert_eq!(shaped["days"][0]["sunrise"], "2026-12-22T06:46");
