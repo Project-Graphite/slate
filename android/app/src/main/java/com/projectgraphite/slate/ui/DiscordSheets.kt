@@ -324,7 +324,7 @@ class ShareSheet : Sheet("Share a screen") {
             sheets.back()
         }
         Heading("An open app")
-        windows?.forEach { Choice(it.name, false, Modifier.fillMaxWidth()) { share(it.pid) } }
+        windows?.forEach { Choice(it.name, false, Modifier.fillMaxWidth(), it.app.takeIf { app -> app != it.name }) { share(it.pid) } }
         Heading("A whole screen")
         Text("Discord lets Slate share an app, but not a screen. This opens Discord's own list on the PC. While a game runs, Discord shares the game instead of asking.", color = LocalPalette.current.muted, style = Type.body)
         TextButton("Choose on the PC", Modifier.fillMaxWidth(), "monitor") { share(null) }

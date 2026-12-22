@@ -83,4 +83,4 @@ data class DiscordMessage(val id: String, val author: String? = null, val text: 
 data class DiscordChat(val channel: String = "", val name: String? = null, val messages: List<DiscordMessage> = emptyList())
 
 @Serializable
-data class SharedWindow(val pid: Long, val name: String)
+data class SharedWindow(val pid: Long, val name: String, val app: String)

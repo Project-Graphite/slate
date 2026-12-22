@@ -16,7 +16,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{HWND, LPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GWL_EXSTYLE, GetWindowLongW, GetWindowTextLengthW, GetWindowThreadProcessId,
+    EnumWindows, GWL_EXSTYLE, GetWindowLongW, GetWindowTextW, GetWindowThreadProcessId,
     IsWindowVisible, WS_EX_TOOLWINDOW,
 };
 use windows::core::BOOL;
@@ -1390,26 +1390,28 @@ fn windows() -> Value {
         unsafe {
             let mut process = 0;
             GetWindowThreadProcessId(window, Some(&mut process));
+            let mut title = [0; 512];
+            let length = GetWindowTextW(window, &mut title) as usize;
+            let found = &mut *(found.0 as *mut Vec<(u32, String)>);
             if IsWindowVisible(window).as_bool()
-                && GetWindowTextLengthW(window) > 0
+                && length > 0
                 && GetWindowLongW(window, GWL_EXSTYLE) as u32 & WS_EX_TOOLWINDOW.0 == 0
+                && found.iter().all(|(known, _)| *known != process)
             {
-                (*(found.0 as *mut Vec<u32>)).push(process);
+                found.push((process, String::from_utf16_lossy(&title[..length])));
             }
         }
         true.into()
     }
     crate::collect::audio::prepare();
-    let mut processes = Vec::<u32>::new();
+    let mut found = Vec::<(u32, String)>::new();
     unsafe {
-        let _ = EnumWindows(Some(each), LPARAM((&raw mut processes) as isize));
+        let _ = EnumWindows(Some(each), LPARAM((&raw mut found) as isize));
     }
-    processes.sort_unstable();
-    processes.dedup();
-    let mut apps = processes
+    found
         .into_iter()
-        .filter(|process| *process != std::process::id())
-        .filter_map(|process| {
+        .filter(|(process, _)| *process != std::process::id())
+        .filter_map(|(process, title)| {
             let path = crate::collect::audio::process_path(process)?;
             let file = path.rsplit('\\').next()?.to_ascii_lowercase();
             (!file.starts_with("discord")
@@ -1421,12 +1423,8 @@ fn windows() -> Value {
                         | "shellexperiencehost.exe"
                         | "systemsettings.exe"
                 ))
-            .then(|| (apps::title(&path), process))
+            .then(|| json!({"pid": process, "name": title, "app": apps::title(&path)}))
         })
-        .collect::<Vec<_>>();
-    apps.sort();
-    apps.into_iter()
-        .map(|(name, pid)| json!({"pid": pid, "name": name}))
         .collect()
 }
 
