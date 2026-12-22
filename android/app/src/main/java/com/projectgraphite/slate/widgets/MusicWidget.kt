@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -123,7 +124,7 @@ fun MediaWidget(tile: Tile, colour: Boolean) {
                 Row(Modifier.weight(1f).fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
                     val cover = tile[coverSize]
                     if (cover != "none") {
-                        Cover(playing.art, colour, Modifier.fillMaxHeight(if (cover == "small") 0.6f else 1f).aspectRatio(1f, matchHeightConstraintsFirst = cover != "large").weight(if (cover == "large") 1.2f else 1f, fill = false))
+                        Cover(playing.art, colour, Modifier.fillMaxHeight(if (cover == "small") 0.6f else 1f).wrapContentSize().aspectRatio(1f, matchHeightConstraintsFirst = cover != "large").weight(if (cover == "large") 1.2f else 1f, fill = false))
                     }
                     Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
                         Text(playing.title, style = Type.title, maxLines = if (tall && height < 280.dp) 1 else 2, overflow = TextOverflow.Ellipsis)
