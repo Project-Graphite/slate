@@ -64,7 +64,7 @@ button.quiet:hover:not(:disabled) { color: var(--ink); background: var(--raised)
 button.danger { background: transparent; color: var(--danger); border-color: var(--outline); }
 button.icon { width: 36px; padding: 0; }
 
-input[type="text"], input[type="password"], input[type="url"], input[type="search"], select, textarea {
+input[type="text"], input[type="password"], input[type="url"], input[type="search"], input[type="number"], input[type="date"], input[type="time"], select, textarea {
   width: 100%;
   min-height: 36px;
   padding: 6px 11px;
@@ -73,6 +73,8 @@ input[type="text"], input[type="password"], input[type="url"], input[type="searc
   background: var(--background);
 }
 textarea { resize: vertical; min-height: 96px; }
+.row > input[type="number"] { width: 84px; }
+.row > input[type="time"], .row > input[type="date"] { width: auto; }
 input::placeholder, textarea::placeholder { color: var(--faint); }
 input:disabled, select:disabled, textarea:disabled { opacity: 0.5; }
 

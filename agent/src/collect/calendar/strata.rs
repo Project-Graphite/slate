@@ -92,7 +92,7 @@ impl Strata {
             .map(|token| Self::at(account.text("address"), token))
     }
 
-    fn send(&self, method: &str, path: &str, body: Option<&Value>) -> Result<Value, Refused> {
+    pub fn send(&self, method: &str, path: &str, body: Option<&Value>) -> Result<Value, Refused> {
         let agent: Agent = Agent::config_builder()
             .timeout_global(Some(Duration::from_secs(15)))
             .http_status_as_error(false)

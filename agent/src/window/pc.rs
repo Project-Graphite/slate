@@ -1,7 +1,7 @@
 use crate::collect::assistants::approvals;
 use crate::collect::bridge::{updates, usb};
 use crate::collect::sensors::helper;
-use crate::collect::{discord, looks, routines, shadowplay, weather};
+use crate::collect::{discord, looks, pad, routines, shadowplay, weather};
 use crate::config::Command;
 use crate::local::{BEACON, LATTICE};
 use crate::server::{Server, computer_name};
@@ -74,6 +74,11 @@ pub fn act(server: &Server, body: &Value) -> Result<Value, String> {
                 .run(&body["message"], &mut Default::default());
         }
         "places" => return weather::search(text("query")?),
+        "pad" => {
+            return server
+                .actions
+                .run(&body["message"], &mut Default::default());
+        }
         request if request.starts_with("look.") => {
             let mut wanted = body.clone();
             wanted["act"] = request.into();
@@ -82,6 +87,7 @@ pub fn act(server: &Server, body: &Value) -> Result<Value, String> {
         "place" => {
             let said = weather::choose(&server.config, body)?;
             server.hub.poke("weather");
+            pad::refresh();
             said
         }
         "pair" => {
@@ -133,6 +139,7 @@ pub fn act(server: &Server, body: &Value) -> Result<Value, String> {
                 .features
                 .turn(text("id")?, body["on"] == true)?;
             routines::wake();
+            pad::refresh();
             String::new()
         }
         "startup" => {

@@ -1,7 +1,8 @@
 use crate::clipboard;
-use crate::collect::discord;
+use crate::collect::{discord, pad};
 use crate::server::Server;
 use crate::window;
+use serde_json::json;
 use std::ffi::OsStr;
 use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -33,6 +34,7 @@ const QUIT: usize = 4;
 const WINDOW_ITEM: usize = 9;
 const DISCORD: usize = 6;
 const DISCORD_DISCONNECT: usize = 8;
+const RING: usize = 40;
 const FORGET: usize = 100;
 const TELL: u32 = WM_APP + 3;
 const OPEN: u32 = WM_APP + 4;
@@ -298,6 +300,16 @@ unsafe fn show_menu(window: HWND) {
         };
         add(MF_STRING | MF_GRAYED, 0, &format!("Slate: {}", status()));
         add(MF_SEPARATOR, 0, "");
+        for (index, (_, title, snoozes)) in pad::ringing().iter().enumerate().take(5) {
+            add(MF_STRING, RING + index * 2, &format!("Stop {title}"));
+            if *snoozes {
+                add(
+                    MF_STRING,
+                    RING + index * 2 + 1,
+                    &format!("Snooze {title} for 10 minutes"),
+                );
+            }
+        }
         add(MF_STRING, WINDOW_ITEM, "Open Slate");
         add(MF_STRING, PAIR, "Pair a tablet");
         if let Ok(forget) = CreatePopupMenu() {
@@ -382,6 +394,22 @@ fn choose(window: HWND, item: usize) {
         QUIT => unsafe {
             let _ = DestroyWindow(window);
         },
+        item if (RING..RING + 10).contains(&item) => {
+            let Some((id, _, _)) = pad::ringing().into_iter().nth((item - RING) / 2) else {
+                return;
+            };
+            let act = if (item - RING).is_multiple_of(2) {
+                "pad.ring.stop"
+            } else {
+                "pad.ring.snooze"
+            };
+            report(
+                server
+                    .actions
+                    .run(&json!({"act": act, "id": id}), &mut Default::default())
+                    .map(|said| said.as_str().unwrap_or_default().to_owned()),
+            );
+        }
         item if item >= FORGET => {
             let Some(device) = server
                 .config
