@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -53,7 +54,7 @@ import com.projectgraphite.slate.ui.GlyphButton
 import com.projectgraphite.slate.ui.Heading
 import com.projectgraphite.slate.ui.Hint
 import com.projectgraphite.slate.ui.Line
-import com.projectgraphite.slate.ui.LocalOpenSheet
+import com.projectgraphite.slate.ui.LocalSheets
 import com.projectgraphite.slate.ui.LocalPalette
 import com.projectgraphite.slate.ui.Sheet
 import com.projectgraphite.slate.ui.Type
@@ -176,7 +177,7 @@ fun MixerWidget(colour: Boolean) {
     val slate = LocalSlate.current
     val sound by slate.link.topics.sound.value.collectAsStateWithLifecycle()
     val peaks = slate.link.topics.peaks.value.collectAsStateWithLifecycle()
-    val open = LocalOpenSheet.current
+    val sheets = LocalSheets.current
     val known = sound ?: return Card { Hint("Waiting for the PC") }
     val sides = listOfNotNull(known.output?.let { "output" to it }, known.input?.let { "input" to it }).map { (side, level) ->
         Strip(
@@ -189,7 +190,7 @@ fun MixerWidget(colour: Boolean) {
             onMute = { slate.act("audio.mute") { put("side", side) } },
             onVolume = { slate.act("audio.volume") { put("side", side); put("value", it) } },
         ) {
-            GlyphButton(if (side == "output") "speaker" else "mic", "Choose the $side device", size = 40.dp) { open(Sheet.Devices(side)) }
+            GlyphButton(if (side == "output") "speaker" else "mic", "Choose the $side device", size = 40.dp) { sheets.open(DevicesSheet(side)) }
         }
     }
     val apps = known.apps.map { app ->
@@ -269,4 +270,14 @@ fun RoutingWidget() {
 @Composable
 fun DeviceChoices(devices: List<SoundDevice>, current: String?, onChoose: (String) -> Unit) = devices.forEach {
     Choice(it.name, it.id == current, Modifier.fillMaxWidth()) { onChoose(it.id) }
+}
+
+class DevicesSheet(private val side: String) : Sheet(if (side == "output") "Output device" else "Input device") {
+    @Composable
+    override fun ColumnScope.Content() {
+        val slate = LocalSlate.current
+        val sound by slate.link.topics.sound.value.collectAsStateWithLifecycle()
+        val known = if (side == "output") sound?.output else sound?.input
+        DeviceChoices(known?.devices.orEmpty(), known?.id) { slate.act("audio.device") { put("side", side); put("id", it) } }
+    }
 }

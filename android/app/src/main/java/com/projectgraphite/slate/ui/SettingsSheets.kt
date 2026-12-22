@@ -1,0 +1,139 @@
+package com.projectgraphite.slate.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.projectgraphite.slate.BuildConfig
+import com.projectgraphite.slate.LocalSlate
+import com.projectgraphite.slate.board.defaultBoard
+import com.projectgraphite.slate.board.settings
+import com.projectgraphite.slate.link.LinkState
+import com.projectgraphite.slate.widgets.ago
+
+private val groups = settings.groupBy { it.group }
+
+@Composable
+private fun linkText(state: LinkState) = when (state) {
+    is LinkState.Connected -> "Connected to ${state.pc}"
+    is LinkState.Away -> "${state.pc} is away. ${state.reason}"
+    is LinkState.Connecting -> "Connecting to ${state.pc}"
+    LinkState.Unpaired -> "No PC is paired"
+}
+
+class SettingsSheet : Sheet("Settings") {
+    @Composable
+    override fun ColumnScope.Content() {
+        val slate = LocalSlate.current
+        val sheets = LocalSheets.current
+        val board by slate.store.board.collectAsStateWithLifecycle()
+        val state by slate.link.state.collectAsStateWithLifecycle()
+        val notices by slate.notices.collectAsStateWithLifecycle()
+        val preferences = board.preferences
+        val into = { title: String, detail: String, sheet: () -> Sheet -> Triple(title, detail, sheet) }
+        val rows = groups.map { (group, all) ->
+            into(group, all.joinToString(", ") { it.title }) { GroupSheet(group) }
+        } + into("Lock to Slate", if (preferences.kiosk) "On" else "Off") { KioskSheet() } +
+            into("What was done", notices.lastOrNull()?.text ?: "Nothing yet") { DoneSheet() } +
+            into("PC", linkText(state)) { PcSheet() }
+        rows.forEach { (title, detail, sheet) -> Choice(title, false, Modifier.fillMaxWidth(), detail) { sheets.open(sheet()) } }
+        Heading("Layout")
+        HoldButton("Hold to bring back the first layout", Modifier.fillMaxWidth(), "refresh") { slate.store.change { it.copy(pages = defaultBoard().pages) } }
+        Text("Slate ${BuildConfig.VERSION_NAME}. Weather by Open-Meteo.", color = LocalPalette.current.muted, style = Type.small)
+    }
+}
+
+class GroupSheet(private val group: String) : Sheet(group) {
+    @Composable
+    override fun ColumnScope.Content() {
+        val store = LocalSlate.current.store
+        val board by store.board.collectAsStateWithLifecycle()
+        groups.getValue(group).forEach { setting ->
+            Heading(setting.title)
+            Options(setting.choices, setting.choices.firstOrNull { it.first == setting.read(board.preferences) }, { it?.second.orEmpty() }) { chosen ->
+                if (chosen != null) store.change { it.copy(preferences = setting.write(it.preferences, chosen.first)) }
+            }
+        }
+    }
+}
+
+class PcSheet : Sheet("PC") {
+    @Composable
+    override fun ColumnScope.Content() {
+        val link = LocalSlate.current.link
+        val state by link.state.collectAsStateWithLifecycle()
+        Text(linkText(state))
+        if (state is LinkState.Away) TextButton("Try again", Modifier.fillMaxWidth(), "refresh", onClick = link::retry)
+        HoldButton("Hold to forget this PC", Modifier.fillMaxWidth(), "trash", link::forget)
+    }
+}
+
+class DoneSheet : Sheet("What was done") {
+    @Composable
+    override fun ColumnScope.Content() {
+        val palette = LocalPalette.current
+        val notices by LocalSlate.current.notices.collectAsStateWithLifecycle()
+        val now = rememberTick(60_000)
+        if (notices.isEmpty()) Text("Every action shows here with its result.", color = palette.muted)
+        notices.asReversed().forEach { notice ->
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                Glyph(noticeIcon(notice.worked), tint = if (notice.worked == false) palette.danger else palette.muted)
+                Column(Modifier.weight(1f)) {
+                    Text(notice.text)
+                    Line(ago(now - notice.at), style = Type.small, color = palette.muted)
+                }
+            }
+        }
+    }
+}
+
+fun noticeIcon(worked: Boolean?) = when (worked) {
+    true -> "check"
+    false -> "close"
+    null -> "info"
+}
+
+class KioskSheet : Sheet("Lock to Slate") {
+    @Composable
+    override fun ColumnScope.Content() {
+        val slate = LocalSlate.current
+        val palette = LocalPalette.current
+        val board by slate.store.board.collectAsStateWithLifecycle()
+        val on = board.preferences.kiosk
+        var pin by remember { mutableStateOf("") }
+        val set = { kiosk: Boolean ->
+            pin = ""
+            slate.store.change { it.copy(preferences = it.preferences.copy(kiosk = kiosk)) }
+        }
+        Text(if (on) "This tablet stays in Slate." else "Home, Recents and notifications stop working until you turn this off here or on the PC.")
+        if (on && slate.kiosk.hasPin) TextBox(pin, "PIN to unlock", keyboard = KeyboardType.NumberPassword) { typed ->
+            pin = typed
+            if (slate.kiosk.unlocks(typed)) set(false)
+        }
+        else if (on) HoldButton("Hold to unlock", Modifier.fillMaxWidth(), "lock") { set(false) }
+        else {
+            TextBox(pin, "PIN to unlock, if you want one", keyboard = KeyboardType.NumberPassword) { typed -> pin = typed.filter(Char::isDigit).take(8) }
+            TextButton("Lock to Slate", Modifier.fillMaxWidth(), "lock", strong = true, enabled = pin.isEmpty() || pin.length >= 4) {
+                slate.kiosk.setPin(pin)
+                set(true)
+            }
+        }
+        Heading("How firm it is")
+        if (slate.kiosk.complete) {
+            Text("Slate manages this profile, so there is no way out except the one above.", color = palette.muted)
+            if (!on) HoldButton("Hold to stop managing this profile", Modifier.fillMaxWidth(), "close") { slate.kiosk.giveUp() }
+        } else Text("Android pins the app. Holding Back and Recents together still leaves it. To close that way out too, follow “Lock the tablet” in Slate's README on the PC once.", color = palette.muted)
+    }
+}
