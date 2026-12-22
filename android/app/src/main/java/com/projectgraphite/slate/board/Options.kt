@@ -1,0 +1,37 @@
+package com.projectgraphite.slate.board
+
+class Option(val key: String, val title: String, vararg val choices: Pair<String, String>)
+
+private const val YES = "yes"
+private const val NO = "no"
+
+fun switch(key: String, title: String, on: Boolean = true) =
+    if (on) Option(key, title, YES to "Show", NO to "Hide") else Option(key, title, NO to "Hide", YES to "Show")
+
+val HEADING = switch("heading", "Heading")
+val LOOK = Option("look", "Background", "card" to "Card", "outline" to "Outline", "none" to "None")
+val TEXT_SIZE = Option("text", "Text", "100" to "Normal", "85" to "Small", "115" to "Large", "135" to "Larger")
+val COMMON = listOf(HEADING, LOOK, TEXT_SIZE)
+
+val SECONDS = switch("seconds", "Seconds", on = false)
+val DATE = switch("date", "Date")
+val READING = Option("reading", "Reading", *Reading.entries.map { it.name to it.title }.toTypedArray())
+val BAR = switch("bar", "Bar")
+val FILL = switch("fill", "Fill under the line", on = false)
+val MINUTES = Option("minutes", "Length", "25" to "25 min", "5" to "5 min", "10" to "10 min", "15" to "15 min", "45" to "45 min", "50" to "50 min", "90" to "90 min")
+val KEY_NAMES = switch("names", "Names")
+val KEY_COLUMNS = Option("columns", "Columns", "0" to "Automatic", *(1..12).map { "$it" to "$it" }.toTypedArray())
+
+operator fun Tile.get(option: Option): String = when (option) {
+    READING -> reading.name
+    MINUTES -> "$minutes"
+    else -> options[option.key]?.takeIf { chosen -> option.choices.any { it.first == chosen } } ?: option.choices.first().first
+}
+
+fun Tile.shows(option: Option) = this[option] == YES
+
+fun Tile.with(option: Option, value: String) = when (option) {
+    READING -> copy(reading = Reading.valueOf(value))
+    MINUTES -> copy(minutes = value.toInt())
+    else -> copy(options = options + (option.key to value))
+}

@@ -6,6 +6,7 @@ use crate::{apps, credentials, tray};
 use serde_json::{Value, json};
 use std::os::windows::process::CommandExt;
 use std::path::Path;
+use std::time::Duration;
 
 pub fn state(server: &Server) -> Value {
     let connected = server.hub.devices();
@@ -209,7 +210,11 @@ fn connections(server: &Server) -> Value {
             "nvidia",
             "NVIDIA app",
             "Recording, clips and screenshots",
-            server.actions.shadowplay.status().map(|_| ()),
+            server
+                .actions
+                .shadowplay
+                .status(Duration::from_secs(1))
+                .map(|_| ()),
         ),
         one(
             "sonar",

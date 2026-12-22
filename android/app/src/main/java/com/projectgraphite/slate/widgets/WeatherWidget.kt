@@ -22,9 +22,9 @@ import com.projectgraphite.slate.ui.Figure
 import com.projectgraphite.slate.ui.Glyph
 import com.projectgraphite.slate.ui.Hint
 import com.projectgraphite.slate.ui.Line
-import com.projectgraphite.slate.ui.LocalOpenSheet
+import com.projectgraphite.slate.ui.LocalSheets
 import com.projectgraphite.slate.ui.LocalPalette
-import com.projectgraphite.slate.ui.Sheet
+import com.projectgraphite.slate.ui.PlacesSheet
 import com.projectgraphite.slate.ui.TextButton
 import com.projectgraphite.slate.ui.Type
 import java.time.LocalDate
@@ -60,12 +60,12 @@ fun degrees(value: Double?) = value?.let { "${it.roundToInt()}°" } ?: "–"
 @Composable
 fun WeatherWidget() {
     val weather by LocalSlate.current.link.topics.weather.value.collectAsStateWithLifecycle()
-    val open = LocalOpenSheet.current
+    val sheets = LocalSheets.current
     val known = weather
     Card(title = known?.place) {
         when {
             known == null -> Hint("Waiting for the forecast")
-            known.place == null -> Column(Modifier.align(Alignment.Center)) { TextButton("Choose a place", icon = "search") { open(Sheet.Places) } }
+            known.place == null -> Column(Modifier.align(Alignment.Center)) { TextButton("Choose a place", icon = "search") { sheets.open(PlacesSheet()) } }
             else -> Forecast(known)
         }
     }

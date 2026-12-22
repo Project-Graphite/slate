@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,6 +31,8 @@ import com.projectgraphite.slate.ui.Heading
 import com.projectgraphite.slate.ui.Hint
 import com.projectgraphite.slate.ui.Line
 import com.projectgraphite.slate.ui.LocalPalette
+import com.projectgraphite.slate.ui.LocalSheets
+import com.projectgraphite.slate.ui.Sheet
 import com.projectgraphite.slate.ui.Options
 import com.projectgraphite.slate.ui.TextButton
 import com.projectgraphite.slate.ui.Type
@@ -98,15 +101,26 @@ fun TokensWidget() {
     }
 }
 
+class SessionSheet(private val id: String) : Sheet("Session") {
+    @Composable
+    override fun ColumnScope.Content() = SessionContent(id)
+}
+
+class NewSessionSheet : Sheet("New session") {
+    @Composable
+    override fun ColumnScope.Content() = NewSessionContent()
+}
+
 @Composable
-fun SessionContent(id: String, onClose: () -> Unit) {
+private fun SessionContent(id: String) {
     val slate = LocalSlate.current
+    val sheets = LocalSheets.current
     val palette = LocalPalette.current
     val lattice by slate.link.topics.lattice.value.collectAsStateWithLifecycle()
     val session = lattice?.sessions?.firstOrNull { it.id == id } ?: return Text("Lattice no longer lists this session.", color = palette.muted)
     val go = { resume: Boolean ->
         slate.act("lattice.open") { put("id", id); put("resume", resume) }
-        onClose()
+        sheets.close()
     }
     Text(session.title, style = Type.headline)
     session.doing?.let { Text(it, color = palette.muted) }
@@ -127,8 +141,9 @@ fun SessionContent(id: String, onClose: () -> Unit) {
 }
 
 @Composable
-fun NewSessionContent(onClose: () -> Unit) {
+private fun NewSessionContent() {
     val slate = LocalSlate.current
+    val sheets = LocalSheets.current
     val lattice by slate.link.topics.lattice.value.collectAsStateWithLifecycle()
     val known = lattice?.takeIf { it.running } ?: return Text("Lattice is not open on the PC.")
     var agent by remember { mutableStateOf(known.agents.firstOrNull()) }
@@ -136,7 +151,7 @@ fun NewSessionContent(onClose: () -> Unit) {
     Options(known.agents, agent.orEmpty(), ::agentName) { agent = it }
     TextButton("Start on the PC", Modifier.fillMaxWidth(), "play", strong = true, enabled = agent != null && folder != null) {
         slate.act("lattice.start") { put("agent", agent); put("folder", folder) }
-        onClose()
+        sheets.close()
     }
     Heading("Folder")
     known.folders.forEach { Choice(folderName(it), it == folder, Modifier.fillMaxWidth(), it) { folder = it } }

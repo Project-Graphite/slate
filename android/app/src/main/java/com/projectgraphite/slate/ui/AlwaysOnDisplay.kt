@@ -43,7 +43,7 @@ fun AlwaysOnDisplay(preferences: Preferences, connected: Boolean, power: Power, 
     val now = Instant.ofEpochMilli(rememberTick(60_000)).atZone(ZoneId.systemDefault())
     val clock = clockFormat()
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
-        val size = with(LocalDensity.current) { minOf(maxWidth * 0.26f, maxHeight * 0.4f).toSp() }
+        val size = with(LocalDensity.current) { (minOf(maxWidth * 0.26f, maxHeight * 0.4f) * (preferences.aodSize / 100f)).toSp() }
         Column(
             Modifier.fillMaxWidth(0.8f).align(BiasAlignment(shift.first / 8f, shift.second / 8f)),
             Arrangement.spacedBy(14.dp),
@@ -52,16 +52,16 @@ fun AlwaysOnDisplay(preferences: Preferences, connected: Boolean, power: Power, 
             Text(clock.format(now), color = palette.ink, style = Type.figure.copy(fontSize = size, lineHeight = size), maxLines = 1, softWrap = false)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Line(DateTimeFormatter.ofPattern("EEEE d MMMM").format(now), style = Type.title, color = palette.muted)
-                weather?.takeIf { it.place != null }?.let {
+                weather?.takeIf { preferences.aodWeather && it.place != null }?.let {
                     Glyph(weatherIcon(it.code, it.day), tint = palette.muted)
                     Line(degrees(it.temp), style = Type.title, color = palette.muted)
                 }
             }
-            media?.takeIf { connected && it.playing }?.let { Fact("music", listOf(it.title, it.artist).filter(String::isNotEmpty).joinToString(", ")) }
-            rememberAgenda().firstOrNull { !it.allDay && it.starts > now && it.starts < now.plusHours(12) }?.let { Fact("calendar", "${clock.format(it.starts)} ${it.title}") }
+            media?.takeIf { preferences.aodMusic && connected && it.playing }?.let { Fact("music", listOf(it.title, it.artist).filter(String::isNotEmpty).joinToString(", ")) }
+            rememberAgenda().takeIf { preferences.aodEvents }?.firstOrNull { !it.allDay && it.starts > now && it.starts < now.plusHours(12) }?.let { Fact("calendar", "${clock.format(it.starts)} ${it.title}") }
             slate.timers.nextEnd()?.let { Fact("bell", "Timer ends at ${clock.format(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()))}") }
-            agents?.requests?.size?.takeIf { connected && it > 0 }?.let { Fact("sparkle", if (it == 1) "An agent is waiting for you" else "$it agents are waiting for you", palette.ink) }
-            allBatteries(batteries.takeIf { connected }, power).filter { it.isLow(preferences.lowBattery) }.take(3).forEach { Fact(batteryIcon(it.kind), "${it.name} ${it.level}%", palette.danger) }
+            agents?.requests?.size?.takeIf { preferences.aodAgents && connected && it > 0 }?.let { Fact("sparkle", if (it == 1) "An agent is waiting for you" else "$it agents are waiting for you", palette.ink) }
+            if (preferences.aodBatteries) allBatteries(batteries.takeIf { connected }, power).filter { it.isLow(preferences.lowBattery) }.take(3).forEach { Fact(batteryIcon(it.kind), "${it.name} ${it.level}%", palette.danger) }
         }
     }
 }

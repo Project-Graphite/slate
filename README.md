@@ -41,7 +41,7 @@ The window is a Microsoft Edge app window on a page that Slate serves to this PC
 | Now playing | Cover, position, shuffle, repeat and controls for any Windows media app |
 | Windows mixer | A fader, mute and live meter per app, and the default devices. It scrolls sideways when the apps do not fit |
 | Sonar mixer, Sonar routing | SteelSeries Sonar's channels, output, microphone and voice preset |
-| Keys | Apps, hotkeys, web links, media, mutes, lock, displays off, sleep and your own commands |
+| Keys | Apps, hotkeys, web links, media, mutes, recording, lock, displays off, sleep and your own commands. A key lights up while what it controls is on |
 | Batteries | Every wireless device, lowest first, with a warning on every page when one runs low |
 | Agents | Approvals from Beacon, and every Claude Code, Codex and Antigravity session from Lattice. Open or continue one on the PC, or start a new one |
 | Plan limits, Tokens | How much of each plan is used, and tokens per day, agent and model |
@@ -49,7 +49,7 @@ The window is a Microsoft Edge app window on a page that Slate serves to this PC
 | Agenda, Month | Events and tasks from Google Calendar and Strata, in one list |
 | Weather, Clock, World clock, Timer, Note | Kept on the tablet, apart from the forecast |
 
-Tap the pencil to edit a page. Drag a widget to move it, drop it on another to swap them, and pull its corner to resize it.
+Tap a widget to open what is behind it. Tap the pencil to edit a page, or hold a page's bubble in the dock to rename it and choose its icon. Drag a widget to move it, drop it on another to swap them, and pull its corner to resize it.
 
 Sideways swipes turn the page. Only a mixer with more faders than fit scrolls first. Faders move up and down from where they are, and approving an agent, ending a process, sleeping the PC and forgetting it all need a hold.
 
@@ -80,13 +80,38 @@ A tablet can only start commands that you list on the PC. Add them under **Comma
 
 They appear under **Action** when you add a key.
 
+### Recording
+
+Record, Save clip, Instant replay, Screenshot and Performance overlay drive NVIDIA ShadowPlay through the NVIDIA app. Their keys show what ShadowPlay is really doing: Record lights up with a running timer, and Save clip offers to turn instant replay on while it is off.
+
+## Results
+
+The PC checks that an action really happened before it says so. The tablet then shows the result, such as “Recording saved” or the reason it failed, and Settings keeps the list under **What was done**. Choose there whether results show on the tablet, as a Windows notification, on both, or only when something goes wrong.
+
+## Lock the tablet
+
+**Settings, Lock to Slate** keeps the tablet in Slate: Home opens Slate, and Recents and notifications stop working. A PIN is optional and is the only way to unlock it when set.
+
+By itself Android calls this app pinning. Holding Back and Recents together unpins it for a moment, and Slate then asks to pin again. To close that way out as well, let Slate manage the tablet's user profile once:
+
+1. On the tablet, remove every account under **Settings, Accounts and backup**. Android allows the next step only on a profile without accounts.
+2. On the PC, with USB debugging on:
+
+   ```powershell
+   adb shell dpm set-profile-owner --user current com.projectgraphite.slate/.Keeper
+   ```
+
+3. Add the accounts back.
+
+It covers the profile Slate runs in. **Settings, Lock to Slate** also has the button that ends it, and Android does not remove Slate before that.
+
 ## Battery and speed
 
 The PC only reads what a tablet is showing. With no tablet connected, nothing is read at all. The tablet connects only while Slate is open, keeps to the visible page, and on battery asks less often and turns the live meters off.
 
 When nobody touches the tablet it switches to an always-on display: a large clock with the date, the weather, the next event, what is playing, a running timer, agents that wait for you and low batteries. It redraws about once a minute, moves a little to spare the screen, and comes sooner when the PC is locked. The moon button shows it right away, and a touch brings the page back. Settings has its delay and brightness, or the dimmed page instead.
 
-When an action fails, the tablet says why and `slate.log` in the settings folder keeps it.
+When an action fails, `slate.log` in the settings folder keeps the reason too.
 
 ## Security
 
