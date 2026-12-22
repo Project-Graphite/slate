@@ -20,6 +20,7 @@ import com.projectgraphite.slate.ui.Pictures
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Rect
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.serialization.json.decodeFromJsonElement
 import java.io.File
@@ -81,6 +82,8 @@ class Slate(context: Context, val scope: CoroutineScope) {
     val turns = MutableSharedFlow<Int>(extraBufferCapacity = 4)
     var touchedAt = SystemClock.uptimeMillis()
     var unlockedAt = 0L
+    var lamp by mutableStateOf(false)
+    var lampButton = Rect.Zero
     var copiedTile by mutableStateOf<Tile?>(null)
     var copiedKey by mutableStateOf<DeckKey?>(null)
     private val app = context.applicationContext
