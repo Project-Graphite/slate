@@ -82,7 +82,10 @@ class Slate(context: Context, val scope: CoroutineScope) {
     val sheets = Sheets()
     val reverting = mutableMapOf<KeyAction.Toggle, Job>()
     val kiosk = Kiosk(context)
-    val reminders = Reminders(scope, link.reminders, ::hear, ::chime)
+    val reminders = Reminders(scope, link.reminders, ::hear) {
+        chime()
+        ding()
+    }
     val bridge = Bridge(context, this)
     val tabletSound = TabletSound(scope, link, ::notify)
     val pictures = Pictures(File(context.filesDir, "pictures"))
