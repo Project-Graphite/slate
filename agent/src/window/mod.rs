@@ -105,7 +105,7 @@ impl Window {
 
     pub fn record(&self, action: &str, done: &Result<Value, String>) {
         let (ok, said) = match done {
-            _ if matches!(action, "icon" | "avatar") => return,
+            _ if matches!(action, "icon" | "avatar" | "game.cover" | "clip.picture") => return,
             Ok(Value::String(said)) => (true, said),
             Err(error) => (false, error),
             Ok(_) => return,

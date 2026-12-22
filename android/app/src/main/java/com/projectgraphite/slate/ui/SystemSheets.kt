@@ -186,7 +186,7 @@ class ReadingSheet(private val reading: Reading, private val start: String = "3"
             Fact("Power", "${card.watts} of ${card.limit} W")
             Bar(card.watts.toFloat() / card.limit, Modifier.fillMaxWidth().height(4.dp))
         }
-        if (card.encoder != null) Fact("Encoder", if ((card.encoding ?: 0) > 0) "${card.encoder}%, ${card.encoding} session, ${card.fps ?: 0} fps" else "${card.encoder}%")
+        if (card.encoder != null) Fact("Encoder", if ((card.encoding ?: 0) > 0) "${card.encoder}%, ${if (card.encoding == 1) "1 session" else "${card.encoding} sessions"}, ${card.fps ?: 0} fps" else "${card.encoder}%")
         if (card.decoder != null) Fact("Decoder", "${card.decoder}%")
         card.vram?.let { Fact("VRAM", "%.1f of %.1f GB".format(Locale.ROOT, it.used, it.total)) }
         Heading("Programs on the GPU")

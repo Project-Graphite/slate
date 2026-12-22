@@ -88,6 +88,7 @@ fn look_up(agent: &Agent, song: &Song) -> Result<Value, String> {
     }
     let mut asked = queries(&song.title, &song.artist);
     asked.dedup();
+    let mut words = Value::Null;
     for (title, artist) in asked {
         let found = fetch(
             agent,
@@ -97,8 +98,11 @@ fn look_up(agent: &Agent, song: &Song) -> Result<Value, String> {
         if let Some(entry) = best(&found, song.seconds) {
             return Ok(shape(&song.key, entry));
         }
+        if words.is_null() {
+            words = untimed(&found, song.seconds);
+        }
     }
-    Ok(shape(&song.key, &Value::Null))
+    Ok(shape(&song.key, &words))
 }
 
 fn queries(title: &str, artist: &str) -> Vec<(String, String)> {
@@ -122,10 +126,21 @@ fn queries(title: &str, artist: &str) -> Vec<(String, String)> {
     ]
 }
 
+fn off(entry: &Value, seconds: i64) -> i64 {
+    (entry["duration"].as_f64().unwrap_or_default() - seconds as f64).abs() as i64
+}
+
+fn untimed(found: &Value, seconds: i64) -> Value {
+    let closest = found
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|entry| entry["plainLyrics"].is_string())
+        .min_by_key(|entry| off(entry, seconds));
+    json!({"plainLyrics": closest.map(|entry| &entry["plainLyrics"])})
+}
+
 fn best(found: &Value, seconds: i64) -> Option<&Value> {
-    let off = |entry: &Value| {
-        (entry["duration"].as_f64().unwrap_or_default() - seconds as f64).abs() as i64
-    };
     found
         .as_array()?
         .iter()
@@ -134,8 +149,8 @@ fn best(found: &Value, seconds: i64) -> Option<&Value> {
                 || entry["plainLyrics"].is_string()
                 || entry["instrumental"] == true
         })
-        .filter(|entry| seconds <= 0 || off(entry) <= 5)
-        .min_by_key(|entry| (!entry["syncedLyrics"].is_string(), off(entry)))
+        .filter(|entry| seconds <= 0 || off(entry, seconds) <= 5)
+        .min_by_key(|entry| (!entry["syncedLyrics"].is_string(), off(entry, seconds)))
 }
 
 fn shape(song: &str, entry: &Value) -> Value {
@@ -209,6 +224,19 @@ mod tests {
         ]);
         assert_eq!(best(&found, 200).unwrap()["duration"], 203);
         assert_eq!(shape("k", &Value::Null)["status"], "none");
+    }
+
+    #[test]
+    fn another_length_of_the_song_gives_its_words_without_times() {
+        let found = json!([
+            {"duration": 94, "plainLyrics": "a", "syncedLyrics": "[00:01.00] a"},
+            {"duration": 249, "plainLyrics": "b", "syncedLyrics": "[00:01.00] b"},
+        ]);
+        assert!(best(&found, 240).is_none());
+        let shaped = shape("k", &untimed(&found, 240));
+        assert_eq!(shaped["synced"], false);
+        assert_eq!(shaped["lines"], json!([{"text": "b"}]));
+        assert_eq!(shape("k", &untimed(&json!([]), 240))["status"], "none");
     }
 
     #[test]

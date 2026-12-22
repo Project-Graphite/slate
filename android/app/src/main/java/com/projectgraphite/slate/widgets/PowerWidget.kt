@@ -72,7 +72,7 @@ fun PowerWidget() = Card(title = "Power", detail = PowerSheet()) {
                 Figure(left(plan), Modifier.weight(1f).fillMaxWidth())
                 TextButton("Cancel", Modifier.fillMaxWidth(), "close", strong = true) { slate.act("power.cancel") }
             } else if (wide) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-                POWERS.take(3).forEach { (what, name, icon) -> HoldButton(name, Modifier.weight(1f), icon) { slate.plan(what, 10) } }
+                POWERS.take(3).forEach { (what, name, icon) -> HoldButton(name, Modifier.weight(1f), icon.takeIf { this@BoxWithConstraints.maxWidth > 480.dp }) { slate.plan(what, 10) } }
             } else POWERS.take(shown).forEach { (what, name, icon) -> HoldButton(name, Modifier.fillMaxWidth(), icon) { slate.plan(what, 10) } }
         }
     }
