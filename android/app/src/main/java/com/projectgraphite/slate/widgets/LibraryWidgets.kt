@@ -44,6 +44,9 @@ import com.projectgraphite.slate.board.Kind
 import com.projectgraphite.slate.board.LISTEN_PC
 import com.projectgraphite.slate.board.MIC_DELAY
 import com.projectgraphite.slate.board.MIC_GAIN
+import com.projectgraphite.slate.board.MIC_MUTED
+import com.projectgraphite.slate.board.KeyAction
+import com.projectgraphite.slate.library.TabletSound
 import com.projectgraphite.slate.board.PHOTO_FIT
 import com.projectgraphite.slate.board.PHOTO_INTERVAL
 import com.projectgraphite.slate.board.PHOTO_ORDER
@@ -84,7 +87,24 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.util.Base64
 
-val libraryKeys = emptyList<Ready>()
+fun TabletSound.listen(tile: Tile) = listen(tile[LISTEN_PC] == "yes")
+
+fun TabletSound.speak(tile: Tile) = speak(tile[MIC_GAIN].toInt(), tile[MIC_DELAY].toInt(), tile.shows(MIC_MUTED))
+
+val libraryKeys = listOf(
+    Ready("Sound", "Listen to the PC", "headphones", KeyAction.Tool("listen")) {
+        val on by tabletSound.listening.collectAsStateWithLifecycle()
+        Face(on = on, icon = if (on) "headphones" else "headphonesOff")
+    },
+    Ready("Sound", "Device microphone", "mic", KeyAction.Tool("microphone")) {
+        val on by tabletSound.speaking.collectAsStateWithLifecycle()
+        Face(on = on)
+    },
+    Ready("Sound", "Mute the device microphone", "micOff", KeyAction.Tool("microphone.mute")) {
+        val muted by tabletSound.muted.collectAsStateWithLifecycle()
+        Face(on = muted)
+    },
+)
 
 @Composable
 fun LibraryWidgets(tile: Tile, preferences: Preferences) {
@@ -236,7 +256,7 @@ private fun ListenWidget(tile: Tile) {
             val tall = maxHeight > 130.dp
             Column(Modifier.fillMaxSize(), Arrangement.Center, Alignment.CenterHorizontally) {
                 GlyphButton(if (on) "headphones" else "headphonesOff", if (on) "Stop listening" else "Listen to the PC", size = 64.dp, glyph = 34.dp, active = on) {
-                    if (on) sound.stopListening() else sound.listen(tile[LISTEN_PC] == "yes")
+                    if (on) sound.stopListening() else sound.listen(tile)
                 }
                 if (tall) Line(if (on) "Hearing the PC" else "Tap to hear the PC", style = Type.small, color = LocalPalette.current.muted)
                 if (tall && on) Slide(volume, false, "Listening volume", onChange = sound::volume)
@@ -253,7 +273,7 @@ private fun MicrophoneWidget(tile: Tile) {
     val on by sound.speaking.collectAsStateWithLifecycle()
     val muted by sound.muted.collectAsStateWithLifecycle()
     val level by sound.level.collectAsStateWithLifecycle()
-    val start = { sound.speak(tile[MIC_GAIN].toInt(), tile[MIC_DELAY].toInt()) }
+    val start = { sound.speak(tile) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) start() else slate.notify("Slate may not use the microphone. Allow it in the tablet's settings for Slate", false)
     }

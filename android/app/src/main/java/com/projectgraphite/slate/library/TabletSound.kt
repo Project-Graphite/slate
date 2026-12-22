@@ -90,8 +90,9 @@ class TabletSound(private val scope: CoroutineScope, private val link: Link, pri
         heard.value = false
     }
 
-    fun speak(gain: Int, delayMillis: Int) {
+    fun speak(gain: Int, delayMillis: Int, muted: Boolean) {
         talking?.cancel()
+        silenced.value = muted
         spoken.value = true
         talking = keep("microphone", { put("delay", delayMillis) }, spoken) { record(it, gain) }
     }

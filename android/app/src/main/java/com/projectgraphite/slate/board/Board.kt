@@ -38,7 +38,7 @@ enum class Kind(
     val minHeight: Int,
     val options: List<Option> = emptyList(),
 ) {
-    CLOCK(Group.TIME, "clock", "Clock", "Time and date", 4, 3, 2, 1, listOf(SECONDS, DATE, CLOCK_HOURS, CLOCK_DATE_STYLE, CLOCK_ALIGN, CLOCK_WEEK, CLOCK_WEATHER, CLOCK_STATUS)),
+    CLOCK(Group.TIME, "clock", "Clock", "Time and date", 4, 3, 2, 1, listOf(SECONDS, CLOCK_BLINK, DATE, CLOCK_HOURS, CLOCK_DATE_STYLE, CLOCK_ALIGN, CLOCK_WEEK, CLOCK_WEATHER, CLOCK_STATUS)),
     WORLD_CLOCK(Group.TIME, "clock", "World clock", "Other cities at a glance", 4, 3, 2, 2, listOf(CITY_NAMES)),
     CALENDAR(Group.TIME, "calendar", "Month", "This month, with a dot on busy days", 4, 4, 3, 3, listOf(weekNumbers, MONTH_LIST)),
     AGENDA(Group.TIME, "calendar", "Agenda", "Events and tasks from Strata and your calendar links", 4, 6, 3, 2, listOf(agendaDays, agendaTasks)),
@@ -94,7 +94,7 @@ enum class Kind(
     PHOTOS(Group.PERSONAL, "image", "Photo frame", "Pictures from a folder on the PC or Immich", 5, 4, 2, 2, listOf(PHOTO_INTERVAL, PHOTO_FIT, PHOTO_ORDER)),
     CAMERA(Group.HOME, "camera", "Camera", "A live picture from an IP camera or a PC screen", 5, 4, 2, 2, listOf(CAMERA_NAME, CAMERA_RATE)),
     LISTEN(Group.SOUND, "headphones", "Listen", "The PC sound, on this device", 3, 3, 2, 1, listOf(LISTEN_PC)),
-    TABLET_MIC(Group.SOUND, "mic", "Device microphone", "This device as a microphone for the PC", 3, 3, 2, 1, listOf(MIC_GAIN, MIC_DELAY)),
+    TABLET_MIC(Group.SOUND, "mic", "Device microphone", "This device as a microphone for the PC", 3, 3, 2, 1, listOf(MIC_GAIN, MIC_DELAY, MIC_MUTED)),
 
     STOCKS(Group.WEB, "dashboard", "Stocks", "Your list, with today's line", 4, 4, 2, 2, STOCK_OPTIONS),
     CRYPTO(Group.WEB, "dashboard", "Crypto", "Prices, the last day and the last week", 4, 4, 2, 2, CRYPTO_OPTIONS),

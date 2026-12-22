@@ -4,7 +4,6 @@ import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
-import android.media.RingtoneManager
 import android.os.PowerManager
 import android.os.PersistableBundle
 import com.projectgraphite.slate.board.NoticeAlert
@@ -199,9 +198,7 @@ class Bridge(private val context: Context, private val slate: Slate) {
                 }
                 arrivals(known, notices.items).takeLast(3).forEach { notice ->
                     slate.notify(listOf(notice.app, notice.title).filter(String::isNotBlank).joinToString(": "))
-                    if (preferences.noticeAlert == NoticeAlert.SOUND) {
-                        RingtoneManager.getRingtone(context, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION))?.play()
-                    }
+                    if (preferences.noticeAlert == NoticeAlert.SOUND) slate.chime()
                 }
                 known = known.orEmpty() + notices.items.map { it.id }
             }

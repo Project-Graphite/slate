@@ -7,6 +7,9 @@ import com.projectgraphite.slate.ui.FocusSheet
 import com.projectgraphite.slate.board.get
 import com.projectgraphite.slate.board.WATER_GLASS
 import com.projectgraphite.slate.board.Kind
+import com.projectgraphite.slate.widgets.speak
+import com.projectgraphite.slate.widgets.listen
+import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.Slate
 import com.projectgraphite.slate.board.KeyAction
 import com.projectgraphite.slate.link.ActionFailed
@@ -95,11 +98,20 @@ private fun Slate.use(what: String) {
             val glass = store.board.value.tiles.firstOrNull { it.kind == Kind.WATER }?.get(WATER_GLASS)?.toInt() ?: WATER_GLASS.choices.first().first.toInt()
             change { it.copy(desk = it.desk.drink(glass, LocalDate.now().toEpochDay(), now)) }
         }
+        "listen" -> if (tabletSound.listening.value) tabletSound.stopListening() else tabletSound.listen(firstTile(Kind.LISTEN))
+        "microphone" -> when {
+            tabletSound.speaking.value -> tabletSound.stopSpeaking()
+            mayRecord() -> tabletSound.speak(firstTile(Kind.TABLET_MIC))
+            else -> notify("Slate may not use the microphone yet. Start it once from the Device microphone tile", false)
+        }
+        "microphone.mute" -> if (tabletSound.speaking.value) tabletSound.mute(!tabletSound.muted.value) else notify("The device microphone is off", false)
         "focus" -> sheets.open(FocusSheet())
         "apps" -> sheets.open(AppsSheet(null, store.board.value.preferences.colour))
         "computers" -> sheets.open(ComputersSheet())
         else -> sheets.open(toolSheet(what))
     }
 }
+
+private fun Slate.firstTile(kind: Kind) = store.board.value.tiles.firstOrNull { it.kind == kind } ?: Tile(kind = kind, x = 0, y = 0)
 
 fun <T> List<T>.moved(index: Int, by: Int) = toMutableList().apply { add(index + by, removeAt(index)) }

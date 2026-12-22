@@ -13,6 +13,7 @@ import com.projectgraphite.slate.board.CLOCK_STATUS
 import com.projectgraphite.slate.board.CLOCK_HOURS
 import com.projectgraphite.slate.board.CLOCK_DATE_STYLE
 import com.projectgraphite.slate.board.CLOCK_ALIGN
+import com.projectgraphite.slate.board.CLOCK_BLINK
 import com.projectgraphite.slate.board.CITY_NAMES
 import com.projectgraphite.slate.link.LinkState
 import com.projectgraphite.slate.Power
@@ -93,7 +94,7 @@ fun dateFormat(style: String): DateTimeFormatter = when (style) {
 fun ClockWidget(tile: Tile, tablet: Power) {
     val palette = LocalPalette.current
     val units = LocalUnits.current
-    val now = Instant.ofEpochMilli(rememberTick(if (tile.shows(SECONDS)) 1_000 else 60_000)).atZone(ZoneId.systemDefault())
+    val now = Instant.ofEpochMilli(rememberTick(if (tile.shows(SECONDS) || tile.shows(CLOCK_BLINK)) 1_000 else 60_000)).atZone(ZoneId.systemDefault())
     val clock = clockPattern(when (tile[CLOCK_HOURS]) {
         "24" -> true
         "12" -> false
@@ -102,7 +103,7 @@ fun ClockWidget(tile: Tile, tablet: Power) {
     val centred = tile[CLOCK_ALIGN] == "center"
     Card {
         Column(Modifier.fillMaxSize(), horizontalAlignment = if (centred) Alignment.CenterHorizontally else Alignment.Start) {
-            Figure(clock.format(now), Modifier.weight(1f).fillMaxWidth(), if (tile.shows(SECONDS)) "%02d".format(Locale.ROOT, now.second) else "")
+            Figure(clock.format(now).let { if (tile.shows(CLOCK_BLINK) && now.second % 2 == 1) it.replace(':', '\u2008') else it }, Modifier.weight(1f).fillMaxWidth(), if (tile.shows(SECONDS)) "%02d".format(Locale.ROOT, now.second) else "")
             val date = listOfNotNull(
                 if (tile.shows(DATE)) dateFormat(tile[CLOCK_DATE_STYLE]).format(now) else null,
                 if (tile.shows(CLOCK_WEEK)) "week ${now.get(units.weeks().weekOfWeekBasedYear())}" else null,

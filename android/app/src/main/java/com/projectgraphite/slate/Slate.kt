@@ -1,5 +1,7 @@
 package com.projectgraphite.slate
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.app.Application
 import android.content.Context
 import android.os.SystemClock
@@ -177,11 +179,18 @@ class Slate(context: Context, val scope: CoroutineScope) {
         else if (preferences.resultSound) scope.launch { play(if (worked) preferences.toneDone else preferences.toneFailed, preferences.volume) }
     }
 
+    fun chime() {
+        val preferences = store.board.value.preferences
+        if (preferences.toneMessage == Tone.OFF) scope.launch { play(Tone.DINGDONG, preferences.volume) }
+    }
+
     private fun signal(tone: Tone) {
         val preferences = store.board.value.preferences
         app.buzz(preferences.buzz)
         scope.launch { play(tone, preferences.volume) }
     }
+
+    fun mayRecord() = app.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
     fun abilities() = link.topics.pc.value.value?.abilities.orEmpty().toSet()
 }

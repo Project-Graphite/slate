@@ -3,6 +3,7 @@ package com.projectgraphite.slate.board
 val CLOCK_HOURS = Option("hours", "Hours", "auto" to "As in settings", "24" to "24 hour", "12" to "12 hour")
 val CLOCK_DATE_STYLE = Option("style", "Date style", "long" to "Long", "short" to "Short", "full" to "With year", "numbers" to "Numbers")
 val CLOCK_WEEK = switch("week", "Week number", on = false)
+val CLOCK_BLINK = switch("blink", "Blinking colon", on = false)
 val CLOCK_WEATHER = switch("weather", "Weather", on = false)
 val CLOCK_STATUS = switch("status", "Status line", on = false)
 val CLOCK_ALIGN = Option("align", "Alignment", "start" to "Left", "center" to "Centre")
