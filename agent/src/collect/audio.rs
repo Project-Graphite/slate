@@ -10,7 +10,7 @@ use windows::Win32::Devices::Properties::DEVPKEY_Device_FriendlyName;
 use windows::Win32::Foundation::{CloseHandle, PROPERTYKEY};
 use windows::Win32::Media::Audio::Endpoints::{IAudioEndpointVolume, IAudioMeterInformation};
 use windows::Win32::Media::Audio::{
-    AudioSessionStateActive, AudioSessionStateExpired, DEVICE_STATE_ACTIVE, EDataFlow,
+    AudioSessionStateActive, AudioSessionStateExpired, DEVICE_STATE_ACTIVE, EDataFlow, ERole,
     IAudioSessionControl2, IAudioSessionManager2, IMMDevice, IMMDeviceEnumerator,
     ISimpleAudioVolume, MMDeviceEnumerator, eCapture, eCommunications, eConsole, eMultimedia,
     eRender,
@@ -44,12 +44,13 @@ struct PolicyVtbl {
     set_default: unsafe extern "system" fn(*mut c_void, PCWSTR, i32) -> HRESULT,
 }
 
-struct AppSession {
-    name: String,
+pub struct AppSession {
+    pub name: String,
+    pub instance: String,
     path: String,
     process: u32,
     active: bool,
-    volume: ISimpleAudioVolume,
+    pub volume: ISimpleAudioVolume,
     meter: Option<IAudioMeterInformation>,
 }
 
@@ -122,11 +123,11 @@ fn meters() -> Result<Meters> {
     })
 }
 
-fn enumerator() -> Result<IMMDeviceEnumerator> {
+pub fn enumerator() -> Result<IMMDeviceEnumerator> {
     unsafe { CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL) }
 }
 
-fn default_device(flow: EDataFlow) -> Result<IMMDevice> {
+pub fn default_device(flow: EDataFlow) -> Result<IMMDevice> {
     unsafe { enumerator()?.GetDefaultAudioEndpoint(flow, eConsole) }
 }
 
@@ -134,7 +135,7 @@ fn endpoint(flow: EDataFlow) -> Result<IAudioEndpointVolume> {
     unsafe { default_device(flow)?.Activate(CLSCTX_ALL, None) }
 }
 
-fn take(text: PWSTR) -> String {
+pub fn take(text: PWSTR) -> String {
     unsafe {
         let result = text.to_string().unwrap_or_default();
         CoTaskMemFree(Some(text.0.cast()));
@@ -142,7 +143,7 @@ fn take(text: PWSTR) -> String {
     }
 }
 
-fn endpoints(flow: EDataFlow) -> Result<Vec<IMMDevice>> {
+pub fn endpoints(flow: EDataFlow) -> Result<Vec<IMMDevice>> {
     unsafe {
         let list = enumerator()?.EnumAudioEndpoints(flow, DEVICE_STATE_ACTIVE)?;
         (0..list.GetCount()?)
@@ -178,11 +179,11 @@ fn side(flow: EDataFlow) -> Option<Value> {
     }
 }
 
-fn percent(level: f32) -> u32 {
+pub fn percent(level: f32) -> u32 {
     (level * 100.).round() as u32
 }
 
-fn scalar(value: f64) -> f32 {
+pub fn scalar(value: f64) -> f32 {
     (value.clamp(0., 100.) / 100.) as f32
 }
 
@@ -210,6 +211,7 @@ fn sessions(device: &IMMDevice) -> Result<Vec<AppSession>> {
             };
             found.push(AppSession {
                 name,
+                instance: take(control.GetSessionInstanceIdentifier()?),
                 path,
                 process,
                 active: state == AudioSessionStateActive,
@@ -221,7 +223,7 @@ fn sessions(device: &IMMDevice) -> Result<Vec<AppSession>> {
     }
 }
 
-fn all_sessions() -> Result<Vec<AppSession>> {
+pub fn all_sessions() -> Result<Vec<AppSession>> {
     let mut found = Vec::new();
     for device in endpoints(eRender)? {
         found.extend(sessions(&device)?);
@@ -376,7 +378,7 @@ fn choose(flow: EDataFlow, id: &str) -> std::result::Result<Value, String> {
         .and_then(|device| device["name"].as_str())
         .map(str::to_owned)
         .ok_or("That device is gone")?;
-    set_default(id).map_err(failed)?;
+    set_default(id, &[eConsole, eMultimedia, eCommunications]).map_err(failed)?;
     if current(flow).is_ok_and(|now| now == id) {
         Ok(format!(
             "{} is {name}",
@@ -537,7 +539,7 @@ pub fn nudge(app: &str, step: i64) -> std::result::Result<String, String> {
         .ok_or_else(|| format!("{app} makes no sound now"))
 }
 
-fn each_session(app: &str, change: impl Fn(&ISimpleAudioVolume) -> Result<()>) -> Result<()> {
+pub fn each_session(app: &str, change: impl Fn(&ISimpleAudioVolume) -> Result<()>) -> Result<()> {
     for session in all_sessions()? {
         if session.name == app {
             change(&session.volume)?;
@@ -546,7 +548,7 @@ fn each_session(app: &str, change: impl Fn(&ISimpleAudioVolume) -> Result<()>) -
     Ok(())
 }
 
-fn set_default(id: &str) -> Result<()> {
+pub fn set_default(id: &str, roles: &[ERole]) -> Result<()> {
     let id = HSTRING::from(id);
     unsafe {
         let client: IUnknown = CoCreateInstance(&POLICY_CLIENT, None, CLSCTX_ALL)?;
@@ -554,7 +556,7 @@ fn set_default(id: &str) -> Result<()> {
         client.query(&POLICY, &mut raw).ok()?;
         let policy = IUnknown::from_raw(raw);
         let table = *raw.cast::<*const PolicyVtbl>();
-        for role in [eConsole, eMultimedia, eCommunications] {
+        for role in roles {
             ((*table).set_default)(policy.as_raw(), PCWSTR(id.as_ptr()), role.0).ok()?;
         }
         Ok(())
