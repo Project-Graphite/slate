@@ -31,4 +31,4 @@ $shortcut.Description = 'Your PC on a tablet'
 $shortcut.Save()
 
 Write-Host "Installed $target"
-if (-not $NoStart) { Start-Process $target }
+if (-not $NoStart) { Start-Process $target -WorkingDirectory $folder }
