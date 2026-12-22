@@ -591,7 +591,7 @@ export function thisPc() {
         "Slate",
         row(words("Start with Windows", "Slate waits in the tray after you sign in."), toggle("startup", "Start with Windows", startup, (on) => pc({ do: "startup", on }))),
         row(words("Log", "What went wrong, and when."), button("log", "Open the log", () => pc({ do: "log" }))),
-        row(words("Settings folder", "Paired devices, commands and the last known board."), button("folder", "Open the folder", () => pc({ do: "folder" }))),
+        row(words("Settings folder", "Devices, pages, timers, notes and commands."), button("folder", "Open the folder", () => pc({ do: "folder" }))),
         row(
           words("Version", update ? `${version}. Version ${update} is available.` : version),
           button("update check", "Check", () => pc({ do: "update.check" })),

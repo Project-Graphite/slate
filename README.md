@@ -106,7 +106,7 @@ It only ever sends a device the question that asks for its battery, and for Logi
 
 ### CPU temperature
 
-Windows gives an ordinary program no CPU temperature. Slate takes it from [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor)'s web server or MSI Afterburner when one of them runs. Otherwise switch it on in the window on the PC, under **This PC**:
+Windows gives an ordinary program no CPU temperature. Slate takes it from [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor)'s web server or MSI Afterburner when one of them runs. Otherwise switch it on in the window on the PC, under **Mods**, **Readings**:
 
 1. Install [PawnIO](https://pawnio.eu), a signed driver.
 2. Press **Switch on** and accept the one Windows prompt. The account must be an administrator.
@@ -129,7 +129,7 @@ The PC is the only source. The device shows what the PC reads and asks the PC to
 - **Google Calendar** is connected inside Strata. New events are copied to the Google calendar chosen there, which **Calendars and reminders** can change.
 - **Any other calendar** (Google, Outlook, iCloud and others) comes from its private ICS link, added under Mods, Calendar. These are read only, as are the calendars Strata follows.
 
-**Calendars and reminders** in the month sheet, or **This PC** in the window, chooses the calendars that show and their colours, how long before an event to be reminded and whether it makes a sound. These are kept on the PC. The PC reminds once, on Windows and on every connected device.
+**Calendars and reminders** in the month sheet, or **Mods**, **Calendar** in the window, chooses the calendars that show and their colours, how long before an event to be reminded and whether it makes a sound. These are kept on the PC. The PC reminds once, on Windows and on every connected device.
 
 Strata has no way to answer an invitation, to change one time of a repeating event, or to move an event to another calendar.
 
