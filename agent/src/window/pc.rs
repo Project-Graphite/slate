@@ -1,4 +1,4 @@
-use crate::collect::{calendar, discord, weather};
+use crate::collect::{calendar, discord, looks, weather};
 use crate::config::Command;
 use crate::local::{BEACON, LATTICE};
 use crate::server::{Server, computer_name};
@@ -58,6 +58,11 @@ pub fn act(server: &Server, body: &Value) -> Result<Value, String> {
         "connections" => return Ok(connections(server)),
         "apps" => return apps::list().map_err(|error| error.message()),
         "places" => return weather::search(text("query")?),
+        request if request.starts_with("look.") => {
+            let mut wanted = body.clone();
+            wanted["act"] = request.into();
+            return looks::act(&wanted);
+        }
         "place" => {
             let said = weather::choose(&server.config, body)?;
             server.hub.poke("weather");

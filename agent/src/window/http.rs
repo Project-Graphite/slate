@@ -1,7 +1,7 @@
 use std::io::{self, Read, Write};
 
 const HEAD: usize = 16 * 1024;
-const BODY: usize = 1024 * 1024;
+const BODY: usize = 24 * 1024 * 1024;
 const GUARDS: &str = "Cache-Control: no-store\r\n\
     Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; \
 connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'\r\n\

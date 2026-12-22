@@ -33,7 +33,9 @@ export function tabletSettings() {
           desk.settings
             .filter((setting) => (setting.group ?? "") === name)
             .map((setting) => {
-              const control = h(
+              const control = setting.typed !== undefined
+                ? h("input", { type: "text", "data-key": setting.key, "aria-label": setting.title, disabled: !live, value: setting.value, defaultValue: setting.value, placeholder: setting.typed, onchange: (event) => set(setting.key, event.target.value) })
+                : h(
                 "select",
                 { "data-key": setting.key, "aria-label": setting.title, disabled: !live, value: setting.value, onchange: (event) => set(setting.key, event.target.value) },
                 setting.choices.map(([value, label]) => h("option", { value }, label)),

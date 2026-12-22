@@ -209,6 +209,8 @@ button.tile.moving { z-index: 2; cursor: grabbing; border: 2px solid var(--ink);
 .kinds { display: flex; flex-direction: column; gap: 4px; }
 .kinds button { justify-content: flex-start; gap: 12px; padding: 8px 12px; min-height: 52px; background: transparent; text-align: left; white-space: normal; }
 .kinds button small { display: block; font-weight: 400; font-size: 12px; color: var(--muted); }
+.mark { font-size: 16px; line-height: 20px; }
+svg.preview { width: 72px; height: 48px; flex: none; fill: var(--muted); }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .keys { display: flex; flex-direction: column; gap: 4px; }
 .keys > div { display: flex; align-items: center; gap: 4px; }

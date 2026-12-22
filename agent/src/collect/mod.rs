@@ -15,6 +15,7 @@ pub mod graphics;
 pub mod house;
 pub mod lattice;
 pub mod library;
+pub mod looks;
 pub mod lyrics;
 pub mod media;
 pub mod monitors;
@@ -61,6 +62,7 @@ pub fn register(registry: &mut Registry) {
     assistants::register(registry);
     routines::register(registry);
     bridge::register(registry);
+    looks::register(registry);
 }
 
 fn begin(hub: &Arc<Hub>, name: &str, run: Run) {
