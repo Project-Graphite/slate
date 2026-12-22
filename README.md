@@ -43,6 +43,14 @@ To add another tablet later, choose **Pair a tablet** from the tray icon first. 
 | Reading, Graph, Disks, Processes | CPU, GPU, VRAM, memory, network and disk activity, longer graphs, per-core load, disk health, and ending, prioritising or restarting a process |
 | Startup apps, This PC | Turn your startup apps on or off, see uptime, the last start and a waiting restart |
 | Agenda, Month | Events and tasks from Google Calendar and Strata, in one list. Add, move, edit and delete events, answer invitations, tick off and reschedule Strata tasks, and get a reminder before an event |
+| Open windows | Every window with its app and screen: bring to front, minimise, maximise, close, snap, move to another screen and keep on top |
+| Docker | Containers by compose project with health, CPU, memory and ports: start, stop, restart, pause, last log lines. Never deletes |
+| GitHub | Review requests, your pull requests with checks, issues, notifications and workflow runs, through the signed-in `gh` CLI. Re-run, approve and merge with a hold |
+| Monitors | Brightness, contrast, input and power of each screen that answers DDC/CI |
+| Network | Connection, ping history and loss, your own targets, and waking devices by MAC address |
+| Microphone and camera | Which app is listening or watching, mute, and bring it to front |
+| Clipboard | The PC's copied text or picture, copy from the tablet, and saved snippets. What password managers copy is never shown |
+| Games | Installed Steam games and the NVIDIA app's library with covers, search and launch, and what is running |
 | Weather, Clock, World clock, Timer, Note | Kept on the tablet, apart from the forecast |
 
 Tap a widget to open what is behind it. Tap the pencil to edit a page, or hold a page's bubble in the dock to rename it and choose its icon. Drag a widget to move it, drop it on another to swap them, and pull its corner to resize it.
@@ -133,7 +141,8 @@ When an action fails, `slate.log` in the settings folder keeps the reason too.
 
 - The connection is TLS 1.3 or 1.2 to a certificate the tablet pins when it pairs. The code on both screens proves nobody is in between.
 - The PC answers only paired tablets on the local network. It keeps a hash of each tablet's token, and seals its own key with Windows data protection. The tablet seals its token with the Android Keystore.
-- A tablet can press keys, open installed apps, open web links and start a coding agent in a folder that Lattice knows, so pair only tablets you trust. It cannot send a command line.
+- A tablet can press keys, open installed apps, open web links and start a coding agent in a folder that Lattice knows, so pair only tablets you trust. It cannot send a command line. It can also read the clipboard, close windows, stop containers, and approve and merge pull requests as you.
+- Snippets are kept in `config.json` as plain text. Games without a local cover are looked up by name on the Steam store.
 
 ## Development
 

@@ -2,7 +2,7 @@
 
 ## PhoneBox
 
-The idea of the panel, the way Slate reads Razer and Bluetooth batteries, and the way it talks to Discord are adapted from [PhoneBox](https://github.com/ersinkoc/phonebox).
+The idea of the panel, the way Slate reads Razer and Bluetooth batteries, the way it talks to Discord, and the way it reads the Steam library and several PC integrations are adapted from [PhoneBox](https://github.com/ersinkoc/phonebox).
 
 ```text
 MIT License
