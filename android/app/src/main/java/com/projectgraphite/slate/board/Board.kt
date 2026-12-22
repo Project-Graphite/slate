@@ -372,7 +372,9 @@ data class Preferences(
     val chargeHigh: Int = 80,
     val units: Units = Units(),
     val language: String = "auto",
-)
+) {
+    val timerTone get() = toneTimer.takeIf { it != Tone.OFF } ?: Tone.RISING
+}
 
 @Serializable
 data class Layout(val name: String, val pages: List<Page>)

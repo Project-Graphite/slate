@@ -101,7 +101,7 @@ val settings = listOf(
     toggle(DONE, "agentBanner", "Answer agents from any page", "On", "Off", { it.agentBanner }) { copy(agentBanner = it) },
     choice(DONE, "toneApproval", "An agent asks", Tone.entries, { it.title }, { it.toneApproval }) { copy(toneApproval = it) },
     choice(DONE, "toneMessage", "A message", Tone.entries, { it.title }, { it.toneMessage }) { copy(toneMessage = it) },
-    choice(DONE, "toneTimer", "A timer ends", Tone.entries, { if (it == Tone.OFF) "Android's sound" else it.title }, { it.toneTimer }) { copy(toneTimer = it) },
+    choice(DONE, "toneTimer", "A timer ends", Tone.entries - Tone.OFF, { it.title }, { it.timerTone }) { copy(toneTimer = it) },
     number(DONE, "volume", "Sound volume", listOf(30 to "Quiet", 70 to "Normal", 100 to "Loud"), { it.volume }) { copy(volume = it) },
     choice(DONE, "buzz", "Vibrate when an agent asks or a message comes", Buzz.entries, { it.title }, { it.buzz }) { copy(buzz = it) },
     toggle(DONE, "vibrate", "Vibrate on touch", "On", "Off", { it.vibrate }) { copy(vibrate = it) },

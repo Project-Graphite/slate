@@ -129,10 +129,9 @@ class Slate(context: Context, val scope: CoroutineScope) {
             combine(ringing, hushed) { rings, quiet -> rings.filter { it.sound && it.id !in quiet } }.distinctUntilChanged().collectLatest { loud ->
                 if (loud.isEmpty()) return@collectLatest
                 val preferences = store.board.value.preferences
-                val tone = preferences.toneTimer.takeIf { it != Tone.OFF } ?: Tone.RISING
                 var times = 0
                 while (times++ < 3 || loud.any { it.insists }) {
-                    play(tone, preferences.volume, AudioAttributes.USAGE_ALARM)
+                    play(preferences.timerTone, preferences.volume, AudioAttributes.USAGE_ALARM)
                     delay(500)
                 }
             }
