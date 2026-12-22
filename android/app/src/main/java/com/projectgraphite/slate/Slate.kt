@@ -4,6 +4,15 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.app.Application
 import android.content.Context
+import android.media.AudioAttributes
+import com.projectgraphite.slate.link.LinkState
+import com.projectgraphite.slate.link.keepPad
+import com.projectgraphite.slate.tools.padAdopted
+import com.projectgraphite.slate.tools.padOffer
+import com.projectgraphite.slate.tools.attempt
+import com.projectgraphite.slate.tools.runs
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import android.os.SystemClock
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.projectgraphite.slate.board.BoardStore
@@ -44,10 +53,6 @@ import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.distinctUntilChanged
 import com.projectgraphite.slate.ui.Sheets
 import com.projectgraphite.slate.ui.RingSheet
-import com.projectgraphite.slate.tools.wakeAt
-import com.projectgraphite.slate.tools.remindAt
-import com.projectgraphite.slate.tools.reminderAt
-import com.projectgraphite.slate.tools.Ring
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
@@ -57,6 +62,7 @@ import kotlinx.serialization.json.put
 val LocalSlate = staticCompositionLocalOf<Slate> { error("Slate is not provided") }
 
 const val HISTORY_MILLIS = 180_000L
+const val CHANGES_NEED_THE_PC = "Changes need the PC"
 
 class App : Application() {
     val slate by lazy { Slate(this, MainScope()) }
@@ -72,7 +78,7 @@ class Slate(context: Context, val scope: CoroutineScope) {
     val icons = AppIcons(context.cacheDir, link)
     val sheets = Sheets()
     val kiosk = Kiosk(context)
-    val reminders = Reminders(context, scope, link.reminders)
+    val reminders = Reminders(context, scope, link.reminders, ::hear)
     val bridge = Bridge(context, this)
     val tabletSound = TabletSound(scope, link, ::notify)
     val pictures = Pictures(File(context.filesDir, "pictures"))
@@ -87,6 +93,7 @@ class Slate(context: Context, val scope: CoroutineScope) {
     private val app = context.applicationContext
     private val regionFile = File(context.filesDir, "region.json")
     val region = MutableStateFlow(regionFile.takeIf { it.exists() }?.let { wire.decodeFromString<Region>(it.readText()) })
+    private val hushed = MutableStateFlow(emptySet<String>())
 
     private val samples = MutableStateFlow<List<Sample>>(emptyList())
     val history: StateFlow<List<Sample>> = samples
@@ -95,14 +102,33 @@ class Slate(context: Context, val scope: CoroutineScope) {
     val notices: StateFlow<List<Notice>> = said
 
     init {
+        link.topics.keepPad(context.filesDir, scope)
+        val ringing = link.topics.pad.timers.value.map { it?.ringing.orEmpty() }.distinctUntilChanged()
         scope.launch {
             for (message in link.boardNews) sync.received(message)
         }
         scope.launch {
-            store.board.map { it.tools.next() }.distinctUntilChanged().collect(context::wakeAt)
+            var known = emptySet<String>()
+            ringing.collect { rings ->
+                rings.filter { it.id !in known }.forEach {
+                    it.then?.takeIf { then -> then.runs() == null }?.let { then -> attempt(then) {} }
+                    app.buzz(store.board.value.preferences.buzz)
+                    sheets.open(RingSheet(it))
+                }
+                known = rings.map { it.id }.toSet()
+            }
         }
         scope.launch {
-            store.board.map { it.reminderAt(System.currentTimeMillis()) }.distinctUntilChanged().collect(context::remindAt)
+            combine(ringing, hushed) { rings, quiet -> rings.filter { it.sound && it.id !in quiet } }.distinctUntilChanged().collectLatest { loud ->
+                if (loud.isEmpty()) return@collectLatest
+                val preferences = store.board.value.preferences
+                val tone = preferences.toneTimer.takeIf { it != Tone.OFF } ?: Tone.RISING
+                var times = 0
+                while (times++ < 3 || loud.any { it.insists }) {
+                    play(tone, preferences.volume, AudioAttributes.USAGE_ALARM)
+                    delay(500)
+                }
+            }
         }
         scope.launch {
             var asked = emptySet<Long>()
@@ -134,7 +160,29 @@ class Slate(context: Context, val scope: CoroutineScope) {
         }
     }
 
-    fun ringing(ring: Ring) = sheets.open(RingSheet(ring))
+    fun hush(ring: String) = hushed.update { it + ring }
+
+    private fun hear(text: String, sound: Boolean) = notify(text, sound = sound)
+
+    suspend fun adopt() {
+        val offer = store.board.value.padOffer(link.pcNow()) ?: return
+        try {
+            link.act("pad.adopt") { offer.forEach(::put) }
+            store.change { it.padAdopted() }
+        } catch (error: ActionFailed) {
+            notify(error.message.orEmpty(), false)
+        }
+    }
+
+    fun pad(action: String, build: JsonObjectBuilder.() -> Unit = {}) {
+        scope.launch {
+            try {
+                link.act("pad.$action", build)
+            } catch (error: ActionFailed) {
+                notify(if (link.state.value is LinkState.Connected) error.message.orEmpty() else CHANGES_NEED_THE_PC, false)
+            }
+        }
+    }
 
     fun act(action: String, build: JsonObjectBuilder.() -> Unit = {}) {
         scope.launch { perform(action, build) }
@@ -165,10 +213,10 @@ class Slate(context: Context, val scope: CoroutineScope) {
         }
     }
 
-    fun notify(text: String, worked: Boolean? = null) {
+    fun notify(text: String, worked: Boolean? = null, sound: Boolean = true) {
         said.update { known -> (known + Notice(text, worked)).takeLast(50) }
         val preferences = store.board.value.preferences
-        if (worked == null) signal(preferences.toneMessage)
+        if (worked == null) { if (sound) signal(preferences.toneMessage) }
         else if (preferences.resultSound) scope.launch { play(if (worked) preferences.toneDone else preferences.toneFailed, preferences.volume) }
     }
 

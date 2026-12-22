@@ -1,11 +1,8 @@
 package com.projectgraphite.slate.tools
 
-import java.time.LocalDate
 import com.projectgraphite.slate.ui.ComputersSheet
 import com.projectgraphite.slate.ui.AppsSheet
 import com.projectgraphite.slate.ui.FocusSheet
-import com.projectgraphite.slate.board.get
-import com.projectgraphite.slate.board.WATER_GLASS
 import com.projectgraphite.slate.board.Kind
 import com.projectgraphite.slate.widgets.speak
 import com.projectgraphite.slate.widgets.listen
@@ -19,6 +16,8 @@ import com.projectgraphite.slate.widgets.does
 import com.projectgraphite.slate.widgets.readyFor
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.put
+import com.projectgraphite.slate.link.wire
 
 fun KeyAction.request(): KeyAction.Do? = when (this) {
     is KeyAction.App -> does("open", "app" to JsonPrimitive(id))
@@ -71,12 +70,15 @@ suspend fun Slate.attempt(action: KeyAction, goTo: (String) -> Unit): String? {
         is KeyAction.Folder -> sheets.open(FolderSheet(action.keys))
         is KeyAction.Tool -> use(action.what)
         is KeyAction.Toggle -> {
-            val on = action in store.board.value.tools.on
+            val on = isOn(action)
             val next = if (on) action.off else action.on
             val told = next.request()
             if (told == null || readyFor(next)?.sheet != null) attempt(next, goTo)?.let { return it }
             else if (!perform(told.act) { told.with.forEach(::put) }) return null
-            change { it.copy(on = if (on) it.on - action else it.on + action) }
+            pad("key") {
+                put("action", wire.encodeToJsonElement(KeyAction.serializer(), action))
+                put("on", !on)
+            }
         }
         is KeyAction.Steps -> action.steps.forEachIndexed { index, step ->
             delay(step.wait.toLong())
@@ -87,17 +89,13 @@ suspend fun Slate.attempt(action: KeyAction, goTo: (String) -> Unit): String? {
     return null
 }
 
-fun Slate.change(edit: (Tools) -> Tools) = store.change { it.copy(tools = edit(it.tools)) }
+fun Slate.isOn(action: KeyAction) = wire.encodeToJsonElement(KeyAction.serializer(), action) in link.topics.pad.keys.value.value?.on.orEmpty()
 
 private fun Slate.use(what: String) {
-    val now = System.currentTimeMillis()
     when (what) {
-        "pomodoro.toggle" -> change { it.copy(pomodoro = if (it.pomodoro.running) it.pomodoro.halt(now) else it.pomodoro.start(now)) }
-        "stopwatch.toggle" -> change { it.copy(stopwatch = if (it.stopwatch.running) it.stopwatch.stop(now) else it.stopwatch.start(now)) }
-        "water.add" -> {
-            val glass = store.board.value.tiles.firstOrNull { it.kind == Kind.WATER }?.get(WATER_GLASS)?.toInt() ?: WATER_GLASS.choices.first().first.toInt()
-            change { it.copy(desk = it.desk.drink(glass, LocalDate.now().toEpochDay(), now)) }
-        }
+        "pomodoro.toggle" -> pad("pomodoro.toggle")
+        "stopwatch.toggle" -> pad("stopwatch.toggle")
+        "water.add" -> pad("water.drink")
         "listen" -> if (tabletSound.listening.value) tabletSound.stopListening() else tabletSound.listen(firstTile(Kind.LISTEN))
         "microphone" -> when {
             tabletSound.speaking.value -> tabletSound.stopSpeaking()

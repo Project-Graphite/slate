@@ -12,6 +12,7 @@ import com.projectgraphite.slate.link.sha256
 import com.projectgraphite.slate.link.wire
 import com.projectgraphite.slate.link.zoneIds
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonObject
@@ -113,6 +114,7 @@ class BoardSync(private val context: Context, private val slate: Slate) {
         revision = message.getValue("revision").jsonPrimitive.long
         slate.store.take(board)
         slate.link.synced = true
+        slate.scope.launch { slate.adopt() }
         val wanted = withContext(Dispatchers.IO) {
             message.getValue("files").jsonObject.filter { (id, print) -> slate.pictures.bytes(id)?.let { hex(sha256(it)).take(20) } != print.jsonPrimitive.content }.keys
         }

@@ -30,22 +30,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.board.BREATHE_OWN
 import com.projectgraphite.slate.board.BREATHE_RHYTHM
-import com.projectgraphite.slate.board.COUNTER_DAILY
 import com.projectgraphite.slate.board.COUNTER_STEP
 import com.projectgraphite.slate.board.COUNTER_TARGET
-import com.projectgraphite.slate.board.FOCUS_GOAL
 import com.projectgraphite.slate.board.QUOTE_EVERY
 import com.projectgraphite.slate.board.QUOTE_FROM
 import com.projectgraphite.slate.board.Tile
-import com.projectgraphite.slate.board.WATER_GLASS
-import com.projectgraphite.slate.board.WATER_GOAL
 import com.projectgraphite.slate.tools.Phase
-import com.projectgraphite.slate.tools.Tools
-import com.projectgraphite.slate.tools.change
 import com.projectgraphite.slate.ui.Bar
 import com.projectgraphite.slate.ui.Card
 import com.projectgraphite.slate.ui.ControlShape
@@ -60,28 +53,42 @@ import com.projectgraphite.slate.ui.LocalUnits
 import com.projectgraphite.slate.ui.Type
 import com.projectgraphite.slate.ui.WaterSheet
 import com.projectgraphite.slate.ui.rememberPress
-import com.projectgraphite.slate.ui.rememberTick
 import java.time.LocalDate
+import com.projectgraphite.slate.Slate
+import com.projectgraphite.slate.link.Focus
+import com.projectgraphite.slate.link.Habit
+import com.projectgraphite.slate.tools.Pomodoro
+import com.projectgraphite.slate.ui.Glyph
+import com.projectgraphite.slate.ui.HabitsSheet
+import com.projectgraphite.slate.ui.Hint
+import com.projectgraphite.slate.ui.PcAway
+import com.projectgraphite.slate.ui.clocks
+import com.projectgraphite.slate.ui.habitsKept
+import com.projectgraphite.slate.ui.rememberPcNow
+import com.projectgraphite.slate.ui.rememberTick
+import kotlinx.serialization.json.put
 import java.time.format.TextStyle
 import java.util.Locale
 
-fun focusMinutes(tools: Tools, day: Long, today: Long, now: Long): Int {
-    val session = tools.pomodoro
-    val running = day == today && session.phase == Phase.WORK && !session.idle
-    return (tools.desk.focus[day] ?: 0) + if (running) ((session.length() - session.remaining(now)) / 60_000).toInt() else 0
+fun focusMinutes(focus: Focus, session: Pomodoro?, day: Long, today: Long, now: Long): Int {
+    val running = day == today && session != null && session.phase == Phase.WORK && !session.idle
+    return focus.days.of(day) + if (running) ((session.length - session.remaining(now)) / 60_000).toInt() else 0
 }
+
+fun List<List<Long>>.of(day: Long) = firstOrNull { it.first() == day }?.last()?.toInt() ?: 0
 
 fun hoursAndMinutes(minutes: Int) = if (minutes < 60) "$minutes min" else "${minutes / 60} h ${minutes % 60} min"
 
 @Composable
-fun FocusWidget(tile: Tile) {
+fun FocusWidget() {
     val palette = LocalPalette.current
-    val board by LocalSlate.current.store.board.collectAsStateWithLifecycle()
-    val now = maxOf(rememberTick(60_000), System.currentTimeMillis() - 60_000)
+    val focus = habitsKept()?.focus ?: Focus()
+    val session = clocks()?.pomodoro
+    val now = rememberPcNow(60_000)
     val today = LocalDate.now()
     val days = (6L downTo 0L).map(today::minusDays)
-    val minutes = days.map { focusMinutes(board.tools, it.toEpochDay(), today.toEpochDay(), now) }
-    val goal = tile[FOCUS_GOAL].toInt()
+    val minutes = days.map { focusMinutes(focus, session, it.toEpochDay(), today.toEpochDay(), now) }
+    val goal = focus.goal
     val top = maxOf(minutes.max(), goal, 1)
     Card(title = "Focus history", detail = FocusSheet(), corner = { Line(hoursAndMinutes(minutes.last()), style = Type.label) }) {
         Row(Modifier.fillMaxSize(), Arrangement.spacedBy(6.dp)) {
@@ -103,22 +110,18 @@ fun FocusWidget(tile: Tile) {
 @Composable
 fun WaterWidget(tile: Tile) {
     val slate = LocalSlate.current
-    val palette = LocalPalette.current
     val units = LocalUnits.current
-    val board by slate.store.board.collectAsStateWithLifecycle()
-    rememberTick(60_000)
-    val today = LocalDate.now().toEpochDay()
-    val drunk = board.tools.desk.water[today] ?: 0
-    val goal = tile[WATER_GOAL].toInt()
-    val glass = tile[WATER_GLASS].toInt()
-    val add = { amount: Int -> slate.change { it.copy(desk = it.desk.drink(amount, today, System.currentTimeMillis())) } }
+    val water = habitsKept()?.water
+    val add = { amount: Int -> slate.pad("water.drink") { put("amount", amount) } }
     Card(title = "Water", detail = WaterSheet(tile.id)) {
+        if (water == null) return@Card Hint("Waiting for the PC")
         Column(Modifier.fillMaxSize(), Arrangement.spacedBy(6.dp)) {
-            Figure(units.volume(drunk).substringBefore(' '), Modifier.weight(1f).fillMaxWidth(), "of ${units.volume(goal)}")
-            Bar(drunk.toFloat() / goal, Modifier.fillMaxWidth().height(4.dp))
+            Figure(units.volume(water.today).substringBefore(' '), Modifier.weight(1f).fillMaxWidth(), "of ${units.volume(water.goal)}")
+            Bar(water.today.toFloat() / water.goal, Modifier.fillMaxWidth().height(4.dp))
+            PcAway()
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                GlyphButton("close", "Take a glass back", enabled = drunk > 0) { add(-glass) }
-                GlyphButton("plus", "Add ${units.volume(glass)}", active = drunk < goal) { add(glass) }
+                GlyphButton("close", "Take a glass back", enabled = water.today > 0) { add(-water.glass) }
+                GlyphButton("plus", "Add ${units.volume(water.glass)}", active = water.today < water.goal) { add(water.glass) }
             }
         }
     }
@@ -128,31 +131,62 @@ fun WaterWidget(tile: Tile) {
 fun CounterWidget(tile: Tile) {
     val slate = LocalSlate.current
     val palette = LocalPalette.current
-    val board by slate.store.board.collectAsStateWithLifecycle()
-    rememberTick(60_000)
-    val today = LocalDate.now().toEpochDay()
-    val count = board.tools.desk.count(tile.id, today, tile[COUNTER_DAILY] == "yes")
+    val count = habitsKept()?.counts?.get(tile.id)?.n ?: 0
     val step = tile[COUNTER_STEP].toInt()
     val target = tile[COUNTER_TARGET].trim().toIntOrNull()?.takeIf { it > 0 }
-    val set = { value: Int -> slate.change { it.copy(desk = it.desk.counted(tile.id, value, today)) } }
+    val add = { by: Int ->
+        slate.pad("count") {
+            put("id", tile.id)
+            put("by", by)
+        }
+    }
     Card(title = "Counter", detail = CounterSheet(tile.id), padding = 10.dp) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val buttons = maxHeight > 90.dp
             Column(Modifier.fillMaxSize(), Arrangement.spacedBy(4.dp)) {
                 Figure(
                     "$count",
-                    Modifier.weight(1f).fillMaxWidth().clip(ControlShape).clickable(onClickLabel = "Add $step", onClick = rememberPress { set(count + step) }),
+                    Modifier.weight(1f).fillMaxWidth().clip(ControlShape).clickable(onClickLabel = "Add $step", onClick = rememberPress { add(step) }),
                     if (target == null) "" else "/ $target",
                     color = if (target != null && count >= target) palette.accent else palette.ink,
                 )
+                PcAway()
                 if (target != null) Bar(count.toFloat() / target, Modifier.fillMaxWidth().height(4.dp))
                 if (buttons) Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                    GlyphButton("close", "Take $step away") { set(count - step) }
-                    GlyphButton("plus", "Add $step") { set(count + step) }
+                    GlyphButton("close", "Take $step away") { add(-step) }
+                    GlyphButton("plus", "Add $step") { add(step) }
                 }
             }
         }
     }
+}
+
+@Composable
+fun HabitsWidget() {
+    val slate = LocalSlate.current
+    val palette = LocalPalette.current
+    val kept = habitsKept()
+    Card(title = "Habits", detail = HabitsSheet()) {
+        if (kept == null) return@Card Hint("Waiting for the PC")
+        if (kept.habits.isEmpty()) return@Card Hint("Tap to add a habit")
+        Column(Modifier.fillMaxSize()) {
+            PcAway()
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                kept.habits.forEach { habit ->
+                    Row(Modifier.fillMaxWidth().height(48.dp).clickable { slate.checkHabit(habit) }, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                        Glyph(if (habit.done) "check" else "record", tint = if (habit.done) palette.muted else palette.ink, size = 20.dp)
+                        Line(habit.name, Modifier.weight(1f), color = if (habit.done) palette.muted else palette.ink)
+                        Line("${habit.thisWeek}/${habit.perWeek}", style = Type.small, color = palette.muted)
+                    }
+                }
+            }
+        }
+    }
+}
+
+fun Slate.checkHabit(habit: Habit) = pad("habit.check") {
+    put("id", habit.id)
+    put("done", !habit.done)
 }
 
 data class Breath(val word: String, val seconds: Int)

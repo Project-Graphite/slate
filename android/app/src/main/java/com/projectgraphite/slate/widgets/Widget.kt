@@ -82,5 +82,5 @@ private fun Content(tile: Tile, preferences: Preferences, tablet: Power) = when 
     Kind.MODELS, Kind.HERMES -> AssistantsWidgets(tile, preferences)
     Kind.RULES, Kind.OUTPUT, Kind.SCREEN_TIME, Kind.JOBS -> RoutinesWidgets(tile, preferences)
     Kind.DICTATION, Kind.APP_KEYS, Kind.PC_NOTICES -> BridgeWidgets(tile, preferences)
-    Kind.DIAL, Kind.WORDS, Kind.PROGRESS, Kind.NEXT_UP, Kind.PRAYER, Kind.MOON, Kind.FOCUS, Kind.WATER, Kind.COUNTER, Kind.BREATHE, Kind.QUOTE, Kind.PET, Kind.TITLE, Kind.STACK, Kind.PAGES, Kind.TABLET_APPS, Kind.COMPUTERS -> DeskWidgets(tile, preferences, tablet)
+    Kind.DIAL, Kind.WORDS, Kind.PROGRESS, Kind.NEXT_UP, Kind.PRAYER, Kind.MOON, Kind.FOCUS, Kind.WATER, Kind.COUNTER, Kind.HABITS, Kind.BREATHE, Kind.QUOTE, Kind.PET, Kind.TITLE, Kind.STACK, Kind.PAGES, Kind.TABLET_APPS, Kind.COMPUTERS -> DeskWidgets(tile, preferences, tablet)
 }

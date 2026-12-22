@@ -246,7 +246,7 @@ data class CalendarSource(val id: String, val name: String = "", val about: Stri
 data class GoogleTarget(val id: String, val name: String = "", val colour: String? = null, val default: Boolean = false)
 
 @Serializable
-data class ReminderRing(val sound: Boolean = true, val entry: StrataEntry? = null, val feed: FeedEntry? = null)
+data class ReminderRing(val sound: Boolean = true, val entry: StrataEntry? = null, val feed: FeedEntry? = null, val title: String = "", val text: String? = null)
 
 @Serializable
 data class Guest(val id: String = "", val name: String = "", val response: String = "")

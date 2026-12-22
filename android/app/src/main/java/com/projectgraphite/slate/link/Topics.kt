@@ -94,7 +94,8 @@ class Topics {
     val routines = RoutinesTopics()
     val bridge = BridgeTopics()
     val sensors = SensorsTopics()
-    val families = listOf(house, studio, library, web, people, assistants, routines, bridge, sensors)
+    val pad = PadTopics()
+    val families = listOf(house, studio, library, web, people, assistants, routines, bridge, sensors, pad)
 
     private val all = (listOf(cores, graphics, memory, adapters, health, startup, machine, pc, off, stagehand, stats, drives, processes, media, art, sound, peaks, sonar, batteries, agents, lattice, approvals, plans, weather, calendar, capture, discord, discordLists, spotify, lyrics, power, front, openWindows, docker, dockerStats, github, monitors, network, privacy, clipboard, games) + families.flatMap { it.all }).groupBy { it.key }
 

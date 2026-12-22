@@ -1,4 +1,4 @@
-mod strata;
+pub mod strata;
 
 use crate::collect::people::feeds;
 use crate::collect::people::when::{date, day_of, epoch};
@@ -59,6 +59,12 @@ pub static SERVICE: Service = Service {
             .check(&day_from_today(-37), &day_from_today(45))
     },
 };
+
+pub fn connection(config: &Config) -> Option<Strata> {
+    config
+        .account(SERVICE.id)
+        .and_then(|account| Strata::of(&account))
+}
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
@@ -123,9 +129,7 @@ impl Book {
     }
 
     fn strata(&self) -> Option<Strata> {
-        self.config
-            .account(SERVICE.id)
-            .and_then(|account| Strata::of(&account))
+        connection(&self.config)
     }
 
     fn prefs(&self) -> Prefs {

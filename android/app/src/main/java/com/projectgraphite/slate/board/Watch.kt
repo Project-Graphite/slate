@@ -2,7 +2,6 @@ package com.projectgraphite.slate.board
 
 import com.projectgraphite.slate.link.Off
 import com.projectgraphite.slate.link.Topics
-import com.projectgraphite.slate.tools.Tools
 import com.projectgraphite.slate.tools.request
 import com.projectgraphite.slate.widgets.Ready
 import com.projectgraphite.slate.widgets.readyFor
@@ -66,7 +65,6 @@ fun Topics.offers(ready: Ready, off: Off?): Boolean {
 }
 
 private fun Topics.byOptions(tile: Tile) = when {
-    tile.kind == Kind.PRAYER -> listOf(weather)
     tile.kind == Kind.PET -> listOf(agents, stats, github, media, plans)
     tile.kind == Kind.CLOCK -> listOfNotNull(weather.takeIf { tile.shows(CLOCK_WEATHER) }, plans.takeIf { tile.shows(CLOCK_STATUS) })
     tile.kind == Kind.STACK && tile[STACK_ORDER] == "important" -> tile.stack.flatMap {
@@ -83,8 +81,8 @@ private fun Topics.byOptions(tile: Tile) = when {
 fun Topics.glance(): Map<String, Int> =
     mapOf(pc.key to 3_000, media.key to 3_000, agents.key to 3_000, batteries.key to 180_000, weather.key to 900_000, calendar.key to 900_000)
 
-fun Topics.always(tools: Tools): Map<String, Int> =
-    mapOf(power.key to 3_000, off.key to 3_000, routines.rules.key to 1_000)
+fun Topics.always(): Map<String, Int> =
+    mapOf(power.key to 3_000, off.key to 3_000, routines.rules.key to 1_000, pad.keys.key to 3_000)
 
 fun Topics.plan(tiles: List<Tile>, slow: Boolean, opened: List<String> = emptyList()): Map<String, Int> {
     val seen = tiles.map(Tile::visible)

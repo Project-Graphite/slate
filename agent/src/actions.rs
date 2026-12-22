@@ -17,7 +17,9 @@ use crate::collect::sensors::abilities::{self, Pc};
 use crate::collect::shadowplay::ShadowPlay;
 use crate::collect::sonar::Sonar;
 use crate::collect::spotify::Spotify;
-use crate::collect::{agents, audio, front, lattice, process, processes, startup, stats, weather};
+use crate::collect::{
+    agents, audio, front, lattice, pad, process, processes, startup, stats, weather,
+};
 use crate::config::{Access, Config};
 use crate::features::Features;
 use crate::hub::Hub;
@@ -198,15 +200,15 @@ impl Actions {
                     processes::end(id, born, text("name")?).map(Value::from),
                 )
             }
-            "place" => then_poke(
-                "weather",
-                if action == "place.forget" {
+            "place" => {
+                let done = if action == "place.forget" {
                     weather::forget(&self.config, message)
                 } else {
                     weather::choose(&self.config, message)
-                }
-                .map(Value::from),
-            ),
+                };
+                pad::refresh();
+                then_poke("weather", done.map(Value::from))
+            }
             "places" => weather::search(text("query")?),
             "apps" => apps::list().map_err(|error| error.message()),
             "icon" => apps::icon(message),
@@ -335,6 +337,7 @@ pub fn permit(access: Access, message: &Value) -> Result<(), String> {
             | "news.picture"
             | "obs.keys"
             | "osc.keys"
+            | "pad.state"
             | "photos.list"
             | "photos.picture"
             | "picture.get"

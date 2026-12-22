@@ -15,10 +15,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,12 +46,10 @@ import com.projectgraphite.slate.ui.rememberDetails
 import com.projectgraphite.slate.calendar.Event
 import com.projectgraphite.slate.calendar.countdown
 import com.projectgraphite.slate.calendar.span
-import com.projectgraphite.slate.tools.Prayer
-import com.projectgraphite.slate.tools.SEEN_PLACE
 import com.projectgraphite.slate.tools.inWords
 import com.projectgraphite.slate.tools.moonAt
-import com.projectgraphite.slate.tools.prayerPlace
-import com.projectgraphite.slate.tools.prayers
+import com.projectgraphite.slate.ui.pcData
+import com.projectgraphite.slate.ui.rememberPcNow
 import com.projectgraphite.slate.ui.Bar
 import com.projectgraphite.slate.ui.Card
 import com.projectgraphite.slate.ui.ControlShape
@@ -69,7 +65,6 @@ import com.projectgraphite.slate.ui.PrayerSheet
 import com.projectgraphite.slate.ui.TextButton
 import com.projectgraphite.slate.ui.Type
 import com.projectgraphite.slate.ui.rememberTick
-import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -203,38 +198,35 @@ fun NextUpWidget(tile: Tile) {
 fun PrayerWidget(tile: Tile) {
     val slate = LocalSlate.current
     val palette = LocalPalette.current
-    val weather by slate.link.topics.weather.value.collectAsStateWithLifecycle()
-    val here = weather?.places?.firstOrNull { it.name == weather?.place }?.let { "${it.latitude}, ${it.longitude}, ${it.name}" }
-    LaunchedEffect(here) {
-        if (here != null && tile.options[SEEN_PLACE] != here && slate.link.synced) slate.store.changeTile(tile.id) { it.copy(options = it.options + (SEEN_PLACE to here)) }
-    }
-    val place = tile.prayerPlace()
-    val now = rememberNowAt(30_000)
-    val today = now.toLocalDate()
-    val day = remember(place, today, tile.options) { place?.let { tile.prayers(today, it, now.zone) } }
-    Card(title = place?.name?.ifEmpty { null } ?: "Prayer times", detail = PrayerSheet(tile.id)) {
-        if (place == null || day == null) return@Card Hint("Choose a place for the weather in Slate, or type one in this widget's settings")
-        val later = day.times.entries.firstOrNull { it.key != Prayer.SUNRISE && it.value > now }
-        val next = later?.toPair() ?: tile.prayers(today.plusDays(1), place, now.zone).times.getValue(Prayer.FAJR).let { Prayer.FAJR to it }
-        val left = "${next.first.title} in ${span((Duration.between(now, next.second).seconds + 59) / 60)}"
+    val prayers = pcData(slate.link.topics.pad.prayers)
+    val now = rememberPcNow(30_000)
+    val clock = clockFormat()
+    val time = { at: Long -> clock.format(Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault())) }
+    Card(title = prayers?.place?.ifEmpty { null } ?: "Prayer times", detail = PrayerSheet(tile.id)) {
+        if (prayers == null) return@Card Hint("Waiting for the PC")
+        val later = prayers.today.firstOrNull { it.name != "Sunrise" && it.at > now }
+        val next = later ?: prayers.tomorrow.firstOrNull { it.name != "Sunrise" && it.at > now }
+        if (next == null) return@Card Hint("Choose a place for the weather in Slate on the PC, or type one in the prayer times")
+        val left = "${next.name} in ${span((next.at - now + 59_999) / 60_000)}"
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val shown = day.times.entries.filter { it.key != Prayer.SUNRISE || tile.shows(PRAYER_SUNRISE) }
+            val shown = prayers.today.filter { it.name != "Sunrise" || tile.shows(PRAYER_SUNRISE) }
             if (maxHeight < 40.dp * shown.size) Column(Modifier.fillMaxSize()) {
-                Figure(clockFormat().format(next.second), Modifier.weight(1f).fillMaxWidth())
+                Figure(time(next.at), Modifier.weight(1f).fillMaxWidth())
                 Line(left, style = Type.label)
             } else Column(Modifier.fillMaxSize()) {
-                shown.forEach { (prayer, at) ->
-                    val lit = later != null && prayer == next.first
+                shown.forEach { prayer ->
+                    val lit = prayer == later
+                    val color = if (lit) palette.accent else if (prayer.at < now) palette.muted else palette.ink
                     Row(
                         Modifier.fillMaxWidth().weight(1f).clip(ControlShape).background(if (lit) palette.raised else Color.Transparent).padding(horizontal = 8.dp),
                         Arrangement.SpaceBetween,
                         Alignment.CenterVertically,
                     ) {
-                        Line(prayer.title, style = Type.strong, color = if (lit) palette.accent else if (at < now) palette.muted else palette.ink)
-                        Line(clockFormat().format(at), style = Type.strong, color = if (lit) palette.accent else if (at < now) palette.muted else palette.ink)
+                        Line(prayer.name, style = Type.strong, color = color)
+                        Line(time(prayer.at), style = Type.strong, color = color)
                     }
                 }
-                Line(if (day.estimated) "$left, estimated this far north or south" else left, Modifier.padding(top = 6.dp), Type.small, palette.muted)
+                Line(if (prayers.estimated) "$left, estimated this far north or south" else left, Modifier.padding(top = 6.dp), Type.small, palette.muted)
             }
         }
     }

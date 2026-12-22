@@ -41,7 +41,6 @@ import com.projectgraphite.slate.board.DeckKey
 import com.projectgraphite.slate.board.KeyAction
 import com.projectgraphite.slate.board.Kind
 import com.projectgraphite.slate.board.MINUTES
-import com.projectgraphite.slate.tools.change
 import com.projectgraphite.slate.board.Page
 import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.board.duplicate
@@ -175,7 +174,17 @@ class TileSheet(private val id: String, kind: Kind) : Sheet(kind.title) {
             if (option.typed != null) TextBox(tile[option], option.typed) { typed -> store.changeTile(id) { it.with(option, typed) } }
             else Options(option.choices.toList(), option.choices.first { it.first == tile[option] }, { it.second }) { (value, _) ->
                 store.changeTile(id) { it.with(option, value) }
-                if (option == MINUTES) slate.change { tools -> tools.copy(timers = tools.timers.map { if (it.id == id) it.copy(millis = value.toInt() * 60_000L) else it }) }
+                if (option == MINUTES) {
+                    val clocks = slate.link.topics.pad.timers.value.value
+                    if (clocks?.timers?.any { it.id == id } == true) slate.pad("timer.save") {
+                        put("id", id)
+                        put("millis", value.toInt() * 60_000L)
+                    }
+                    if (clocks?.meetings?.containsKey(id) == true) slate.pad("meeting.set") {
+                        put("id", id)
+                        put("minutes", value.toInt())
+                    }
+                }
             }
         }
         Heading("Name")

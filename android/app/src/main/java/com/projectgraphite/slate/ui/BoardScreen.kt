@@ -92,7 +92,7 @@ import kotlinx.coroutines.launch
 val GAP @Composable get() = LocalGap.current
 private val onTablet = setOf(
     Kind.CLOCK, Kind.WORLD_CLOCK, Kind.CALENDAR, Kind.AGENDA, Kind.TIMER, Kind.NOTE, Kind.BATTERIES, Kind.DIAL, Kind.WORDS, Kind.PROGRESS, Kind.NEXT_UP, Kind.PRAYER, Kind.MOON,
-    Kind.FOCUS, Kind.WATER, Kind.COUNTER, Kind.BREATHE, Kind.QUOTE, Kind.PET, Kind.TITLE, Kind.STACK, Kind.PAGES, Kind.TABLET_APPS, Kind.COMPUTERS,
+    Kind.FOCUS, Kind.WATER, Kind.COUNTER, Kind.HABITS, Kind.BREATHE, Kind.QUOTE, Kind.PET, Kind.TITLE, Kind.STACK, Kind.PAGES, Kind.TABLET_APPS, Kind.COMPUTERS,
 )
 private val drift = listOf(0 to 0, 1 to 0, 1 to 1, 0 to 1, -1 to 1, -1 to 0, -1 to -1, 0 to -1)
 private const val ROUNDS = 200
@@ -132,9 +132,9 @@ private fun BoardScreen(board: Board, state: LinkState, power: Power, dimmed: Bo
         Pace.FAST -> false
         Pace.SAVER -> true
     }
-    val watched by remember(board.pages, board.tools.rules, preferences.artTint, preferences.toneApproval, preferences.buzz, slow, aod, night) {
+    val watched by remember(board.pages, board.tools, preferences.artTint, preferences.toneApproval, preferences.buzz, slow, aod, night) {
         derivedStateOf {
-            val listening = if (preferences.toneApproval != Tone.OFF || preferences.buzz != Buzz.OFF) mapOf(slate.link.topics.agents.key to 5_000, slate.link.topics.approvals.key to 5_000) else emptyMap()
+            val listening = mapOf(slate.link.topics.pad.timers.key to 1_000) + if (preferences.toneApproval != Tone.OFF || preferences.buzz != Buzz.OFF) mapOf(slate.link.topics.agents.key to 5_000, slate.link.topics.approvals.key to 5_000) else emptyMap()
             listening + when {
                 night -> mapOf(slate.link.topics.pc.key to 10_000, slate.link.topics.agents.key to 10_000)
                 aod -> slate.link.topics.glance() + (slate.link.topics.approvals.key to 3_000)
@@ -142,7 +142,7 @@ private fun BoardScreen(board: Board, state: LinkState, power: Power, dimmed: Bo
                     val pages = slate.store.board.value.pages
                     val shown = setOf(pager.currentPage % pages.size, pager.targetPage % pages.size).mapNotNull(pages::getOrNull).flatMap { it.tiles }
                     val tint = if (preferences.artTint && preferences.wallpaper.isEmpty()) mapOf(slate.link.topics.art.key to 3_000, slate.link.topics.media.key to 3_000) else emptyMap()
-                    tint + slate.link.topics.plan(shown, slow, sheets.stack.flatMap(Sheet::topics)) + slate.link.topics.always(board.tools)
+                    tint + slate.link.topics.plan(shown, slow, sheets.stack.flatMap(Sheet::topics)) + slate.link.topics.always()
                 }
             }
         }

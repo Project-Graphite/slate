@@ -23,6 +23,7 @@ pub mod media;
 pub mod monitors;
 pub mod network;
 pub mod openwindows;
+pub mod pad;
 pub mod pdh;
 pub mod people;
 pub mod policy;
@@ -67,6 +68,7 @@ pub fn register(registry: &mut Registry) {
     assistants::register(registry);
     quotas::register(registry);
     routines::register(registry);
+    pad::register(registry);
     bridge::register(registry);
     stagehand::register(registry);
     dictation::register(registry);
@@ -95,6 +97,8 @@ pub fn start(
     for (name, run) in always {
         spawn(name, run);
     }
+    let ringer = actions.clone();
+    spawn("alarms", Box::new(move |hub| pad::run(&hub, &ringer)));
     let (rules, ruled) = (actions.clone(), config.clone());
     spawn(
         "rules",
