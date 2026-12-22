@@ -39,7 +39,7 @@ const RING: usize = 40;
 const FORGET: usize = 100;
 const TELL: u32 = WM_APP + 3;
 const OPEN: u32 = WM_APP + 4;
-const PAIRING: PCWSTR = w!("Pair a tablet with Slate");
+const PAIRING: PCWSTR = w!("Pair a device with Slate");
 const DISPLAY_STATE: GUID = GUID::from_u128(0x6fe69556_704a_47a0_8f24_c28d936fda47);
 const RUN_KEY: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Run");
 
@@ -77,7 +77,7 @@ pub fn alert(text: &str) {
 
 pub fn confirm_pairing(name: &str, code: &str) -> bool {
     let text = format!(
-        "“{name}” wants to control this PC.\n\nPair it only if the tablet shows this code:\n\n{code}"
+        "“{name}” wants to control this PC.\n\nPair it only if the device shows this code:\n\n{code}"
     );
     unsafe {
         MessageBoxW(
@@ -93,7 +93,7 @@ pub fn answer_pairing(accept: bool) -> Result<(), String> {
     let button = if accept { IDOK } else { IDCANCEL };
     unsafe {
         let asking = FindWindowW(w!("#32770"), PAIRING)
-            .map_err(|_| "No tablet is waiting to pair".to_owned())?;
+            .map_err(|_| "No device is waiting to pair".to_owned())?;
         PostMessageW(
             Some(asking),
             WM_COMMAND,
@@ -165,7 +165,7 @@ pub fn run(server: Arc<Server>) -> windows::core::Result<()> {
         );
         notify_icon(window, NIM_ADD, "");
         if first_run {
-            crate::log::write("no tablet is paired yet, so pairing is open");
+            crate::log::write("no device is paired yet, so pairing is open");
         }
         let mut message = MSG::default();
         while GetMessageW(&mut message, None, 0, 0).as_bool() {
@@ -222,7 +222,7 @@ fn status() -> String {
         .map(|server| server.hub.connected())
         .unwrap_or_default();
     if connected.is_empty() {
-        "no tablet connected".to_owned()
+        "no device connected".to_owned()
     } else {
         format!("{} connected", connected.join(", "))
     }
@@ -312,7 +312,7 @@ unsafe fn show_menu(window: HWND) {
             }
         }
         add(MF_STRING, WINDOW_ITEM, "Open Slate");
-        add(MF_STRING, PAIR, "Pair a tablet");
+        add(MF_STRING, PAIR, "Pair a device");
         add(MF_STRING, REST, "Rest the device screens");
         if let Ok(forget) = CreatePopupMenu() {
             let devices = server.config.read(|settings| settings.devices.clone());
@@ -363,7 +363,7 @@ fn choose(window: HWND, item: usize) {
         PAIR => {
             server.open_pairing();
             alert_info(
-                "Open Slate on the tablet and choose this PC.\n\nPairing stays open for three minutes.",
+                "Open Slate on the device and choose this PC.\n\nPairing stays open for three minutes.",
             );
         }
         REST => report(server.rest_devices()),

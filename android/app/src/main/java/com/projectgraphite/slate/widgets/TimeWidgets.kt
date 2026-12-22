@@ -134,7 +134,7 @@ private fun ClockStatus(tablet: Power) {
     Line(
         listOfNotNull(
             (state as? LinkState.Connected)?.pc ?: "PC not connected",
-            "tablet ${tablet.level}%",
+            "device ${tablet.level}%",
             batteries?.filter { !it.hidden && !it.away }?.minByOrNull { it.level }?.let { "${it.label ?: it.name} ${it.level}%" },
             plans?.flatMap { it.windows }?.maxOfOrNull { it.used }?.let { "plan ${it.roundToInt()}%" },
         ).joinToString(", "),

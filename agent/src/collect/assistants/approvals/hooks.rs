@@ -5,7 +5,7 @@ use crate::collect::agents;
 use serde_json::{Map, Value, json};
 
 const READS: [&str; 5] = ["Read", "Glob", "Grep", "LS", "TodoWrite"];
-const DENIED: &str = "Denied from the tablet.";
+const DENIED: &str = "Denied from the device.";
 
 fn text<'a>(input: &'a Value, keys: &[&str]) -> &'a str {
     keys.iter()

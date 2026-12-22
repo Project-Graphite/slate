@@ -36,7 +36,7 @@ static TROUBLE: Mutex<String> = Mutex::new(String::new());
 pub static SERVICE: Service = Service {
     id: "webhooks",
     name: "Webhooks",
-    about: "Lets your own scripts send values and messages to the tablet",
+    about: "Lets your own scripts send values and messages to the device",
     group: "Web",
     help: "Off until switched on. Every request needs the token. Examples are below",
     page: "",
@@ -334,7 +334,7 @@ impl Door<'_> {
         }
         self.hub
             .broadcast(format!("{}\n", json!({"t": "page", "page": page})).into());
-        Ok(format!("Asked the tablet to show {page}"))
+        Ok(format!("Asked the device to show {page}"))
     }
 
     fn act(&self, mut body: Value) -> Reply {

@@ -310,7 +310,7 @@ static SERVICE: Service = Service {
     name: "Agent sessions",
     about: "Coding agent sessions read straight from their own files",
     group: "Assistants",
-    help: "Slate reads the sessions of the last few hours, only while a tablet shows them. Chat titles and last words stay on this PC unless you switch them on",
+    help: "Slate reads the sessions of the last few hours, only while a device shows them. Chat titles and last words stay on this PC unless you switch them on",
     page: "",
     many: false,
     fields: &[

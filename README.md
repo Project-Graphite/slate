@@ -26,15 +26,15 @@ You need Windows 10 or 11, an Android 8 or newer phone or tablet on the same net
 
 3. Open Slate on the phone or tablet and choose your PC. Both screens show a six-digit code. If they match, choose OK on the PC.
 
-To add another tablet later, choose **Pair a tablet** from the tray icon first. **Start with Windows** and **Forget** are in the same menu.
+To add another device later, choose **Pair a device** from the tray icon first. **Start with Windows** and **Forget** are in the same menu.
 
 ## The window on the PC
 
-Click the tray icon, or start Slate again from the Start menu, to open its window. It shows the device's screen live, or draws any page at another screen size, and you can move, resize, add and set up widgets there, edit pages and keys, undo, and export or import the whole layout. It works with no device connected too, and the device gets your changes when it connects. It also pairs, renames and forgets tablets, holds every integration under **Mods**, shows what the last actions did, edits your own commands, and sets the weather place and start with Windows.
+Click the tray icon, or start Slate again from the Start menu, to open its window. It shows the device's screen live, or draws any page at another screen size, and you can move, resize, add and set up widgets there, edit pages and keys, undo, and export or import the whole layout. It works with no device connected too, and the device gets your changes when it connects. It also pairs, renames and forgets devices, holds every integration under **Mods**, shows what the last actions did, edits your own commands, and sets the weather place and start with Windows.
 
 **Screen sizes.** The grid follows the window. On a screen too small or the wrong way round for a page, Slate arranges its widgets into fewer or more columns and scrolls when needed. The saved page stays as it is until you edit it at that size, and that arrangement is then kept beside it. A phone starts with its own first layout. The size picker in the window shows and edits these arrangements.
 
-The window is a Microsoft Edge app window on a page that Slate serves to this PC only, and only while the window is open. The tablet sends pictures of its screen only during that time.
+The window is a Microsoft Edge app window on a page that Slate serves to this PC only, and only while the window is open. The device sends pictures of its screen only during that time.
 
 **Where the board lives.** The PC keeps the board of every paired device: pages, widgets, keys, settings, saved layouts, pictures and your own font, in the `boards`, `pictures` and `fonts` folders of the settings folder, with the previous version of each board beside it. A device sends its board the first time it connects, shows the PC's board from then on, and takes the PC's version when both changed. While the PC is away the device shows the last board it got and does not change it: turning pages, timers, notes, counters and unlocking with the PIN still work. A newly paired device can start from the layout of another, under **Copy the layout of** in the window. The PC and the app must be the same version.
 
@@ -60,7 +60,7 @@ Settings on a device also has **Mods**, to see each state and switch one on or o
 | Reading, Graph, Disks, Processes | CPU, GPU, VRAM, memory, network and disk activity, CPU temperature and power, fan speed, every graphics card, longer graphs, per-core load, disk health, and ending, prioritising or restarting a process |
 | Startup apps, This PC | Turn your startup apps on or off, see uptime, the last start and a waiting restart |
 | Agenda, Month | Events and tasks from Strata and calendar links, read by the PC, in one list. Add, change, move and delete Strata events and tasks, invite guests, and get a reminder before an event |
-| Trackpad, Typing | The tablet as the PC's touchpad and keyboard |
+| Trackpad, Typing | The device as the PC's touchpad and keyboard |
 | Power | Sleep, restart, shut down or sign out, now or later |
 | Open windows | Every window with its app and screen: bring to front, minimise, maximise, close, snap, move to another screen and keep on top |
 | Docker | Containers by compose project with health, CPU, memory and ports: start, stop, restart, pause, last log lines. Never deletes |
@@ -74,17 +74,17 @@ Settings on a device also has **Mods**, to see each state and switch one on or o
 | Monitors | Brightness, contrast, input and power of each screen that answers DDC/CI |
 | Network | Connection, ping history and loss, your own targets, and waking devices by MAC address |
 | Microphone and camera | Which app is listening or watching, mute, and bring it to front |
-| Clipboard | The PC's copied text or picture, copy from the tablet, and saved snippets. What password managers copy is never shown |
+| Clipboard | The PC's copied text or picture, copy from the device, and saved snippets. What password managers copy is never shown |
 | Games | Installed games from Steam, Xbox and the Microsoft Store, Epic, GOG, Ubisoft Connect, EA, Battle.net and Riot, and everything else in the NVIDIA app's library, last played first, with covers, search, launch, and what is running |
 | Voice typing | Starts and stops Windows voice typing in the window in front, with undo and Enter. The PC's own microphone does the listening |
-| Home voice | Speak or type to Home Assistant Assist. The pipeline in Home Assistant turns speech into text and speaks the answer, so nothing is recognised on the tablet |
+| Home voice | Speak or type to Home Assistant Assist. The pipeline in Home Assistant turns speech into text and speaks the answer, so nothing is recognised on the device |
 | App keys | Keys and a dial that follow the app in front on the PC, with ready-made sets for common programs that you can change |
 | PC notifications | What your Windows apps tell you, with dismiss, open, hide an app and one-tap login codes. Off until you turn it on in the window on the PC |
 | Weather | Current weather, sunrise, sunset and rain, with hours, days, air quality and saved places behind it |
 | Plex, Jellyfin | What plays where, with position, controls, volume, audio and subtitle tracks and the queue, and continue watching, new items and the libraries to start on a chosen player |
 | Photo frame | Pictures from folders on the PC or an Immich album, shrunk on the PC before they are sent |
 | Camera | An IP camera over RTSP, MJPEG or snapshots, with ONVIF pan, tilt and zoom, or a PC screen or window you allow |
-| Listen, Tablet microphone | The PC's sound on the tablet, and the tablet as the PC's microphone through a virtual audio cable. Both also as keys, and the microphone can start muted |
+| Listen, Device microphone | The PC's sound on the device, and the device as the PC's microphone through a virtual audio cable. Both also as keys, and the microphone can start muted |
 | Clock, World clock | World clock compares hours across cities |
 | Timer, Note, Prayer times, Water, Counter, Habits, Focus history | Kept and run on the PC, the same on every device. See **Time and notes** |
 
@@ -119,17 +119,17 @@ Spotify control beyond play, pause and skip goes through Stagehand on the same P
 
 Without Stagehand, set up Spotify in the PC window, under Mods with the client ID of your own app from the Spotify developer dashboard. Slate then uses the Spotify Web API for volume, like, playlists, queue and search, signs in with PKCE and keeps the token in Windows Credential Manager. Spotify allows some of these only with Premium.
 
-Lyrics come from [LRCLIB](https://lrclib.net). The PC asks only while a tablet shows lyrics, sends the song's title, artist, album and length, and names itself `Slate`, nothing else.
+Lyrics come from [LRCLIB](https://lrclib.net). The PC asks only while a device shows lyrics, sends the song's title, artist, album and length, and names itself `Slate`, nothing else.
 
 ### Calendars
 
-The PC is the only source. The tablet shows what the PC reads and asks the PC to change it; it uses none of its own calendars and asks for no calendar permission.
+The PC is the only source. The device shows what the PC reads and asks the PC to change it; it uses none of its own calendars and asks for no calendar permission.
 
 - **Strata** is added in the window on the PC, under Mods, Calendar. Make an access token in Strata under Settings, Developer, with `items:read` to show calendars and tasks and `items:write` to change them. Windows Credential Manager keeps the token. An address is needed only for your own Strata server.
 - **Google Calendar** is connected inside Strata. New events are copied to the Google calendar chosen there, which **Calendars and reminders** can change.
 - **Any other calendar** (Google, Outlook, iCloud and others) comes from its private ICS link, added under Mods, Calendar. These are read only, as are the calendars Strata follows.
 
-**Calendars and reminders** in the month sheet, or **This PC** in the window, chooses the calendars that show and their colours, how long before an event to be reminded and whether it makes a sound. These are kept on the PC. The PC reminds once, on Windows and on every connected tablet.
+**Calendars and reminders** in the month sheet, or **This PC** in the window, chooses the calendars that show and their colours, how long before an event to be reminded and whether it makes a sound. These are kept on the PC. The PC reminds once, on Windows and on every connected device.
 
 Strata has no way to answer an invitation, to change one time of a repeating event, or to move an event to another calendar.
 
@@ -145,13 +145,13 @@ When [Stagehand](https://github.com/Project-Graphite/stagehand) runs on the PC, 
 
 Slate finds [Lattice](https://github.com/Project-Graphite/lattice) and [Beacon](https://github.com/Project-Graphite/beacon) by themselves when they run on the PC. Lattice brings the sessions, tokens and limits, Beacon the live states and approvals. Each works without the other.
 
-Approvals and prompts work for Claude Code sessions, because that is what Beacon can answer. Codex and Antigravity sessions can be followed, snoozed, dismissed, opened, continued and started. Antigravity limits come from its `agy` command, which Slate runs at most every 15 minutes while a tablet shows them.
+Approvals and prompts work for Claude Code sessions, because that is what Beacon can answer. Codex and Antigravity sessions can be followed, snoozed, dismissed, opened, continued and started. Antigravity limits come from its `agy` command, which Slate runs at most every 15 minutes while a device shows them.
 
 Keys can approve the next request (held), show how many agents wait, snooze them, clear finished ones and start a session.
 
 ### Your own commands
 
-A tablet can only start commands that you list on the PC. Add them under **Commands** in the window on the PC, where you can also test them. They are kept in `config.json` in the settings folder:
+A device can only start commands that you list on the PC. Add them under **Commands** in the window on the PC, where you can also test them. They are kept in `config.json` in the settings folder:
 
 ```json
 "commands": {
@@ -169,7 +169,7 @@ Slate talks to the Discord app on the PC, with an application of your own. Make 
 2. Under **OAuth2**, add the redirect `http://127.0.0.1` and save.
 3. Copy the client ID, a space and the client secret, then choose **Connect Discord** from the tray icon.
 
-Discord asks once. Press **Authorize**. Reading the chat of a channel needs a sign-in made after Slate could ask for it: disconnect and connect again if the tablet says so. Slate cannot send messages, because Discord gives apps no way to. Windows Credential Manager keeps the application and the sign-in, and the tablet never sees them. If you refuse, Slate does not ask again until you disconnect and connect anew.
+Discord asks once. Press **Authorize**. Reading the chat of a channel needs a sign-in made after Slate could ask for it: disconnect and connect again if the device says so. Slate cannot send messages, because Discord gives apps no way to. Windows Credential Manager keeps the application and the sign-in, and the device never sees them. If you refuse, Slate does not ask again until you disconnect and connect anew.
 
 **Push to talk** opens your mic for as long as the button or key is held and then puts your mute and input mode back. Keys can also join a channel or play a soundboard sound.
 
@@ -186,40 +186,40 @@ Without the NVIDIA app, Record, Save clip and Screenshot use the Windows Game Ba
 ## Hands-on tools
 
 - **Trackpad.** Move, tap to click, tap with two fingers for right click, scroll with two, pinch to zoom, and press and hold to drag. Three fingers swipe to task view and between desktops. Its options set speed, scroll direction and tap to click. The page does not turn while you touch it.
-- **Typing.** What you type on the tablet goes to the PC's front window, with arrows, latching modifiers, media keys and a number pad.
+- **Typing.** What you type on the device goes to the PC's front window, with arrows, latching modifiers, media keys and a number pad.
 - **Keys** can also type a saved text, run several steps with waits between them, alternate between two actions, hold a key down for as long as your finger stays, or open a folder of more keys. A run of steps stops at the first one that fails and says which.
 - **Power.** A delayed sleep, restart, shut down or sign out shows a countdown on every page, with a way to cancel it. A planned restart or shutdown does not force apps to close.
 - **Time and notes.** Pomodoro, stopwatch, countdowns to a date, alarms, several timers that can run a PC action when they end, meeting timers, notes and checklists, habits, water, counters and prayer times. All of it lives on the PC, which also rings: it shows a notification and plays a sound, and every connected device shows the same ring with Stop, Snooze and Start again. The device sets no Android alarms and rings only while Slate is open and connected. An alarm can wake a sleeping PC if Windows allows wake timers. While the PC is away, widgets show the last known state. **Time and notes** in the window on the PC changes everything with no device connected, and can keep notes and habits in Strata too.
 - **Pages that follow the PC.** In Settings, show a chosen page while an app or any full-screen game is in front, and go back afterwards.
 
-The PC releases held keys and mouse buttons when the tablet disconnects or stops answering.
+The PC releases held keys and mouse buttons when the device disconnects or stops answering.
 
-## PC and tablet
+## PC and device
 
 Each of these is off until you turn it on.
 
-- **PC notifications** are switched on in the window on the PC, under **Mods**, where you can also hide apps or show titles only. Dismissing on the tablet dismisses on the PC.
-- **The tablet's notifications on the PC.** In the tablet's settings, under **PC and tablet**. Android asks you to allow Slate to read them, you choose the apps, and login codes can go to the PC's clipboard.
+- **PC notifications** are switched on in the window on the PC, under **Mods**, where you can also hide apps or show titles only. Dismissing on the device dismisses on the PC.
+- **The device's notifications on the PC.** In the device's settings, under **PC and device**. Android asks you to allow Slate to read them, you choose the apps, and login codes can go to the PC's clipboard.
 - **Clipboard.** Send either way by button, or by itself when switched on. What an app marks as private is not sent.
-- **Following the PC.** The tablet can turn its screen off or dim when the PC locks, sleeps or is idle, come back with it, and wake a sleeping PC over the network.
-- **USB cable.** Switch on **USB cable** in the window on the PC, under **Mods**. With `adb` installed and USB debugging on, Slate forwards the connection over the cable, falls back to Wi-Fi by itself, and can install `Slate.apk` from the folder of `Slate.exe` on the chosen tablet.
-- **Charging.** For a tablet that is always plugged in, Slate reminds you to unplug and plug it in at the levels you choose, or switches a smart charger through two web addresses or commands set on the PC.
-- **What a tablet may do.** Under **Tablets**, each one may do everything, control only media and sound, or only look.
+- **Following the PC.** The device can turn its screen off or dim when the PC locks, sleeps or is idle, come back with it, and wake a sleeping PC over the network.
+- **USB cable.** Switch on **USB cable** in the window on the PC, under **Mods**. With `adb` installed and USB debugging on, Slate forwards the connection over the cable, falls back to Wi-Fi by itself, and can install `Slate.apk` from the folder of `Slate.exe` on the chosen device.
+- **Charging.** For a device that is always plugged in, Slate reminds you to unplug and plug it in at the levels you choose, or switches a smart charger through two web addresses or commands set on the PC.
+- **What a device may do.** Under **Devices**, each one may do everything, control only media and sound, or only look.
 - **Updates.** When switched on, Slate looks at its releases once a day, and installs one only when you choose to, after checking the file's SHA-256.
 
 ## Results
 
-The PC checks that an action really happened before it says so. The tablet then shows the result, such as “Recording saved” or the reason it failed, and Settings keeps the list under **What was done**. Choose there whether results show on the tablet, as a Windows notification, on both, or only when something goes wrong.
+The PC checks that an action really happened before it says so. The device then shows the result, such as “Recording saved” or the reason it failed, and Settings keeps the list under **What was done**. Choose there whether results show on the device, as a Windows notification, on both, or only when something goes wrong.
 
-## Lock the tablet
+## Lock the device
 
-**Settings, Lock to Slate** keeps the tablet in Slate: Home opens Slate, and Recents and notifications stop working. A PIN is optional and is the only way to unlock it when set. Unlocking while the PC is away lasts until the PC connects again.
+**Settings, Lock to Slate** keeps the device in Slate: Home opens Slate, and Recents and notifications stop working. A PIN is optional and is the only way to unlock it when set. Unlocking while the PC is away lasts until the PC connects again.
 
 Android asks twice the first time: to make Slate the Home app, and to pin it. Accept both. Unlocking brings your usual Home back.
 
-By itself this is Android's app pinning. Holding Back and Recents together unpins Slate for a moment, and it then asks to pin again. Android's own **Ask for PIN before unpinning**, under **Security, Pin app**, makes that gesture lock the tablet. To close that way out completely, let Slate manage the tablet's user profile once:
+By itself this is Android's app pinning. Holding Back and Recents together unpins Slate for a moment, and it then asks to pin again. Android's own **Ask for PIN before unpinning**, under **Security, Pin app**, makes that gesture lock the device. To close that way out completely, let Slate manage the device's user profile once:
 
-1. On the tablet, remove every account under **Settings, Accounts and backup**. Android allows the next step only on a profile without accounts.
+1. On the device, remove every account under **Settings, Accounts and backup**. Android allows the next step only on a profile without accounts.
 2. On the PC, with USB debugging on:
 
    ```powershell
@@ -232,25 +232,25 @@ It covers the profile Slate runs in. **Settings, Lock to Slate** also has the bu
 
 ## Battery and speed
 
-The PC only reads what a tablet is showing. With no tablet connected, nothing is read at all. The tablet connects only while Slate is open, or follows the PC or passes notifications on while you have switched that on, keeps to the visible page, and on battery asks less often and turns the live meters off.
+The PC only reads what a device is showing. With no device connected, nothing is read at all. The device connects only while Slate is open, or follows the PC or passes notifications on while you have switched that on, keeps to the visible page, and on battery asks less often and turns the live meters off.
 
-When nobody touches the tablet it switches to an always-on display: a large clock with the date, the weather, the next event, what is playing, a running timer, agents that wait for you and low batteries. It redraws about once a minute, moves a little to spare the screen, and comes sooner when the PC is locked. The moon button shows it right away, and a touch brings the page back. Settings has its delay and brightness, or the dimmed page instead.
+When nobody touches the device it switches to an always-on display: a large clock with the date, the weather, the next event, what is playing, a running timer, agents that wait for you and low batteries. It redraws about once a minute, moves a little to spare the screen, and comes sooner when the PC is locked. The moon button shows it right away, and a touch brings the page back. Settings has its delay and brightness, or the dimmed page instead.
 
 The time zone, 12 or 24 hour clock, first day of the week, country and units follow the PC unless you choose otherwise in the settings.
 
 When an action fails, `slate.log` in the settings folder keeps the reason too.
 
-## Sound and pictures on the tablet
+## Sound and pictures on the device
 
-Listening and the tablet microphone use a second connection to the PC that pairs and encrypts like the first, and they stop when Slate leaves the screen. The PC sound is heard only after **Let tablets hear this PC** is on under Mods, Tablet sound, in the PC window. Windows has no virtual microphone, so the microphone plays into the output you choose there, usually the input of a virtual audio cable.
+Listening and the device microphone use a second connection to the PC that pairs and encrypts like the first, and they stop when Slate leaves the screen. The PC sound is heard only after **Let devices hear this PC** is on under Mods, Device sound, in the PC window. Windows has no virtual microphone, so the microphone plays into the output you choose there, usually the input of a virtual audio cable.
 
-A camera's address and login stay on the PC, except for an RTSP camera when no ffmpeg is found: then the tablet plays the stream itself and is given the address with the login.
+A camera's address and login stay on the PC, except for an RTSP camera when no ffmpeg is found: then the device plays the stream itself and is given the address with the login.
 
 ## Security
 
-- The connection is TLS 1.3 or 1.2 to a certificate the tablet pins when it pairs. The code on both screens proves nobody is in between.
-- The PC answers only paired tablets on the local network. It keeps a hash of each tablet's token, and seals its own key with Windows data protection. The tablet seals its token with the Android Keystore.
-- Unless you limit it, a paired tablet can move the mouse, type, press keys, open installed apps and web links, and start a coding agent in a folder that Lattice knows. That is as much as someone sitting at the PC can do, so pair only tablets you trust and forget the ones you no longer use.
+- The connection is TLS 1.3 or 1.2 to a certificate the device pins when it pairs. The code on both screens proves nobody is in between.
+- The PC answers only paired devices on the local network. It keeps a hash of each device's token, and seals its own key with Windows data protection. The device seals its token with the Android Keystore.
+- Unless you limit it, a paired device can move the mouse, type, press keys, open installed apps and web links, and start a coding agent in a folder that Lattice knows. That is as much as someone sitting at the PC can do, so pair only devices you trust and forget the ones you no longer use.
 - It can also read the clipboard, close windows, stop containers, and approve and merge pull requests as you.
 - Snippets are kept in `config.json` as plain text. Games without a local cover are looked up by name on the Steam store.
 
@@ -263,7 +263,7 @@ cd android; .\gradlew.bat testDebugUnitTest
 
 `Slate.exe --bind 127.0.0.1` keeps the agent off the network, and an Android emulator still reaches it. `SLATE_HOME` moves its settings folder.
 
-The agent listens on TCP 47830 for JSON lines and on UDP 47831 for tablets looking for it.
+The agent listens on TCP 47830 for JSON lines and on UDP 47831 for devices looking for it.
 
 ## Credits
 

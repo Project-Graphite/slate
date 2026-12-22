@@ -30,28 +30,28 @@ const fn bytes_of(milliseconds: u32, channels: u16) -> usize {
 
 pub static SERVICE: Service = Service {
     id: "tabletsound",
-    name: "Tablet sound",
-    about: "Hear this PC on a tablet, or use a tablet as a microphone",
+    name: "Device sound",
+    about: "Hear this PC on a device, or use a device as a microphone",
     group: "Media",
-    help: "Windows has no virtual microphone of its own. To use a tablet as a microphone, install a virtual audio cable, choose its input here, then choose its output as the microphone in your apps.",
+    help: "Windows has no virtual microphone of its own. To use a device as a microphone, install a virtual audio cable, choose its input here, then choose its output as the microphone in your apps.",
     page: "",
     many: false,
     fields: &[
         Field {
             key: "listen",
-            title: "Let tablets hear this PC",
+            title: "Let devices hear this PC",
             ask: Ask::Switch,
             needed: false,
         },
         Field {
             key: "from",
-            title: "Sound a tablet hears",
+            title: "Sound a device hears",
             ask: Ask::Pick(sources),
             needed: false,
         },
         Field {
             key: "into",
-            title: "Play a tablet microphone into",
+            title: "Play a device microphone into",
             ask: Ask::Pick(targets),
             needed: false,
         },
@@ -94,9 +94,9 @@ fn check(account: &Account) -> Result<String, String> {
         None => return Err("The device for the microphone is not connected".to_owned()),
     };
     let listening = if account.on("listen") {
-        "Tablets may hear this PC"
+        "Devices may hear this PC"
     } else {
-        "Tablets may not hear this PC"
+        "Devices may not hear this PC"
     };
     Ok(format!("{listening} and {microphone}"))
 }
@@ -243,7 +243,7 @@ fn listen(config: &Config, hello: &Value, pipe: &mut dyn Pipe) {
     if !may_listen(config) {
         answer(
             pipe,
-            Err("Turn on Let tablets hear this PC in Slate's PC window, under Mods"),
+            Err("Turn on Let devices hear this PC in Slate's PC window, under Mods"),
         );
         return;
     }
@@ -371,7 +371,7 @@ impl Speaker {
 impl Drop for Speaker {
     fn drop(&mut self) {
         if let Err(error) = unsafe { self.client.Stop() } {
-            crate::log::write(&format!("tablet microphone: {}", error.message()));
+            crate::log::write(&format!("device microphone: {}", error.message()));
         }
     }
 }
@@ -386,13 +386,13 @@ fn microphone(config: &Config, busy: &AtomicBool, hello: &Value, pipe: &mut dyn 
         return;
     }
     if busy.swap(true, Ordering::Relaxed) {
-        answer(pipe, Err("Another tablet is already the microphone"));
+        answer(pipe, Err("Another device is already the microphone"));
         return;
     }
     audio::prepare();
     match Speaker::open(&into) {
         Ok(speaker) => {
-            if answer(pipe, Ok("This tablet is the microphone"))
+            if answer(pipe, Ok("This device is the microphone"))
                 && let Err(error) = play_voice(
                     config,
                     &into,
@@ -401,7 +401,7 @@ fn microphone(config: &Config, busy: &AtomicBool, hello: &Value, pipe: &mut dyn 
                     pipe,
                 )
             {
-                crate::log::write(&format!("tablet microphone: {}", error.message()));
+                crate::log::write(&format!("device microphone: {}", error.message()));
             }
         }
         Err(_) => {

@@ -34,7 +34,7 @@ macro_rules! service {
         Service {
             id: $id,
             name: $name,
-            about: "Loaded models, and loading or unloading them from the tablet",
+            about: "Loaded models, and loading or unloading them from the device",
             group: "Assistants",
             help: "",
             page: "",

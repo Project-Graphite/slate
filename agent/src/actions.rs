@@ -447,9 +447,9 @@ pub fn permit(access: Access, message: &Value) -> Result<(), String> {
             Ok(())
         }
         Access::Media => {
-            Err("This tablet may only control media and sound. Change that on the PC".to_owned())
+            Err("This device may only control media and sound. Change that on the PC".to_owned())
         }
-        Access::Look => Err("This tablet may only look. Change that on the PC".to_owned()),
+        Access::Look => Err("This device may only look. Change that on the PC".to_owned()),
     }
 }
 

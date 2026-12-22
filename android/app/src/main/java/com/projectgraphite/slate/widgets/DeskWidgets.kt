@@ -8,10 +8,10 @@ import com.projectgraphite.slate.board.Preferences
 import com.projectgraphite.slate.board.Tile
 
 val deskKeys = listOf(
-    Ready("Tablet", "Add a glass of water", "check", KeyAction.Tool("water.add")),
-    Ready("Tablet", "Focus history", "clock", KeyAction.Tool("focus")),
-    Ready("Tablet", "Apps on this tablet", "phone", KeyAction.Tool("apps")),
-    Ready("Tablet", "Computers", "monitor", KeyAction.Tool("computers")),
+    Ready("Device", "Add a glass of water", "check", KeyAction.Tool("water.add")),
+    Ready("Device", "Focus history", "clock", KeyAction.Tool("focus")),
+    Ready("Device", "Apps on this device", "phone", KeyAction.Tool("apps")),
+    Ready("Device", "Computers", "monitor", KeyAction.Tool("computers")),
 )
 
 @Composable

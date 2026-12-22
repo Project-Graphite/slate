@@ -287,7 +287,7 @@ class MoonSheet(private val tile: String) : Sheet("Moon") {
 
 private fun longDay(at: Instant, zone: ZoneId) = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).format(at.atZone(zone))
 
-class AppsSheet(private val tile: String?, private val colour: Boolean) : Sheet("Apps on this tablet") {
+class AppsSheet(private val tile: String?, private val colour: Boolean) : Sheet("Apps on this device") {
     @Composable
     override fun ColumnScope.Content() {
         val slate = LocalSlate.current
@@ -296,7 +296,7 @@ class AppsSheet(private val tile: String?, private val colour: Boolean) : Sheet(
         val apps by produceState(emptyList()) { value = withContext(Dispatchers.IO) { context.installedApps() } }
         val favourites = tile?.let(board::tileOf)?.favourites().orEmpty()
         var query by remember { mutableStateOf("") }
-        if (board.preferences.kiosk) Text("This tablet is locked to Slate. Other apps open after you turn off Lock to Slate in Settings.", color = LocalPalette.current.muted)
+        if (board.preferences.kiosk) Text("This device is locked to Slate. Other apps open after you turn off Lock to Slate in Settings.", color = LocalPalette.current.muted)
         TextBox(query, "Search apps") { query = it }
         if (tile != null && favourites.isEmpty()) Line("Star apps to show only those on the widget", style = Type.small, color = LocalPalette.current.muted)
         apps.filter { it.name.contains(query.trim(), ignoreCase = true) }.sortedBy { it.id !in favourites }.forEach { app ->

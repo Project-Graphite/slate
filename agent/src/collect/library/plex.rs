@@ -22,7 +22,7 @@ static SIGNING_IN: AtomicBool = AtomicBool::new(false);
 pub static SERVICE: Service = Service {
     id: "plex",
     name: "Plex",
-    about: "Play, browse and control your Plex players from the tablet",
+    about: "Play, browse and control your Plex players from the device",
     group: "Media",
     help: "Save, then sign in on the page that opens and press Check. Leave the address empty to use the server of your account. A token can be typed instead of signing in.",
     page: "",

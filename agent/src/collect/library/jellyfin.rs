@@ -17,7 +17,7 @@ const LARGEST_PICTURE: u64 = 3 * 1024 * 1024;
 pub static SERVICE: Service = Service {
     id: "jellyfin",
     name: "Jellyfin",
-    about: "Play, browse and control your Jellyfin players from the tablet",
+    about: "Play, browse and control your Jellyfin players from the device",
     group: "Media",
     help: "In Jellyfin, open Dashboard, then API keys, and add one. The user decides whose continue watching and libraries are shown.",
     page: "",

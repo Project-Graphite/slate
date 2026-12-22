@@ -52,7 +52,7 @@ export function scriptsPanel(draw) {
     const token = shown.token ?? "";
     const pushed = Object.entries(shown.pushed ?? {});
     return [
-      h("p", { class: "hint" }, "Your scripts can send values and messages to the tablet. The port and the actions a script may run are set below, under Webhooks."),
+      h("p", { class: "hint" }, "Your scripts can send values and messages to the device. The port and the actions a script may run are set below, under Webhooks."),
       shown.trouble ? h("div", { class: "notice" }, shown.trouble) : null,
       group(
         "Webhooks",
@@ -86,7 +86,7 @@ export function scriptsPanel(draw) {
           ]
         : null,
       group(
-        "Values on the tablet",
+        "Values on the device",
         pushed.length
           ? pushed.map(([key, entry]) =>
               row(key, `${entry.value ?? ""} ${entry.unit ?? ""}`.trim(), button(`remove ${key}`, "Remove", async () => {

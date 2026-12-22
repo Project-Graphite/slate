@@ -18,10 +18,10 @@ const SILENT: Duration = Duration::from_secs(900);
 
 pub static CHARGER: Service = Service {
     id: "charger",
-    name: "Tablet charger",
-    about: "Switches a smart plug so a tablet that stays plugged in keeps its battery healthy",
-    group: "Tablet and PC",
-    help: "Give the web address that turns the plug on and the one that turns it off, or the names of two commands. Then turn on battery care on the tablet and choose the two levels there.",
+    name: "Device charger",
+    about: "Switches a smart plug so a device that stays plugged in keeps its battery healthy",
+    group: "Device and PC",
+    help: "Give the web address that turns the plug on and the one that turns it off, or the names of two commands. Then turn on battery care on the device and choose the two levels there.",
     page: "",
     many: false,
     fields: &[
@@ -123,7 +123,7 @@ fn report(message: &Value) -> Result<Report, String> {
         message[key]
             .as_u64()
             .filter(|level| *level <= 100)
-            .ok_or_else(|| format!("The tablet sent no {key} level"))
+            .ok_or_else(|| format!("The device sent no {key} level"))
     };
     let report = Report {
         level: level("level")?,
@@ -195,9 +195,9 @@ fn battery(
         thread::spawn(move || guard(config, charger));
     }
     let did = if on {
-        "Turned the tablet's charger on"
+        "Turned the device's charger on"
     } else {
-        "Turned the tablet's charger off"
+        "Turned the device's charger off"
     };
     Ok(json!({"plug": true, "did": did}))
 }
@@ -247,7 +247,7 @@ pub fn register(registry: &mut Registry) {
         match message["act"].as_str().unwrap_or_default() {
             "tablet.battery" => battery(&config, &charger, message),
             "tablet.notice" => notice(message),
-            other => Err(format!("unknown tablet action {other}")),
+            other => Err(format!("unknown device action {other}")),
         }
     });
 }

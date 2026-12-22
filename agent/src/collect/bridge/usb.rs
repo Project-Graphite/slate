@@ -231,16 +231,16 @@ fn ignore(usb: &mut Usb, serial: &str, on: bool) {
 
 fn ready(adb: &Adb, serial: &str) -> Result<(), String> {
     if serial.is_empty() {
-        return Err("Choose which tablet first".to_owned());
+        return Err("Choose which device first".to_owned());
     }
     let found = listed(&adb(&["devices", "-l"])?)
         .into_iter()
         .find(|tablet| tablet.serial == serial)
-        .ok_or("The chosen tablet is not connected")?;
+        .ok_or("The chosen device is not connected")?;
     match found.state.as_str() {
         "device" => Ok(()),
         "unauthorized" => Err("Allow USB debugging on the tablet".to_owned()),
-        state => Err(format!("The tablet is {state}")),
+        state => Err(format!("The device is {state}")),
     }
 }
 
@@ -283,7 +283,7 @@ fn install(adb: &Adb, serial: &str, package: &Path) -> Result<(), String> {
     let said = adb(&["-s", serial, "install", "-r", package])?;
     said.contains("Success")
         .then_some(())
-        .ok_or_else(|| "The tablet did not install Slate".to_owned())
+        .ok_or_else(|| "The device did not install Slate".to_owned())
 }
 
 fn open(adb: &Adb, serial: &str) -> Result<(), String> {
@@ -458,7 +458,7 @@ pub fn window(config: &Config, body: &Value) -> Result<String, String> {
                 &config.read(|settings| settings.usb.serial.clone()),
                 &program.with_file_name(PACKAGE),
             )?;
-            Ok("Slate is installed on the tablet".to_owned())
+            Ok("Slate is installed on the device".to_owned())
         }
         other => Err(format!("unknown USB request {other}")),
     }

@@ -332,7 +332,7 @@ fun CameraView(camera: String, colour: Boolean, every: Long, modifier: Modifier)
             { context ->
                 VideoView(context).apply {
                     setOnErrorListener { _, _, _ ->
-                        trouble = "This tablet cannot play that camera. Set the path to ffmpeg on the PC"
+                        trouble = "This device cannot play that camera. Set the path to ffmpeg on the PC"
                         true
                     }
                     setOnPreparedListener { it.setVolume(0f, 0f) }

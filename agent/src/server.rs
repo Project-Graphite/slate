@@ -108,7 +108,7 @@ impl Server {
     pub fn forget(&self, id: &str) -> Result<(), String> {
         self.config
             .update(|settings| settings.devices.retain(|known| known.id != id))
-            .map_err(|error| format!("The tablet was not forgotten: {error}"))?;
+            .map_err(|error| format!("The device was not forgotten: {error}"))?;
         self.hub.drop_device(id);
         self.window.tablets_changed();
         tray::refresh();

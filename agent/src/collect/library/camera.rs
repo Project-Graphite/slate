@@ -40,9 +40,9 @@ const WHOLE_WINDOW: PRINT_WINDOW_FLAGS = PRINT_WINDOW_FLAGS(2);
 pub static SERVICE: Service = Service {
     id: "camera",
     name: "Camera",
-    about: "IP cameras, or a screen or window of this PC, on the tablet",
+    about: "IP cameras, or a screen or window of this PC, on the device",
     group: "Home",
-    help: "For a camera, give its rtsp:// address, or the http:// address of its moving or still picture. With ffmpeg on this PC the PC reads RTSP, without it the tablet connects to the camera itself.",
+    help: "For a camera, give its rtsp:// address, or the http:// address of its moving or still picture. With ffmpeg on this PC the PC reads RTSP, without it the device connects to the camera itself.",
     page: "",
     many: true,
     fields: &[
@@ -96,7 +96,7 @@ pub static SERVICE: Service = Service {
         },
         Field {
             key: "allow",
-            title: "Let paired tablets see this screen or window",
+            title: "Let paired devices see this screen or window",
             ask: Ask::Switch,
             needed: false,
         },
@@ -142,7 +142,7 @@ fn view(account: &Account) -> Result<View, String> {
         account
             .on("allow")
             .then_some(())
-            .ok_or("Turn on “Let paired tablets see this screen or window” in Slate on the PC")
+            .ok_or("Turn on “Let paired devices see this screen or window” in Slate on the PC")
     };
     let which = account.text("which");
     match account.text("kind") {
@@ -236,7 +236,7 @@ fn check(account: &Account) -> Result<String, String> {
             Ok(if ffmpeg(account).is_some() {
                 "The camera answers. This PC reads it with ffmpeg"
             } else {
-                "The camera answers. The tablet connects to it itself"
+                "The camera answers. The device connects to it itself"
             }
             .to_owned())
         }

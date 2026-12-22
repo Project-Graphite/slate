@@ -170,14 +170,14 @@ class TabletSound(private val scope: CoroutineScope, private val link: Link, pri
         val smallest = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         val recorder = AudioRecord(MediaRecorder.AudioSource.MIC, RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(smallest, VOICE_SAMPLES * 8))
         try {
-            if (recorder.state != AudioRecord.STATE_INITIALIZED) throw ActionFailed("The tablet microphone could not be opened")
+            if (recorder.state != AudioRecord.STATE_INITIALIZED) throw ActionFailed("The device microphone could not be opened")
             recorder.startRecording()
             val samples = ShortArray(VOICE_SAMPLES)
             val bytes = ByteBuffer.allocate(VOICE_SAMPLES * 2).order(ByteOrder.LITTLE_ENDIAN)
             while (true) {
                 ensureActive()
                 val count = recorder.read(samples, 0, samples.size)
-                if (count < 0) throw ActionFailed("The tablet microphone stopped")
+                if (count < 0) throw ActionFailed("The device microphone stopped")
                 peak.value = shape(samples, count, gain, silenced.value)
                 bytes.clear()
                 bytes.asShortBuffer().put(samples, 0, count)

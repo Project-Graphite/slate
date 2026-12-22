@@ -73,7 +73,7 @@ fun NoticeRow(notice: PcNotice, body: Boolean, lines: Int, onClick: (() -> Unit)
             notice.code?.let { code ->
                 TextButton("Copy $code", icon = "copy") {
                     slate.bridge.copyHere(code, private = true)
-                    slate.notify("Copied the code to this tablet", true)
+                    slate.notify("Copied the code to this device", true)
                 }
             }
         }

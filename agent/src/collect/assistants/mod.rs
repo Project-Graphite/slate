@@ -12,7 +12,7 @@ static MODS: [Mod; 3] = [
         WORK,
         "approvals",
         "Agent approvals",
-        "Answer coding agents from the tablet, without Beacon",
+        "Answer coding agents from the device, without Beacon",
         icons::BELL,
         &["approvals"],
         &["approvals"],

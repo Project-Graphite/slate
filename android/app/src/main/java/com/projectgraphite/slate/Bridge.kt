@@ -153,7 +153,7 @@ class Bridge(private val context: Context, private val slate: Slate) {
 
     fun sendClipboard() {
         val text = tabletText()
-        if (text == null) slate.notify("There is no text on this tablet's clipboard", false)
+        if (text == null) slate.notify("There is no text on this device's clipboard", false)
         else if (!fitsSnippet(text)) slate.notify("That is over $SNIPPET_TEXT letters, which is too long", false)
         else slate.act("clip.copy") { put("text", text) }
     }

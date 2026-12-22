@@ -24,7 +24,7 @@ const AGENTS: [(&str, &str, &str); 10] = [
     (
         "codex-ask",
         "Codex questions",
-        "Gives Codex a tool that asks one question on the tablet",
+        "Gives Codex a tool that asks one question on the device",
     ),
     (
         "cursor",
@@ -602,8 +602,8 @@ pub fn act(folder_of_slate: &Path, body: &Value) -> Result<Value, String> {
     save(&settings)?;
     let what = match request {
         "approvals.save" => format!("Saved for {name}"),
-        _ if on => format!("{name} now asks on the tablet. Start a new session"),
-        _ => format!("{name} no longer asks on the tablet"),
+        _ if on => format!("{name} now asks on the device. Start a new session"),
+        _ => format!("{name} no longer asks on the device"),
     };
     Ok(if changed.is_empty() {
         what

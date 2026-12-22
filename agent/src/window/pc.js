@@ -82,7 +82,7 @@ function usbSection(folder, draw) {
           h("button", { type: "submit", "data-key": "adb save" }, "Save"),
         ),
       ],
-      button("usb find", "Look for tablets", async () => {
+      button("usb find", "Look for devices", async () => {
         await pc({ do: "usb.find" });
         draw();
       }),
@@ -112,7 +112,7 @@ function usbSection(folder, draw) {
         h("button", { type: "submit", "data-key": "adb connect" }, "Pair or connect"),
       ),
     ),
-    usb.serial ? row(words("Install Slate on the chosen tablet", "Installs or updates the app that came with this program."), button("usb install", "Install", () => pc({ do: "usb.install" }), "strong")) : null,
+    usb.serial ? row(words("Install Slate on the chosen device", "Installs or updates the app that came with this program."), button("usb install", "Install", () => pc({ do: "usb.install" }), "strong")) : null,
   );
 }
 
@@ -351,7 +351,7 @@ const actionNames = {
   calendar: "Calendars",
   end: "End process",
   place: "Weather place",
-  tablet: "Tablet",
+  tablet: "Device",
 };
 
 const actionName = (act) => {
@@ -388,7 +388,7 @@ const joinArguments = (args) => args.map((arg) => (/\s|^$/.test(arg) ? `"${arg}"
 
 const commandSwitches = [
   ["terminal", "Run in a terminal you can see"],
-  ["output", "Show its output on the tablet"],
+  ["output", "Show its output on the device"],
   ["value", "Show the last number it prints on its key"],
   ["confirm", "Hold the key to run it"],
 ];
@@ -488,10 +488,10 @@ function calendarSection(known, change) {
   return group(
     "Calendar",
     row(
-      words("Remind before an event", "Shown on the PC and on every connected tablet."),
+      words("Remind before an event", "Shown on the PC and on every connected device."),
       h("select", { "data-key": "lead", "aria-label": "Remind before an event", value: String(known.lead), onchange: (event) => change({ act: "calendar.lead", minutes: Number(event.target.value) }) }, leads.map(([value, label]) => h("option", { value: String(value) }, label))),
     ),
-    row(words("Reminder sound", "Played by the tablet."), toggle("reminder sound", "Reminder sound", known.sound, (on) => change({ act: "calendar.sound", on }))),
+    row(words("Reminder sound", "Played by the device."), toggle("reminder sound", "Reminder sound", known.sound, (on) => change({ act: "calendar.sound", on }))),
     known.calendars.map((one) =>
       row(
         words(one.name, one.about),
