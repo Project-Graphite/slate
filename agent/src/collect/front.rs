@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Sender, channel};
 use std::thread;
 use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
+use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
 };
@@ -157,12 +158,27 @@ unsafe extern "system" fn add(window: HWND, found: LPARAM) -> BOOL {
         if IsWindowVisible(window).as_bool()
             && GetWindowTextLengthW(window) > 0
             && GetWindowLongW(window, GWL_EXSTYLE) as u32 & WS_EX_TOOLWINDOW.0 == 0
+            && !cloaked(window)
             && let Some(path) = program_path(window)
         {
             (*(found.0 as *mut Vec<String>)).push(path);
         }
     }
     true.into()
+}
+
+fn cloaked(window: HWND) -> bool {
+    let mut hidden = 0u32;
+    unsafe {
+        DwmGetWindowAttribute(
+            window,
+            DWMWA_CLOAKED,
+            (&raw mut hidden).cast(),
+            size_of::<u32>() as u32,
+        )
+    }
+    .is_ok()
+        && hidden != 0
 }
 
 #[cfg(test)]
