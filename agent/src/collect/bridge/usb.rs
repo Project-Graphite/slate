@@ -422,7 +422,7 @@ pub fn window(config: &Config, body: &Value) -> Result<String, String> {
                 .map(|tablet| json!({"serial": tablet.serial, "model": tablet.model, "state": tablet.state}))
                 .collect::<Vec<_>>();
             let said = if found.is_empty() {
-                "No tablet is connected by USB. Turn on USB debugging on it".to_owned()
+                "No device is connected by USB. Turn on USB debugging on it".to_owned()
             } else {
                 format!("Found {}", found.len())
             };

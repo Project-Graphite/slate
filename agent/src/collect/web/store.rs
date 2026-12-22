@@ -197,7 +197,7 @@ impl Store {
 
     fn reached(&self, said: &str) -> String {
         if self.hub.devices().is_empty() {
-            "Slate keeps it. No tablet is connected".to_owned()
+            "Slate keeps it. No device is connected".to_owned()
         } else {
             said.to_owned()
         }
