@@ -36,16 +36,14 @@ import com.projectgraphite.slate.link.PcStep
 import com.projectgraphite.slate.link.wire
 import com.projectgraphite.slate.tools.Rule
 import com.projectgraphite.slate.tools.Shown
-import com.projectgraphite.slate.tools.change
 import com.projectgraphite.slate.tools.request
 import com.projectgraphite.slate.tools.turn
+import kotlinx.serialization.json.jsonArray
 import com.projectgraphite.slate.widgets.readyFor
 import com.projectgraphite.slate.widgets.run
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonArray
-import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 private const val FRESH = 30_000L
@@ -71,26 +69,14 @@ fun RuleDriver(board: Board, here: String, editing: Boolean, goTo: (String) -> U
     var shown by remember { mutableStateOf<Shown?>(null) }
     var back by remember { mutableStateOf(true) }
     val page by rememberUpdatedState(here)
-    LaunchedEffect(state != null, board.tools.rules) {
-        if (state == null || board.tools.rules.isEmpty()) return@LaunchedEffect
+    LaunchedEffect(state != null, board.tools) {
+        val rules = board.tools?.get("rules")?.jsonArray
+        if (state == null || rules.isNullOrEmpty()) return@LaunchedEffect
         val adopted = slate.perform("rules.adopt") {
-            put("back", board.tools.comeBack)
-            put(
-                "rules",
-                buildJsonArray {
-                    board.tools.rules.forEach { rule ->
-                        add(
-                            buildJsonObject {
-                                put("program", rule.program)
-                                put("title", rule.title)
-                                put("page", rule.page)
-                            },
-                        )
-                    }
-                },
-            )
+            put("back", board.tools?.get("comeBack") ?: JsonPrimitive(true))
+            put("rules", rules)
         }
-        if (adopted) slate.change { it.copy(rules = emptyList()) }
+        if (adopted) slate.store.change { it.copy(tools = it.tools?.let { kept -> JsonObject(kept - "rules" - "comeBack") }?.takeIf { kept -> kept.isNotEmpty() }) }
     }
     LaunchedEffect(state?.holding, editing) {
         val known = state ?: return@LaunchedEffect

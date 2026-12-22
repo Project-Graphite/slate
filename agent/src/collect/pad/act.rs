@@ -66,7 +66,8 @@ fn id(message: &Value) -> Result<String, String> {
         .unwrap_or_else(fresh))
 }
 
-fn slot<T>(list: &mut Vec<T>,
+fn slot<T>(
+    list: &mut Vec<T>,
     found: Option<usize>,
     make: impl FnOnce() -> T,
 ) -> Result<&mut T, String> {
@@ -782,7 +783,15 @@ pub fn adopt(pad: &mut Pad, message: &Value, now: i64, zone: Zone) -> Said {
     if let Some(prayer) = message["prayer"].as_object()
         && !pad.chosen.contains("prayer")
     {
-        self::prayer(pad, &Value::Object(prayer.clone()))?;
+        let mut settings = prayer.clone();
+        if settings
+            .get("place")
+            .and_then(Value::as_str)
+            .is_some_and(|place| prayer::place_of(place).is_none())
+        {
+            settings.remove("place");
+        }
+        self::prayer(pad, &Value::Object(settings))?;
     }
     if let Some(goal) = maybe(message, "focusGoal", 0..=1_440)?
         && pad.chosen.insert("focus".to_owned())

@@ -1,8 +1,6 @@
 package com.projectgraphite.slate.ui
 
-import android.Manifest
 import android.content.Intent
-import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -14,8 +12,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -27,29 +26,24 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
-import com.projectgraphite.slate.board.COUNTER_DAILY
 import com.projectgraphite.slate.board.COUNTER_STEP
 import com.projectgraphite.slate.board.Kind
 import com.projectgraphite.slate.board.MINUTES
 import com.projectgraphite.slate.board.MOON_VIEW
-import com.projectgraphite.slate.board.PRAYER_NOTICE
-import com.projectgraphite.slate.board.PRAYER_PLACE
 import com.projectgraphite.slate.board.STACK_LIMIT
 import com.projectgraphite.slate.board.Tile
-import com.projectgraphite.slate.board.WATER_GLASS
-import com.projectgraphite.slate.board.WATER_GOAL
-import com.projectgraphite.slate.board.WATER_REMIND
 import com.projectgraphite.slate.board.get
+import com.projectgraphite.slate.link.Count
+import com.projectgraphite.slate.widgets.checkHabit
+import com.projectgraphite.slate.widgets.meeting
+import com.projectgraphite.slate.widgets.of
+import kotlinx.serialization.json.put
 import com.projectgraphite.slate.tools.Mood
-import com.projectgraphite.slate.tools.Prayer
 import com.projectgraphite.slate.tools.Stopwatch
-import com.projectgraphite.slate.tools.change
 import com.projectgraphite.slate.tools.moonAt
 import com.projectgraphite.slate.tools.moved
 import com.projectgraphite.slate.tools.span
 import com.projectgraphite.slate.widgets.clockTime
-import com.projectgraphite.slate.tools.prayerPlace
-import com.projectgraphite.slate.tools.prayers
 import com.projectgraphite.slate.widgets.FAVOURITES
 import com.projectgraphite.slate.widgets.MoonDisc
 import com.projectgraphite.slate.widgets.PET_FRAMES
@@ -70,84 +64,100 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
 @Composable
-private fun AskToNotify(wanted: Boolean) {
-    val slate = LocalSlate.current
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (!granted) slate.notify("Reminders cannot show without notifications. Allow them in Android settings", false)
-    }
-    LaunchedEffect(wanted) { if (wanted && Build.VERSION.SDK_INT >= 33) ask.launch(Manifest.permission.POST_NOTIFICATIONS) }
-}
-
-@Composable
 private fun MoreSettings(tile: String, kind: Kind) {
     val sheets = LocalSheets.current
     TextButton("Widget settings", Modifier.fillMaxWidth(), "edit") { sheets.open(TileSheet(tile, kind)) }
 }
 
 class PrayerSheet(private val id: String) : Sheet("Prayer times") {
+    override val topics = listOf("prayers")
+
     @Composable
     override fun ColumnScope.Content() {
         val slate = LocalSlate.current
         val palette = LocalPalette.current
-        val board by slate.store.board.collectAsStateWithLifecycle()
-        val tile = board.tileOf(id) ?: return
-        val zone = ZoneId.systemDefault()
-        val place = tile.prayerPlace()
-        AskToNotify(tile[PRAYER_NOTICE] != "off")
-        if (place == null) Text("No place yet. Type one in the widget's settings, or connect to the PC and choose a place for the weather.", color = palette.muted)
+        PcAway()
+        val prayers = pcData(slate.link.topics.pad.prayers) ?: return Line("Waiting for the PC", color = palette.muted)
+        if (prayers.today.isEmpty()) Text("No place yet. Type one below, or choose a place for the weather in Slate on the PC.", color = palette.muted)
         else {
-            listOf(LocalDate.now() to "Today", LocalDate.now().plusDays(1) to "Tomorrow").forEach { (date, title) ->
-                val day = tile.prayers(date, place, zone)
+            listOf(prayers.today to "Today", prayers.tomorrow to "Tomorrow").forEach { (times, title) ->
                 Heading(title)
-                Prayer.entries.forEach { prayer ->
-                    day.times[prayer]?.let { at ->
-                        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                            Line(prayer.title)
-                            Line(clockTime(at.toInstant().toEpochMilli()), style = Type.strong)
-                        }
+                times.forEach { prayer ->
+                    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                        Line(prayer.name)
+                        Line(clockTime(prayer.at), style = Type.strong)
                     }
                 }
-                if (day.estimated) Line("Estimated, the sun does not go low enough here", style = Type.small, color = palette.muted)
             }
+            if (prayers.estimated) Line("Estimated, the sun does not go low enough here", style = Type.small, color = palette.muted)
             Line(
-                if (tile[PRAYER_PLACE].isNotBlank()) "For the typed place ${place.name}" else "For the PC's weather place ${place.name}",
+                if (prayers.typed.isNotBlank()) "For the typed place ${prayers.place.orEmpty()}" else "For the PC's weather place ${prayers.place.orEmpty()}",
                 style = Type.small,
                 color = palette.muted,
             )
         }
+        val set = { key: String, value: String -> slate.pad("prayer") { put(key, value) } }
+        Heading("Method")
+        Options(METHODS, METHODS.firstOrNull { it.first == prayers.method }, { it?.second.orEmpty() }) { chosen -> chosen?.let { set("method", it.first) } }
+        Heading("Asr")
+        Options(listOf("standard", "hanafi"), prayers.asr, { if (it == "hanafi") "Hanafi" else "Standard" }) { set("asr", it) }
+        Heading("Far north and south")
+        Options(listOf("angle", "midnight"), prayers.high, { if (it == "midnight") "Middle of the night" else "By angle" }) { set("high", it) }
+        Heading("Notice at each time")
+        Options(listOf("off", "quiet", "sound"), prayers.notice, { if (it == "off") "Off" else if (it == "quiet") "Silent" else "With sound" }) { set("notice", it) }
+        Heading("Place, if not the weather place")
+        SavedText(prayers.typed, "30.04, 31.24, Home") { set("place", it) }
         MoreSettings(id, Kind.PRAYER)
     }
 }
 
+private val METHODS = listOf("mwl" to "Muslim World League", "isna" to "ISNA", "egypt" to "Egyptian General Authority", "makkah" to "Umm al-Qura", "diyanet" to "Diyanet", "karachi" to "Karachi")
+
 class WaterSheet(private val id: String) : Sheet("Water") {
+    override val topics = listOf("habits")
+
     @Composable
     override fun ColumnScope.Content() {
         val slate = LocalSlate.current
         val palette = LocalPalette.current
         val units = LocalUnits.current
-        val board by slate.store.board.collectAsStateWithLifecycle()
-        val tile = board.tileOf(id) ?: return
-        val today = LocalDate.now().toEpochDay()
-        val goal = tile[WATER_GOAL].toInt()
-        val glass = tile[WATER_GLASS].toInt()
-        AskToNotify(tile[WATER_REMIND] != "0")
-        Figure(units.volume(board.tools.desk.water[today] ?: 0), Modifier.fillMaxWidth().height(90.dp))
+        PcAway()
+        val habits = habitsKept() ?: return Line("Waiting for the PC", color = palette.muted)
+        val water = habits.water
+        val drink = { amount: Int -> slate.pad("water.drink") { put("amount", amount) } }
+        val set = { key: String, value: Int -> slate.pad("water.set") { put(key, value) } }
+        Figure(units.volume(water.today), Modifier.fillMaxWidth().height(90.dp))
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-            listOf(glass, glass * 2, -glass).forEach { amount ->
-                TextButton(if (amount > 0) "+ ${units.volume(amount)}" else "Take back", Modifier.weight(1f)) {
-                    slate.change { it.copy(desk = it.desk.drink(amount, today, System.currentTimeMillis())) }
-                }
+            listOf(water.glass, water.glass * 2, -water.glass).forEach { amount ->
+                TextButton(if (amount > 0) "+ ${units.volume(amount)}" else "Take back", Modifier.weight(1f)) { drink(amount) }
             }
         }
-        Heading("The last seven days, goal ${units.volume(goal)}")
-        (0L..6L).map { LocalDate.now().minusDays(it) }.forEach { day ->
-            val drunk = board.tools.desk.water[day.toEpochDay()] ?: 0
+        var own by remember { mutableStateOf("") }
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            TextBox(own, "Another amount in ml", Modifier.weight(1f), keyboard = KeyboardType.Number) { own = it.filter(Char::isDigit).take(4) }
+            GlyphButton("plus", "Add this amount", enabled = own.isNotEmpty()) {
+                drink(own.toInt())
+                own = ""
+            }
+        }
+        Heading("The last seven days, goal ${units.volume(water.goal)}")
+        (0L..6L).forEach { back ->
+            val day = habits.day - back
+            val drunk = water.days.of(day)
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                Line(dayLabel(day), Modifier.weight(1f), color = palette.muted)
-                Bar(drunk.toFloat() / goal, Modifier.weight(2f).height(6.dp))
+                Line(dayLabel(LocalDate.ofEpochDay(day)), Modifier.weight(1f), color = palette.muted)
+                Bar(drunk.toFloat() / water.goal, Modifier.weight(2f).height(6.dp))
                 Line(units.volume(drunk), style = Type.small)
             }
         }
+        Heading("Goal each day")
+        Options(listOf(1500, 2000, 2500, 3000, 3500, 4000), water.goal, { units.volume(it) }) { set("goal", it) }
+        Heading("Glass")
+        Options(listOf(150, 200, 250, 330, 500, 750), water.glass, { units.volume(it) }) { set("glass", it) }
+        Heading("Remind me after")
+        Options(listOf(0, 30, 60, 90, 120), water.remind, { if (it == 0) "Never" else "$it min" }) { set("remind", it) }
+        Heading("Reminder sound")
+        Options(listOf(false, true), water.sound, { if (it) "On" else "Off" }) { sound -> slate.pad("water.set") { put("sound", sound) } }
         MoreSettings(id, Kind.WATER)
     }
 }
@@ -155,34 +165,52 @@ class WaterSheet(private val id: String) : Sheet("Water") {
 private fun dayLabel(day: LocalDate) = DateTimeFormatter.ofPattern("EEE d MMM").format(day)
 
 class CounterSheet(private val id: String) : Sheet("Counter") {
+    override val topics = listOf("habits")
+
     @Composable
     override fun ColumnScope.Content() {
         val slate = LocalSlate.current
         val board by slate.store.board.collectAsStateWithLifecycle()
         val tile = board.tileOf(id) ?: return
-        val today = LocalDate.now().toEpochDay()
-        val count = board.tools.desk.count(tile.id, today, tile[COUNTER_DAILY] == "yes")
+        PcAway()
+        val kept = habitsKept()?.counts?.get(id) ?: Count()
         val step = tile[COUNTER_STEP].toInt()
-        val set = { value: Int -> slate.change { it.copy(desk = it.desk.counted(tile.id, value, today)) } }
-        Figure("$count", Modifier.fillMaxWidth().height(110.dp))
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-            TextButton("- $step", Modifier.weight(1f)) { set(count - step) }
-            TextButton("+ $step", Modifier.weight(1f), strong = true) { set(count + step) }
+        val add = { by: Int ->
+            slate.pad("count") {
+                put("id", id)
+                put("by", by)
+            }
         }
-        HoldButton("Hold to set back to zero", Modifier.fillMaxWidth(), "refresh") { set(0) }
+        Figure("${kept.n}", Modifier.fillMaxWidth().height(110.dp))
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+            TextButton("- $step", Modifier.weight(1f)) { add(-step) }
+            TextButton("+ $step", Modifier.weight(1f), strong = true) { add(step) }
+        }
+        HoldButton("Hold to set back to zero", Modifier.fillMaxWidth(), "refresh") { slate.pad("count.reset") { put("id", id) } }
+        Heading("Starts again")
+        Options(listOf(true, false), kept.daily, { if (it) "Every day" else "Only by hand" }) { daily ->
+            slate.pad("count.set") {
+                put("id", id)
+                put("daily", daily)
+            }
+        }
         MoreSettings(id, Kind.COUNTER)
     }
 }
 
 class FocusSheet : Sheet("Focus history") {
+    override val topics = listOf("habits")
+
     @Composable
     override fun ColumnScope.Content() {
         val slate = LocalSlate.current
         val sheets = LocalSheets.current
-        val board by slate.store.board.collectAsStateWithLifecycle()
-        val now = maxOf(rememberTick(60_000), System.currentTimeMillis())
+        PcAway()
+        val focus = habitsKept()?.focus ?: return Line("Waiting for the PC", color = LocalPalette.current.muted)
+        val session = clocks()?.pomodoro
+        val now = rememberPcNow(60_000)
         val today = LocalDate.now()
-        val days = (0L..61L).map(today::minusDays).map { it to focusMinutes(board.tools, it.toEpochDay(), today.toEpochDay(), now) }
+        val days = (0L..61L).map(today::minusDays).map { it to focusMinutes(focus, session, it.toEpochDay(), today.toEpochDay(), now) }
         val most = days.maxOf { it.second }.coerceAtLeast(1)
         Line("${hoursAndMinutes(days.take(7).sumOf { it.second })} in the last seven days", style = Type.strong)
         days.filterIndexed { index, day -> index < 7 || day.second > 0 }.forEach { (day, minutes) ->
@@ -192,7 +220,51 @@ class FocusSheet : Sheet("Focus history") {
                 Line(hoursAndMinutes(minutes), style = Type.small)
             }
         }
+        Heading("Goal each day")
+        Options(listOf(0, 60, 120, 180, 240), focus.goal, { if (it == 0) "None" else hoursAndMinutes(it) }) { goal -> slate.pad("focus") { put("goal", goal) } }
         TextButton("Open the Pomodoro timer", Modifier.fillMaxWidth(), "clock") { sheets.open(TimeSheet(TimeTool.POMODORO)) }
+    }
+}
+
+class HabitsSheet : Sheet("Habits") {
+    override val topics = listOf("habits")
+
+    @Composable
+    override fun ColumnScope.Content() {
+        val slate = LocalSlate.current
+        val palette = LocalPalette.current
+        PcAway()
+        val kept = habitsKept() ?: return Line("Waiting for the PC", color = palette.muted)
+        var added by remember { mutableStateOf("") }
+        kept.habits.forEach { habit ->
+            key(habit.id) {
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+                    GlyphButton("check", "Tick ${habit.name}", active = habit.done) { slate.checkHabit(habit) }
+                    SavedText(habit.name, "Name", Modifier.weight(1f)) { name ->
+                        slate.pad("habit.save") {
+                            put("id", habit.id)
+                            put("name", name)
+                        }
+                    }
+                    Line("${habit.thisWeek}/${habit.perWeek}", style = Type.small, color = palette.muted)
+                    GlyphButton("trash", "Delete ${habit.name}") { slate.pad("habit.remove") { put("id", habit.id) } }
+                }
+                Options((1..7).toList(), habit.perWeek, { "$it" }) { days ->
+                    slate.pad("habit.save") {
+                        put("id", habit.id)
+                        put("perWeek", days)
+                    }
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            TextBox(added, "New habit", Modifier.weight(1f)) { added = it }
+            GlyphButton("plus", "Add the habit", enabled = added.isNotBlank()) {
+                val name = added.trim()
+                slate.pad("habit.save") { put("name", name) }
+                added = ""
+            }
+        }
     }
 }
 
@@ -280,20 +352,22 @@ class MeetingSheet(private val id: String) : Sheet("Meeting timer") {
         val slate = LocalSlate.current
         val board by slate.store.board.collectAsStateWithLifecycle()
         val tile = board.tileOf(id) ?: return
-        val watch = board.tools.desk.meetings[id] ?: Stopwatch()
-        val now = maxOf(rememberTick(1_000), System.currentTimeMillis())
-        val set = { edit: Stopwatch -> slate.change { it.copy(desk = it.desk.copy(meetings = it.desk.meetings + (id to edit))) } }
-        val left = tile.minutes * 60_000L - watch.total(now)
-        AskToNotify(true)
+        PcAway()
+        val watch = clocks()?.meetings?.get(id) ?: Stopwatch(minutes = tile.minutes)
+        val now = rememberPcNow(1_000)
+        val left = watch.minutes * 60_000L - watch.total(now)
         Figure(if (left >= 0) span(left + 999) else "+${span(-left)}", Modifier.fillMaxWidth().height(110.dp), color = if (left >= 0) LocalPalette.current.ink else LocalPalette.current.danger)
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
             TextButton(if (watch.running) "Pause" else "Start", Modifier.weight(1f), if (watch.running) "pause" else "play", strong = true) {
-                set(if (watch.running) watch.stop(System.currentTimeMillis()) else watch.start(System.currentTimeMillis()))
+                slate.meeting("toggle", tile, watch.minutes)
             }
-            TextButton("Reset", Modifier.weight(1f), "refresh", enabled = watch.total(now) > 0) { set(Stopwatch()) }
+            TextButton("Reset", Modifier.weight(1f), "refresh", enabled = watch.total(now) > 0) { slate.pad("meeting.reset") { put("id", id) } }
         }
         Heading("Meeting length")
-        Options(MINUTES.choices.map { it.first.toInt() }, tile.minutes, { "$it min" }) { minutes -> slate.store.changeTile(id) { it.copy(minutes = minutes) } }
+        Options(MINUTES.choices.map { it.first.toInt() }, watch.minutes, { "$it min" }) { minutes ->
+            slate.store.changeTile(id) { it.copy(minutes = minutes) }
+            slate.meeting("set", tile, minutes)
+        }
     }
 }
 

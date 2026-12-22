@@ -64,6 +64,7 @@ import com.projectgraphite.slate.board.shows
 import com.projectgraphite.slate.board.visible
 import com.projectgraphite.slate.link.LinkState
 import com.projectgraphite.slate.tools.StackSignals
+import com.projectgraphite.slate.ui.clocks
 import com.projectgraphite.slate.tools.mattering
 import com.projectgraphite.slate.ui.AppsSheet
 import com.projectgraphite.slate.ui.Card
@@ -113,7 +114,7 @@ private fun stackSignals(tile: Tile): StackSignals {
     return StackSignals(
         waiting = agents?.let { known -> known.requests.isNotEmpty() || known.sessions.any { it.state.startsWith("needs_") } } == true,
         eventSoon = events.any { !it.task && !it.allDay && it.starts < now.plusMinutes(15) && it.ends > now },
-        timing = board.tools.run { timers.any { it.running } || pomodoro.running || stopwatch.running || desk.meetings.values.any { it.running } },
+        timing = clocks()?.timing == true,
         playing = media?.playing == true,
         failing = github?.mine?.any { it.checks == "failing" } == true,
         batteryLow = batteries?.any { !it.hidden && !it.away && it.level <= (it.warn ?: board.preferences.lowBattery) && it.charging != true } == true,

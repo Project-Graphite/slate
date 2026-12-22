@@ -712,6 +712,15 @@ mod tests {
     }
 
     #[test]
+    fn the_stopwatch_adds_its_runs() {
+        let mut watch = Stopwatch::default();
+        watch.toggle(1_000);
+        watch.toggle(3_000);
+        watch.toggle(10_000);
+        assert_eq!(watch.total(10_500), 2_500);
+    }
+
+    #[test]
     fn a_daily_checklist_clears_on_a_new_day() {
         let mut note = Note {
             items: vec![Item {
