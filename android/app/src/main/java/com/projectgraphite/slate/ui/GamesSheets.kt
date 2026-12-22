@@ -75,7 +75,7 @@ class GamesSheet(private val firstOrder: String, private val firstSource: String
             sources.forEach { (id, name) -> Choice(name, id == chosen) { source = id } }
         }
         val shown = remember(known.games, query, order, chosen) { known.games.arranged(query, order, chosen) }
-        if (shown.isEmpty()) Text(if (query.isNotBlank()) "Nothing matches" else if (known.scanning) "Looking for games" else "No games found. Add folders with games in Slate on the PC, under Connections", color = palette.muted)
+        if (shown.isEmpty()) Text(if (query.isNotBlank()) "Nothing matches" else if (known.scanning) "Looking for games" else "No games found", color = palette.muted)
         LazyVerticalGrid(GridCells.Adaptive(120.dp), Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             items(shown, key = { it.id }) { game -> Cover(game, Modifier.fillMaxWidth().aspectRatio(0.6f), named = true) { sheets.open(GameSheet(game.id, game.name)) } }
         }
