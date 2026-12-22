@@ -166,14 +166,18 @@ pub fn open_link(url: &str) -> std::result::Result<String, String> {
 }
 
 pub fn execute(target: &str) -> std::result::Result<(), String> {
+    start(target, "", "")
+}
+
+pub fn start(target: &str, arguments: &str, folder: &str) -> std::result::Result<(), String> {
     crate::collect::audio::prepare();
     let result = unsafe {
         ShellExecuteW(
             None,
             w!("open"),
             &HSTRING::from(target),
-            None,
-            None,
+            &HSTRING::from(arguments),
+            &HSTRING::from(folder),
             SW_SHOWNORMAL,
         )
     };
@@ -196,17 +200,17 @@ pub fn icon(message: &Value) -> std::result::Result<Value, String> {
             .ok_or("unknown program")?,
         _ => return Err("an app is needed".to_owned()),
     };
-    png(&target)
+    png(&target, ICON)
         .map(|bytes| base64(&bytes).into())
         .map_err(|error| error.message())
 }
 
-fn png(target: &str) -> Result<Vec<u8>> {
+pub fn png(target: &str, size: i32) -> Result<Vec<u8>> {
     unsafe {
         let item: IShellItemImageFactory =
             SHCreateItemFromParsingName(&HSTRING::from(target), None)?;
         let bitmap = item.GetImage(
-            SIZE { cx: ICON, cy: ICON },
+            SIZE { cx: size, cy: size },
             SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK,
         )?;
         let encoded = encode(bitmap);

@@ -3,8 +3,8 @@ use std::os::windows::ffi::OsStrExt;
 use windows::Win32::Foundation::ERROR_SUCCESS;
 use windows::Win32::System::Registry::{
     HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, REG_BINARY, REG_ROUTINE_FLAGS,
-    RRF_RT_ANY, RRF_RT_REG_BINARY, RRF_RT_REG_EXPAND_SZ, RRF_RT_REG_SZ, RegCloseKey, RegEnumValueW,
-    RegGetValueW, RegOpenKeyExW, RegSetKeyValueW,
+    RRF_RT_ANY, RRF_RT_REG_BINARY, RRF_RT_REG_EXPAND_SZ, RRF_RT_REG_SZ, RegCloseKey, RegEnumKeyExW,
+    RegEnumValueW, RegGetValueW, RegOpenKeyExW, RegSetKeyValueW,
 };
 use windows::Win32::System::SystemInformation::GetSystemTimeAsFileTime;
 use windows::core::{HSTRING, PWSTR};
@@ -80,6 +80,33 @@ pub fn exists(hive: HKEY, key: &str) -> bool {
     open(hive, key)
         .map(|handle| unsafe { RegCloseKey(handle) })
         .is_some()
+}
+
+pub fn keys(hive: HKEY, key: &str) -> Vec<String> {
+    let Some(handle) = open(hive, key) else {
+        return Vec::new();
+    };
+    let names = (0..)
+        .map_while(|index| {
+            let mut name = [0; 512];
+            let mut length = name.len() as u32;
+            let found = unsafe {
+                RegEnumKeyExW(
+                    handle,
+                    index,
+                    Some(PWSTR(name.as_mut_ptr())),
+                    &mut length,
+                    None,
+                    None,
+                    None,
+                    None,
+                )
+            };
+            (found == ERROR_SUCCESS).then(|| String::from_utf16_lossy(&name[..length as usize]))
+        })
+        .collect();
+    let _ = unsafe { RegCloseKey(handle) };
+    names
 }
 
 fn values(hive: HKEY, key: &str) -> Vec<String> {
