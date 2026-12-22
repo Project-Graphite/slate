@@ -15,6 +15,18 @@ use windows::core::{HSTRING, w};
 
 const STARTING: Duration = Duration::from_secs(30);
 const PATIENCE: Duration = Duration::from_secs(10);
+macro_rules! words {
+    ($($code:literal),*) => {
+        [$((
+            concat!("/lang/", $code, ".json"),
+            include_str!(concat!("../../../android/app/src/main/assets/lang/", $code, ".json")),
+        )),*]
+    };
+}
+const WORDS: [(&str, &str); 24] = words!(
+    "ar", "cs", "de", "el", "es", "fa", "fr", "hi", "id", "it", "ja", "ko", "nl", "pl", "pt",
+    "pt-BR", "ro", "ru", "th", "tr", "uk", "vi", "zh", "zh-Hant"
+);
 const PAGES: [(&str, &str, &str); 7] = [
     (
         "/routines.js",
@@ -216,7 +228,16 @@ fn handle(server: &Server, number: u64, mut socket: TcpStream) -> io::Result<()>
         ),
         Admit::Known => match (request.method.as_str(), request.target.as_str()) {
             ("GET", "/events") => follow(server, number, socket),
-            ("GET", path) => match PAGES.iter().find(|page| page.0 == path) {
+            ("GET", path) => match PAGES
+                .iter()
+                .copied()
+                .find(|page| page.0 == path)
+                .or_else(|| {
+                    WORDS
+                        .iter()
+                        .find(|words| words.0 == path)
+                        .map(|words| (words.0, "application/json", words.1))
+                }) {
                 Some((_, kind, body)) => {
                     http::respond(&mut socket, "200 OK", kind, "", body.as_bytes())
                 }

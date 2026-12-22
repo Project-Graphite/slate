@@ -9,6 +9,7 @@ import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
@@ -33,7 +34,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
@@ -50,6 +50,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import com.projectgraphite.slate.board.Edges
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -72,6 +74,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import com.projectgraphite.slate.board.HEADING
 import com.projectgraphite.slate.board.LOOK
+import com.projectgraphite.slate.board.MARK_PICTURE
+import com.projectgraphite.slate.board.MARK_TEXT
 import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.board.get
 import com.projectgraphite.slate.board.shows
@@ -92,8 +96,18 @@ private const val HOLD_MILLIS = 650
 private val GRIP = 26.dp
 
 @Composable
-fun Glyph(name: String, modifier: Modifier = Modifier, tint: Color = LocalContentColor.current, size: Dp = 22.dp, description: String? = null) =
-    Icon(Icons[name], description, modifier.size(size), tint)
+fun Glyph(name: String, modifier: Modifier = Modifier, tint: Color = LocalContentColor.current, size: Dp = 22.dp, description: String? = null) {
+    val own = name.removePrefix(MARK_PICTURE).takeIf { it != name }
+    val letters = name.removePrefix(MARK_TEXT).takeIf { it != name }
+    if (letters != null) Box(modifier.size(size), Alignment.Center) {
+        val height = with(LocalDensity.current) { (size * if (letters.codePointCount(0, letters.length) > 1) 0.62f else 0.82f).toSp() }
+        Text(letters, color = tint, style = Type.strong.copy(fontSize = height, lineHeight = height), maxLines = 1, softWrap = false)
+    } else if (own != null) {
+        val picture = rememberPicture(own)
+        if (picture == null) Icon(Icons["image"], description, modifier.size(size), tint)
+        else Image(picture, description, modifier.size(size).clip(RoundedCornerShape(size / 5)))
+    } else Icon(Icons[name], description, modifier.size(size), tint)
+}
 
 @Composable
 fun Line(text: String, modifier: Modifier = Modifier, style: TextStyle = Type.body, color: Color = LocalPalette.current.ink) {
@@ -109,10 +123,22 @@ fun Line(text: String, modifier: Modifier = Modifier, style: TextStyle = Type.bo
 }
 
 @Composable
+fun Modifier.cardSurface(back: Color = LocalPalette.current.surface, filled: Boolean = true, bordered: Boolean = false): Modifier {
+    val palette = LocalPalette.current
+    val style = LocalStyle.current
+    val shape = CardShape
+    return this
+        .then(if (filled && style.edges == Edges.SHADOW) Modifier.shadow(6.dp, shape) else Modifier)
+        .clip(shape)
+        .then(if (filled) Modifier.background(back.copy(alpha = back.alpha * style.opacity)) else Modifier)
+        .then(if (bordered || style.edges == Edges.BORDER) Modifier.border(1.dp, palette.outline, shape) else Modifier)
+}
+
+@Composable
 fun Card(
     modifier: Modifier = Modifier,
     title: String? = null,
-    padding: Dp = 16.dp,
+    padding: Dp = LocalStyle.current.inner,
     detail: Sheet? = null,
     corner: @Composable (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit,
@@ -123,8 +149,8 @@ fun Card(
     val heading = tile?.name?.ifEmpty { null } ?: title
     val look = tile?.get(LOOK)
     Column(
-        modifier.fillMaxSize().clip(CardShape)
-            .then(if (look == "none") Modifier else if (look == "outline") Modifier.border(1.dp, palette.outline, CardShape) else Modifier.background(palette.surface))
+        modifier.fillMaxSize()
+            .then(if (look == "none") Modifier.clip(CardShape) else Modifier.cardSurface(filled = look != "outline", bordered = look == "outline"))
             .then(if (detail == null) Modifier else Modifier.clickable(onClickLabel = "More", onClick = rememberPress { sheets.open(detail) }))
             .padding(padding),
         verticalArrangement = Arrangement.spacedBy(10.dp),

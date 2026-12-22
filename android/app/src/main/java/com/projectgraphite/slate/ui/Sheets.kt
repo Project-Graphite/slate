@@ -29,7 +29,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -81,6 +81,7 @@ fun SheetStack() {
     BackHandler(onBack = sheets::back)
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)).clickable(remember { MutableInteractionSource() }, null, onClick = sheets::close))
+        val narrow = LocalConfiguration.current.screenWidthDp < 600
         AnimatedContent(
             stack,
             Modifier.align(Alignment.CenterEnd),
@@ -92,8 +93,8 @@ fun SheetStack() {
         ) { shown ->
             val sheet = shown.lastOrNull() ?: return@AnimatedContent
             Column(
-                Modifier.fillMaxHeight().widthIn(max = if (sheet.wide) 760.dp else 480.dp).fillMaxWidth(0.92f)
-                    .background(palette.surface).pointerInput(Unit) {}.imePadding().padding(start = 24.dp, end = 24.dp, top = 16.dp),
+                Modifier.fillMaxHeight().widthIn(max = if (sheet.wide) 760.dp else 480.dp).fillMaxWidth(if (narrow) 1f else 0.92f)
+                    .background(palette.surface).pointerInput(Unit) {}.imePadding().padding(start = if (narrow) 16.dp else 24.dp, end = if (narrow) 16.dp else 24.dp, top = 16.dp),
             ) {
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                     if (shown.size > 1) GlyphButton("back", "Back", onClick = sheets::back)

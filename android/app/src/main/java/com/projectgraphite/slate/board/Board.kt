@@ -9,6 +9,9 @@ import java.util.UUID
 const val COLUMNS = 12
 const val ROWS = 8
 const val APP_ICON = "app"
+const val MARK_PICTURE = "pic:"
+const val MARK_TEXT = "text:"
+const val OWN_FONT_FILE = "font"
 
 fun newId(): String = UUID.randomUUID().toString().take(8)
 
@@ -21,7 +24,7 @@ enum class Group(val title: String) {
     HOME("Home"),
     WEB("From the web"),
     PERSONAL("Personal"),
-    LAYOUT("Page and tablet"),
+    LAYOUT("Page and device"),
 }
 
 enum class Kind(
@@ -40,7 +43,7 @@ enum class Kind(
     CALENDAR(Group.TIME, "calendar", "Month", "This month, with a dot on busy days", 4, 4, 3, 3, listOf(weekNumbers, MONTH_LIST)),
     AGENDA(Group.TIME, "calendar", "Agenda", "Events and tasks from Google Calendar and Strata", 4, 6, 3, 2, listOf(agendaDays, agendaTasks)),
     TIMER(Group.TIME, "clock", "Timer", "Countdown for focus or breaks", 3, 4, 2, 2, listOf(MINUTES, TIMER_SHOWS, TIMER_PRESETS)),
-    NOTE(Group.PERSONAL, "note", "Note", "Text and checklists kept on this tablet", 4, 4, 2, 2, listOf(NOTE_SIZE, NOTE_ALIGN)),
+    NOTE(Group.PERSONAL, "note", "Note", "Text and checklists kept on this device", 4, 4, 2, 2, listOf(NOTE_SIZE, NOTE_ALIGN)),
     WEATHER(Group.TIME, "partCloud", "Weather", "Now, the next hours and five days", 4, 4, 2, 2, listOf(WEATHER_VIEW, WEATHER_DETAILS)),
     MEDIA(Group.SOUND, "music", "Now playing", "Cover, position and controls", 5, 4, 3, 2, listOf(playerVolume, playerQueue, playerLike, playerSaved, playerName, coverSize)),
     LYRICS(Group.SOUND, "lyrics", "Lyrics", "Words of the song from lrclib.net, looked up only while shown", 4, 6, 3, 2, listOf(lyricSize)),
@@ -90,8 +93,8 @@ enum class Kind(
     JELLYFIN(Group.SOUND, "play", "Jellyfin", "Playing now, continue watching and what is new", 5, 5, 3, 2, listOf(SERVER_PLAYER, SERVER_LISTS)),
     PHOTOS(Group.PERSONAL, "image", "Photo frame", "Pictures from a folder on the PC or Immich", 5, 4, 2, 2, listOf(PHOTO_INTERVAL, PHOTO_FIT, PHOTO_ORDER)),
     CAMERA(Group.HOME, "camera", "Camera", "A live picture from an IP camera or a PC screen", 5, 4, 2, 2, listOf(CAMERA_NAME, CAMERA_RATE)),
-    LISTEN(Group.SOUND, "headphones", "Listen", "The PC sound, on this tablet", 3, 3, 2, 1, listOf(LISTEN_PC)),
-    TABLET_MIC(Group.SOUND, "mic", "Tablet microphone", "This tablet as a microphone for the PC", 3, 3, 2, 1, listOf(MIC_GAIN, MIC_DELAY)),
+    LISTEN(Group.SOUND, "headphones", "Listen", "The PC sound, on this device", 3, 3, 2, 1, listOf(LISTEN_PC)),
+    TABLET_MIC(Group.SOUND, "mic", "Device microphone", "This device as a microphone for the PC", 3, 3, 2, 1, listOf(MIC_GAIN, MIC_DELAY)),
 
     STOCKS(Group.WEB, "dashboard", "Stocks", "Your list, with today's line", 4, 4, 2, 2, STOCK_OPTIONS),
     CRYPTO(Group.WEB, "dashboard", "Crypto", "Prices, the last day and the last week", 4, 4, 2, 2, CRYPTO_OPTIONS),
@@ -126,7 +129,7 @@ enum class Kind(
     WORDS(Group.TIME, "clock", "Word clock", "The time in words", 4, 3, 2, 2, listOf(WORD_DATE)),
     PROGRESS(Group.TIME, "calendar", "Time gone", "How much of the day, week, month and year has passed", 4, 3, 2, 1, PROGRESS_ROWS),
     NEXT_UP(Group.TIME, "calendar", "Next up", "Your next event, large, with a countdown", 4, 2, 2, 1, listOf(NEXT_ALL_DAY)),
-    PRAYER(Group.TIME, "clock", "Prayer times", "Today's times, worked out on the tablet", 3, 5, 2, 2, listOf(PRAYER_METHOD, PRAYER_ASR, PRAYER_HIGH, PRAYER_SUNRISE, PRAYER_NOTICE, PRAYER_PLACE)),
+    PRAYER(Group.TIME, "clock", "Prayer times", "Today's times, worked out on the device", 3, 5, 2, 2, listOf(PRAYER_METHOD, PRAYER_ASR, PRAYER_HIGH, PRAYER_SUNRISE, PRAYER_NOTICE, PRAYER_PLACE)),
     MOON(Group.TIME, "moon", "Moon", "Tonight's moon, and the next full and new one", 3, 3, 2, 2, listOf(MOON_VIEW)),
     FOCUS(Group.TIME, "clock", "Focus history", "Minutes of focus on each day of the week", 4, 3, 2, 2, listOf(FOCUS_GOAL)),
     WATER(Group.PERSONAL, "check", "Water", "What you drank today, with reminders", 3, 3, 2, 2, listOf(WATER_GOAL, WATER_GLASS, WATER_REMIND, WATER_SOUND)),
@@ -137,8 +140,8 @@ enum class Kind(
     TITLE(Group.LAYOUT, "note", "Title", "A heading for part of a page", 4, 1, 1, 1, listOf(TITLE_WORDS, TITLE_ALIGN, TITLE_SIZE)),
     STACK(Group.LAYOUT, "copy", "Stack", "Several widgets in one place, turning by themselves", 4, 4, 2, 2, listOf(STACK_TURN, STACK_ORDER, STACK_DOTS)),
     PAGES(Group.LAYOUT, "dashboard", "Page buttons", "Buttons that open your pages", 6, 1, 1, 1, listOf(PAGE_LABELS, PAGE_ONLY)),
-    TABLET_APPS(Group.LAYOUT, "phone", "Apps on this tablet", "Open an app that is installed here", 5, 4, 2, 2, listOf(APP_NAMES, APP_CONFIRM)),
-    COMPUTERS(Group.LAYOUT, "monitor", "Computers", "The PCs this tablet is paired with", 3, 3, 2, 1),
+    TABLET_APPS(Group.LAYOUT, "phone", "Apps on this device", "Open an app that is installed here", 5, 4, 2, 2, listOf(APP_NAMES, APP_CONFIRM)),
+    COMPUTERS(Group.LAYOUT, "monitor", "Computers", "The PCs this device is paired with", 3, 3, 2, 1),
 }
 
 @Serializable
@@ -210,9 +213,23 @@ data class Tile(
 }
 
 @Serializable
-data class Page(val id: String = newId(), val name: String, val tiles: List<Tile> = emptyList(), val icon: String = "") {
-    fun accepts(tile: Tile) = tile.x >= 0 && tile.y >= 0 && tile.w >= tile.kind.minWidth && tile.h >= tile.kind.minHeight &&
-        tile.x + tile.w <= COLUMNS && tile.y + tile.h <= ROWS && tiles.none(tile::overlaps)
+data class Spot(val id: String, val x: Int, val y: Int, val w: Int, val h: Int)
+
+@Serializable
+data class Page(
+    val id: String = newId(),
+    val name: String,
+    val tiles: List<Tile> = emptyList(),
+    val icon: String = "",
+    val columns: Int = COLUMNS,
+    val rows: Int = ROWS,
+    val look: Map<String, String> = emptyMap(),
+    val fitted: Map<Int, List<Spot>> = emptyMap(),
+) {
+    fun accepts(tile: Tile) = tile.x >= 0 && tile.y >= 0 && tile.w >= tile.kind.minWidth.coerceAtMost(columns) && tile.h >= tile.kind.minHeight.coerceAtMost(rows) &&
+        tile.x + tile.w <= columns && tile.y + tile.h <= rows && tiles.none(tile::overlaps)
+
+    fun sized(columns: Int, rows: Int) = copy(columns = columns, rows = rows).takeIf { next -> tiles.all(next::accepts) }
 
     fun with(tile: Tile) = copy(tiles = tiles.filter { it.id != tile.id } + tile)
 
@@ -224,30 +241,50 @@ data class Page(val id: String = newId(), val name: String, val tiles: List<Tile
     }
 
     fun roomFor(kind: Kind): Tile? {
-        val sizes = generateSequence(kind.width to kind.height) { (w, h) ->
-            if (w == kind.minWidth && h == kind.minHeight) null else maxOf(w - 1, kind.minWidth) to maxOf(h - 1, kind.minHeight)
+        val least = kind.minWidth.coerceAtMost(columns) to kind.minHeight.coerceAtMost(rows)
+        val sizes = generateSequence(kind.width.coerceAtMost(columns) to kind.height.coerceAtMost(rows)) { (w, h) ->
+            if (w to h == least) null else maxOf(w - 1, least.first) to maxOf(h - 1, least.second)
         }
         return sizes.firstNotNullOfOrNull { (w, h) ->
-            (0..ROWS - h).firstNotNullOfOrNull { y -> (0..COLUMNS - w).firstNotNullOfOrNull { x -> Tile(kind = kind, x = x, y = y, w = w, h = h).takeIf(::accepts) } }
+            (0..rows - h).firstNotNullOfOrNull { y -> (0..columns - w).firstNotNullOfOrNull { x -> Tile(kind = kind, x = x, y = y, w = w, h = h).takeIf(::accepts) } }
         }
     }
 }
 
-enum class Accent(val title: String) { INK("White"), BLUE("Blue"), GREEN("Green"), AMBER("Amber"), ROSE("Rose"), VIOLET("Violet") }
+enum class Accent(val title: String) { INK("White"), BLUE("Blue"), GREEN("Green"), AMBER("Amber"), ROSE("Rose"), VIOLET("Violet"), OWN("Your own") }
 
-enum class Results(val title: String) { TABLET("On the tablet"), PC("On the PC"), BOTH("On both"), PROBLEMS("Only problems") }
+enum class Theme(val title: String) { DARK("Dark"), LIGHT("Light"), CONTRAST("High contrast"), EINK("E-ink") }
+
+enum class Edges(val title: String) { NONE("None"), BORDER("Border"), SHADOW("Shadow") }
+
+enum class Face(val title: String) { PLAIN("Standard"), CONDENSED("Narrow"), LIGHT("Thin"), SERIF("Serif"), MONO("Fixed width"), CASUAL("Casual"), OWN("Your own file") }
+
+enum class Results(val title: String) { TABLET("On the device"), PC("On the PC"), BOTH("On both"), PROBLEMS("Only problems") }
 
 enum class LongText(val title: String) { SCROLL("Scrolls"), ONCE("Scrolls once"), CUT("Is cut off") }
 
 enum class Dock(val title: String) { BUBBLES("Bubbles"), NAMES("Names"), ICONS("Icons") }
 
+enum class Side(val title: String) { BOTTOM("Bottom"), TOP("Top"), LEFT("Left"), RIGHT("Right"), HIDDEN("Hidden") }
+
+enum class Motion(val title: String) { SLIDE("Slide"), FADE("Fade"), ZOOM("Zoom"), NONE("None") }
+
+enum class Hold(val title: String) { AUTO("Follow the device"), LANDSCAPE("Landscape"), PORTRAIT("Portrait") }
+
 enum class Pace(val title: String) { AUTO("Slower on battery"), FAST("Always fast"), SAVER("Always slow") }
 
 enum class Awake(val title: String) { ALWAYS("Always"), CHARGING("While charging"), NEVER("Follow Android") }
 
+enum class NightInk(val title: String) { RED("Red"), GREY("Grey") }
+
+enum class Tone(val title: String) { OFF("Off"), RISING("Rising"), FALLING("Falling"), BEEPS("Beeps"), DINGDONG("Ding dong"), BELL("Bell") }
+
+enum class Buzz(val title: String) { OFF("Off"), SHORT("Short"), DOUBLE("Twice"), LONG("Long") }
+
 @Serializable
 data class Preferences(
     val black: Boolean = true,
+    val theme: Theme = Theme.DARK,
     val pace: Pace = Pace.AUTO,
     val awake: Awake = Awake.CHARGING,
     val dimAfter: Int = 5,
@@ -257,15 +294,58 @@ data class Preferences(
     val lowBattery: Int = 20,
     val colour: Boolean = false,
     val accent: Accent = Accent.INK,
+    val ownAccent: String = "#2dd4bf",
     val textSize: Int = 100,
     val gap: Int = 10,
     val corners: Int = 16,
+    val edges: Edges = Edges.NONE,
+    val opacity: Int = 100,
+    val inner: Int = 16,
+    val margin: Int = 14,
+    val font: Face = Face.PLAIN,
+    val wallpaper: String = "",
+    val wallpaperDim: Int = 45,
+    val wallpaperBlur: Int = 0,
+    val wallpaperPlace: String = "centre",
+    val wallpaperZoom: Int = 100,
+    val artTint: Boolean = false,
     val longText: LongText = LongText.SCROLL,
     val dock: Dock = Dock.BUBBLES,
+    val side: Side = Side.BOTTOM,
     val swipes: Boolean = true,
+    val loop: Boolean = false,
+    val volumeTurns: Boolean = false,
+    val homeAfter: Int = 0,
+    val homePage: String = "",
+    val turnEvery: Int = 0,
+    val turnPause: Int = 30,
+    val motion: Motion = Motion.SLIDE,
+    val fullScreen: Boolean = true,
+    val orientation: Hold = Hold.AUTO,
+    val vibrate: Boolean = true,
+    val confirmRisky: Boolean = true,
+    val locked: Boolean = false,
+    val startOnBoot: Boolean = false,
+    val nightAt: Boolean = false,
+    val nightFrom: String = "23:00",
+    val nightTo: String = "07:00",
+    val nightDark: Boolean = false,
+    val nightAway: Int = 0,
+    val nightInk: NightInk = NightInk.RED,
+    val nightBrightness: Int = 1,
+    val nightNear: Boolean = true,
+    val autoBrightness: Boolean = false,
+    val shift: Int = 2,
     val results: Results = Results.BOTH,
     val resultSeconds: Int = 3,
     val resultSound: Boolean = false,
+    val toneDone: Tone = Tone.RISING,
+    val toneFailed: Tone = Tone.FALLING,
+    val toneApproval: Tone = Tone.OFF,
+    val toneMessage: Tone = Tone.OFF,
+    val toneTimer: Tone = Tone.OFF,
+    val volume: Int = 70,
+    val buzz: Buzz = Buzz.OFF,
     val aodMusic: Boolean = true,
     val aodWeather: Boolean = true,
     val aodEvents: Boolean = true,
@@ -285,10 +365,20 @@ data class Preferences(
     val chargeLow: Int = 40,
     val chargeHigh: Int = 80,
     val units: Units = Units(),
+    val language: String = "auto",
 )
 
 @Serializable
-data class Board(val pages: List<Page>, val preferences: Preferences = Preferences(), val tools: Tools = Tools()) {
+data class Layout(val name: String, val pages: List<Page>)
+
+@Serializable
+data class Board(
+    val pages: List<Page>,
+    val preferences: Preferences = Preferences(),
+    val tools: Tools = Tools(),
+    val saved: List<Layout> = emptyList(),
+    val fresh: Boolean = false,
+) {
     fun update(page: Page) = copy(pages = pages.map { if (it.id == page.id) page else it })
 
     val tiles get() = pages.flatMap { page -> page.tiles.flatMap { it.withStacked } }
@@ -299,35 +389,7 @@ data class Board(val pages: List<Page>, val preferences: Preferences = Preferenc
         page.copy(tiles = page.tiles.map { tile -> if (tile.id == id) edit(tile) else tile.copy(stack = tile.stack.map { if (it.id == id) edit(it) else it }) })
     })
 
+    fun blank(name: String, after: String) = pages.first { it.id == after }.let { Page(name = name, columns = it.columns, rows = it.rows) }
+
     fun insert(page: Page, after: String) = copy(pages = pages.flatMap { if (it.id == after) listOf(it, page) else listOf(it) })
 }
-
-data class Placed(val tile: Tile, val x: Int, val y: Int, val w: Int, val h: Int)
-
-data class Arrangement(val columns: Int, val rows: Int, val tiles: List<Placed>)
-
-fun Page.arrange(portrait: Boolean): Arrangement {
-    if (!portrait) return Arrangement(COLUMNS, ROWS, tiles.map { Placed(it, it.x, it.y, it.w, it.h) })
-    val columns = COLUMNS / 2
-    val taken = mutableSetOf<Pair<Int, Int>>()
-    val placed = tiles.sortedWith(compareBy(Tile::y, Tile::x)).map { tile ->
-        val w = if (tile.w > columns / 2) columns else maxOf(tile.w, tile.kind.minWidth.coerceAtMost(columns))
-        val (x, y) = generateSequence(0) { it + 1 }.firstNotNullOf { y ->
-            (0..columns - w).firstOrNull { x -> cells(x, y, w, tile.h).none(taken::contains) }?.let { it to y }
-        }
-        taken += cells(x, y, w, tile.h)
-        Placed(tile, x, y, w, tile.h)
-    }
-    val rows = maxOf(placed.maxOfOrNull { it.y + it.h } ?: 0, ROWS)
-    val grown = placed.map { tile ->
-        taken -= cells(tile.x, tile.y, tile.w, tile.h)
-        val free = { w: Int, h: Int -> tile.x + w <= columns && tile.y + h <= rows && cells(tile.x, tile.y, w, h).none(taken::contains) }
-        val w = generateSequence(tile.w) { it + 1 }.takeWhile { free(it, tile.h) }.last()
-        val h = generateSequence(tile.h) { it + 1 }.takeWhile { free(w, it) }.last()
-        taken += cells(tile.x, tile.y, w, h)
-        tile.copy(w = w, h = h)
-    }
-    return Arrangement(columns, rows, grown)
-}
-
-private fun cells(x: Int, y: Int, w: Int, h: Int) = (y until y + h).flatMap { row -> (x until x + w).map { it to row } }.toSet()

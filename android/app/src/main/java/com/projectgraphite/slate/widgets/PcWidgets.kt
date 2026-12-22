@@ -14,6 +14,7 @@ import com.projectgraphite.slate.ui.ProcessesSheet
 import com.projectgraphite.slate.ui.ProcessSheet
 import com.projectgraphite.slate.ui.LocalSheets
 import com.projectgraphite.slate.ui.TextButton
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.draw.alpha
 import android.os.SystemClock
 import androidx.compose.foundation.clickable
@@ -27,7 +28,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -64,13 +64,11 @@ import com.projectgraphite.slate.ui.Bar
 import com.projectgraphite.slate.ui.Card
 import com.projectgraphite.slate.ui.ControlShape
 import com.projectgraphite.slate.ui.Figure
-import com.projectgraphite.slate.ui.Glyph
 import com.projectgraphite.slate.ui.Hint
 import com.projectgraphite.slate.ui.HoldButton
 import com.projectgraphite.slate.ui.Line
 import com.projectgraphite.slate.ui.LocalPalette
 import com.projectgraphite.slate.ui.Type
-import com.projectgraphite.slate.ui.rememberTick
 import kotlinx.serialization.json.put
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -275,7 +273,7 @@ private fun ProcessRow(process: PcProcess, open: Boolean, onOpen: () -> Unit, on
     Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         Line(if (process.count > 1) "$name (${process.count})" else name, Modifier.weight(1f))
         Line("%.1f%%".format(Locale.ROOT, process.cpu), style = Type.label)
-        Line(if (process.mb < 1_024) "${process.mb} MB" else "%.1f GB".format(Locale.ROOT, process.mb / 1_024.0), Modifier.width(66.dp).wrapContentWidth(Alignment.End), Type.small, palette.muted)
+        Line(if (process.mb < 1_024) "${process.mb} MB" else "%.1f GB".format(Locale.ROOT, process.mb / 1_024.0), Modifier.widthIn(min = 66.dp).wrapContentWidth(Alignment.End), Type.small, palette.muted)
     }
     if (open) {
         val sheets = LocalSheets.current

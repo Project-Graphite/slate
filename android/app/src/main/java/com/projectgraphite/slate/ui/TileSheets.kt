@@ -7,13 +7,22 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import com.projectgraphite.slate.board.templates
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,6 +44,7 @@ import com.projectgraphite.slate.board.MINUTES
 import com.projectgraphite.slate.tools.change
 import com.projectgraphite.slate.board.Page
 import com.projectgraphite.slate.board.Tile
+import com.projectgraphite.slate.board.duplicate
 import com.projectgraphite.slate.board.get
 import com.projectgraphite.slate.board.newId
 import com.projectgraphite.slate.board.offers
@@ -72,6 +82,15 @@ class AddTileSheet(private val page: String) : Sheet("Add a widget") {
         val off by topics.off.value.collectAsStateWithLifecycle()
         val here = board.pages.firstOrNull { it.id == page } ?: return
         var query by remember { mutableStateOf("") }
+        LocalSlate.current.copiedTile?.let { copied ->
+            val room = here.roomFor(copied.kind)
+            Choice("Paste ${copied.name.ifEmpty { copied.kind.title }}", false, Modifier.fillMaxWidth(), if (room == null) "This page is full" else "The widget you copied") {
+                if (room != null) {
+                    store.change { it.update(here.with(copied.copy(id = newId(), x = room.x, y = room.y, w = room.w, h = room.h, keys = copied.keys.map { key -> key.copy(id = newId()) }))) }
+                    sheets.close()
+                }
+            }
+        }
         TextBox(query, "Search widgets") { query = it }
         val found = Kind.entries.filter { kind -> topics.offers(kind, off) && listOf(kind.title, kind.about, kind.group.title).any { it.contains(query.trim(), ignoreCase = true) } }
         found.groupBy(Kind::group).toSortedMap().forEach { (group, kinds) ->
@@ -79,7 +98,7 @@ class AddTileSheet(private val page: String) : Sheet("Add a widget") {
             kinds.forEach { kind ->
                 val room = here.roomFor(kind)
                 Choice(kind.title, false, Modifier.fillMaxWidth(), if (room == null) "This page is full, so it opens on a new page" else kind.about) {
-                    if (room == null) Page(name = kind.title, tiles = listOf(Tile(kind = kind, x = 0, y = 0))).let { added ->
+                    if (room == null) board.blank(kind.title, page).let { blank -> blank.copy(tiles = listOfNotNull(blank.roomFor(kind))) }.let { added ->
                         store.change { it.insert(added, after = page) }
                         goTo(added.id)
                     }
@@ -108,6 +127,8 @@ class PageSheet(private val id: String) : Sheet("Page") {
         }
         Heading("Icon in the dock")
         IconPicker(page.glyph()) { icon -> store.change { known -> known.update(known.pages.first { it.id == id }.copy(icon = icon)) } }
+        OwnMark(page.icon) { icon -> store.change { known -> known.update(known.pages.first { it.id == id }.copy(icon = icon)) } }
+        PageExtras(page)
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
             TextButton("Earlier", Modifier.weight(1f), "back", enabled = index > 0) { move(index - 1) }
             TextButton("Later", Modifier.weight(1f), "forward", enabled = index < board.pages.lastIndex) { move(index + 1) }
@@ -117,8 +138,9 @@ class PageSheet(private val id: String) : Sheet("Page") {
             goTo(added.id)
             sheets.close()
         }
-        TextButton("Add an empty page after this one", Modifier.fillMaxWidth(), "plus") { insert(Page(name = "Page ${board.pages.size + 1}")) }
-        TextButton("Duplicate this page", Modifier.fillMaxWidth(), "copy") { insert(page.copy(id = newId(), name = "${page.name} copy", tiles = page.tiles.map(Tile::renewed))) }
+        TextButton("Add an empty page after this one", Modifier.fillMaxWidth(), "plus") { insert(board.blank("Page ${board.pages.size + 1}", id)) }
+        TextButton("Add a ready-made page", Modifier.fillMaxWidth(), "dashboard") { sheets.open(TemplatesSheet(id)) }
+        TextButton("Duplicate this page", Modifier.fillMaxWidth(), "copy") { insert(page.duplicate("${page.name} copy")) }
         if (board.pages.size > 1) HoldButton("Hold to delete “${page.name}”", Modifier.fillMaxWidth(), "trash") {
             store.change { known -> known.copy(pages = known.pages.filter { it.id != id }) }
             sheets.close()
@@ -158,6 +180,11 @@ class TileSheet(private val id: String, kind: Kind) : Sheet(kind.title) {
         }
         Heading("Name")
         TextBox(tile.name, tile.kind.title) { name -> store.changeTile(id) { it.copy(name = name) } }
+        TextButton("Copy this widget", Modifier.fillMaxWidth(), "copy") {
+            slate.copiedTile = tile
+            slate.notify("Copied. Paste it from “Add a widget” on any page", true)
+            sheets.close()
+        }
     }
 }
 
@@ -208,7 +235,11 @@ private fun KeysContent(tile: Tile) {
     val store = LocalSlate.current.store
     val sheets = LocalSheets.current
     val palette = LocalPalette.current
+    val slate = LocalSlate.current
     TextButton("Add a key", Modifier.fillMaxWidth(), "plus") { sheets.open(KeySheet(tile.id, null)) }
+    slate.copiedKey?.let { copied ->
+        TextButton("Paste ${copied.label.ifEmpty { "the key" }}", Modifier.fillMaxWidth(), "clipboard") { store.changeTile(tile.id) { it.copy(keys = it.keys + copied.copy(id = newId())) } }
+    }
     tile.keys.forEachIndexed { index, key ->
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             KeyIcon(key, 24.dp, false, palette.ink)
@@ -256,8 +287,16 @@ class KeySheet(private val tile: String, private val known: DeckKey?, private va
                 sheets.back()
             }
         }
+        val slate = LocalSlate.current
         draft?.let { key ->
-            TextBox(key.label, "Name") { draft = key.copy(label = it) }
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                TextBox(key.label, "Name", Modifier.weight(1f)) { draft = key.copy(label = it) }
+                GlyphButton("copy", "Copy this key") {
+                    slate.copiedKey = key
+                    slate.notify("Copied. Paste it in any set of keys", true)
+                }
+                GlyphButton("image", "Own icon") { sheets.open(MarkSheet(key.icon) { icon -> draft = draft?.copy(icon = icon) }) }
+            }
             if (board.pages.any { page -> page.tiles.any { it.id == tile && it.kind == Kind.APP_KEYS } }) {
                 Options(dialSlots, dialSlots.first { it.first == key.dial }, { it.second }) { draft = key.copy(dial = it.first) }
             }
@@ -274,6 +313,49 @@ class KeySheet(private val tile: String, private val known: DeckKey?, private va
                 BuildPicker(draft?.action) { label, icon, action ->
                     val same = draft?.takeIf { it.action::class == action::class }
                     pick(same?.label ?: label, same?.icon ?: icon, action)
+                }
+            }
+        }
+    }
+}
+
+class MarkSheet(private val chosen: String, private val onChoose: (String) -> Unit) : Sheet("Own icon") {
+    @Composable
+    override fun ColumnScope.Content() = OwnMark(chosen, onChoose)
+}
+
+class TemplatesSheet(private val after: String) : Sheet("Ready-made pages", wide = true) {
+    @Composable
+    override fun ColumnScope.Content() {
+        val slate = LocalSlate.current
+        val sheets = LocalSheets.current
+        val goTo = LocalGoTo.current
+        val palette = LocalPalette.current
+        val pc by slate.link.topics.pc.value.collectAsStateWithLifecycle()
+        val has = pc?.abilities.orEmpty().toSet()
+        templates.mapNotNull { template -> template.page(has)?.let { template to it } }.forEach { (template, page) ->
+            Row(
+                Modifier.fillMaxWidth().clip(ControlShape).background(palette.raised).clickable {
+                    slate.store.change { it.insert(page, after = after) }
+                    goTo(page.id)
+                    sheets.close()
+                }.padding(12.dp),
+                Arrangement.spacedBy(14.dp),
+                Alignment.CenterVertically,
+            ) {
+                Canvas(Modifier.width(96.dp).height(64.dp)) {
+                    page.tiles.forEach { tile ->
+                        drawRoundRect(
+                            palette.muted,
+                            Offset(size.width * tile.x / page.columns, size.height * tile.y / page.rows),
+                            Size(size.width * tile.w / page.columns - 3.dp.toPx(), size.height * tile.h / page.rows - 3.dp.toPx()),
+                            CornerRadius(3.dp.toPx()),
+                        )
+                    }
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(template.title, style = Type.strong)
+                    Text(template.about, color = palette.muted, style = Type.small)
                 }
             }
         }

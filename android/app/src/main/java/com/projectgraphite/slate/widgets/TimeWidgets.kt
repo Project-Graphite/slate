@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import android.content.Context
 import com.projectgraphite.slate.board.get
 import android.text.format.DateFormat
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -36,7 +37,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -199,7 +199,7 @@ fun CalendarWidget(tile: Tile) {
             val roomy = listed && maxHeight > 300.dp
             Column(Modifier.fillMaxSize()) {
                 Row(Modifier.fillMaxWidth()) {
-                    if (numbered) Box(Modifier.width(24.dp))
+                    if (numbered) Box(Modifier.widthIn(min = 24.dp))
                     (0L..6L).forEach { day ->
                         Box(Modifier.weight(1f), Alignment.Center) {
                             Line(first.plusDays(day).dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.getDefault()), style = Type.small, color = palette.muted)
@@ -208,7 +208,7 @@ fun CalendarWidget(tile: Tile) {
                 }
                 generateSequence(first) { it.plusWeeks(1) }.takeWhile { it <= today.with(java.time.temporal.TemporalAdjusters.lastDayOfMonth()) }.forEach { week ->
                     Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                        if (numbered) Line("${week.get(weeks.weekOfWeekBasedYear())}", Modifier.width(24.dp), Type.small, palette.faint)
+                        if (numbered) Line("${week.get(weeks.weekOfWeekBasedYear())}", Modifier.widthIn(min = 24.dp), Type.small, palette.faint)
                         (0L..6L).forEach { day -> week.plusDays(day).let { Day(it, today, it in busy, Modifier.weight(1f).fillMaxHeight().clickable { if (roomy && picked != it) picked = it else sheets.open(MonthSheet(it, numbered)) }) } }
                     }
                 }

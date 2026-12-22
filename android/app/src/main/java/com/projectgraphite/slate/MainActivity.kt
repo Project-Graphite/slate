@@ -1,6 +1,16 @@
 package com.projectgraphite.slate
 
+import android.content.pm.ActivityInfo
 import android.net.wifi.WifiManager
+import android.os.SystemClock
+import android.view.KeyEvent
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalView
+import com.projectgraphite.slate.board.Hold
+import com.projectgraphite.slate.board.nightNow
+import com.projectgraphite.slate.board.roomBrightness
+import com.projectgraphite.slate.ui.Spoken
+import java.time.LocalTime
 import android.os.Build
 import android.os.Bundle
 import android.view.MotionEvent
@@ -26,12 +36,17 @@ import com.projectgraphite.slate.ui.Root
 import com.projectgraphite.slate.ui.SlateTheme
 import kotlinx.coroutines.delay
 
+private const val WOKEN_FOR = 30_000L
+
 class MainActivity : ComponentActivity() {
     private val slate by lazy { (application as App).slate }
     private var touched by mutableLongStateOf(0L)
     private var dimmed by mutableStateOf(false)
     private var resting by mutableStateOf(false)
     private var swallowing = false
+    private var woke by mutableLongStateOf(0L)
+    private var night by mutableStateOf(false)
+    private var lux by mutableStateOf<Float?>(null)
     private val fastWifi by lazy {
         if (Build.VERSION.SDK_INT < 29) null
         else applicationContext.getSystemService(WifiManager::class.java)?.createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, "slate:link")?.apply { setReferenceCounted(false) }
@@ -54,11 +69,55 @@ class MainActivity : ComponentActivity() {
             val pcResting = pc?.resting == true || state is LinkState.Away
             val chargerOff by slate.bridge.chargerOff.collectAsStateWithLifecycle()
 
-            LaunchedEffect(touched, preferences.dimAfter, preferences.dimTo, pcResting, resting) {
-                dim(resting, preferences.dimTo)
+            val away = state is LinkState.Away
+            LaunchedEffect(touched, preferences.dimAfter, pcResting, resting) {
+                dimmed = resting
                 if (!resting && preferences.dimAfter > 0) {
                     delay(if (pcResting) 20_000 else preferences.dimAfter * 60_000L)
-                    dim(true, preferences.dimTo)
+                    dimmed = true
+                }
+            }
+            val ringing = slate.sheets.stack.isNotEmpty()
+            val awaySince = remember(away) { if (away) SystemClock.elapsedRealtime() else null }
+            LaunchedEffect(preferences, lux, awaySince, woke, ringing) {
+                val wanted = { preferences.nightNow(LocalTime.now().let { it.hour * 60 + it.minute }, lux, awaySince?.let { SystemClock.elapsedRealtime() - it } ?: 0) }
+                if (!preferences.nightAt && !preferences.nightDark && preferences.nightAway == 0) {
+                    night = false
+                    return@LaunchedEffect
+                }
+                while (true) {
+                    night = !ringing && SystemClock.uptimeMillis() - woke > WOKEN_FOR && wanted()
+                    delay(5_000)
+                }
+            }
+            LaunchedEffect(preferences.nightDark, preferences.autoBrightness) {
+                if (!preferences.nightDark && !preferences.autoBrightness) lux = null
+                else repeatOnLifecycle(Lifecycle.State.RESUMED) { watchLight { lux = it } }
+            }
+            LaunchedEffect(night, preferences.nightNear) {
+                if (night && preferences.nightNear) repeatOnLifecycle(Lifecycle.State.RESUMED) { watchHand { wake(SystemClock.uptimeMillis()) } }
+            }
+            val asking by slate.link.topics.agents.value.collectAsStateWithLifecycle()
+            LaunchedEffect(asking?.requests?.size) {
+                if (night && !asking?.requests.isNullOrEmpty()) wake(SystemClock.uptimeMillis())
+            }
+            val brightness = when {
+                night -> preferences.nightBrightness / 100f
+                dimmed -> preferences.dimTo / 100f
+                preferences.autoBrightness -> lux?.let(::roomBrightness)
+                else -> null
+            }
+            LaunchedEffect(brightness) {
+                window.attributes = window.attributes.apply { screenBrightness = brightness ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE }
+            }
+            LaunchedEffect(preferences.fullScreen, preferences.orientation, preferences.vibrate) {
+                WindowCompat.getInsetsController(window, window.decorView).run {
+                    if (preferences.fullScreen) hide(WindowInsetsCompat.Type.systemBars()) else show(WindowInsetsCompat.Type.systemBars())
+                }
+                requestedOrientation = when (preferences.orientation) {
+                    Hold.AUTO -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                    Hold.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                    Hold.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
                 }
             }
             LaunchedEffect(preferences, power, pcResting, resting, chargerOff) {
@@ -85,8 +144,13 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(power.plugged, dimmed) {
                 if (power.plugged && !dimmed) fastWifi?.acquire() else fastWifi?.release()
             }
-            SlateTheme(preferences) {
-                CompositionLocalProvider(LocalSlate provides slate) { Root(board, power, dimmed) { resting = true } }
+            CompositionLocalProvider(LocalSlate provides slate) {
+                Spoken(preferences.language) {
+                    SlateTheme(preferences) {
+                        LocalView.current.isHapticFeedbackEnabled = preferences.vibrate
+                        Root(board, power, dimmed, night) { resting = true }
+                    }
+                }
             }
         }
     }
@@ -114,18 +178,31 @@ class MainActivity : ComponentActivity() {
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-            swallowing = dimmed
-            resting = false
-            touched = event.eventTime
+            swallowing = dimmed || night
+            wake(event.eventTime)
         }
+        slate.touchedAt = event.eventTime
         return swallowing || super.dispatchTouchEvent(event)
     }
 
-    private fun dim(on: Boolean, percent: Int) {
-        if (dimmed == on) return
-        dimmed = on
-        window.attributes = window.attributes.apply {
-            screenBrightness = if (on) percent / 100f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val step = when (event.keyCode) {
+            KeyEvent.KEYCODE_VOLUME_UP -> -1
+            KeyEvent.KEYCODE_VOLUME_DOWN -> 1
+            else -> return super.dispatchKeyEvent(event)
         }
+        if (!slate.store.board.value.preferences.volumeTurns) return super.dispatchKeyEvent(event)
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            slate.touchedAt = event.eventTime
+            slate.turns.tryEmit(step)
+        }
+        return true
+    }
+
+    private fun wake(at: Long) {
+        woke = at
+        night = false
+        resting = false
+        touched = at
     }
 }

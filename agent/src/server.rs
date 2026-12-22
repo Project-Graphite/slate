@@ -25,7 +25,7 @@ const GREETING: Duration = Duration::from_secs(10);
 const SILENCE: Duration = Duration::from_secs(50);
 const HELD_PATIENCE: Duration = Duration::from_secs(3);
 const LINE_LIMIT: usize = 128 * 1024;
-const SHARED_LINE_LIMIT: usize = 1024 * 1024;
+const SHARED_LINE_LIMIT: usize = 24 * 1024 * 1024;
 
 pub struct Server {
     pub hub: Arc<Hub>,

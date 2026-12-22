@@ -4,6 +4,7 @@ import com.projectgraphite.slate.board.get
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,12 +18,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
+import com.projectgraphite.slate.ui.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -120,7 +120,7 @@ private fun RowScope.Entry(event: Event, day: LocalDate, now: ZonedDateTime) {
             event.starts.toLocalDate() < day -> "Until ${clock.format(event.ends)}"
             else -> clock.format(event.starts)
         },
-        Modifier.width(72.dp).alignByBaseline(),
+        Modifier.widthIn(min = 72.dp).alignByBaseline(),
         Type.strong,
         if (running) palette.ink else palette.muted,
     )
@@ -156,8 +156,8 @@ fun CalendarSources() {
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.Start) {
         Line("Google Calendar", style = Type.headline)
-        if (tablet == null) TextButton("Show this tablet's calendars", icon = "calendar") { permission.launch(Manifest.permission.READ_CALENDAR) }
-        else Text("Shows the calendars that are ticked in this tablet's Google Calendar app.", color = palette.muted)
+        if (tablet == null) TextButton("Show this device's calendars", icon = "calendar") { permission.launch(Manifest.permission.READ_CALENDAR) }
+        else Text("Shows the calendars that are ticked in this device's Google Calendar app.", color = palette.muted)
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Line("Strata", style = Type.headline)

@@ -10,7 +10,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import com.projectgraphite.slate.board.arrange
+import com.projectgraphite.slate.board.columnsFor
+import com.projectgraphite.slate.board.fitted
+import com.projectgraphite.slate.board.keep
+import com.projectgraphite.slate.board.rowHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -38,10 +44,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.board.Board
-import com.projectgraphite.slate.board.COLUMNS
 import com.projectgraphite.slate.board.Kind
 import com.projectgraphite.slate.board.Page
-import com.projectgraphite.slate.board.ROWS
 import com.projectgraphite.slate.board.Tile
 import kotlin.math.roundToInt
 
@@ -52,22 +56,24 @@ fun PageEditor(page: Page) {
     val palette = LocalPalette.current
     val store = LocalSlate.current.store
     var selected by remember(page.id) { mutableStateOf<String?>(null) }
-    BoxWithConstraints(Modifier.fillMaxSize(), Alignment.Center) {
-        BoxWithConstraints(
-            (if (maxHeight > maxWidth) Modifier.fillMaxWidth().aspectRatio(COLUMNS / ROWS.toFloat()) else Modifier.fillMaxSize())
-                .clickable(remember { MutableInteractionSource() }, null) { selected = null },
-        ) {
-            val gap = GAP
-            val cellWidth = (maxWidth + gap) / COLUMNS
-            val cellHeight = (maxHeight + gap) / ROWS
-            Box(
-                Modifier.fillMaxSize().drawBehind {
-                    for (x in 0..COLUMNS) for (y in 0..ROWS) drawCircle(palette.faint, 1.5.dp.toPx(), Offset(cellWidth.toPx() * x - gap.toPx() / 2, cellHeight.toPx() * y - gap.toPx() / 2))
-                },
-            )
-            page.tiles.forEach { tile ->
-                key(tile.id) {
-                    EditableTile(page, tile, tile.id == selected, cellWidth, cellHeight, { selected = tile.id }) { changed -> store.change { it.update(changed) } }
+    BoxWithConstraints(Modifier.fillMaxSize().padding(start = 14.dp, end = 14.dp, top = 14.dp)) {
+        val shown = page.fitted(page.columnsFor(maxWidth.value, maxHeight.value))
+        val gap = GAP
+        val cellWidth = (maxWidth + gap) / shown.columns
+        val cellHeight = page.rowHeight(shown.arrange(shown.columns), maxHeight.value, gap.value).dp
+        Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            Box(Modifier.fillMaxWidth().height(cellHeight * shown.rows - gap).clickable(remember { MutableInteractionSource() }, null) { selected = null }) {
+                Box(
+                    Modifier.fillMaxSize().drawBehind {
+                        for (x in 0..shown.columns) for (y in 0..shown.rows) drawCircle(palette.faint, 1.5.dp.toPx(), Offset(cellWidth.toPx() * x - gap.toPx() / 2, cellHeight.toPx() * y - gap.toPx() / 2))
+                    },
+                )
+                shown.tiles.forEach { tile ->
+                    key(tile.id) {
+                        EditableTile(shown, tile, tile.id == selected, cellWidth, cellHeight, { selected = tile.id }) { changed ->
+                            store.change { board -> board.update(board.pages.first { it.id == page.id }.keep(changed)) }
+                        }
+                    }
                 }
             }
         }
@@ -160,12 +166,12 @@ private fun ResizeMark(color: Color) = Box(
 )
 
 @Composable
-fun EditBar(board: Board, current: Int, goTo: (String) -> Unit, onDone: () -> Unit) {
+fun EditBar(board: Board, current: Int, goTo: (String) -> Unit, upright: Boolean, onDone: () -> Unit) {
     val sheets = LocalSheets.current
     val page = board.pages[current.coerceAtMost(board.pages.lastIndex)]
-    DockBar(board, current, goTo) {
-        Bubble("Page", "edit", named = true) { sheets.open(PageSheet(page.id)) }
-        Bubble("Widget", "plus", named = true) { sheets.open(AddTileSheet(page.id)) }
-        Bubble("Done", "check", named = true, active = true, onClick = onDone)
+    DockBar(board, current, goTo, upright) {
+        Bubble("Page", "edit", named = !upright) { sheets.open(PageSheet(page.id)) }
+        Bubble("Widget", "plus", named = !upright) { sheets.open(AddTileSheet(page.id)) }
+        Bubble("Done", "check", named = !upright, active = true, onClick = onDone)
     }
 }

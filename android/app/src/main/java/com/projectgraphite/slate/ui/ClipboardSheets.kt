@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -119,9 +118,9 @@ class SendTextSheet : Sheet("Copy to the PC") {
         val scope = rememberCoroutineScope()
         var text by remember { mutableStateOf("") }
         TextBox(text, "Text to copy", lines = 8) { text = it }
-        TextButton("Use this tablet's clipboard", Modifier.fillMaxWidth(), "clipboard") {
+        TextButton("Use this device's clipboard", Modifier.fillMaxWidth(), "clipboard") {
             val copied = context.getSystemService(ClipboardManager::class.java).primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()
-            if (copied.isNullOrEmpty()) slate.notify("There is no text on this tablet's clipboard") else text = copied
+            if (copied.isNullOrEmpty()) slate.notify("There is no text on this device's clipboard") else text = copied
         }
         if (text.isNotEmpty() && !fitsSnippet(text)) Text("That is over $SNIPPET_TEXT letters, which is too long.", color = LocalPalette.current.danger)
         TextButton("Copy to the PC", Modifier.fillMaxWidth(), "send", strong = true, enabled = fitsSnippet(text)) {

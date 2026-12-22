@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -85,7 +84,7 @@ private fun Search() {
     }
     LaunchedEffect(allowed) { link.finder.search().collect { found[it.fingerprint] = it } }
     Text("Pair with your PC", style = Type.title)
-    Text("Start Slate on the PC and keep this tablet on the same Wi-Fi.", color = palette.muted)
+    Text("Start Slate on the PC and keep this device on the same Wi-Fi.", color = palette.muted)
     if (found.isEmpty()) Line("Looking for a PC", color = palette.muted)
     found.values.sortedBy { it.name }.forEach { pc ->
         Choice(pc.name, false, Modifier.fillMaxWidth(), if (pc.pairing) pc.host else "Choose “Pair a tablet” from Slate's tray icon first") { link.pair(pc) }

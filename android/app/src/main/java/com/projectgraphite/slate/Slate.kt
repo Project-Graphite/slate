@@ -2,10 +2,24 @@ package com.projectgraphite.slate
 
 import android.app.Application
 import android.content.Context
-import android.media.MediaActionSound
 import android.os.SystemClock
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.projectgraphite.slate.board.BoardStore
+import com.projectgraphite.slate.board.DeckKey
+import com.projectgraphite.slate.board.Tile
+import com.projectgraphite.slate.board.Tone
+import com.projectgraphite.slate.board.defaultBoard
+import com.projectgraphite.slate.link.PcApp
+import com.projectgraphite.slate.link.wire
+import com.projectgraphite.slate.tools.buzz
+import com.projectgraphite.slate.tools.play
+import com.projectgraphite.slate.ui.Pictures
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.serialization.json.decodeFromJsonElement
+import java.io.File
 import com.projectgraphite.slate.board.Results
 import com.projectgraphite.slate.calendar.Reminders
 import com.projectgraphite.slate.calendar.TabletCalendar
@@ -21,6 +35,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -58,8 +73,14 @@ class Slate(context: Context, val scope: CoroutineScope) {
     val kiosk = Kiosk(context)
     val reminders = Reminders(context, scope, calendar, link.topics.calendar.value)
     val bridge = Bridge(context, this)
-    private val sound by lazy(::MediaActionSound)
     val tabletSound = TabletSound(scope, link, ::notify)
+    val pictures = Pictures(File(context.filesDir, "pictures"))
+    val turns = MutableSharedFlow<Int>(extraBufferCapacity = 4)
+    var touchedAt = SystemClock.uptimeMillis()
+    var unlockedAt = 0L
+    var copiedTile by mutableStateOf<Tile?>(null)
+    var copiedKey by mutableStateOf<DeckKey?>(null)
+    private val app = context.applicationContext
 
     private val samples = MutableStateFlow<List<Sample>>(emptyList())
     val history: StateFlow<List<Sample>> = samples
@@ -73,6 +94,25 @@ class Slate(context: Context, val scope: CoroutineScope) {
         }
         scope.launch {
             store.board.map { it.reminderAt(System.currentTimeMillis()) }.distinctUntilChanged().collect(context::remindAt)
+        }
+        scope.launch {
+            link.topics.pc.value.map { it?.abilities.orEmpty().toSet() }.distinctUntilChanged().collect { has ->
+                if (has.isEmpty() || !store.board.value.fresh) return@collect
+                val apps = try {
+                    wire.decodeFromJsonElement<List<PcApp>>(link.act("apps"))
+                } catch (_: ActionFailed) {
+                    null
+                }
+                store.change { if (it.fresh) it.copy(pages = defaultBoard(has, apps, context.resources.configuration.smallestScreenWidthDp < 600).pages, fresh = false) else it }
+            }
+        }
+        scope.launch {
+            var asked = emptySet<Long>()
+            combine(link.topics.agents.value, link.topics.approvals.value) { agents, approvals -> agents?.requests.orEmpty() + approvals?.requests.orEmpty() }.collect { requests ->
+                val now = requests.map { it.id }.toSet()
+                if ((now - asked).isNotEmpty()) signal(store.board.value.preferences.toneApproval)
+                asked = now
+            }
         }
         scope.launch {
             var known = emptyList<Battery>()
@@ -123,6 +163,16 @@ class Slate(context: Context, val scope: CoroutineScope) {
 
     fun notify(text: String, worked: Boolean? = null) {
         said.update { known -> (known + Notice(text, worked)).takeLast(50) }
-        if (worked != null && store.board.value.preferences.resultSound) sound.play(if (worked) MediaActionSound.FOCUS_COMPLETE else MediaActionSound.STOP_VIDEO_RECORDING)
+        val preferences = store.board.value.preferences
+        if (worked == null) signal(preferences.toneMessage)
+        else if (preferences.resultSound) scope.launch { play(if (worked) preferences.toneDone else preferences.toneFailed, preferences.volume) }
     }
+
+    private fun signal(tone: Tone) {
+        val preferences = store.board.value.preferences
+        app.buzz(preferences.buzz)
+        scope.launch { play(tone, preferences.volume) }
+    }
+
+    fun abilities() = link.topics.pc.value.value?.abilities.orEmpty().toSet()
 }

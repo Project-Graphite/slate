@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -128,7 +127,7 @@ class TimerSheet(private val id: String) : Sheet("Timer") {
                 length(minutes, seconds)
             }
         }
-        Heading("When it ends, the tablet")
+        Heading("When it ends, the device")
         Options(listOf(true, false), timer.sound, { if (it) "Sounds" else "Stays quiet" }) { set(timer.copy(sound = it)) }
         Heading("The PC")
         Options(listOf(false, true), timer.tell, { if (it) "Shows a notice" else "Shows nothing" }) { set(timer.copy(tell = it)) }

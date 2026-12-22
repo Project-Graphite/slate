@@ -41,7 +41,7 @@ import androidx.compose.ui.draw.clip
 val Battery.glyph get() = batteryIcon(icon ?: kind)
 
 fun allBatteries(pc: List<Battery>?, tablet: Power, pinnedFirst: Boolean = false) =
-    (pc.orEmpty().filterNot { it.hidden } + Battery("This tablet", tablet.level, "tablet", tablet.plugged))
+    (pc.orEmpty().filterNot { it.hidden } + Battery("This device", tablet.level, "tablet", tablet.plugged))
         .sortedWith(compareBy({ pinnedFirst && !it.pinned }, { it.charging == true }, { it.level }))
 
 @Composable

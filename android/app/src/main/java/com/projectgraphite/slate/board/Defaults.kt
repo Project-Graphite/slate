@@ -1,13 +1,16 @@
 package com.projectgraphite.slate.board
 
+import com.projectgraphite.slate.link.PcApp
 import java.util.TimeZone
 
 private fun app(label: String, id: String) = DeckKey(label = label, icon = APP_ICON, action = KeyAction.App(id))
 
 private fun hotkey(label: String, icon: String, keys: String) = DeckKey(label = label, icon = icon, action = KeyAction.Hotkey(keys))
 
-fun defaultBoard() = Board(
-    pages = listOf(
+fun defaultBoard(has: Set<String>? = null, apps: List<PcApp>? = null, phone: Boolean = false) =
+    Board((if (phone) phonePages(firstPages()) else firstPages()).mapNotNull { it.suitedTo(has, apps) })
+
+private fun firstPages() = listOf(
         Page(
             name = "Home",
             icon = "home",
@@ -96,5 +99,38 @@ fun defaultBoard() = Board(
                 Tile(kind = Kind.WORLD_CLOCK, x = 8, y = 5, w = 4, h = 3, zones = listOf("UTC", "Europe/London", "America/New_York").filter { it != TimeZone.getDefault().id }),
             ),
         ),
-    ),
-)
+    )
+
+private fun phonePage(name: String, vararg tiles: Tile, icon: String = "") = Page(name = name, icon = icon, columns = 4, rows = 8, tiles = tiles.toList())
+
+private fun phonePages(wide: List<Page>): List<Page> {
+    val deck = wide.first { it.name == "Deck" }.tiles.single()
+    return listOf(
+        phonePage(
+            "Home",
+            Tile(kind = Kind.CLOCK, x = 0, y = 0, w = 4, h = 2),
+            Tile(kind = Kind.MEDIA, x = 0, y = 2, w = 4, h = 3),
+            Tile(kind = Kind.WEATHER, x = 0, y = 5, w = 4, h = 3),
+            icon = "home",
+        ),
+        phonePage("Deck", deck.copy(w = 4, h = 8)),
+        phonePage("Sonar", Tile(kind = Kind.SONAR, x = 0, y = 0, w = 4, h = 8)),
+        phonePage("Mixer", Tile(kind = Kind.MIXER, x = 0, y = 0, w = 4, h = 8)),
+        phonePage(
+            "System",
+            Tile(kind = Kind.STAT, x = 0, y = 0, w = 2, h = 2, reading = Reading.CPU),
+            Tile(kind = Kind.STAT, x = 2, y = 0, w = 2, h = 2, reading = Reading.GPU),
+            Tile(kind = Kind.STAT, x = 0, y = 2, w = 2, h = 2, reading = Reading.RAM),
+            Tile(kind = Kind.STAT, x = 2, y = 2, w = 2, h = 2, reading = Reading.GPU_TEMP),
+            Tile(kind = Kind.GRAPH, x = 0, y = 4, w = 4, h = 2, reading = Reading.NETWORK),
+            Tile(kind = Kind.DRIVES, x = 0, y = 6, w = 4, h = 2),
+        ),
+        phonePage("Agents", Tile(kind = Kind.AGENTS, x = 0, y = 0, w = 4, h = 5), Tile(kind = Kind.LIMITS, x = 0, y = 5, w = 4, h = 3)),
+        phonePage(
+            "Focus",
+            Tile(kind = Kind.AGENDA, x = 0, y = 0, w = 4, h = 5),
+            Tile(kind = Kind.TIMER, x = 0, y = 5, w = 2, h = 3),
+            Tile(kind = Kind.NOTE, x = 2, y = 5, w = 2, h = 3),
+        ),
+    )
+}

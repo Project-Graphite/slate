@@ -18,10 +18,10 @@ const toggle = (key, label, on, change, disabled) =>
 const button = (key, label, act, kind) => h("button", { type: "button", "data-key": key, class: kind, onclick: act }, label);
 
 export function tabletSettings() {
-  return sheet("Tablet settings", () => {
+  return sheet("Device settings", () => {
     const tablet = current();
     const desk = tablet?.desk;
-    if (!desk) return h("p", { class: "hint" }, "These are kept on the tablet. Connect it while this window is open to see them.");
+    if (!desk) return h("p", { class: "hint" }, "These are kept on the phone or tablet. Connect it while this window is open to see them.");
     const live = tablet.live;
     const groups = [...new Set(desk.settings.map((setting) => setting.group ?? ""))];
     const set = (key, value) => edit({ op: "setting", key, value });
@@ -33,7 +33,9 @@ export function tabletSettings() {
           desk.settings
             .filter((setting) => (setting.group ?? "") === name)
             .map((setting) => {
-              const control = h(
+              const control = setting.typed !== undefined
+                ? h("input", { type: "text", "data-key": setting.key, "aria-label": setting.title, disabled: !live, value: setting.value, defaultValue: setting.value, placeholder: setting.typed, onchange: (event) => set(setting.key, event.target.value) })
+                : h(
                 "select",
                 { "data-key": setting.key, "aria-label": setting.title, disabled: !live, value: setting.value, onchange: (event) => set(setting.key, event.target.value) },
                 setting.choices.map(([value, label]) => h("option", { value }, label)),
@@ -93,7 +95,7 @@ export function tablets() {
   let renaming = null;
   let asked = 0;
   let ticking;
-  return sheet("Tablets", (draw) => {
+  return sheet("Devices", (draw) => {
     const { tablets: known, pairing } = store.pc;
     clearTimeout(ticking);
     if (pairing.seconds > 0) {
@@ -106,7 +108,7 @@ export function tablets() {
         ? group(
             "Waiting to pair",
             row(
-              [h("strong", null, pairing.name), h("p", { class: "code" }, pairing.code), h("p", null, "Pair it only if the tablet shows this code.")],
+              [h("strong", null, pairing.name), h("p", { class: "code" }, pairing.code), h("p", null, "Pair it only if the device shows this code.")],
               button("accept", "Pair", () => pc({ do: "pairing.answer", accept: true }), "strong"),
               button("decline", "Decline", () => pc({ do: "pairing.answer", accept: false })),
             ),
@@ -127,7 +129,7 @@ export function tablets() {
                         draw();
                       },
                     },
-                    h("div", { class: "words" }, h("input", { type: "text", name: "name", "data-key": "rename", "aria-label": "Tablet name", maxlength: 40, value: tablet.name, defaultValue: tablet.name })),
+                    h("div", { class: "words" }, h("input", { type: "text", name: "name", "data-key": "rename", "aria-label": "Device name", maxlength: 40, value: tablet.name, defaultValue: tablet.name })),
                     h("button", { type: "submit", class: "strong", "data-key": "rename save" }, "Save"),
                     button("rename cancel", "Cancel", () => ((renaming = null), draw()), "quiet"),
                   )
@@ -143,16 +145,16 @@ export function tablets() {
                     button(`forget ${tablet.id}`, "Forget", () => pc({ do: "tablet.forget", id: tablet.id }), "danger"),
                   ),
             )
-          : h("p", { class: "empty" }, "No tablet is paired yet."),
+          : h("p", { class: "empty" }, "No phone or tablet is paired yet."),
       ),
       group(
         null,
         row(
           words(
-            "Pair a tablet",
-            pairing.seconds > 0 ? `Open Slate on the tablet and choose this PC. Open for ${left} seconds more.` : known.length ? "Lets one more tablet ask to pair for three minutes." : "Open Slate on the tablet and choose this PC.",
+            "Pair a device",
+            pairing.seconds > 0 ? `Open Slate on the phone or tablet and choose this PC. Open for ${left} seconds more.` : known.length ? "Lets one more device ask to pair for three minutes." : "Open Slate on the phone or tablet and choose this PC.",
           ),
-          button("pair", "Pair a tablet", () => pc({ do: "pair" }), "strong"),
+          button("pair", "Pair a device", () => pc({ do: "pair" }), "strong"),
         ),
       ),
       usbSection(folder, draw),
@@ -398,7 +400,7 @@ export function actions() {
     const { notify, done } = store.pc;
     const clock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
     return [
-      group(null, row(words("Windows notification", "Shows here whether what you did on the tablet really worked. The tablet setting “Say so” chooses which results."), toggle("notify", "Windows notification", notify, (on) => pc({ do: "notify", on })))),
+      group(null, row(words("Windows notification", "Shows here whether what you did on the device really worked. The device setting “Say so” chooses which results."), toggle("notify", "Windows notification", notify, (on) => pc({ do: "notify", on })))),
       group(
         "Since Slate started",
         done.length
@@ -408,7 +410,7 @@ export function actions() {
                 h("span", { class: entry.ok ? "dot on" : "dot bad" }),
               ),
             )
-          : h("p", { class: "empty" }, "Nothing yet. Actions from the tablet appear here with what happened."),
+          : h("p", { class: "empty" }, "Nothing yet. Actions from your devices appear here with what happened."),
       ),
     ];
   });
@@ -478,7 +480,7 @@ export function commands() {
       };
     };
     return [
-      h("p", { class: "hint" }, "Programs and scripts a key on the tablet can run. The tablet only chooses from this list."),
+      h("p", { class: "hint" }, "Programs and scripts a key on a device can run. The device only chooses from this list."),
       group(
         null,
         all.length
@@ -531,7 +533,7 @@ export function thisPc() {
       group(
         "Weather",
         row([
-          words(weather ? weather.name : "No place yet", weather ? "The tablet shows the weather for this place." : "Search for a place to show its weather on the tablet."),
+          words(weather ? weather.name : "No place yet", weather ? "Your devices show the weather for this place." : "Search for a place to show its weather on your devices."),
           h(
             "form",
             {
@@ -580,7 +582,7 @@ export function thisPc() {
         "Slate",
         row(words("Start with Windows", "Slate waits in the tray after you sign in."), toggle("startup", "Start with Windows", startup, (on) => pc({ do: "startup", on }))),
         row(words("Log", "What went wrong, and when."), button("log", "Open the log", () => pc({ do: "log" }))),
-        row(words("Settings folder", "Paired tablets, commands and the last known board."), button("folder", "Open the folder", () => pc({ do: "folder" }))),
+        row(words("Settings folder", "Paired devices, commands and the last known board."), button("folder", "Open the folder", () => pc({ do: "folder" }))),
         row(
           words("Version", update ? `${version}. Version ${update} is available.` : version),
           button("update check", "Check", () => pc({ do: "update.check" })),

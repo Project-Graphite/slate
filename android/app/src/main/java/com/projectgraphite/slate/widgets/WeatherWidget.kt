@@ -1,7 +1,7 @@
 package com.projectgraphite.slate.widgets
 
+import androidx.compose.foundation.layout.widthIn
 import com.projectgraphite.slate.board.get
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -127,8 +126,8 @@ private fun Forecast(weather: Weather, view: String, details: Boolean) = BoxWith
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                 Line(LocalDate.parse(it.date).dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()), Modifier.weight(1f), Type.small, palette.muted)
                 Glyph(weatherIcon(it.code), size = 18.dp)
-                Line(degrees(it.low), Modifier.width(36.dp), Type.small, palette.muted)
-                Line(degrees(it.high), Modifier.width(36.dp), Type.label)
+                Line(degrees(it.low), Modifier.widthIn(min = 36.dp), Type.small, palette.muted)
+                Line(degrees(it.high), Modifier.widthIn(min = 36.dp), Type.label)
             }
         }
     }
