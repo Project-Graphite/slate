@@ -1,9 +1,6 @@
 package com.projectgraphite.slate.widgets
 
 import com.projectgraphite.slate.board.get
-import android.Manifest
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,8 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -43,11 +38,17 @@ import com.projectgraphite.slate.ui.MonthSheet
 import com.projectgraphite.slate.ui.rememberPress
 import com.projectgraphite.slate.calendar.Event
 import com.projectgraphite.slate.calendar.agenda
+import com.projectgraphite.slate.calendar.colourOf
+import com.projectgraphite.slate.link.StrataCalendar
+import com.projectgraphite.slate.ui.Choice
+import com.projectgraphite.slate.ui.Heading
+import com.projectgraphite.slate.ui.Options
+import com.projectgraphite.slate.ui.READ_ONLY
+import kotlinx.serialization.json.put
 import com.projectgraphite.slate.ui.Card
 import com.projectgraphite.slate.ui.Hint
 import com.projectgraphite.slate.ui.Line
 import com.projectgraphite.slate.ui.LocalPalette
-import com.projectgraphite.slate.ui.TextButton
 import com.projectgraphite.slate.ui.Type
 import com.projectgraphite.slate.ui.rememberTick
 import java.time.Duration
@@ -57,20 +58,20 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 
+const val CONNECT = "Connect Strata or add a calendar link in Slate on the PC, under Connections"
+
+val StrataCalendar?.unconnected get() = this != null && strata == "off" && calendars.isEmpty()
+
 @Composable
 fun rememberAgenda(): List<Event> {
-    val slate = LocalSlate.current
-    val strata by slate.link.topics.calendar.value.collectAsStateWithLifecycle()
-    val tablet by slate.calendar.events.collectAsStateWithLifecycle()
-    return remember(strata, tablet) { agenda(strata, tablet) }
+    val strata by LocalSlate.current.link.topics.calendar.value.collectAsStateWithLifecycle()
+    return remember(strata) { agenda(strata) }
 }
 
 @Composable
 fun AgendaWidget(tile: Tile) {
-    val slate = LocalSlate.current
     val palette = LocalPalette.current
-    val strata by slate.link.topics.calendar.value.collectAsStateWithLifecycle()
-    val tablet by slate.calendar.events.collectAsStateWithLifecycle()
+    val strata by LocalSlate.current.link.topics.calendar.value.collectAsStateWithLifecycle()
     val events = rememberAgenda()
     val now = Instant.ofEpochMilli(rememberTick(60_000)).atZone(ZoneId.systemDefault())
     val today = now.toLocalDate()
@@ -79,16 +80,18 @@ fun AgendaWidget(tile: Tile) {
     val days = remember(events, now, ahead, tasks) {
         (0L..ahead).map(today::plusDays).associateWith { day -> events.filter { it.covers(day) && it.ends >= now && (tasks || !it.task) } }.filterValues { it.isNotEmpty() }
     }
+    val problem = strata?.problems?.firstOrNull()
     Card(title = "Agenda", detail = MonthSheet()) {
         when {
             days.isNotEmpty() -> LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                problem?.let { item("problem") { Line(it, style = Type.small, color = palette.muted) } }
                 days.forEach { (day, planned) ->
                     item("$day") { Line(dayName(day, today), Modifier.padding(top = if (day == days.keys.first()) 0.dp else 10.dp), Type.headline, if (day == today) palette.ink else palette.muted) }
                     items(planned) { Planned(it, day, now) }
                 }
             }
-            tablet == null && strata?.strata != "on" && strata?.feeds.isNullOrEmpty() -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), Arrangement.spacedBy(14.dp)) { CalendarSources() }
-            else -> Hint("Nothing is planned")
+            strata.unconnected -> Hint(CONNECT)
+            else -> Hint(problem ?: "Nothing is planned")
         }
     }
 }
@@ -149,31 +152,38 @@ fun CalendarSources() {
     val slate = LocalSlate.current
     val palette = LocalPalette.current
     val strata by slate.link.topics.calendar.value.collectAsStateWithLifecycle()
-    val tablet by slate.calendar.events.collectAsStateWithLifecycle()
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
-        slate.calendar.recheck()
-        if (!allowed) slate.notify("Allow Calendar for Slate in Android's settings")
+    val known = strata ?: return Text("Waiting for the PC", color = palette.muted)
+    Heading("Remind before an event")
+    Options(listOf(-1, 0, 5, 10, 15, 30, 60), known.lead, { if (it < 0) "Off" else if (it == 0) "At start" else "$it min" }) { slate.act("calendar.lead") { put("minutes", it) } }
+    Heading("Reminder sound")
+    Options(listOf(true, false), known.sound, { if (it) "On" else "Off" }) { slate.act("calendar.sound") { put("on", it) } }
+    if (known.calendars.isNotEmpty()) Heading("Calendars")
+    known.calendars.forEach { calendar ->
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            val colours = known.colours.map { it.first() }
+            Box(
+                Modifier.size(48.dp).clip(ControlShape).clickable(onClickLabel = "Change the colour of ${calendar.name}") {
+                    slate.act("calendar.colour") {
+                        put("calendar", calendar.id)
+                        put("colour", colours[(colours.indexOf(calendar.colour.orEmpty()) + 1) % colours.size])
+                    }
+                },
+                Alignment.Center,
+            ) { Box(Modifier.size(16.dp).background(colourOf(calendar.colour)?.let(::Color) ?: palette.muted, CircleShape)) }
+            Choice(calendar.name, calendar.shown, Modifier.weight(1f), calendar.about) {
+                slate.act("calendar.show") {
+                    put("calendar", calendar.id)
+                    put("shown", !calendar.shown)
+                }
+            }
+        }
     }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.Start) {
-        Line("Google Calendar", style = Type.headline)
-        if (tablet == null) TextButton("Show this tablet's calendars", icon = "calendar") { permission.launch(Manifest.permission.READ_CALENDAR) }
-        else Text("Shows the calendars that are ticked in this tablet's Google Calendar app.", color = palette.muted)
+    if (known.goesTo.isNotEmpty()) {
+        Heading("New events go to")
+        known.goesTo.forEach { target -> Choice(target.name, target.default, Modifier.fillMaxWidth()) { slate.act("strata.default") { put("id", target.id) } } }
     }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Line("Strata", style = Type.headline)
-        Text(
-            when (strata?.strata) {
-                "on" -> if (strata?.writable == true) "Connected through the PC, with the calendars Strata follows."
-                else "Connected, but the token can only read. To tick off and add tasks, disconnect Strata on the PC, make a token that can change items and connect it."
-                "refused" -> "Strata no longer accepts the token. In Slate's menu on the PC, disconnect Strata and connect it again."
-                else -> "In Slate's menu on the PC, choose Connect Strata."
-            },
-            color = palette.muted,
-        )
-    }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Line("Calendar links", style = Type.headline)
-        Text("For Outlook, iCloud or any other calendar, add its private ICS link in Slate on the PC, under Connections.", color = palette.muted)
-        strata?.problems?.forEach { Text(it, color = palette.danger) }
-    }
+    if (known.strata == "on" && !known.writable) Text(READ_ONLY, color = palette.muted)
+    if (known.strata == "off") Text("To show Strata, add it in Slate on the PC, under Connections.", color = palette.muted)
+    Text("For Outlook, iCloud or any other calendar, add its private ICS link in Slate on the PC, under Connections.", color = palette.muted)
+    known.problems.forEach { Text(it, color = palette.danger) }
 }

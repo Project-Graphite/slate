@@ -111,7 +111,7 @@ private fun BoardScreen(board: Board, state: LinkState, power: Power, dimmed: Bo
             else setOf(pager.currentPage, pager.targetPage).mapNotNull(board.pages::getOrNull).flatMap { it.tiles }.let { slate.link.topics.plan(it, slow, sheets.stack.flatMap(Sheet::topics)) + slate.link.topics.always(board.tools) }
         }
     }
-    LaunchedEffect(watched) { slate.link.watch(mapOf(slate.link.topics.calendar.key to 300_000) + watched) }
+    LaunchedEffect(watched) { slate.link.watch(watched) }
     val goTo = { id: String ->
         val index = slate.store.board.value.pages.indexOfFirst { it.id == id }
         if (index >= 0) scope.launch {

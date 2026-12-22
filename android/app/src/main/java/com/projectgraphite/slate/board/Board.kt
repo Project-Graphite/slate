@@ -38,7 +38,7 @@ enum class Kind(
     CLOCK(Group.TIME, "clock", "Clock", "Time and date", 4, 3, 2, 1, listOf(SECONDS, DATE, CLOCK_HOURS, CLOCK_DATE_STYLE, CLOCK_ALIGN, CLOCK_WEEK, CLOCK_WEATHER, CLOCK_STATUS)),
     WORLD_CLOCK(Group.TIME, "clock", "World clock", "Other cities at a glance", 4, 3, 2, 2, listOf(CITY_NAMES)),
     CALENDAR(Group.TIME, "calendar", "Month", "This month, with a dot on busy days", 4, 4, 3, 3, listOf(weekNumbers, MONTH_LIST)),
-    AGENDA(Group.TIME, "calendar", "Agenda", "Events and tasks from Google Calendar and Strata", 4, 6, 3, 2, listOf(agendaDays, agendaTasks)),
+    AGENDA(Group.TIME, "calendar", "Agenda", "Events and tasks from Strata and your calendar links", 4, 6, 3, 2, listOf(agendaDays, agendaTasks)),
     TIMER(Group.TIME, "clock", "Timer", "Countdown for focus or breaks", 3, 4, 2, 2, listOf(MINUTES, TIMER_SHOWS, TIMER_PRESETS)),
     NOTE(Group.PERSONAL, "note", "Note", "Text and checklists kept on this tablet", 4, 4, 2, 2, listOf(NOTE_SIZE, NOTE_ALIGN)),
     WEATHER(Group.TIME, "partCloud", "Weather", "Now, the next hours and five days", 4, 4, 2, 2, listOf(WEATHER_VIEW, WEATHER_DETAILS)),

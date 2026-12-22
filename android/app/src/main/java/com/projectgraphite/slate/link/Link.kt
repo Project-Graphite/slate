@@ -74,6 +74,8 @@ class Link(context: Context, private val scope: CoroutineScope) {
     val edits: SharedFlow<JsonObject> = changes
     private val raised = MutableSharedFlow<String>(extraBufferCapacity = 16)
     val banners: SharedFlow<String> = raised
+    private val due = MutableSharedFlow<ReminderRing>(extraBufferCapacity = 16)
+    val reminders: SharedFlow<ReminderRing> = due
     val trust = Trust(context)
     val finder = Finder(context)
     private val networks = context.getSystemService(ConnectivityManager::class.java)
@@ -371,6 +373,7 @@ class Link(context: Context, private val scope: CoroutineScope) {
             "share" -> asked.value = message["on"]?.jsonPrimitive?.booleanOrNull == true
             "edit" -> changes.tryEmit(message)
             "banner" -> raised.tryEmit(message["text"]?.jsonPrimitive?.contentOrNull.orEmpty())
+            "reminder" -> due.tryEmit(wire.decodeFromJsonElement(ReminderRing.serializer(), message))
             "done" -> {
                 val answer = message["ask"]?.jsonPrimitive?.longOrNull?.let(waiting::get) ?: return
                 if (message["ok"]?.jsonPrimitive?.booleanOrNull == true) answer.complete(message["v"] ?: JsonNull)

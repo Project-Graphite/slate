@@ -11,6 +11,7 @@ private val Topics.byKind
     get() = mapOf(
         Kind.CALENDAR to listOf(calendar),
         Kind.AGENDA to listOf(calendar),
+        Kind.NEXT_UP to listOf(calendar),
         Kind.WEATHER to listOf(weather),
         Kind.MEDIA to listOf(media, art, sound, spotify),
         Kind.LYRICS to listOf(lyrics, media),
