@@ -1,4 +1,5 @@
-mod folders;
+mod nvidia;
+mod programs;
 mod stores;
 
 use crate::apps::{self, base64};
@@ -7,7 +8,7 @@ use crate::collect::processes;
 use crate::config::{Config, write};
 use crate::hub::Hub;
 use crate::server::now_ms;
-use crate::services::{Account, Ask, Entry, Field, Service};
+use crate::services::{Ask, Entry, Field, Service};
 use crate::wait::until;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap};
@@ -15,7 +16,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 use stores::{STEAM, registry_text};
 use ureq::Agent;
 use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
@@ -30,18 +31,12 @@ const ICON: i32 = 256;
 pub static SERVICE: Service = Service {
     id: "games",
     name: "Games",
-    about: "Games from outside a store, and names to hide or change",
+    about: "Names to hide or change",
     group: "Tablet and PC",
-    help: "Slate finds games from Steam, Xbox, Epic, GOG, Ubisoft Connect, EA, Battle.net and Riot by itself, and games Windows has already seen. Add the folders that hold your other games, one folder for each line.",
+    help: "Slate lists installed games from Steam, Xbox, Epic, GOG, Ubisoft Connect, EA, Battle.net and Riot. Every other game comes from the library of the NVIDIA app, so a game that is missing here has to be found or added there.",
     page: "",
     many: false,
     fields: &[
-        Field {
-            key: "folders",
-            title: "Folders with other games",
-            ask: Ask::Lines(r"D:\Games"),
-            needed: false,
-        },
         Field {
             key: "hidden",
             title: "Games to hide",
@@ -56,23 +51,8 @@ pub static SERVICE: Service = Service {
         },
     ],
     topics: &["games"],
-    check,
+    check: |_| Ok("Saved".to_owned()),
 };
-
-fn check(account: &Account) -> Result<String, String> {
-    let lines = account.lines("folders");
-    if let Some(missing) = lines
-        .iter()
-        .find(|line| !Path::new(line.trim_matches('"')).is_dir())
-    {
-        return Err(format!("{missing} is not a folder on this PC"));
-    }
-    Ok(match folders::named(&lines, &[]).len() {
-        _ if lines.is_empty() => "Saved".to_owned(),
-        1 => "1 game in your folders".to_owned(),
-        count => format!("{count} games in your folders"),
-    })
-}
 
 #[derive(Clone, Debug, Default, PartialEq)]
 enum Start {
@@ -97,7 +77,7 @@ struct Game {
 
 struct Library {
     at: Instant,
-    folders: String,
+    nvidia: Option<SystemTime>,
     games: Vec<Game>,
 }
 
@@ -169,21 +149,18 @@ impl Games {
     }
 
     fn stale(&self) -> bool {
-        let folders = self.settings("folders").join("\n");
-        self.library
-            .lock()
-            .unwrap()
-            .as_ref()
-            .is_none_or(|library| library.at.elapsed() > FRESH || library.folders != folders)
+        self.library.lock().unwrap().as_ref().is_none_or(|library| {
+            library.at.elapsed() > FRESH || library.nvidia != nvidia::changed()
+        })
     }
 
     fn scan(&self) {
         prepare();
-        let folders = self.settings("folders");
-        let games = library(&folders.iter().map(String::as_str).collect::<Vec<_>>());
+        let nvidia = nvidia::changed();
+        let games = library();
         *self.library.lock().unwrap() = Some(Library {
             at: Instant::now(),
-            folders: folders.join("\n"),
+            nvidia,
             games,
         });
     }
@@ -502,29 +479,29 @@ fn installed(games: Vec<Game>) -> Vec<Game> {
         .collect()
 }
 
-fn library(named: &[&str]) -> Vec<Game> {
-    let mut found = installed(stores::all());
-    let taken = found
-        .iter()
-        .flat_map(|game| game.folders.clone())
-        .collect::<Vec<_>>();
-    found.extend(folders::named(named, &taken));
-    let ran = folders::ran();
-    found.extend(installed(folders::recognised(&ran)));
-    let mut games = merge(found);
-    for game in &mut games {
-        for ran in &ran {
-            let program = folder(&ran.program);
-            if game
-                .folders
-                .iter()
-                .any(|folder| program.starts_with(folder))
-            {
-                game.played = game.played.max(ran.played);
-            }
+fn library() -> Vec<Game> {
+    let mut games = merge(installed(stores::all()));
+    games.extend(nvidia::games(&games));
+    for ran in programs::ran() {
+        let program = ran.program.display().to_string().to_lowercase();
+        if let Some(owner) = owner(&games, &program) {
+            games[owner].played = games[owner].played.max(ran.played);
         }
     }
     games
+}
+
+fn owner(games: &[Game], program: &str) -> Option<usize> {
+    games
+        .iter()
+        .position(|game| folder(&game.proof) == folder(Path::new(program)))
+        .or_else(|| {
+            games.iter().position(|game| {
+                game.folders
+                    .iter()
+                    .any(|folder| program.starts_with(folder))
+            })
+        })
 }
 
 fn chosen(games: Vec<Game>, hidden: &[String], renamed: &[String]) -> Vec<Game> {
@@ -549,7 +526,7 @@ fn chosen(games: Vec<Game>, hidden: &[String], renamed: &[String]) -> Vec<Game> 
 fn programs() -> Vec<(u32, String)> {
     processes::names()
         .into_iter()
-        .filter(|(_, name)| !folders::helper(name))
+        .filter(|(_, name)| !programs::helper(name))
         .filter_map(|(id, _)| Some((id, process_path(id)?.to_lowercase())))
         .collect()
 }
@@ -565,15 +542,10 @@ fn running(
     }) {
         return Some((game.id.clone(), game.name.clone(), None));
     }
-    games
-        .iter()
-        .filter(|game| game.start != Start::Steam)
-        .find_map(|game| {
-            let (pid, _) = programs
-                .iter()
-                .find(|(_, path)| game.folders.iter().any(|folder| path.starts_with(folder)))?;
-            Some((game.id.clone(), game.name.clone(), Some(*pid)))
-        })
+    programs.iter().find_map(|(pid, path)| {
+        let game = &games[owner(games, path)?];
+        (game.start != Start::Steam).then(|| (game.id.clone(), game.name.clone(), Some(*pid)))
+    })
 }
 
 fn pairs(text: &str) -> impl Iterator<Item = (&str, String)> {
@@ -790,7 +762,7 @@ mod tests {
         };
         assert_eq!(root(r"Games\Pass"), Some(r"Games\Pass".to_owned()));
         assert_eq!(gaming_root(b"else"), None);
-        assert_eq!(folders::unix(116_444_736_100_000_000), 10);
+        assert_eq!(programs::unix(116_444_736_100_000_000), 10);
     }
 
     #[test]
@@ -800,7 +772,7 @@ mod tests {
                 .iter()
                 .map(|(path, size)| (PathBuf::from(path), *size))
                 .collect::<Vec<_>>();
-            folders::pick(name, &files)
+            programs::pick(name, &files)
         };
         assert_eq!(
             picked(
@@ -826,15 +798,6 @@ mod tests {
             Some(r"Owl\Binaries\Win64\Owl-Win64-Shipping.exe".into())
         );
         assert_eq!(picked("Elk", &[("setup.exe", 5)]), None);
-        assert_eq!(folders::title("Fox  [Some Repack] - Gold"), "Fox - Gold");
-        assert_eq!(
-            folders::home(Path::new(r"D:\G\Owl\Owl\Binaries\Win64\a.exe")),
-            Some(Path::new(r"D:\G\Owl"))
-        );
-        assert_eq!(
-            folders::home(Path::new(r"D:\G\Elk\bin\x64\a.exe")),
-            Some(Path::new(r"D:\G\Elk"))
-        );
     }
 
     #[test]
@@ -851,6 +814,49 @@ mod tests {
             .map(|game| (game.id.as_str(), game.played))
             .collect::<Vec<_>>();
         assert_eq!(listed, [("steam:1", 9), ("other:owl", 7), ("xbox:ow", 0)]);
+    }
+
+    #[test]
+    fn games_outside_a_store_come_from_nvidias_library() {
+        let entry = |name: &str, store: &str, folder: &str, programs: &[&str]| {
+            json!({"Application": {
+                "DisplayName": name, "ShortName": plain(name), "Distributor": store,
+                "InstallDirectory": folder,
+                "ImageFiles": programs.iter().map(|program| format!("{folder}{program}")).collect::<Vec<_>>(),
+                "LastLaunchTimeISO": "1601-01-01T00:00:00Z", "IsCreativeApplication": false,
+            }})
+        };
+        let library = json!({"Applications": [
+            entry("Fox", "Steam", r"D:\Steam\Fox\", &["fox.exe"]),
+            entry("Owl", "Steam", r"D:\Games\Owl\Extra\", &["owl.exe"]),
+            entry("Owl", "Steam", r"D:\Games\Owl\", &["gone.exe", r"bin\owl.exe"]),
+            entry("Elk", "", r"D:\Games\Pair\", &["elk.exe"]),
+            entry("Elk Online", "", r"D:\Games\Pair\", &["online.exe"]),
+            entry("Ant", "", r"D:\Games\Ant\", &["gone.exe"]),
+            entry("Bee", "UWP", r"C:\Apps\Bee\", &["bee.exe"]),
+            entry("Steam", "Steam", r"C:\Steam\", &["steam.exe"]),
+        ]});
+        let known = [game("steam:1", "Fox: Gold", r"D:\Steam\Fox", 0)];
+        let mut found = nvidia::listed(&library, &known, |path| !path.ends_with("gone.exe"));
+        assert_eq!(
+            found
+                .iter()
+                .map(|game| game.id.as_str())
+                .collect::<Vec<_>>(),
+            [
+                r"other:D:\Games\Owl\bin\owl.exe",
+                r"other:D:\Games\Pair\elk.exe",
+                r"other:D:\Games\Pair\online.exe",
+            ]
+        );
+        assert_eq!(found[0].played, 0);
+        found.swap(1, 2);
+        assert_eq!(
+            running(&found, None, &[(3, r"d:\games\pair\elk.exe".to_owned())])
+                .unwrap()
+                .1,
+            "Elk"
+        );
     }
 
     #[test]
@@ -918,13 +924,7 @@ mod tests {
     #[ignore = "reads this PC's game libraries"]
     fn show_the_games() {
         prepare();
-        let named = std::env::var("SLATE_GAME_FOLDERS").unwrap_or_default();
-        let games = library(
-            &named
-                .split(';')
-                .filter(|line| !line.is_empty())
-                .collect::<Vec<_>>(),
-        );
+        let games = library();
         let mut counts = BTreeMap::<&str, (usize, usize, usize)>::new();
         for game in &games {
             let count = counts
