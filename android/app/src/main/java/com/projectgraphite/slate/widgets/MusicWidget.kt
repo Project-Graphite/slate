@@ -335,7 +335,7 @@ fun EntryRow(entry: Entry, colour: Boolean, modifier: Modifier = Modifier, onCli
         else Glyph(if (entry.sub.equals("smartphone", ignoreCase = true)) "phone" else "speaker")
         Column(Modifier.weight(1f)) {
             Line(entry.title, style = Type.strong)
-            Line(entry.sub, style = Type.small, color = palette.muted)
+            if (entry.sub.isNotEmpty()) Line(entry.sub, style = Type.small, color = palette.muted)
         }
         trailing()
     }
