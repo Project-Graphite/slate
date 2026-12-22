@@ -205,6 +205,8 @@ impl Server {
                     let _ = out.send("{\"t\":\"pong\"}\n".into());
                 }
                 Some("do") => {
+                    let mut message = message;
+                    message["client"] = client.into();
                     let lane = lanes
                         .entry(family(&message).to_owned())
                         .or_insert_with(|| self.lane(out.clone()));
@@ -212,6 +214,9 @@ impl Server {
                 }
                 _ => {}
             }
+        }
+        if let Some(talk) = lanes.get("talk") {
+            let _ = talk.send(json!({"act": "talk.gone", "client": client}));
         }
         self.hub.leave(client);
         tray::refresh();

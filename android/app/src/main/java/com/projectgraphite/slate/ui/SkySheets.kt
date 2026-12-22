@@ -43,6 +43,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 class WeatherSheet : Sheet("Weather", wide = true) {
+    override val topics = listOf("weather")
     private var day by mutableStateOf<String?>(null)
 
     @Composable

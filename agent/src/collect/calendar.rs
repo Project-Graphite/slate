@@ -1,4 +1,4 @@
-use crate::credentials;
+use crate::credentials::{self, STRATA as ENTRY};
 use serde_json::{Map, Value, json};
 use std::time::Duration;
 use ureq::Agent;
@@ -13,7 +13,7 @@ const NOBODY: &str = "00000000-0000-0000-0000-000000000000";
 const DETAILS: [&str; 4] = ["description", "location", "meetingUrl", "guests"];
 
 pub fn connected() -> bool {
-    credentials::read().is_some()
+    credentials::read(ENTRY).is_some()
 }
 
 pub fn token_page() -> String {
@@ -29,12 +29,12 @@ pub fn connect(copied: &str) -> Result<bool, String> {
         ureq::Error::StatusCode(401 | 403) => "Strata did not accept the copied token.".to_owned(),
         error => format!("Strata did not answer: {error}"),
     })?;
-    credentials::write(token).map_err(|error| error.message())?;
+    credentials::write(ENTRY, token).map_err(|error| error.message())?;
     Ok(true)
 }
 
 pub fn read() -> Option<Value> {
-    let Some(token) = credentials::read() else {
+    let Some(token) = credentials::read(ENTRY) else {
         return Some(json!({"strata": "off"}));
     };
     let refreshed = agent()
@@ -130,7 +130,7 @@ pub fn act(message: &Value) -> Result<Value, String> {
 }
 
 fn token() -> Result<String, String> {
-    credentials::read().ok_or_else(|| {
+    credentials::read(ENTRY).ok_or_else(|| {
         "Strata is not connected. Choose Connect Strata in Slate on the PC.".to_owned()
     })
 }

@@ -70,44 +70,6 @@ data class Media(
 data class Art(val key: String = "", val image: String? = null)
 
 @Serializable
-data class SoundDevice(val id: String, val name: String)
-
-@Serializable
-data class SoundSide(val id: String, val volume: Int, val muted: Boolean, val devices: List<SoundDevice> = emptyList())
-
-@Serializable
-data class SoundApp(val name: String, val volume: Int, val muted: Boolean, val icon: Boolean = false)
-
-@Serializable
-data class Sound(val output: SoundSide? = null, val input: SoundSide? = null, val apps: List<SoundApp> = emptyList())
-
-@Serializable
-data class Peaks(val output: Int = 0, val apps: Map<String, Int> = emptyMap())
-
-@Serializable
-data class SonarPreset(val id: String, val name: String, val favorite: Boolean = false)
-
-@Serializable
-data class SonarChannel(
-    val id: String,
-    val name: String,
-    val volume: Double = 0.0,
-    val muted: Boolean = false,
-    val preset: String? = null,
-    val presetId: String? = null,
-    val presets: List<SonarPreset> = emptyList(),
-)
-
-@Serializable
-data class Sonar(
-    val running: Boolean = false,
-    val channels: List<SonarChannel> = emptyList(),
-    val outputs: List<SoundDevice> = emptyList(),
-    val inputs: List<SoundDevice> = emptyList(),
-    val routes: Map<String, String> = emptyMap(),
-)
-
-@Serializable
 data class Battery(
     val name: String,
     val level: Int,
@@ -125,40 +87,10 @@ data class Battery(
 )
 
 @Serializable
-data class AgentSession(
-    val id: String,
-    val title: String? = null,
-    val provider: String? = null,
-    val project: String? = null,
-    val state: String = "idle",
-    val doing: String? = null,
-    val at: Long = 0,
-    val done: Int = 0,
-    val tasks: Int = 0,
-)
+data class LimitWindow(val name: String, val used: Double, val resets: JsonElement? = null, val minutes: Long? = null)
 
 @Serializable
-data class Question(val text: String, val multi: Boolean = false, val options: List<String> = emptyList())
-
-@Serializable
-data class AgentRequest(
-    val id: Long,
-    val session: String,
-    val kind: String = "tool",
-    val tool: String = "",
-    val preview: String? = null,
-    val plan: String? = null,
-    val questions: List<Question> = emptyList(),
-)
-
-@Serializable
-data class Agents(val running: Boolean = false, val sessions: List<AgentSession> = emptyList(), val requests: List<AgentRequest> = emptyList())
-
-@Serializable
-data class LimitWindow(val name: String, val used: Double, val resets: JsonElement? = null)
-
-@Serializable
-data class Plan(val name: String, val windows: List<LimitWindow> = emptyList())
+data class Plan(val name: String, val windows: List<LimitWindow> = emptyList(), val at: JsonElement? = null)
 
 @Serializable
 data class LatticeSession(

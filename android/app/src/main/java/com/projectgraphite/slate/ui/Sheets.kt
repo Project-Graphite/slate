@@ -46,6 +46,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 
 abstract class Sheet(val title: String, val wide: Boolean = false, val scrolls: Boolean = true) {
+    open val topics: List<String> = emptyList()
+
     @Composable
     abstract fun ColumnScope.Content()
 }

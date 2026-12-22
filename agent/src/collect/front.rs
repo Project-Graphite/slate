@@ -6,6 +6,7 @@ use std::cell::RefCell;
 use std::sync::Arc;
 use std::sync::mpsc::{Sender, channel};
 use std::thread;
+use std::time::Duration;
 use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows::Win32::Graphics::Gdi::{
@@ -29,7 +30,7 @@ pub fn run(hub: &Arc<Hub>) -> ! {
             thread::spawn(move || listen(hub, ready))
         };
         if let Ok(id) = started.recv() {
-            hub.wait_unwatched("front");
+            hub.wait_for("front", Duration::MAX, |watched| !watched);
             if let Err(error) = unsafe { PostThreadMessageW(id, WM_QUIT, WPARAM(0), LPARAM(0)) } {
                 crate::log::write(&format!("front: {error}"));
             }

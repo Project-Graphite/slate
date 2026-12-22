@@ -19,6 +19,9 @@ val READING = Option("reading", "Reading", *Reading.entries.map { it.name to it.
 val BAR = switch("bar", "Bar")
 val FILL = switch("fill", "Fill under the line", on = false)
 val MINUTES = Option("minutes", "Length", "25" to "25 min", "5" to "5 min", "10" to "10 min", "15" to "15 min", "45" to "45 min", "50" to "50 min", "90" to "90 min")
+val DISCORD_IDLE = Option("idle", "When not in a call", "rooms" to "Channels to join", "buttons" to "Buttons only", "notices" to "Notifications")
+val DISCORD_FACES = switch("faces", "Pictures")
+val DISCORD_TALK = switch("talk", "Hold to talk button", on = false)
 val KEY_NAMES = switch("names", "Names")
 val KEY_COLUMNS = Option("columns", "Columns", "0" to "Automatic", *(1..12).map { "$it" to "$it" }.toTypedArray())
 
@@ -40,3 +43,14 @@ fun Tile.with(option: Option, value: String) = when (option) {
     MINUTES -> copy(minutes = value.toInt())
     else -> copy(options = options + (option.key to value))
 }
+
+private val SONAR_CHANNEL_NAMES = listOf("master" to "Master", "game" to "Game", "chat" to "Chat", "media" to "Media", "aux" to "Aux", "mic" to "Mic")
+val SONAR_CHANNELS = SONAR_CHANNEL_NAMES.associate { (id, name) -> id to switch("channel-$id", "$name channel") }
+val CHANNEL_APPS = switch("apps", "Apps under channels")
+val PRESET_NAMES = switch("presets", "Preset names")
+val CHAT_MIX = switch("mix", "Chat mix")
+val COMPACT = switch("compact", "Compact faders", on = false)
+val APP_ORDER = Option("order", "Order of apps", "name" to "By name", "loud" to "By loudness")
+val METERS = switch("meters", "Level meters")
+val MICROPHONE = switch("microphone", "Microphone fader")
+val SYSTEM_SOUNDS = switch("system", "System sounds")

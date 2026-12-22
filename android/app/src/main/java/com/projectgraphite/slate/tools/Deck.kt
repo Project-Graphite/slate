@@ -42,6 +42,10 @@ fun KeyAction.words(): String = readyFor(this)?.label ?: when (this) {
 }
 
 suspend fun Slate.attempt(action: KeyAction, goTo: (String) -> Unit): String? {
+    readyFor(action)?.sheet?.let {
+        sheets.open(it)
+        return null
+    }
     val request = action.request()
     if (request != null) return try {
         link.act(request.act) { request.with.forEach(::put) }
@@ -60,7 +64,7 @@ suspend fun Slate.attempt(action: KeyAction, goTo: (String) -> Unit): String? {
             val on = action in store.board.value.tools.on
             val next = if (on) action.off else action.on
             val told = next.request()
-            if (told == null) attempt(next, goTo)?.let { return it }
+            if (told == null || readyFor(next)?.sheet != null) attempt(next, goTo)?.let { return it }
             else if (!perform(told.act) { told.with.forEach(::put) }) return null
             change { it.copy(on = if (on) it.on - action else it.on + action) }
         }

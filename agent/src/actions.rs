@@ -1,6 +1,8 @@
 use crate::collect::batteries;
+use crate::collect::discord::Discord;
 use crate::collect::media::Media;
 use crate::collect::power::Power;
+use crate::collect::quotas::Quotas;
 use crate::collect::shadowplay::ShadowPlay;
 use crate::collect::sonar::Sonar;
 use crate::collect::{
@@ -9,6 +11,7 @@ use crate::collect::{
 use crate::config::Config;
 use crate::hub::Hub;
 use crate::input::{self, Held};
+use crate::local::BEACON;
 use crate::wait::until;
 use crate::{apps, keys, server, tray};
 use serde_json::{Value, json};
@@ -24,7 +27,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     HWND_BROADCAST, PostMessageW, SC_MONITORPOWER, WM_SYSCOMMAND,
 };
 
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const GRACE: &str = "10";
 
 pub struct Actions {
@@ -35,6 +38,8 @@ pub struct Actions {
     pub sonar: Arc<Sonar>,
     pub shadowplay: Arc<ShadowPlay>,
     power: Power,
+    pub discord: Arc<Discord>,
+    pub quotas: Arc<Quotas>,
     locked: AtomicBool,
 }
 
@@ -43,12 +48,14 @@ impl Actions {
         let folder = config.folder().to_owned();
         let actions = Self {
             power: Power::new(hub.clone()),
+            discord: Arc::new(Discord::new(hub.clone(), config.clone())),
             hub,
             config,
             media: Arc::default(),
             batteries: Arc::new(batteries::Store::open(&folder)),
             sonar: Arc::new(Sonar::new()),
             shadowplay: Arc::new(ShadowPlay::new()),
+            quotas: Arc::default(),
             locked: AtomicBool::new(false),
         };
         actions.set_locked(false);
@@ -83,6 +90,9 @@ impl Actions {
             "audio" => then_poke("audio", audio::act(message)),
             "sonar" => then_poke("sonar", self.sonar.act(message)),
             "capture" => then_poke("capture", self.shadowplay.act(message)),
+            "discord" | "talk" => self.discord.act(message),
+            "browse" => self.discord.browse(message),
+            "avatar" => self.discord.picture(message),
             "keys" => keys::press(text("keys")?).map(Value::from),
             "input" => input::act(message, held),
             "power" => self.power.act(message),
@@ -95,7 +105,8 @@ impl Actions {
             "link" => apps::open_link(text("url")?).map(Value::from),
             "command" => self.command(text("name")?).map(Value::from),
             "system" => self.system(text("what")?).map(Value::from),
-            "agents" => agents::decide(message).map(Value::from),
+            "agents" => agents::act(&BEACON, message),
+            "quotas" => then_poke("quotas", self.quotas.act(message)),
             "strata" => then_poke("calendar", calendar::act(message)),
             "agenda" => calendar::look(message),
             "lattice" => lattice::act(message).map(Value::from),
@@ -226,11 +237,10 @@ pub fn family(message: &Value) -> &str {
 }
 
 pub fn superseded(message: &Value, waiting: &VecDeque<Value>) -> bool {
-    message["act"]
-        .as_str()
-        .is_some_and(|action| action.ends_with(".volume"))
+    let action = message["act"].as_str().unwrap_or_default();
+    (action.ends_with(".volume") || (action == "sonar.mix" && message["value"].is_number()))
         && waiting.iter().any(|later| {
-            ["act", "app", "channel", "side"]
+            ["act", "app", "channel", "side", "mix"]
                 .iter()
                 .all(|key| later[key] == message[key])
         })

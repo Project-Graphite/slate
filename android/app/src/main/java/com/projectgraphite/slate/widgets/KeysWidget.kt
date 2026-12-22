@@ -45,6 +45,7 @@ import com.projectgraphite.slate.ui.Line
 import com.projectgraphite.slate.ui.LocalGap
 import com.projectgraphite.slate.ui.LocalGoTo
 import com.projectgraphite.slate.ui.LocalPalette
+import com.projectgraphite.slate.ui.LocalSheets
 import com.projectgraphite.slate.ui.Type
 import com.projectgraphite.slate.ui.rememberPress
 import com.projectgraphite.slate.ui.rememberTick
@@ -78,12 +79,13 @@ fun KeyButton(key: DeckKey, named: Boolean, colour: Boolean, icon: Dp, modifier:
     val slate = LocalSlate.current
     val palette = LocalPalette.current
     val goTo = LocalGoTo.current
+    val sheets = LocalSheets.current
     val ready = remember(key.action) { readyFor(key.action) }
     val face = ready?.face?.invoke(slate) ?: slate.liveFace(key) ?: Face()
     val own = key.label != ready?.label
     val careful = ready?.careful == true
-    val run = rememberPress { slate.run(face.tap ?: key.action, goTo) }
-    val hold = rememberPress { slate.run(if (careful) key.action else ready?.held ?: key.action, goTo) }
+    val run = rememberPress { ready?.sheet?.let(sheets::open) ?: slate.run(face.tap ?: key.action, goTo) }
+    val hold = rememberPress { slate.run(if (careful) face.tap ?: key.action else ready?.held ?: key.action, goTo) }
     val label = if (own) key.label else face.label ?: key.label
     var down by remember { mutableStateOf(false) }
     val lit = face.on || down
@@ -93,6 +95,7 @@ fun KeyButton(key: DeckKey, named: Boolean, colour: Boolean, icon: Dp, modifier:
         modifier.fillMaxHeight().clip(CardShape).background(back)
             .then(
                 if (key.action is KeyAction.Hold) Modifier.held(slate, key.action.keys) { down = it }
+                else if (key.action == TALK) Modifier.holdToTalk()
                 else Modifier.combinedClickable(
                     role = Role.Button,
                     onLongClick = hold.takeIf { careful || ready?.held != null },

@@ -4,7 +4,7 @@ use std::sync::mpsc::Sender;
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
-pub const TOPICS: [&str; 25] = [
+pub const TOPICS: [&str; 27] = [
     "pc",
     "stats",
     "processes",
@@ -21,6 +21,8 @@ pub const TOPICS: [&str; 25] = [
     "calendar",
     "drives",
     "capture",
+    "discord",
+    "discordlist",
     "cores",
     "graphics",
     "memory",
@@ -161,11 +163,15 @@ impl Hub {
         }
     }
 
-    pub fn wait_unwatched(&self, topic: &str) {
-        let mut state = self.state.lock().unwrap();
-        while state.interval(topic).is_some() {
-            state = self.changed.wait(state).unwrap();
-        }
+    pub fn wait_for(&self, topic: &str, patience: Duration, ready: impl Fn(bool) -> bool) {
+        let state = self.state.lock().unwrap();
+        drop(
+            self.changed
+                .wait_timeout_while(state, patience, |state| {
+                    !ready(state.interval(topic).is_some())
+                })
+                .unwrap(),
+        );
     }
 
     pub fn poke(&self, topic: &'static str) {

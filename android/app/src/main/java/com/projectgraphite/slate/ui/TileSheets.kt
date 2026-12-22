@@ -47,6 +47,7 @@ import com.projectgraphite.slate.widgets.KeyIcon
 import com.projectgraphite.slate.widgets.Ready
 import com.projectgraphite.slate.widgets.catalogue
 import com.projectgraphite.slate.widgets.cityName
+import com.projectgraphite.slate.widgets.soundChoices
 import java.util.TimeZone
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonObjectBuilder
@@ -297,9 +298,11 @@ fun ColumnScope.ActionPicker(chosen: KeyAction?, onChoose: (Ready) -> Unit) {
     val slate = LocalSlate.current
     var query by remember { mutableStateOf("") }
     val commands by produceState(emptyList<String>()) { value = slate.ask("commands") }
+    val choices = soundChoices()
+    val discord by produceState(emptyList<Ready>()) { value = slate.discordChoices() }
     TextBox(query, "Search actions") { query = it }
     LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        (commands.map { Ready("Your commands", it, "keyboard", KeyAction.Command(it)) } + catalogue)
+        (commands.map { Ready("Your commands", it, "keyboard", KeyAction.Command(it)) } + catalogue + choices + discord)
             .filter { it.label.contains(query.trim(), ignoreCase = true) || it.group.contains(query.trim(), ignoreCase = true) }
             .groupBy(Ready::group).forEach { (group, found) ->
                 item(group) { Heading(group) }
