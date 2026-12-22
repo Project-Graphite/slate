@@ -143,6 +143,7 @@ pub fn act(server: &Server, body: &Value) -> Result<Value, String> {
                 .features
                 .turn(text("id")?, body["on"] == true)?;
             routines::wake();
+            server.window.change(|state| state.desk += 1);
             String::new()
         }
         "startup" => {
