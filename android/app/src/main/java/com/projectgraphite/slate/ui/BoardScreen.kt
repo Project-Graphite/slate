@@ -10,7 +10,6 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.Text
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -52,7 +51,20 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.Power
+import android.os.SystemClock
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.rememberUpdatedState
 import com.projectgraphite.slate.board.Board
+import com.projectgraphite.slate.board.Buzz
+import com.projectgraphite.slate.board.Motion
+import com.projectgraphite.slate.board.ROWS
+import com.projectgraphite.slate.board.Side
+import com.projectgraphite.slate.board.Theme
+import com.projectgraphite.slate.board.Tone
+import com.projectgraphite.slate.board.homeIndex
+import com.projectgraphite.slate.board.over
+import com.projectgraphite.slate.board.turnTo
+import kotlin.math.abs
 import com.projectgraphite.slate.board.Kind
 import com.projectgraphite.slate.board.LongText
 import com.projectgraphite.slate.board.Results
@@ -76,88 +88,185 @@ import kotlinx.coroutines.launch
 
 val GAP @Composable get() = LocalGap.current
 private val onTablet = setOf(Kind.CLOCK, Kind.WORLD_CLOCK, Kind.CALENDAR, Kind.AGENDA, Kind.TIMER, Kind.NOTE, Kind.BATTERIES)
-val drift = listOf(0 to 0, 2 to 0, 2 to 2, 0 to 2, -2 to 2, -2 to 0, -2 to -2, 0 to -2)
+private val drift = listOf(0 to 0, 1 to 0, 1 to 1, 0 to 1, -1 to 1, -1 to 0, -1 to -1, 0 to -1)
+private const val ROUNDS = 200
+private const val DOCK_PEEK = 8_000L
 
 @Composable
-fun Root(board: Board, power: Power, dimmed: Boolean, onRest: () -> Unit) {
+fun Root(board: Board, power: Power, dimmed: Boolean, night: Boolean, onRest: () -> Unit) {
     val state by LocalSlate.current.link.state.collectAsStateWithLifecycle()
     Box(Modifier.fillMaxSize().background(LocalPalette.current.background).windowInsetsPadding(WindowInsets.displayCutout)) {
-        if (state is LinkState.Unpaired) PairScreen() else BoardScreen(board, state, power, dimmed, onRest)
-        ReminderBanner()
+        if (state is LinkState.Unpaired) PairScreen() else BoardScreen(board, state, power, dimmed, night, onRest)
+        if (!night) ReminderBanner()
     }
 }
 
 @Composable
-private fun BoardScreen(board: Board, state: LinkState, power: Power, dimmed: Boolean, onRest: () -> Unit) {
+private fun BoardScreen(board: Board, state: LinkState, power: Power, dimmed: Boolean, night: Boolean, onRest: () -> Unit) {
     val slate = LocalSlate.current
     val scope = rememberCoroutineScope()
-    val pager = rememberPagerState { board.pages.size }
+    val preferences = board.preferences
+    val size = board.pages.size
+    val looping = preferences.loop && size > 1
+    var here by rememberSaveable { mutableStateOf(board.homeIndex()) }
+    val pager = rememberPagerState(if (looping) size * ROUNDS + here else here) { if (preferences.loop && slate.store.board.value.pages.size > 1) slate.store.board.value.pages.size * ROUNDS * 2 else slate.store.board.value.pages.size }
+    val current = (pager.currentPage % size).coerceAtMost(size - 1)
     var editing by rememberSaveable { mutableStateOf(false) }
+    var peek by remember { mutableStateOf(false) }
     val sheets = slate.sheets
     val sharing by slate.link.sharing.collectAsStateWithLifecycle()
     val desk = remember { Desk() }
-    val aod = dimmed && board.preferences.aod && sheets.stack.isEmpty() && !editing && !sharing
-    val slow = dimmed || when (board.preferences.pace) {
+    val aod = dimmed && preferences.aod && sheets.stack.isEmpty() && !editing && !sharing
+    val slow = dimmed || when (preferences.pace) {
         Pace.AUTO -> !power.plugged
         Pace.FAST -> false
         Pace.SAVER -> true
     }
-    val watched by remember(board.pages, board.tools.rules, slow, aod) {
+    val watched by remember(board.pages, board.tools.rules, preferences.artTint, preferences.toneApproval, preferences.buzz, slow, aod, night) {
         derivedStateOf {
-            if (aod) slate.link.topics.glance()
-            else setOf(pager.currentPage, pager.targetPage).mapNotNull(board.pages::getOrNull).flatMap { it.tiles }.let { slate.link.topics.plan(it, slow, sheets.stack.flatMap(Sheet::topics)) + slate.link.topics.always(board.tools) }
+            val listening = if (preferences.toneApproval != Tone.OFF || preferences.buzz != Buzz.OFF) mapOf(slate.link.topics.agents.key to 5_000) else emptyMap()
+            listening + when {
+                night -> mapOf(slate.link.topics.pc.key to 10_000, slate.link.topics.agents.key to 10_000)
+                aod -> slate.link.topics.glance()
+                else -> {
+                    val pages = slate.store.board.value.pages
+                    val shown = setOf(pager.currentPage % pages.size, pager.targetPage % pages.size).mapNotNull(pages::getOrNull).flatMap { it.tiles }
+                    val tint = if (preferences.artTint && preferences.wallpaper.isEmpty()) mapOf(slate.link.topics.art.key to 3_000, slate.link.topics.media.key to 3_000) else emptyMap()
+                    tint + slate.link.topics.plan(shown, slow, sheets.stack.flatMap(Sheet::topics)) + slate.link.topics.always(board.tools)
+                }
+            }
         }
     }
     LaunchedEffect(watched) { slate.link.watch(mapOf(slate.link.topics.calendar.key to 300_000) + watched) }
+    val turnTo: suspend (Int) -> Unit = { index ->
+        val pages = slate.store.board.value.pages
+        val target = if (preferences.loop && pages.size > 1) pager.currentPage - pager.currentPage % pages.size + index else index
+        if (editing || preferences.motion == Motion.NONE || preferences.theme == Theme.EINK) pager.scrollToPage(target) else pager.animateScrollToPage(target, animationSpec = tween(200))
+    }
     val goTo = { id: String ->
         val index = slate.store.board.value.pages.indexOfFirst { it.id == id }
         if (index >= 0) scope.launch {
             snapshotFlow { pager.pageCount }.first { it > index }
-            if (editing) pager.scrollToPage(index) else pager.animateScrollToPage(index, animationSpec = tween(200))
+            turnTo(index)
         }
         Unit
     }
-    val shift = drift[(rememberTick(60_000) / 60_000 % drift.size).toInt()]
+    LaunchedEffect(looping) { pager.scrollToPage(if (looping) size * ROUNDS + here.coerceAtMost(size - 1) else here.coerceAtMost(size - 1)) }
+    LaunchedEffect(pager, size) { snapshotFlow { pager.settledPage }.collect { here = it % size } }
+    val turning by rememberUpdatedState(turnTo)
+    LaunchedEffect(Unit) {
+        slate.turns.collect { step ->
+            val pages = slate.store.board.value.pages.size
+            val next = slate.store.board.value.preferences.let { if (it.loop) Math.floorMod(pager.currentPage % pages + step, pages) else (pager.currentPage % pages + step).coerceIn(0, pages - 1) }
+            turning(next)
+        }
+    }
+    LaunchedEffect(preferences.homeAfter, preferences.turnEvery, editing, night, aod) {
+        if (preferences.homeAfter == 0 && preferences.turnEvery == 0 || editing || night || aod) return@LaunchedEffect
+        var turned = SystemClock.uptimeMillis()
+        while (true) {
+            delay(1_000)
+            if (sheets.stack.isNotEmpty()) continue
+            val now = SystemClock.uptimeMillis()
+            slate.store.board.value.turnTo(pager.currentPage % slate.store.board.value.pages.size, now - slate.touchedAt, now - maxOf(turned, slate.touchedAt))?.let {
+                turned = now
+                turning(it)
+            }
+        }
+    }
+    LaunchedEffect(preferences.locked) { if (preferences.locked) editing = false }
+    LaunchedEffect(peek, slate.touchedAt) {
+        if (!peek) return@LaunchedEffect
+        delay(DOCK_PEEK)
+        peek = false
+    }
+    val step = drift[(rememberTick(60_000) / 60_000 % drift.size).toInt()]
+    val shift = step.first * preferences.shift to step.second * preferences.shift
 
-    DeskShare(desk, board, board.pages[pager.currentPage.coerceAtMost(board.pages.lastIndex)].id, goTo)
-    if (aod) return AlwaysOnDisplay(board.preferences, state is LinkState.Connected, power, shift)
-    val turns = when (board.preferences.longText) {
+    DeskShare(desk, board, board.pages[current].id, goTo)
+    if (night) return NightClock(preferences, shift)
+    if (aod) return Looked(preferences.copy(theme = Theme.DARK, black = true)) { AlwaysOnDisplay(preferences, state is LinkState.Connected, power, shift) }
+    val turns = if (preferences.theme == Theme.EINK) 0 else when (preferences.longText) {
         LongText.SCROLL -> if (slow) 1 else Int.MAX_VALUE
         LongText.ONCE -> 1
         LongText.CUT -> 0
     }
     CompositionLocalProvider(LocalSheets provides sheets, LocalGoTo provides goTo) {
-        RuleDriver(board, board.pages[pager.currentPage.coerceAtMost(board.pages.lastIndex)].id, editing, goTo)
-        Column(Modifier.fillMaxSize().offset(shift.first.dp, shift.second.dp).padding(start = 14.dp, end = 14.dp, top = 14.dp)) {
-            Box(Modifier.weight(1f).then(desk.tracked)) {
-                val page = board.pages[pager.currentPage.coerceAtMost(board.pages.lastIndex)]
-                if (editing) PageEditor(page)
+        RuleDriver(board, board.pages[current].id, editing, goTo)
+        Backdrop(preferences.over(board.pages[current].look))
+        val dock: @Composable (Boolean) -> Unit = { upright ->
+            if (editing) EditBar(board, current, goTo, upright) { editing = false }
+            else DockBar(board, pager.targetPage % size, goTo, upright) { DockTools(board, state, power, goTo, onRest) { editing = true } }
+        }
+        val pages: @Composable (Modifier) -> Unit = { modifier ->
+            Box(modifier.then(desk.tracked)) {
+                if (editing) Looked(preferences.over(board.pages[current].look)) { PageEditor(board.pages[current]) }
                 else HorizontalPager(
                     pager,
                     Modifier.fillMaxSize(),
-                    pageSpacing = 28.dp,
+                    pageSpacing = 12.dp,
                     beyondViewportPageCount = 1,
-                    userScrollEnabled = board.preferences.swipes,
-                    key = { board.pages.getOrNull(it)?.id ?: it },
+                    userScrollEnabled = preferences.swipes,
+                    key = { index -> slate.store.board.value.pages.let { all -> "${index / all.size}:${all.getOrNull(index % all.size)?.id}" } },
                 ) { index ->
+                    val page = board.pages.getOrNull(index % size) ?: return@HorizontalPager
+                    val own = preferences.over(page.look)
                     CompositionLocalProvider(LocalTurns provides if (index == pager.settledPage && sheets.stack.isEmpty()) turns else 0) {
-                        board.pages.getOrNull(index)?.let { PageView(it, board.preferences, power, state is LinkState.Away) }
+                        Looked(own) {
+                            Box(Modifier.fillMaxSize().turning(preferences.motion) { pager.currentPage - index + pager.currentPageOffsetFraction }.padding(start = own.margin.dp, end = own.margin.dp, top = own.margin.dp)) {
+                                PageView(page, own, power, state is LinkState.Away)
+                            }
+                        }
                     }
                 }
             }
-            if (editing) EditBar(board, pager.currentPage, goTo) { editing = false }
-            else DockBar(board, pager.targetPage, goTo) { DockTools(board, state, power, goTo, onRest) { editing = true } }
+        }
+        Box(Modifier.fillMaxSize().offset(shift.first.dp, shift.second.dp)) {
+            when (preferences.side) {
+                Side.BOTTOM -> Column {
+                    pages(Modifier.weight(1f))
+                    dock(false)
+                }
+                Side.TOP -> Column {
+                    dock(false)
+                    pages(Modifier.weight(1f).padding(bottom = preferences.margin.dp))
+                }
+                Side.LEFT -> Row {
+                    dock(true)
+                    pages(Modifier.weight(1f).padding(bottom = preferences.margin.dp))
+                }
+                Side.RIGHT -> Row {
+                    pages(Modifier.weight(1f).padding(bottom = preferences.margin.dp))
+                    dock(true)
+                }
+                Side.HIDDEN -> {
+                    pages(Modifier.fillMaxSize().padding(bottom = preferences.margin.dp))
+                    if (peek || editing) Box(Modifier.align(Alignment.BottomCenter)) { dock(false) }
+                    else GlyphButton("more", "Show the dock", Modifier.align(Alignment.BottomEnd)) { peek = true }
+                }
+            }
         }
         CompositionLocalProvider(LocalTurns provides turns) { SheetStack() }
-        Notice(board.preferences)
+        Notice(preferences)
     }
 }
+
+private fun Modifier.turning(motion: Motion, offset: () -> Float): Modifier =
+    if (motion != Motion.FADE && motion != Motion.ZOOM) this else graphicsLayer {
+        val off = offset().coerceIn(-1f, 1f)
+        translationX = off * size.width
+        alpha = 1f - abs(off)
+        if (motion == Motion.ZOOM) {
+            scaleX = 1f - 0.15f * abs(off)
+            scaleY = scaleX
+        }
+    }
 
 @Composable
 private fun PageView(page: Page, preferences: Preferences, power: Power, away: Boolean) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val arrangement = remember(page, maxWidth > maxHeight) { page.arrange(maxHeight > maxWidth) }
     val cellWidth = (maxWidth + GAP) / arrangement.columns
-    val cellHeight = maxOf((maxHeight + GAP) / arrangement.rows, 76.dp.takeIf { maxHeight > maxWidth } ?: 0.dp)
+    val cellHeight = maxOf((maxHeight + GAP) / arrangement.rows, 76.dp.takeIf { maxHeight > maxWidth && page.rows == ROWS } ?: 0.dp)
     Box(Modifier.fillMaxSize().then(if (cellHeight * arrangement.rows > maxHeight + GAP) Modifier.verticalScroll(rememberScrollState()) else Modifier)) {
         Box(Modifier.fillMaxWidth().height(cellHeight * arrangement.rows - GAP)) {
             arrangement.tiles.forEach { (tile, x, y, w, h) ->
@@ -178,6 +287,7 @@ private fun DockTools(board: Board, state: LinkState, power: Power, goTo: (Strin
     val slate = LocalSlate.current
     val palette = LocalPalette.current
     val sheets = LocalSheets.current
+    val guarded = rememberGuard()
     val batteries by slate.link.topics.batteries.value.collectAsStateWithLifecycle()
     allBatteries(batteries, power).filter { it.isLow(board.preferences.lowBattery) }.take(2).forEach { battery ->
         Bubble("${battery.level}%", battery.glyph, named = true, tint = palette.danger) {
@@ -191,8 +301,8 @@ private fun DockTools(board: Board, state: LinkState, power: Power, goTo: (Strin
     }
     PowerBubble()
     Bubble("Always-on display", "moon", onClick = onRest)
-    Bubble("Edit this page", "edit", onClick = onEdit)
-    Bubble("Settings", "settings") { sheets.open(SettingsSheet()) }
+    if (!board.preferences.locked) Bubble("Edit this page", "edit") { guarded(onEdit) }
+    Bubble("Settings", "settings") { guarded { sheets.open(SettingsSheet()) } }
 }
 
 @Composable

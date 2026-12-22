@@ -12,8 +12,19 @@ fun switch(key: String, title: String, on: Boolean = true) =
 
 val HEADING = switch("heading", "Heading")
 val LOOK = Option("look", "Background", "card" to "Card", "outline" to "Outline", "none" to "None")
-val TEXT_SIZE = Option("text", "Text", "100" to "Normal", "85" to "Small", "115" to "Large", "135" to "Larger")
-val COMMON = listOf(HEADING, LOOK, TEXT_SIZE)
+val TEXT_SIZE = Option("text", "Text", "100" to "Normal", "85" to "Small", "115" to "Large", "135" to "Larger", "170" to "Largest")
+private const val AS_PAGE = "As the page"
+private fun <T : Enum<T>> override(key: String, title: String, all: List<T>, name: (T) -> String) =
+    Option(key, title, "" to AS_PAGE, *all.map { it.name to name(it) }.toTypedArray())
+
+val OWN_FONT = override("font", "Font", Face.entries, { it.title })
+val OWN_ACCENT = override("accent", "Colour of what is on", Accent.entries, { it.title })
+val OWN_EDGES = override("edges", "Card edges", Edges.entries, { it.title })
+val OWN_CORNERS = Option("corners", "Corners", "" to AS_PAGE, "4" to "Square", "16" to "Round", "28" to "Rounder")
+val OWN_INNER = Option("inner", "Space inside", "" to AS_PAGE, "6" to "Tight", "16" to "Normal", "24" to "Wide")
+val OWN_OPACITY = Option("opacity", "Card", "" to AS_PAGE, "100" to "Solid", "75" to "Slightly clear", "45" to "Clear", "0" to "Invisible")
+val WIDGET_LOOKS = listOf(OWN_FONT, OWN_ACCENT, OWN_EDGES, OWN_CORNERS, OWN_INNER, OWN_OPACITY)
+val COMMON = listOf(HEADING, LOOK, TEXT_SIZE) + WIDGET_LOOKS
 
 val DOCKER_STOPPED = switch("stopped", "Stopped containers")
 val DOCKER_PORTS = switch("ports", "Ports")

@@ -1,13 +1,15 @@
 package com.projectgraphite.slate.board
 
+import com.projectgraphite.slate.link.PcApp
 import java.util.TimeZone
 
 private fun app(label: String, id: String) = DeckKey(label = label, icon = APP_ICON, action = KeyAction.App(id))
 
 private fun hotkey(label: String, icon: String, keys: String) = DeckKey(label = label, icon = icon, action = KeyAction.Hotkey(keys))
 
-fun defaultBoard() = Board(
-    pages = listOf(
+fun defaultBoard(has: Set<String>? = null, apps: List<PcApp>? = null) = Board(firstPages().mapNotNull { it.suitedTo(has, apps) })
+
+private fun firstPages() = listOf(
         Page(
             name = "Home",
             icon = "home",
@@ -96,5 +98,4 @@ fun defaultBoard() = Board(
                 Tile(kind = Kind.WORLD_CLOCK, x = 8, y = 5, w = 4, h = 3, zones = listOf("UTC", "Europe/London", "America/New_York").filter { it != TimeZone.getDefault().id }),
             ),
         ),
-    ),
-)
+    )

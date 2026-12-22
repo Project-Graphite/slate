@@ -11,10 +11,11 @@ import kotlinx.serialization.json.intOrNull
 
 class Refused(message: String) : Exception(message)
 
-val deskSettings = settings + Setting("Lock to Slate", "kiosk", "Lock to Slate", listOf("true" to "On", "false" to "Off"), { "${it.kiosk}" }) { copy(kiosk = it.toBoolean()) }
+val deskSettings = settings + Setting("Lock to Slate", "kiosk", "Lock to Slate", listOf("true" to "On", "false" to "Off"), null, { "${it.kiosk}" }) { copy(kiosk = it.toBoolean()) }
 
 private const val GONE = "That is no longer on the board"
 private const val NO_FIT = "It does not fit there"
+private const val LOCKED = "The layout is locked. Unlock it in the tablet settings"
 
 fun JsonObject.text(key: String): String = (this[key] as? JsonPrimitive)?.contentOrNull ?: throw Refused("The change is missing its $key")
 
@@ -48,10 +49,10 @@ private fun Tile.changed(key: String, value: kotlinx.serialization.json.JsonElem
     }
 }
 
-fun Board.apply(op: JsonObject): Board = when (op.text("op")) {
+fun Board.apply(op: JsonObject, has: Set<String>? = null): Board = if (preferences.locked && op.text("op") != "setting") throw Refused(LOCKED) else when (op.text("op")) {
     "setting" -> {
         val value = op.text("value")
-        val setting = deskSettings.firstOrNull { it.key == op.text("key") && it.choices.any { choice -> choice.first == value } }
+        val setting = deskSettings.firstOrNull { it.key == op.text("key") && it.accepts(value) }
             ?: throw Refused("That setting does not exist on this tablet")
         copy(preferences = setting.write(preferences, value))
     }
@@ -96,7 +97,42 @@ fun Board.apply(op: JsonObject): Board = when (op.text("op")) {
         insert(page.copy(id = newId(), name = "${page.name} copy", tiles = page.tiles.map { it.copy(id = newId()) }), page.id)
     }
 
-    "reset" -> copy(pages = defaultBoard().pages)
+    "reset" -> copy(pages = defaultBoard(has).pages)
+
+    "page.template" -> {
+        val template = templates.firstOrNull { it.id == op.text("template") } ?: throw Refused("This tablet has no such page")
+        insert(template.page(has) ?: throw Refused("The PC does not have what this page needs"), page(op.text("after")).id)
+    }
+
+    "page.look" -> {
+        val page = page(op.text("page"))
+        val key = op.text("key")
+        val value = op.text("value")
+        if (PAGE_LOOKS.none { it.key == key && (value.isEmpty() || it.accepts(value)) } && key != "wallpaper") throw Refused("That choice does not exist")
+        update(page.copy(look = if (value.isEmpty()) page.look - key else page.look + (key to value)))
+    }
+
+    "page.grid" -> update(page(op.text("page")).sized(op.number("columns").coerceIn(COLUMNS, 20), op.number("rows").coerceIn(ROWS, 12)) ?: throw Refused(NO_FIT))
+
+    "page.home" -> copy(preferences = preferences.copy(homePage = page(op.text("page")).id))
+
+    "wallpaper" -> copy(preferences = preferences.copy(wallpaper = op.text("value")))
+
+    "tile.copy" -> {
+        val (_, tile) = tile(op.text("tile"))
+        val page = page(op.text("page"))
+        val room = page.roomFor(tile.kind) ?: throw Refused("That page is full")
+        update(page.with(tile.copy(id = newId(), x = room.x, y = room.y, w = room.w, h = room.h, keys = tile.keys.map { it.copy(id = newId()) })))
+    }
+
+    "layout.save" -> {
+        val name = op.text("name").trim().ifEmpty { throw Refused("Give the layout a name") }
+        copy(saved = saved.filter { it.name != name } + Layout(name, pages))
+    }
+
+    "layout.use" -> copy(pages = (saved.firstOrNull { it.name == op.text("name") } ?: throw Refused(GONE)).pages)
+
+    "layout.delete" -> copy(saved = saved.filter { it.name != op.text("name") })
 
     "page.delete" -> {
         if (pages.size < 2) throw Refused("The last page stays")

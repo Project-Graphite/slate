@@ -38,10 +38,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.board.Board
-import com.projectgraphite.slate.board.COLUMNS
 import com.projectgraphite.slate.board.Kind
 import com.projectgraphite.slate.board.Page
-import com.projectgraphite.slate.board.ROWS
 import com.projectgraphite.slate.board.Tile
 import kotlin.math.roundToInt
 
@@ -52,22 +50,26 @@ fun PageEditor(page: Page) {
     val palette = LocalPalette.current
     val store = LocalSlate.current.store
     var selected by remember(page.id) { mutableStateOf<String?>(null) }
-    BoxWithConstraints(Modifier.fillMaxSize(), Alignment.Center) {
+    BoxWithConstraints(Modifier.fillMaxSize().padding(start = 14.dp, end = 14.dp, top = 14.dp), Alignment.Center) {
+        val turned = maxHeight > maxWidth && page.upright.isNotEmpty()
+        val shown = if (turned) page.turned() else page
         BoxWithConstraints(
-            (if (maxHeight > maxWidth) Modifier.fillMaxWidth().aspectRatio(COLUMNS / ROWS.toFloat()) else Modifier.fillMaxSize())
+            (if (maxHeight > maxWidth && !turned) Modifier.fillMaxWidth().aspectRatio(shown.columns / shown.rows.toFloat()) else Modifier.fillMaxSize())
                 .clickable(remember { MutableInteractionSource() }, null) { selected = null },
         ) {
             val gap = GAP
-            val cellWidth = (maxWidth + gap) / COLUMNS
-            val cellHeight = (maxHeight + gap) / ROWS
+            val cellWidth = (maxWidth + gap) / shown.columns
+            val cellHeight = (maxHeight + gap) / shown.rows
             Box(
                 Modifier.fillMaxSize().drawBehind {
-                    for (x in 0..COLUMNS) for (y in 0..ROWS) drawCircle(palette.faint, 1.5.dp.toPx(), Offset(cellWidth.toPx() * x - gap.toPx() / 2, cellHeight.toPx() * y - gap.toPx() / 2))
+                    for (x in 0..shown.columns) for (y in 0..shown.rows) drawCircle(palette.faint, 1.5.dp.toPx(), Offset(cellWidth.toPx() * x - gap.toPx() / 2, cellHeight.toPx() * y - gap.toPx() / 2))
                 },
             )
-            page.tiles.forEach { tile ->
+            shown.tiles.forEach { tile ->
                 key(tile.id) {
-                    EditableTile(page, tile, tile.id == selected, cellWidth, cellHeight, { selected = tile.id }) { changed -> store.change { it.update(changed) } }
+                    EditableTile(shown, tile, tile.id == selected, cellWidth, cellHeight, { selected = tile.id }) { changed ->
+                        store.change { board -> board.update(if (turned) board.pages.first { it.id == page.id }.keepTurned(changed) else changed) }
+                    }
                 }
             }
         }
@@ -160,12 +162,12 @@ private fun ResizeMark(color: Color) = Box(
 )
 
 @Composable
-fun EditBar(board: Board, current: Int, goTo: (String) -> Unit, onDone: () -> Unit) {
+fun EditBar(board: Board, current: Int, goTo: (String) -> Unit, upright: Boolean, onDone: () -> Unit) {
     val sheets = LocalSheets.current
     val page = board.pages[current.coerceAtMost(board.pages.lastIndex)]
-    DockBar(board, current, goTo) {
-        Bubble("Page", "edit", named = true) { sheets.open(PageSheet(page.id)) }
-        Bubble("Widget", "plus", named = true) { sheets.open(AddTileSheet(page.id)) }
-        Bubble("Done", "check", named = true, active = true, onClick = onDone)
+    DockBar(board, current, goTo, upright) {
+        Bubble("Page", "edit", named = !upright) { sheets.open(PageSheet(page.id)) }
+        Bubble("Widget", "plus", named = !upright) { sheets.open(AddTileSheet(page.id)) }
+        Bubble("Done", "check", named = !upright, active = true, onClick = onDone)
     }
 }

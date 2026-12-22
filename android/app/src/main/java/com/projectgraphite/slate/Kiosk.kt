@@ -61,11 +61,13 @@ class Kiosk(private val context: Context) {
         else activity.startLockTask()
     }
 
-    fun setPin(pin: String) = saved.edit {
-        if (pin.isEmpty()) remove("pin") else hex(randomBytes(16)).let { salt -> putString("pin", salt + seal(salt, pin)) }
+    fun setPin(pin: String, name: String = "pin") = saved.edit {
+        if (pin.isEmpty()) remove(name) else hex(randomBytes(16)).let { salt -> putString(name, salt + seal(salt, pin)) }
     }
 
-    fun unlocks(pin: String) = saved.getString("pin", null)?.let { it.drop(32) == seal(it.take(32), pin) } == true
+    fun unlocks(pin: String, name: String = "pin") = saved.getString(name, null)?.let { it.drop(32) == seal(it.take(32), pin) } == true
+
+    fun guards(name: String) = saved.contains(name)
 
     private fun seal(salt: String, pin: String) = hex(sha256((salt + pin).toByteArray()))
 

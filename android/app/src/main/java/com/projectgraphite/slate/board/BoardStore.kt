@@ -45,7 +45,10 @@ class BoardStore(folder: File, scope: CoroutineScope) {
         current.drop(1).debounce(400).onEach { withContext(Dispatchers.IO) { write(it) } }.launchIn(scope)
     }
 
-    fun change(edit: (Board) -> Board) = current.update(edit)
+    fun change(edit: (Board) -> Board) = current.update { old ->
+        val new = edit(old)
+        if (new.pages != old.pages) new.copy(fresh = false) else new
+    }
 
     fun changeTile(id: String, edit: (Tile) -> Tile) = change { board ->
         board.copy(pages = board.pages.map { page -> page.copy(tiles = page.tiles.map { if (it.id == id) edit(it) else it }) })
@@ -54,7 +57,7 @@ class BoardStore(folder: File, scope: CoroutineScope) {
     private fun read(): Board = try {
         decodeBoard(String(file.readFully()))
     } catch (_: FileNotFoundException) {
-        defaultBoard()
+        defaultBoard(emptySet()).copy(fresh = true)
     } catch (error: SerializationException) {
         Log.w("Slate", "the board could not be read, so the default is used", error)
         file.baseFile.copyTo(File(file.baseFile.path + ".unreadable"), overwrite = true)

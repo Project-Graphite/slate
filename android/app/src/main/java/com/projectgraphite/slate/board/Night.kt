@@ -1,0 +1,31 @@
+package com.projectgraphite.slate.board
+
+import kotlin.math.ln
+
+private const val DARK_BELOW = 4f
+private const val BRIGHT_ROOM = 2_000f
+
+fun clockMinutes(text: String): Int? {
+    val (hours, minutes) = Regex("""(\d{1,2})[:.](\d{2})""").matchEntire(text.trim())?.destructured?.let { (h, m) -> h.toInt() to m.toInt() } ?: return null
+    return (hours * 60 + minutes).takeIf { hours < 24 && minutes < 60 }
+}
+
+fun Preferences.nightNow(minute: Int, lux: Float?, awayMillis: Long): Boolean {
+    val from = clockMinutes(nightFrom)
+    val to = clockMinutes(nightTo)
+    val timed = nightAt && from != null && to != null && if (from <= to) minute >= from && minute < to else minute >= from || minute < to
+    return timed || nightDark && lux != null && lux < DARK_BELOW || nightAway > 0 && awayMillis >= nightAway * 60_000L
+}
+
+fun roomBrightness(lux: Float): Float = (0.04f + 0.96f * ln(1f + lux) / ln(1f + BRIGHT_ROOM)).coerceIn(0.04f, 1f)
+
+fun Board.homeIndex() = pages.indexOfFirst { it.id == preferences.homePage }.coerceAtLeast(0)
+
+fun Board.turnTo(current: Int, idleMillis: Long, sinceTurnMillis: Long): Int? {
+    val every = preferences.turnEvery
+    if (every > 0) {
+        return ((current + 1) % pages.size).takeIf { pages.size > 1 && idleMillis >= preferences.turnPause * 1_000L && sinceTurnMillis >= every * 1_000L }
+    }
+    val home = homeIndex()
+    return home.takeIf { preferences.homeAfter > 0 && home != current && idleMillis >= preferences.homeAfter * 1_000L }
+}

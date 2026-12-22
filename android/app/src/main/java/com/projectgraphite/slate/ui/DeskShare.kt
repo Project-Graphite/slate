@@ -30,8 +30,8 @@ import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.board.Board
 import com.projectgraphite.slate.board.Refused
 import com.projectgraphite.slate.board.apply
-import com.projectgraphite.slate.board.encodeBoard
-import com.projectgraphite.slate.board.importedBoard
+import com.projectgraphite.slate.board.backupText
+import com.projectgraphite.slate.board.restored
 import com.projectgraphite.slate.board.text
 import com.projectgraphite.slate.link.ActionFailed
 import com.projectgraphite.slate.link.DiscordKeys
@@ -83,8 +83,9 @@ class Desk {
 
 @Composable
 fun DeskShare(desk: Desk, board: Board, page: String, goTo: (String) -> Unit) {
-    val link = LocalSlate.current.link
-    val store = LocalSlate.current.store
+    val slate = LocalSlate.current
+    val link = slate.link
+    val store = slate.store
     val sharing by link.sharing.collectAsStateWithLifecycle()
     if (!sharing) return
     val window = (LocalContext.current as Activity).window
@@ -121,7 +122,7 @@ fun DeskShare(desk: Desk, board: Board, page: String, goTo: (String) -> Unit) {
 
     fun message(current: Board, extra: Map<String, JsonPrimitive> = emptyMap(), showing: String = shown) = buildJsonObject {
         put("t", "desk")
-        put("desk", deskDocument(current, showing, desk.undoes(current), screen(), more))
+        put("desk", deskDocument(current, showing, desk.undoes(current), screen(), more, slate.abilities()))
         extra.forEach(::put)
     }
 
@@ -140,12 +141,16 @@ fun DeskShare(desk: Desk, board: Board, page: String, goTo: (String) -> Unit) {
                 when (op.text("op")) {
                     "show" -> op.text("page").let { showing = it; turn(it) }
                     "undo" -> desk.undone(before).let { previous -> store.change { previous } }
-                    "export" -> extra["board"] = JsonPrimitive(encodeBoard(before))
+                    "export" -> extra["board"] = JsonPrimitive(backupText(before, before.files(), slate.pictures::bytes))
+                    "picture.add" -> extra["board"] = JsonPrimitive(slate.pictures.add(Base64.decode(op.text("data"), Base64.DEFAULT)) ?: throw Refused("That is not a picture"))
                     else -> {
-                        val after = if (op.text("op") == "import") importedBoard(op.text("board")) else before.apply(op)
+                        val after = if (op.text("op") == "import") {
+                            if (before.preferences.locked) throw Refused("The layout is locked. Unlock it in the tablet settings")
+                            restored(op.text("board"), before).also { it.files.forEach(slate.pictures::put) }.board
+                        } else before.apply(op, slate.abilities())
                         store.change { after }
                         desk.did(before, after)
-                        if (after.pages.size > before.pages.size && op.text("op") in setOf("add", "page.add", "page.duplicate")) turn(after.pages.first { it !in before.pages }.id)
+                        if (after.pages.size > before.pages.size && op.text("op") in setOf("add", "page.add", "page.duplicate", "page.template")) turn(after.pages.first { it !in before.pages }.id)
                     }
                 }
             } catch (refused: Refused) {

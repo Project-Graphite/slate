@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,6 +18,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.BuildConfig
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.board.defaultBoard
+import com.projectgraphite.slate.board.SAFETY
+import com.projectgraphite.slate.board.WALLPAPER
 import com.projectgraphite.slate.board.settings
 import com.projectgraphite.slate.link.LinkState
 import com.projectgraphite.slate.widgets.ago
@@ -45,13 +46,14 @@ class SettingsSheet : Sheet("Settings") {
         val into = { title: String, detail: String, sheet: () -> Sheet -> Triple(title, detail, sheet) }
         val rows = groups.map { (group, all) ->
             into(group, all.joinToString(", ") { it.title }) { GroupSheet(group) }
-        } + into("Pages that follow the PC", if (board.tools.rules.isEmpty()) "No apps yet" else board.tools.rules.joinToString(", ") { it.title }) { RulesSheet() } +
+        } + into("Layouts and backup", if (board.saved.isEmpty()) "Save, switch, back up" else board.saved.joinToString(", ") { it.name }) { LayoutsSheet() } +
+            into("Pages that follow the PC", if (board.tools.rules.isEmpty()) "No apps yet" else board.tools.rules.joinToString(", ") { it.title }) { RulesSheet() } +
             into("Lock to Slate", if (preferences.kiosk) "On" else "Off") { KioskSheet() } +
             into("What was done", notices.lastOrNull()?.text ?: "Nothing yet") { DoneSheet() } +
             into("PC", linkText(state)) { PcSheet() }
         rows.forEach { (title, detail, sheet) -> Choice(title, false, Modifier.fillMaxWidth(), detail) { sheets.open(sheet()) } }
         Heading("Layout")
-        HoldButton("Hold to bring back the first layout", Modifier.fillMaxWidth(), "refresh") { slate.store.change { it.copy(pages = defaultBoard().pages) } }
+        if (!preferences.locked) HoldButton("Hold to bring back the first layout", Modifier.fillMaxWidth(), "refresh") { slate.store.change { it.copy(pages = defaultBoard(slate.abilities()).pages) } }
         Text("Slate ${BuildConfig.VERSION_NAME}. Weather by Open-Meteo.", color = LocalPalette.current.muted, style = Type.small)
     }
 }
@@ -61,12 +63,17 @@ class GroupSheet(private val group: String) : Sheet(group) {
     override fun ColumnScope.Content() {
         val store = LocalSlate.current.store
         val board by store.board.collectAsStateWithLifecycle()
+        if (group == WALLPAPER) WallpaperChooser(board.preferences.wallpaper) { chosen -> store.change { it.copy(preferences = it.preferences.copy(wallpaper = chosen)) } }
         groups.getValue(group).forEach { setting ->
             Heading(setting.title)
-            Options(setting.choices, setting.choices.firstOrNull { it.first == setting.read(board.preferences) }, { it?.second.orEmpty() }) { chosen ->
-                if (chosen != null) store.change { it.copy(preferences = setting.write(it.preferences, chosen.first)) }
-            }
+            val value = setting.read(board.preferences)
+            val write = { chosen: String -> store.change { it.copy(preferences = setting.write(it.preferences, chosen)) } }
+            if (setting.typed != null) TextBox(value, setting.typed) { write(it) }
+            else Options(setting.choices, setting.choices.firstOrNull { it.first == value }, { it?.second.orEmpty() }) { chosen -> if (chosen != null) write(chosen.first) }
+            if (setting.key == "font") FontChooser()
+            if (setting.key == "startOnBoot") StartOnBoot()
         }
+        if (group == SAFETY) SettingsPin()
     }
 }
 

@@ -39,6 +39,8 @@ import com.projectgraphite.slate.board.shows
 import com.projectgraphite.slate.ui.AppIcon
 import com.projectgraphite.slate.ui.Card
 import com.projectgraphite.slate.ui.CardShape
+import com.projectgraphite.slate.ui.cardSurface
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.ui.Glyph
 import com.projectgraphite.slate.ui.Hint
 import com.projectgraphite.slate.ui.Line
@@ -79,11 +81,12 @@ fun KeyButton(key: DeckKey, named: Boolean, colour: Boolean, icon: Dp, modifier:
     val slate = LocalSlate.current
     val palette = LocalPalette.current
     val goTo = LocalGoTo.current
+    val confirmed = slate.store.board.collectAsStateWithLifecycle().value.preferences.confirmRisky
     val sheets = LocalSheets.current
     val ready = remember(key.action) { readyFor(key.action) }
     val face = ready?.face?.invoke(slate) ?: slate.liveFace(key) ?: Face()
     val own = key.label != ready?.label
-    val careful = ready?.careful == true
+    val careful = ready?.careful == true && confirmed
     val run = rememberPress { ready?.sheet?.let(sheets::open) ?: slate.run(face.tap ?: key.action, goTo) }
     val hold = rememberPress { slate.run((if (careful) null else ready?.held) ?: face.tap ?: key.action, goTo) }
     val label = if (own) key.label else face.label ?: key.label
@@ -92,7 +95,7 @@ fun KeyButton(key: DeckKey, named: Boolean, colour: Boolean, icon: Dp, modifier:
     val back by animateColorAsState(if (lit) palette.accent else palette.surface, tween(180))
     val ink by animateColorAsState(if (lit) palette.onInk else palette.ink, tween(180))
     Box(
-        modifier.fillMaxHeight().clip(CardShape).background(back)
+        modifier.fillMaxHeight().cardSurface(back)
             .then(
                 if (key.action is KeyAction.Hold) Modifier.held(slate, key.action.keys) { down = it }
                 else if (key.action == TALK) Modifier.holdToTalk()

@@ -9,6 +9,9 @@ import com.projectgraphite.slate.board.ROWS
 import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.board.get
 import com.projectgraphite.slate.board.deskSettings
+import com.projectgraphite.slate.board.PAGE_LOOKS
+import com.projectgraphite.slate.board.homeIndex
+import com.projectgraphite.slate.board.templates
 import com.projectgraphite.slate.ui.Icons
 import com.projectgraphite.slate.ui.glyph
 import com.projectgraphite.slate.widgets.Ready
@@ -69,7 +72,7 @@ private fun values(tile: Tile) = buildJsonObject {
 
 private fun title(tile: Tile) = tile.name.ifEmpty { if (tile.kind == Kind.STAT || tile.kind == Kind.GRAPH) tile.reading.title else tile.kind.title }
 
-fun deskDocument(board: Board, shown: String, undo: Boolean, screen: DeskScreen, more: List<Ready> = emptyList()): JsonObject = buildJsonObject {
+fun deskDocument(board: Board, shown: String, undo: Boolean, screen: DeskScreen, more: List<Ready> = emptyList(), has: Set<String>? = null): JsonObject = buildJsonObject {
     put("columns", COLUMNS)
     put("rows", ROWS)
     putJsonObject("screen") {
@@ -90,6 +93,9 @@ fun deskDocument(board: Board, shown: String, undo: Boolean, screen: DeskScreen,
                 put("id", page.id)
                 put("name", page.name)
                 put("icon", page.glyph())
+                put("columns", page.columns)
+                put("rows", page.rows)
+                putJsonObject("look") { page.look.forEach { put(it.key, it.value) } }
                 putJsonArray("tiles") {
                     page.tiles.forEach { tile ->
                         addJsonObject {
@@ -130,7 +136,31 @@ fun deskDocument(board: Board, shown: String, undo: Boolean, screen: DeskScreen,
                 put("key", setting.key)
                 put("title", setting.title)
                 put("choices", pairs(setting.choices))
+                setting.typed?.let { put("typed", it) }
                 put("value", setting.read(board.preferences))
+            }
+        }
+    }
+    put("home", board.pages[board.homeIndex()].id)
+    put("wallpaper", board.preferences.wallpaper)
+    put("locked", board.preferences.locked)
+    putJsonArray("layouts") { board.saved.forEach { add(it.name) } }
+    putJsonArray("looks") {
+        PAGE_LOOKS.filter { it.typed == null }.forEach { setting ->
+            addJsonObject {
+                put("key", setting.key)
+                put("title", setting.title)
+                put("choices", pairs(listOf("" to "As everywhere") + setting.choices))
+            }
+        }
+    }
+    putJsonArray("templates") {
+        templates.mapNotNull { template -> template.page(has)?.let { template to it } }.forEach { (template, page) ->
+            addJsonObject {
+                put("id", template.id)
+                put("title", template.title)
+                put("about", template.about)
+                putJsonArray("tiles") { page.tiles.forEach { tile -> addJsonArray { listOf(tile.x, tile.y, tile.w, tile.h).forEach { add(it) } } } }
             }
         }
     }
