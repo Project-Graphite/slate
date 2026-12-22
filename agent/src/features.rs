@@ -301,6 +301,12 @@ impl Features {
         );
     }
 
+    pub fn hides(&self, topic: &str) -> Option<String> {
+        self.off()
+            .find(|feature| feature.topics.contains(&topic))
+            .map(|feature| format!("{} is turned off in Slate on the PC", feature.name))
+    }
+
     pub fn refuses(&self, family: &str) -> Option<String> {
         self.off()
             .find(|feature| feature.actions.contains(&family))

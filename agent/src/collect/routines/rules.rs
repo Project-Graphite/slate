@@ -1,7 +1,7 @@
+use super::kinds::kind;
 use super::{Kept, world::World};
-use crate::config::Config;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 
 const LINGER: u64 = 4;
@@ -27,6 +27,7 @@ pub struct Step {
     pub label: String,
     pub text: String,
     pub page: String,
+    pub device: String,
     pub run: Value,
     pub key: Value,
 }
@@ -63,295 +64,13 @@ impl Default for Rule {
     }
 }
 
-#[derive(Serialize)]
-pub struct Kind {
-    pub id: &'static str,
-    pub title: &'static str,
-    pub says: &'static str,
-    pub name: &'static str,
-    pub unit: &'static str,
-    pub value: Option<f64>,
-    pub ops: &'static [&'static str],
-    pub arg: &'static str,
-    #[serde(skip)]
-    pub topic: &'static str,
-}
-
-const PLAIN: Kind = Kind {
-    id: "",
-    title: "",
-    says: "",
-    name: "",
-    unit: "",
-    value: None,
-    ops: &[],
-    arg: "",
-    topic: "",
-};
-const LEVELS: &[&str] = &[">", "<"];
-const COMPARED: &[&str] = &["on", ">", ">=", "<", "<=", "="];
-
-const fn level(
-    id: &'static str,
-    title: &'static str,
-    says: &'static str,
-    unit: &'static str,
-    value: f64,
-    topic: &'static str,
-) -> Kind {
-    Kind {
-        id,
-        title,
-        says,
-        unit,
-        value: Some(value),
-        ops: LEVELS,
-        topic,
-        ..PLAIN
-    }
-}
-
-const fn named(
-    id: &'static str,
-    title: &'static str,
-    says: &'static str,
-    name: &'static str,
-    topic: &'static str,
-) -> Kind {
-    Kind {
-        id,
-        title,
-        says,
-        name,
-        topic,
-        ..PLAIN
-    }
-}
-
-pub const KINDS: &[Kind] = &[
-    named(
-        "app",
-        "An app is in front",
-        "{name} is in front",
-        "code.exe|devenv.exe",
-        "front",
-    ),
-    named(
-        "running",
-        "An app is running",
-        "{name} is running",
-        "obs64.exe",
-        "",
-    ),
-    named(
-        "fullscreen",
-        "An app fills the screen",
-        "an app fills the screen",
-        "",
-        "front",
-    ),
-    named(
-        "game",
-        "A game is running",
-        "a game is running",
-        "",
-        "games",
-    ),
-    named("locked", "The PC is locked", "the PC is locked", "", "pc"),
-    Kind {
-        id: "idle",
-        title: "Nobody touches the PC",
-        says: "nobody has touched the PC for {value} min",
-        unit: "min",
-        value: Some(5.0),
-        ..PLAIN
-    },
-    named(
-        "unplugged",
-        "The PC runs on battery",
-        "the PC runs on battery",
-        "",
-        "",
-    ),
-    Kind {
-        id: "time",
-        title: "Time of day",
-        says: "it is {arg}",
-        arg: "22:00-07:00",
-        ..PLAIN
-    },
-    Kind {
-        id: "days",
-        title: "Day of the week",
-        says: "it is {arg}",
-        arg: "mon,tue or weekdays",
-        ..PLAIN
-    },
-    named(
-        "newday",
-        "A new day starts",
-        "you first use the PC that day",
-        "",
-        "",
-    ),
-    level(
-        "cpu",
-        "CPU load",
-        "CPU load is {op} {value} %",
-        "%",
-        90.0,
-        "stats",
-    ),
-    level(
-        "gpu",
-        "GPU load",
-        "GPU load is {op} {value} %",
-        "%",
-        90.0,
-        "stats",
-    ),
-    level(
-        "memory",
-        "Memory in use",
-        "memory is {op} {value} %",
-        "%",
-        90.0,
-        "stats",
-    ),
-    level(
-        "cputemp",
-        "CPU temperature",
-        "the CPU is {op} {value} °C",
-        "°C",
-        85.0,
-        "stats",
-    ),
-    level(
-        "gputemp",
-        "GPU temperature",
-        "the GPU is {op} {value} °C",
-        "°C",
-        80.0,
-        "stats",
-    ),
-    Kind {
-        id: "battery",
-        title: "Battery level",
-        says: "the battery of {name} is {op} {value} %",
-        name: "Empty for the PC, or part of a device name",
-        unit: "%",
-        value: Some(20.0),
-        ops: LEVELS,
-        topic: "batteries",
-        ..PLAIN
-    },
-    named(
-        "music",
-        "Music or video plays",
-        "something plays in {name}",
-        "Any app, or part of its name",
-        "media",
-    ),
-    named(
-        "mic",
-        "The microphone is in use",
-        "the microphone is used by {name}",
-        "Any app, or part of its name",
-        "privacy",
-    ),
-    named(
-        "camera",
-        "The camera is in use",
-        "the camera is used by {name}",
-        "Any app, or part of its name",
-        "privacy",
-    ),
-    named("live", "OBS is live or recording", "OBS is live", "", "obs"),
-    named(
-        "agent",
-        "An agent waits for you",
-        "an agent waits",
-        "",
-        "agents",
-    ),
-    named(
-        "offline",
-        "The internet is gone",
-        "the internet is gone",
-        "",
-        "",
-    ),
-    named(
-        "website",
-        "A website is down",
-        "{name} is down",
-        "Any site, or part of its name",
-        "websites",
-    ),
-    named(
-        "checks",
-        "GitHub checks fail",
-        "checks fail on {name}",
-        "Any repository, or part of its name",
-        "github",
-    ),
-    named(
-        "review",
-        "A review is asked of you",
-        "a review waits for you",
-        "",
-        "github",
-    ),
-    Kind {
-        id: "pushed",
-        title: "A pushed value",
-        says: "the value {name} is {op} {arg}",
-        name: "Name of the value",
-        ops: COMPARED,
-        arg: "Number or text",
-        topic: "pushed",
-        ..PLAIN
-    },
-    Kind {
-        id: "mqtt",
-        title: "An MQTT value",
-        says: "the MQTT value {name} is {op} {arg}",
-        name: "Name of the value",
-        ops: COMPARED,
-        arg: "Number or text",
-        topic: "mqtt",
-        ..PLAIN
-    },
-    named(
-        "event",
-        "A calendar event is on",
-        "an event {name} is on",
-        "Any event, or part of its title",
-        "calendar",
-    ),
-    Kind {
-        id: "soon",
-        title: "A calendar event starts soon",
-        says: "an event {name} starts within {value} min",
-        name: "Any event, or part of its title",
-        unit: "min",
-        value: Some(10.0),
-        topic: "calendar",
-        ..PLAIN
-    },
-];
-
-pub fn kind(id: &str) -> Option<&'static Kind> {
-    KINDS.iter().find(|kind| kind.id == id)
-}
-
 impl Condition {
-    pub fn each(&self, visit: &mut impl FnMut(&Condition)) {
+    pub fn each<'a>(&'a self, visit: &mut impl FnMut(&'a Condition)) {
         visit(self);
         self.of.iter().for_each(|child| child.each(visit));
     }
 
-    fn says(&self) -> String {
+    pub fn says(&self) -> String {
         let words = match self.kind.as_str() {
             "all" | "any" => {
                 let joined = if self.kind == "all" { " and " } else { " or " };
@@ -369,13 +88,23 @@ impl Condition {
                     },
                 )
                 .replace(
+                    "{op} {arg}",
+                    &if self.op == "stale" {
+                        format!("quiet for {} s", self.value.unwrap_or_default())
+                    } else if self.op == "on" {
+                        "on".to_owned()
+                    } else {
+                        "{op} {arg}".to_owned()
+                    },
+                )
+                .replace(
                     "{op}",
                     match self.op.as_str() {
                         "<" => "below",
                         "<=" => "at most",
                         ">=" => "at least",
                         "=" => "exactly",
-                        "on" => "on",
+                        "!=" => "not",
                         _ => "above",
                     },
                 )
@@ -388,7 +117,7 @@ impl Condition {
                 .replace(
                     "{arg}",
                     &match self.value {
-                        Some(value) if matches!(self.kind.as_str(), "pushed" | "mqtt") => {
+                        Some(value) if matches!(self.kind.as_str(), "home" | "pushed" | "mqtt") => {
                             value.to_string()
                         }
                         _ => self.arg.clone(),
@@ -415,11 +144,13 @@ impl Condition {
         if !kind.ops.is_empty() && !kind.ops.contains(&self.op.as_str()) {
             return Err(format!("Choose how to compare for “{}”", kind.title));
         }
-        if kind.value.is_some() && self.value.is_none() {
+        if (kind.value.is_some() || self.op == "stale") && self.value.is_none() {
             return Err(format!("Give a number for “{}”", kind.title));
         }
-        if matches!(self.kind.as_str(), "running" | "app" | "pushed" | "mqtt")
-            && self.name.is_empty()
+        if matches!(
+            self.kind.as_str(),
+            "running" | "app" | "monitor" | "sound" | "home" | "mqtt" | "pushed"
+        ) && self.name.is_empty()
         {
             return Err(format!("Give a name for “{}”", kind.title));
         }
@@ -451,6 +182,7 @@ impl Rule {
                     "message" => format!("show “{}”", step.text),
                     "notify" => format!("tell the PC “{}”", step.text),
                     "dim" => "dim the tablet".to_owned(),
+                    "sound" => "play a sound".to_owned(),
                     _ => step.label.clone(),
                 })
                 .collect::<Vec<_>>()
@@ -481,7 +213,7 @@ impl Rule {
             let complete = match step.kind.as_str() {
                 "page" => !step.page.is_empty(),
                 "message" | "notify" => !step.text.trim().is_empty(),
-                "dim" => true,
+                "dim" | "sound" => true,
                 "key" => step.key.is_object(),
                 "run" => step.run["act"]
                     .as_str()
@@ -504,7 +236,17 @@ impl Rule {
                 condition.each(&mut |one| {
                     steady &= matches!(
                         one.kind.as_str(),
-                        "all" | "any" | "app" | "fullscreen" | "locked" | "time" | "days"
+                        "all"
+                            | "any"
+                            | "app"
+                            | "fullscreen"
+                            | "locked"
+                            | "dark"
+                            | "asleep"
+                            | "time"
+                            | "days"
+                            | "sunup"
+                            | "sundown"
                     );
                 });
             }
@@ -520,8 +262,18 @@ struct Track {
     no: Option<u64>,
     since: Option<u64>,
     fired: Option<u64>,
+    acted: u64,
     forced: Option<u64>,
     latched: HashSet<String>,
+    seen: HashSet<String>,
+    detail: String,
+}
+
+impl Track {
+    fn act(&mut self, detail: String, now: u64) {
+        self.acted = now;
+        self.detail = detail;
+    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -536,32 +288,55 @@ pub struct Engine {
     pub paused: Option<u64>,
 }
 
-fn holds(condition: &Condition, path: &str, world: &World, latched: &mut HashSet<String>) -> bool {
-    let result = match condition.kind.as_str() {
+pub struct Held<'a> {
+    pub since: u64,
+    pub acted: u64,
+    pub detail: &'a str,
+}
+
+fn holds(
+    condition: &Condition,
+    path: &str,
+    world: &World,
+    latched: &mut HashSet<String>,
+    events: &mut HashSet<String>,
+) -> Option<String> {
+    let found = match condition.kind.as_str() {
         "all" | "any" => {
             let parts = condition
                 .of
                 .iter()
                 .enumerate()
-                .map(|(at, child)| holds(child, &format!("{path}/{at}"), world, latched))
+                .map(|(at, child)| holds(child, &format!("{path}/{at}"), world, latched, events))
                 .collect::<Vec<_>>();
-            if condition.kind == "all" {
-                parts.iter().all(|part| *part)
+            let met = if condition.kind == "all" {
+                parts.iter().all(Option::is_some)
             } else {
-                parts.iter().any(|part| *part)
-            }
+                parts.iter().any(Option::is_some)
+            };
+            met.then(|| {
+                let said = parts.into_iter().flatten().filter(|part| !part.is_empty());
+                said.collect::<Vec<_>>().join(" · ")
+            })
         }
         _ => {
-            let now = world.check(condition, latched.contains(path));
-            if condition.release.is_some() && now {
+            let now = world.found(condition, latched.contains(path));
+            if condition.release.is_some() && now.is_some() {
                 latched.insert(path.to_owned());
             } else {
                 latched.remove(path);
             }
+            if condition.kind == "soon" && !condition.not {
+                events.extend(world.upcoming(condition).map(|(key, _)| key));
+            }
             now
         }
     };
-    result != condition.not
+    if condition.not {
+        found.is_none().then(String::new)
+    } else {
+        found
+    }
 }
 
 impl Engine {
@@ -573,15 +348,22 @@ impl Engine {
         let paused = self.paused.is_some();
         self.tracks.retain(|id, track| {
             let kept = rules.iter().any(|rule| {
-                rule.id == *id && rule.on && *rule == track.rule && !(paused && rule.when.is_some())
+                rule.id == *id
+                    && (rule.on || track.forced.is_some())
+                    && *rule == track.rule
+                    && !(paused && rule.when.is_some())
             });
             if !kept && track.since.is_some() {
                 events.push(Event::Ended(track.rule.clone()));
             }
             kept
         });
-        for rule in rules.iter().filter(|rule| rule.on) {
-            if paused && rule.when.is_some() {
+        for rule in rules {
+            let tried = self
+                .tracks
+                .get(&rule.id)
+                .is_some_and(|track| track.forced.is_some());
+            if !(rule.on || tried) || paused && rule.when.is_some() {
                 continue;
             }
             let track = self.tracks.entry(rule.id.clone()).or_insert_with(|| Track {
@@ -596,7 +378,10 @@ impl Engine {
                 }
                 continue;
             };
-            let yes = holds(condition, "", world, &mut track.latched) || forced;
+            let mut coming = HashSet::new();
+            let found =
+                holds(condition, "", world, &mut track.latched, &mut coming).filter(|_| rule.on);
+            let yes = found.is_some() || forced;
             if yes {
                 track.no = None;
                 track.yes.get_or_insert(now);
@@ -610,16 +395,24 @@ impl Engine {
             let rested = track
                 .fired
                 .is_none_or(|fired| now - fired >= rule.rest * 60_000);
-            if held && rested && track.since.is_none() {
-                track.since = Some(now);
+            let again = track.since.is_some() && !coming.is_subset(&track.seen);
+            if held && rested && (track.since.is_none() || again) {
+                track.since.get_or_insert(now);
                 track.fired = Some(now);
+                track.act(found.unwrap_or_default(), now);
+                track.seen.extend(coming);
                 events.push(Event::Started(rule.clone()));
             } else if track
                 .no
                 .is_some_and(|since| now - since >= rule.linger() * 1_000)
-                && track.since.take().is_some()
             {
-                events.push(Event::Ended(rule.clone()));
+                track.seen.clear();
+                if !forced {
+                    track.forced = None;
+                }
+                if track.since.take().is_some() {
+                    events.push(Event::Ended(rule.clone()));
+                }
             }
         }
         events
@@ -631,8 +424,10 @@ impl Engine {
             ..Track::default()
         });
         track.forced = Some(until.unwrap_or(u64::MAX));
-        track.since.is_none().then(|| {
-            track.since = Some(now);
+        let test = until.is_some();
+        (track.since.is_none() || test).then(|| {
+            track.since.get_or_insert(now);
+            track.act(if test { "test" } else { "" }.to_owned(), now);
             Event::Started(rule.clone())
         })
     }
@@ -648,28 +443,22 @@ impl Engine {
         self.tracks.get(id)?.since
     }
 
+    pub fn held(&self, id: &str) -> Option<Held<'_>> {
+        let track = self.tracks.get(id)?;
+        Some(Held {
+            since: track.since?,
+            acted: track.acted,
+            detail: &track.detail,
+        })
+    }
+
+    pub fn detail(&self, id: &str) -> &str {
+        self.tracks.get(id).map_or("", |track| &track.detail)
+    }
+
     pub fn busy(&self) -> bool {
         self.paused.is_some() || self.tracks.values().any(|track| track.forced.is_some())
     }
-}
-
-pub fn state(config: &Config, engine: &Engine) -> Value {
-    let rules = config.read(|settings| settings.routines.rules.clone());
-    json!({
-        "paused": engine.paused,
-        "holding": rules
-            .iter()
-            .filter_map(|rule| engine.holding(&rule.id).map(|since| json!({"id": rule.id, "since": since})))
-            .collect::<Vec<_>>(),
-        "rules": rules
-            .iter()
-            .map(|rule| {
-                let mut shown = json!(rule);
-                shown["says"] = rule.says().into();
-                shown
-            })
-            .collect::<Vec<_>>(),
-    })
 }
 
 pub fn save(kept: &mut Kept, mut rule: Rule) -> Result<String, String> {
@@ -736,6 +525,7 @@ pub fn adopt(kept: &mut Kept, pages: &Value, back: bool) -> Result<usize, String
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     fn when(kind: &str, op: &str, value: f64) -> Condition {
         Condition {

@@ -1,6 +1,6 @@
 use super::entities::{self, domain, name_of};
 use super::web::{self, Address};
-use super::{Signal, followed, tell};
+use super::{followed, tell};
 use crate::config::Config;
 use crate::hub::Hub;
 use crate::services::{Account, Ask, Field, Service};
@@ -406,7 +406,9 @@ impl Home {
                 }
             }
             let began = Instant::now();
-            if let Err(why) = self.follow(hub) {
+            let done = self.follow(hub);
+            self.states.lock().unwrap().clear();
+            if let Err(why) = done {
                 let state = if self.config.account(SERVICE.id).is_some() {
                     "error"
                 } else {
@@ -483,10 +485,7 @@ impl Home {
                         && let Some(now) = state["state"].as_str()
                         && data["old_state"]["state"] != now
                     {
-                        tell(&Signal::Home {
-                            entity: id.clone(),
-                            state: now.to_owned(),
-                        });
+                        tell();
                     }
                     dirty |= shown.contains(&id);
                     if state.is_null() {
