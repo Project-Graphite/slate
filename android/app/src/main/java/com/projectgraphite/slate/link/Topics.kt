@@ -2,7 +2,9 @@ package com.projectgraphite.slate.link
 
 import android.util.Log
 import com.projectgraphite.slate.board.Kind
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerializationException
@@ -11,6 +13,7 @@ import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
+import java.util.concurrent.ConcurrentHashMap
 
 class Topic<T : Any> internal constructor(val key: String, private val serializer: KSerializer<T>) {
     private val current = MutableStateFlow<T?>(null)
@@ -92,7 +95,13 @@ class Topics {
 
     private val all = (listOf(cores, graphics, memory, adapters, health, startup, machine, pc, stats, drives, processes, media, art, sound, peaks, sonar, batteries, agents, lattice, plans, weather, calendar, capture, discord, discordLists, spotify, lyrics, power, front, openWindows, docker, dockerStats, github, monitors, network, privacy, clipboard, games) + families.flatMap { it.all }).associateBy { it.key }
 
+    val latest = ConcurrentHashMap<String, JsonElement>()
+    private val arrived = MutableSharedFlow<String>(extraBufferCapacity = 64)
+    val heard: SharedFlow<String> = arrived
+
     internal fun accept(key: String, element: JsonElement) {
+        latest[key] = element
+        arrived.tryEmit(key)
         all[key]?.accept(element)
     }
 
