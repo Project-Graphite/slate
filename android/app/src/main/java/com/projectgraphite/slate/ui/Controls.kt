@@ -10,9 +10,12 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,6 +27,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,6 +36,8 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -65,6 +71,11 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import com.projectgraphite.slate.board.HEADING
+import com.projectgraphite.slate.board.LOOK
+import com.projectgraphite.slate.board.Tile
+import com.projectgraphite.slate.board.get
+import com.projectgraphite.slate.board.shows
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -73,8 +84,10 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-val CardShape = RoundedCornerShape(16.dp)
-val ControlShape = RoundedCornerShape(12.dp)
+val CardShape @Composable get() = RoundedCornerShape(LocalCorners.current)
+val ControlShape @Composable get() = RoundedCornerShape(LocalCorners.current * 0.75f)
+val LocalTurns = compositionLocalOf { 0 }
+val LocalTile = staticCompositionLocalOf<Tile?> { null }
 private const val HOLD_MILLIS = 650
 private val GRIP = 26.dp
 
@@ -83,16 +96,46 @@ fun Glyph(name: String, modifier: Modifier = Modifier, tint: Color = LocalConten
     Icon(Icons[name], description, modifier.size(size), tint)
 
 @Composable
-fun Line(text: String, modifier: Modifier = Modifier, style: TextStyle = Type.body, color: Color = LocalPalette.current.ink) =
-    Text(text, modifier, color = color, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+fun Line(text: String, modifier: Modifier = Modifier, style: TextStyle = Type.body, color: Color = LocalPalette.current.ink) {
+    val turns = LocalTurns.current
+    Text(
+        text,
+        if (turns == 0) modifier else modifier.basicMarquee(turns, repeatDelayMillis = 2_500, initialDelayMillis = 2_500, velocity = 28.dp),
+        color = color,
+        style = style,
+        maxLines = 1,
+        overflow = if (turns == 0) TextOverflow.Ellipsis else TextOverflow.Clip,
+    )
+}
 
 @Composable
-fun Card(modifier: Modifier = Modifier, title: String? = null, padding: Dp = 16.dp, content: @Composable BoxScope.() -> Unit) = Column(
-    modifier.fillMaxSize().clip(CardShape).background(LocalPalette.current.surface).padding(padding),
-    verticalArrangement = Arrangement.spacedBy(10.dp),
+fun Card(
+    modifier: Modifier = Modifier,
+    title: String? = null,
+    padding: Dp = 16.dp,
+    detail: Sheet? = null,
+    corner: @Composable (() -> Unit)? = null,
+    content: @Composable BoxScope.() -> Unit,
 ) {
-    if (title != null) Line(title, style = Type.label, color = LocalPalette.current.muted)
-    Box(Modifier.weight(1f).fillMaxSize(), content = content)
+    val palette = LocalPalette.current
+    val sheets = LocalSheets.current
+    val tile = LocalTile.current
+    val heading = tile?.name?.ifEmpty { null } ?: title
+    val look = tile?.get(LOOK)
+    Column(
+        modifier.fillMaxSize().clip(CardShape)
+            .then(if (look == "none") Modifier else if (look == "outline") Modifier.border(1.dp, palette.outline, CardShape) else Modifier.background(palette.surface))
+            .then(if (detail == null) Modifier else Modifier.clickable(onClickLabel = "More", onClick = rememberPress { sheets.open(detail) }))
+            .padding(padding),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (heading != null && tile?.shows(HEADING) != false) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+            Line(heading, Modifier.weight(1f), Type.label, palette.muted)
+            corner?.invoke()
+            if (detail != null) Glyph("more", tint = palette.faint, size = 16.dp)
+        }
+        Box(Modifier.weight(1f).fillMaxSize(), content = content)
+    }
 }
 
 @Composable
@@ -104,7 +147,7 @@ fun Hint(text: String, modifier: Modifier = Modifier) = Box(modifier.fillMaxSize
 fun GlyphButton(icon: String, description: String, modifier: Modifier = Modifier, size: Dp = 48.dp, glyph: Dp = 22.dp, enabled: Boolean = true, active: Boolean = false, onClick: () -> Unit) {
     val palette = LocalPalette.current
     val press = rememberPress(onClick)
-    val back by animateColorAsState(if (active) palette.ink else palette.ink.copy(alpha = 0f), tween(150))
+    val back by animateColorAsState(if (active) palette.accent else palette.accent.copy(alpha = 0f), tween(150))
     val tint by animateColorAsState(if (active) palette.onInk else if (enabled) palette.ink else palette.faint, tween(150))
     Box(
         modifier.size(size).clip(ControlShape)
@@ -122,7 +165,7 @@ fun TextButton(text: String, modifier: Modifier = Modifier, icon: String? = null
     val ink = if (!enabled) palette.faint else if (strong) palette.onInk else palette.ink
     Row(
         modifier.defaultMinSize(minHeight = 48.dp).clip(ControlShape)
-            .background(if (strong && enabled) palette.ink else palette.raised)
+            .background(if (strong && enabled) palette.accent else palette.raised)
             .clickable(enabled = enabled, role = Role.Button, onClick = rememberPress(onClick))
             .padding(PaddingValues(horizontal = 18.dp, vertical = 10.dp)),
         Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
@@ -191,49 +234,70 @@ fun HoldButton(text: String, modifier: Modifier = Modifier, icon: String? = null
     }
 }
 
+private class Level(value: Int) {
+    var now by mutableFloatStateOf(value.toFloat())
+    var held by mutableStateOf(false)
+    var moved = false
+
+    fun drag(by: Float) {
+        now = (now + by).coerceIn(0f, 100f)
+    }
+
+    fun grab() {
+        held = true
+        moved = true
+    }
+}
+
 @Composable
-fun Fader(value: Int, muted: Boolean, name: String, modifier: Modifier = Modifier, peak: () -> Int = { 0 }, onChange: (Int) -> Unit) {
-    val palette = LocalPalette.current
+private fun rememberLevel(value: Int, onChange: (Int) -> Unit): Level {
     val send by rememberUpdatedState(onChange)
     val latest by rememberUpdatedState(value)
-    val loudness by rememberUpdatedState(peak)
-    var held by remember { mutableStateOf(false) }
-    var moved by remember { mutableStateOf(false) }
-    var level by remember { mutableFloatStateOf(value.toFloat()) }
-    val loud = remember { Animatable(0f) }
-    val grip by animateFloatAsState(if (held) 1f else 0f, spring(stiffness = Spring.StiffnessMedium))
-    val ink by animateColorAsState(if (muted) palette.faint else palette.ink, tween(150))
-    LaunchedEffect(value, held) {
-        if (held) return@LaunchedEffect
-        if (moved) delay(700)
-        moved = false
-        animate(level, value.toFloat(), animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) { now, _ -> level = now }
+    val level = remember { Level(value) }
+    LaunchedEffect(value, level.held) {
+        if (level.held) return@LaunchedEffect
+        if (level.moved) delay(700)
+        level.moved = false
+        animate(level.now, value.toFloat(), animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) { now, _ -> level.now = now }
     }
     LaunchedEffect(Unit) {
-        snapshotFlow { if (held) level.roundToInt() else null }.collect { wanted ->
+        snapshotFlow { if (level.held) level.now.roundToInt() else null }.collect { wanted ->
             if (wanted != null && wanted != latest) {
                 send(wanted)
                 delay(30)
             }
         }
     }
+    return level
+}
+
+private fun Modifier.adjusts(value: Int, name: String, onChange: (Int) -> Unit) = semantics {
+    contentDescription = name
+    progressBarRangeInfo = ProgressBarRangeInfo(value.toFloat(), 0f..100f)
+    setProgress { onChange(it.roundToInt().coerceIn(0, 100)); true }
+}
+
+@Composable
+fun Fader(value: Int, muted: Boolean, name: String, modifier: Modifier = Modifier, peak: () -> Int = { 0 }, onChange: (Int) -> Unit) {
+    val palette = LocalPalette.current
+    val send by rememberUpdatedState(onChange)
+    val loudness by rememberUpdatedState(peak)
+    val level = rememberLevel(value, onChange)
+    val loud = remember { Animatable(0f) }
+    val grip by animateFloatAsState(if (level.held) 1f else 0f, spring(stiffness = Spring.StiffnessMedium))
+    val ink by animateColorAsState(if (muted) palette.faint else palette.accent, tween(150))
     LaunchedEffect(Unit) { snapshotFlow { loudness() }.collectLatest { loud.animateTo(it.toFloat(), tween(80, easing = LinearEasing)) } }
     Column(modifier, Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
         Box(
-            Modifier.weight(1f).fillMaxWidth()
-                .semantics {
-                    contentDescription = name
-                    progressBarRangeInfo = ProgressBarRangeInfo(value.toFloat(), 0f..100f)
-                    setProgress { send(it.roundToInt().coerceIn(0, 100)); true }
-                }
+            Modifier.weight(1f).fillMaxWidth().adjusts(value, name, onChange)
                 .pointerInput(Unit) {
                     detectVerticalDragGestures(
-                        onDragStart = { held = true; moved = true },
-                        onDragEnd = { send(level.roundToInt()); held = false },
-                        onDragCancel = { held = false },
+                        onDragStart = { level.grab() },
+                        onDragEnd = { send(level.now.roundToInt()); level.held = false },
+                        onDragCancel = { level.held = false },
                     ) { change, amount ->
                         change.consume()
-                        level = (level - amount * 100f / (size.height - GRIP.toPx())).coerceIn(0f, 100f)
+                        level.drag(-amount * 100f / (size.height - GRIP.toPx()))
                     }
                 }
                 .drawBehind {
@@ -242,7 +306,7 @@ fun Fader(value: Int, muted: Boolean, name: String, modifier: Modifier = Modifie
                     val top = cap.height / 2
                     val length = size.height - cap.height
                     val x = size.width / 2
-                    val y = top + length * (1 - level / 100f)
+                    val y = top + length * (1 - level.now / 100f)
                     drawRoundRect(palette.outline, Offset(x - track / 2, top), Size(track, length), CornerRadius(track / 2))
                     drawRoundRect(ink, Offset(x - track / 2, y), Size(track, top + length - y), CornerRadius(track / 2))
                     if (loud.value > 0 && !muted) {
@@ -253,15 +317,46 @@ fun Fader(value: Int, muted: Boolean, name: String, modifier: Modifier = Modifie
                     drawRoundRect(palette.surface, Offset(x - cap.width * 0.28f, y - 1.dp.toPx()), Size(cap.width * 0.56f, 2.dp.toPx()), CornerRadius(1.dp.toPx()))
                 },
         )
-        Amount({ level }, if (muted) palette.muted else palette.ink)
+        Amount({ level.now }, if (muted) palette.muted else palette.ink)
     }
+}
+
+@Composable
+fun Slide(value: Int, muted: Boolean, name: String, modifier: Modifier = Modifier, onChange: (Int) -> Unit) {
+    val palette = LocalPalette.current
+    val send by rememberUpdatedState(onChange)
+    val level = rememberLevel(value, onChange)
+    val grip by animateFloatAsState(if (level.held) 1f else 0f, spring(stiffness = Spring.StiffnessMedium))
+    val ink by animateColorAsState(if (muted) palette.faint else palette.accent, tween(150))
+    Box(
+        modifier.fillMaxWidth().height(48.dp).adjusts(value, name, onChange)
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragStart = { level.grab() },
+                    onDragEnd = { send(level.now.roundToInt()); level.held = false },
+                    onDragCancel = { level.held = false },
+                ) { change, amount ->
+                    change.consume()
+                    level.drag(amount * 100f / size.width)
+                }
+            }
+            .drawBehind {
+                val track = (6 + 10 * grip).dp.toPx()
+                val knob = (8 + 3 * grip).dp.toPx()
+                val y = size.height / 2
+                val x = knob + (size.width - 2 * knob) * level.now / 100f
+                drawRoundRect(palette.outline, Offset(0f, y - track / 2), Size(size.width, track), CornerRadius(track / 2))
+                drawRoundRect(ink, Offset(0f, y - track / 2), Size(x, track), CornerRadius(track / 2))
+                drawCircle(ink, knob, Offset(x, y))
+            },
+    )
 }
 
 @Composable
 private fun Amount(level: () -> Float, color: Color) = Line("${level().roundToInt()}", style = Type.strong, color = color)
 
 @Composable
-fun Bar(fraction: Float, modifier: Modifier = Modifier, color: Color = LocalPalette.current.ink) {
+fun Bar(fraction: Float, modifier: Modifier = Modifier, color: Color = LocalPalette.current.accent) {
     val back = LocalPalette.current.outline
     Box(
         modifier.drawBehind {
@@ -277,7 +372,7 @@ fun Choice(text: String, selected: Boolean, modifier: Modifier = Modifier, detai
     val palette = LocalPalette.current
     Row(
         modifier.defaultMinSize(minHeight = 48.dp).clip(ControlShape)
-            .background(if (selected) palette.ink else palette.raised)
+            .background(if (selected) palette.accent else palette.raised)
             .clickable(role = Role.RadioButton, onClick = rememberPress(onClick))
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.database.ContentObserver
 import android.database.Cursor
 import android.provider.CalendarContract
+import com.projectgraphite.slate.link.ActionFailed
 import android.provider.CalendarContract.Attendees
 import android.provider.CalendarContract.Calendars
 import android.provider.CalendarContract.Events
@@ -220,11 +221,11 @@ class TabletCalendar(private val context: Context, scope: CoroutineScope) {
 
     private suspend fun write(change: () -> String?): String = withContext(Dispatchers.IO) {
         try {
-            change() ?: REFUSED
+            change() ?: throw ActionFailed(REFUSED)
         } catch (_: SecurityException) {
-            "Allow Calendar for Slate in Android's settings"
+            throw ActionFailed("Allow Calendar for Slate in Android's settings")
         } catch (_: IllegalArgumentException) {
-            REFUSED
+            throw ActionFailed(REFUSED)
         }
     }
 

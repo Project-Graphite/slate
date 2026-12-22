@@ -59,7 +59,7 @@ class BatterySheet(private val device: String) : Sheet("Battery") {
             try {
                 value = wire.decodeFromJsonElement(BatteryHistory.serializer(), slate.link.act("batteries.history") { put("name", device) }).points
             } catch (error: ActionFailed) {
-                slate.notify(error.message)
+                slate.notify(error.message.orEmpty(), false)
             }
         }
         val set = { change: JsonObjectBuilder.() -> Unit ->

@@ -248,7 +248,7 @@ class EventSheet(private val event: Event) : Sheet(if (event.task) "Task" else "
                     },
                 )
             } catch (error: ActionFailed) {
-                slate.notify(error.message)
+                slate.notify(error.message.orEmpty(), false)
             }
         }
         val lastDay = if (event.ends > event.starts) event.ends.minusNanos(1) else event.ends

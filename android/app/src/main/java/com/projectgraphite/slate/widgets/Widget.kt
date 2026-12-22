@@ -1,18 +1,26 @@
 package com.projectgraphite.slate.widgets
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import com.projectgraphite.slate.Power
 import com.projectgraphite.slate.board.Kind
 import com.projectgraphite.slate.board.Preferences
-import com.projectgraphite.slate.board.Reading
-import com.projectgraphite.slate.board.graphSpan
-import com.projectgraphite.slate.ui.ProcessesSheet
-import com.projectgraphite.slate.ui.ReadingSheet
+import com.projectgraphite.slate.board.TEXT_SIZE
 import com.projectgraphite.slate.board.Tile
+import com.projectgraphite.slate.board.get
+import com.projectgraphite.slate.ui.LocalTile
 
 @Composable
-fun Widget(tile: Tile, preferences: Preferences, tablet: Power, goTo: (String) -> Unit) = when (tile.kind) {
-    Kind.CLOCK -> ClockWidget()
+fun Widget(tile: Tile, preferences: Preferences, tablet: Power) {
+    val density = LocalDensity.current
+    CompositionLocalProvider(LocalTile provides tile, LocalDensity provides Density(density.density, density.fontScale * tile[TEXT_SIZE].toInt() / 100)) { Content(tile, preferences, tablet) }
+}
+
+@Composable
+private fun Content(tile: Tile, preferences: Preferences, tablet: Power) = when (tile.kind) {
+    Kind.CLOCK -> ClockWidget(tile)
     Kind.WORLD_CLOCK -> WorldClockWidget(tile)
     Kind.CALENDAR -> CalendarWidget(tile)
     Kind.AGENDA -> AgendaWidget(tile)
@@ -20,14 +28,14 @@ fun Widget(tile: Tile, preferences: Preferences, tablet: Power, goTo: (String) -
     Kind.NOTE -> NoteWidget(tile)
     Kind.WEATHER -> WeatherWidget()
     Kind.MEDIA -> MediaWidget(preferences.colour)
-    Kind.STAT -> Deeper(ReadingSheet(tile.reading, tile[graphSpan])) { StatWidget(tile) }
-    Kind.GRAPH -> Deeper(ReadingSheet(tile.reading, tile[graphSpan])) { GraphWidget(tile) }
-    Kind.PROCESSES -> Deeper(ProcessesSheet()) { ProcessesWidget() }
-    Kind.DRIVES -> Deeper(ReadingSheet(Reading.DISK)) { DrivesWidget() }
+    Kind.STAT -> StatWidget(tile)
+    Kind.GRAPH -> GraphWidget(tile)
+    Kind.PROCESSES -> ProcessesWidget()
+    Kind.DRIVES -> DrivesWidget()
     Kind.MIXER -> MixerWidget(preferences.colour)
     Kind.SONAR -> SonarWidget()
     Kind.ROUTING -> RoutingWidget()
-    Kind.KEYS -> KeysWidget(tile, preferences.colour, goTo)
+    Kind.KEYS -> KeysWidget(tile, preferences.colour)
     Kind.BATTERIES -> BatteriesWidget(tile, tablet, preferences.lowBattery)
     Kind.AGENTS -> AgentsWidget()
     Kind.LIMITS -> LimitsWidget()

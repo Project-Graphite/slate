@@ -39,9 +39,8 @@ import com.projectgraphite.slate.ui.Glyph
 import com.projectgraphite.slate.ui.Hint
 import com.projectgraphite.slate.ui.HoldButton
 import com.projectgraphite.slate.ui.Line
-import com.projectgraphite.slate.ui.LocalOpenSheet
+import com.projectgraphite.slate.ui.LocalSheets
 import com.projectgraphite.slate.ui.LocalPalette
-import com.projectgraphite.slate.ui.Sheet
 import com.projectgraphite.slate.ui.TextButton
 import com.projectgraphite.slate.ui.Type
 import com.projectgraphite.slate.ui.rememberPress
@@ -52,7 +51,7 @@ import kotlinx.serialization.json.putJsonObject
 @Composable
 fun AgentsWidget() {
     val slate = LocalSlate.current
-    val open = LocalOpenSheet.current
+    val sheets = LocalSheets.current
     val agents by slate.link.topics.agents.value.collectAsStateWithLifecycle()
     val history by slate.link.topics.lattice.value.collectAsStateWithLifecycle()
     val known = agents
@@ -78,11 +77,11 @@ fun AgentsWidget() {
                     detail = session.doing?.lineSequence()?.first(),
                     place = listOfNotNull(session.provider, session.project).joinToString(", "),
                     time = if (session.tasks > 0) "${session.done} of ${session.tasks} tasks" else ago(now - session.at),
-                    onOpen = { open(Sheet.Session(id)) }.takeIf { lattice.sessions.any { it.id == id } },
+                    onOpen = { sheets.open(SessionSheet(id)) }.takeIf { lattice.sessions.any { it.id == id } },
                 )
             }
             if (!known.running) item("beacon") { Line("Beacon is not running, so approvals cannot be answered here", style = Type.small, color = LocalPalette.current.muted) }
-            if (lattice.running) item("new") { TextButton("New session", Modifier.fillMaxWidth(), "plus") { open(Sheet.NewSession) } }
+            if (lattice.running) item("new") { TextButton("New session", Modifier.fillMaxWidth(), "plus") { sheets.open(NewSessionSheet()) } }
             else item("lattice") { TextButton("Open Lattice to see every session", Modifier.fillMaxWidth()) { slate.act("open") { put("app", "Lattice") } } }
             items(others, { "lattice-${it.id}" }) { session ->
                 SessionRow(
@@ -99,7 +98,7 @@ fun AgentsWidget() {
                     detail = session.doing,
                     place = listOfNotNull(session.agent?.let(::agentName), session.folder?.let(::folderName)).joinToString(", "),
                     time = ago(now - session.at),
-                    onOpen = { open(Sheet.Session(session.id)) },
+                    onOpen = { sheets.open(SessionSheet(session.id)) },
                 )
             }
         }

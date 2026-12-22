@@ -1,5 +1,13 @@
 package com.projectgraphite.slate.widgets
 
+import com.projectgraphite.slate.board.get
+import com.projectgraphite.slate.board.graphSpan
+import com.projectgraphite.slate.ui.ReadingSheet
+import com.projectgraphite.slate.ui.ProcessesSheet
+import com.projectgraphite.slate.ui.ProcessSheet
+import com.projectgraphite.slate.ui.LocalSheets
+import com.projectgraphite.slate.ui.TextButton
+import androidx.compose.ui.draw.alpha
 import android.os.SystemClock
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -37,8 +45,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.HISTORY_MILLIS
 import com.projectgraphite.slate.LocalSlate
+import com.projectgraphite.slate.board.BAR
+import com.projectgraphite.slate.board.FILL
 import com.projectgraphite.slate.board.Reading
 import com.projectgraphite.slate.board.Tile
+import com.projectgraphite.slate.board.shows
 import com.projectgraphite.slate.link.Disk
 import com.projectgraphite.slate.link.LimitWindow
 import com.projectgraphite.slate.link.PcProcess
@@ -61,11 +72,11 @@ import java.time.OffsetDateTime
 import java.util.Locale
 import kotlin.math.roundToInt
 
-data class Shown(val value: String, val unit: String, val level: Double, val top: Double?, val detail: String = "", val second: Double? = null)
+data class Shown(val value: String, val unit: String, val level: Double, val top: Double?, val detail: String = "", val second: Double? = null, val corner: String = "")
 
 fun Stats.shown(reading: Reading): Shown? = when (reading) {
-    Reading.CPU -> cpu?.let { Shown("${it.roundToInt()}", "%", it, 100.0) }
-    Reading.GPU -> gpu?.load?.let { Shown("$it", "%", it.toDouble(), 100.0, gpu.name) }
+    Reading.CPU -> cpu?.let { Shown("${it.roundToInt()}", "%", it, 100.0, clock(cpuMhz), corner = heat(cpuTemp)) }
+    Reading.GPU -> gpu?.load?.let { Shown("$it", "%", it.toDouble(), 100.0, clock(gpu.mhz), corner = heat(gpu.temp)) }
     Reading.GPU_TEMP -> gpu?.temp?.let { Shown("$it", "°C", it.toDouble(), 100.0, gpu.name) }
     Reading.GPU_POWER -> gpu?.watts?.let { Shown("$it", "W", it.toDouble(), null, gpu.name) }
     Reading.VRAM -> share(gpu?.used, gpu?.total)
@@ -78,6 +89,10 @@ fun Stats.shown(reading: Reading): Shown? = when (reading) {
     Reading.UP -> up?.let(::speed)
     Reading.UPTIME -> Shown(if (uptime < 1_440) "${uptime / 60}:${"%02d".format(Locale.ROOT, uptime % 60)}" else "${uptime / 1_440}", if (uptime < 1_440) "h" else "days", uptime.toDouble(), null)
 }
+
+private fun clock(mhz: Int?) = mhz?.let { "%.2f GHz".format(Locale.ROOT, it / 1_000.0) }.orEmpty()
+
+private fun heat(degrees: Int?) = degrees?.let { "$it°C" }.orEmpty()
 
 private fun share(used: Double?, total: Double?) = if (used == null || total == null) null else Shown("%.1f".format(Locale.ROOT, used), "GB", used, total, "${total.roundToInt()} GB total")
 
@@ -93,13 +108,14 @@ private fun traffic(read: Long, write: Long) = if (read + write == 0L) "Idle" el
 
 @Composable
 fun StatWidget(tile: Tile) {
+    val palette = LocalPalette.current
     val stats by LocalSlate.current.link.topics.stats.value.collectAsStateWithLifecycle()
     val shown = stats?.shown(tile.reading)
-    Card(title = tile.reading.title) {
+    Card(title = tile.reading.title, detail = ReadingSheet(tile.reading, tile[graphSpan]), corner = { if (!shown?.corner.isNullOrEmpty()) Line(shown.corner, style = Type.label) }) {
         Column(Modifier.fillMaxSize(), Arrangement.spacedBy(8.dp)) {
             Figure(shown?.value ?: "–", Modifier.weight(1f).fillMaxWidth(), shown?.unit.orEmpty(), 72.dp)
-            if (tile.h > 1 && !shown?.detail.isNullOrEmpty()) Line(shown.detail, style = Type.small, color = LocalPalette.current.muted)
-            if (shown?.top != null) Bar((shown.level / shown.top).toFloat(), Modifier.fillMaxWidth().height(4.dp))
+            if (tile.h > 1) Line(shown?.detail.orEmpty(), style = Type.small, color = palette.muted)
+            if (tile.shows(BAR)) Bar(shown?.top?.let { (shown.level / it).toFloat() } ?: 0f, Modifier.fillMaxWidth().height(4.dp).alpha(if (shown?.top == null) 0f else 1f))
         }
     }
 }
@@ -111,7 +127,7 @@ fun GraphWidget(tile: Tile) {
     val points = history.mapNotNull { sample -> sample.stats.shown(tile.reading)?.let { sample.at to it } }
     val latest = points.lastOrNull()?.second
     val top = latest?.top ?: (points.maxOfOrNull { (_, shown) -> maxOf(shown.level, shown.second ?: 0.0) }?.times(1.15)?.coerceAtLeast(if (tile.reading == Reading.GPU_POWER) 100.0 else 1e6) ?: 1.0)
-    Card {
+    Card(detail = ReadingSheet(tile.reading, tile[graphSpan])) {
         Column(Modifier.fillMaxSize(), Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
                 Line(tile.reading.title, Modifier.alignByBaseline(), Type.label)
@@ -122,7 +138,7 @@ fun GraphWidget(tile: Tile) {
                 Modifier.weight(1f).fillMaxWidth().drawBehind {
                     listOf(0f, 0.5f, 1f).forEach { drawLine(palette.outline, Offset(0f, size.height * it), Offset(size.width, size.height * it), 1.dp.toPx()) }
                     val now = SystemClock.elapsedRealtime()
-                    listOf<Pair<Color, (Shown) -> Double?>>(palette.faint to { it.second }, palette.ink to { it.level }).forEach { (color, level) ->
+                    listOf<Pair<Color, (Shown) -> Double?>>(palette.faint to { it.second }, palette.accent to { it.level }).forEach { (color, level) ->
                         val line = Path()
                         var before: Long? = null
                         points.forEach { (at, shown) ->
@@ -132,6 +148,16 @@ fun GraphWidget(tile: Tile) {
                             if (before.let { it == null || at - it > 8_000 }) line.moveTo(x, y) else line.lineTo(x, y)
                             before = at
                         }
+                        val from = points.firstOrNull { level(it.second) != null }?.first
+                        if (tile.shows(FILL) && from != null) drawPath(
+                            Path().apply {
+                                addPath(line)
+                                lineTo(size.width, size.height)
+                                lineTo(size.width * (1 - (now - from).toFloat() / HISTORY_MILLIS), size.height)
+                                close()
+                            },
+                            color.copy(alpha = 0.14f),
+                        )
                         drawPath(line, color, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
                     }
                 },
@@ -152,7 +178,7 @@ fun ProcessesWidget() {
     var byMemory by rememberSaveable { mutableStateOf(false) }
     var chosen by rememberSaveable { mutableStateOf<String?>(null) }
     val palette = LocalPalette.current
-    Card {
+    Card(detail = ProcessesSheet()) {
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Line("Processes", Modifier.weight(1f), Type.label, palette.muted)
@@ -191,6 +217,8 @@ private fun ProcessRow(process: PcProcess, open: Boolean, onOpen: () -> Unit, on
         Line(if (process.mb < 1_024) "${process.mb} MB" else "%.1f GB".format(Locale.ROOT, process.mb / 1_024.0), Modifier.width(66.dp).wrapContentWidth(Alignment.End), Type.small, palette.muted)
     }
     if (open) {
+        val sheets = LocalSheets.current
+        TextButton("Details", Modifier.fillMaxWidth().padding(bottom = 8.dp), "more") { sheets.open(ProcessSheet(process.name)) }
         if (process.safe) HoldButton("Hold to end $name", Modifier.fillMaxWidth().padding(bottom = 8.dp), "close", onEnd)
         else Line("Windows needs this process", Modifier.padding(bottom = 10.dp), Type.small, palette.muted)
     }
@@ -201,7 +229,7 @@ fun DrivesWidget() {
     val topics = LocalSlate.current.link.topics
     val drives by topics.drives.value.collectAsStateWithLifecycle()
     val stats by topics.stats.value.collectAsStateWithLifecycle()
-    Card(title = "Disks") {
+    Card(title = "Disks", detail = ReadingSheet(Reading.DISK)) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val columns = if (maxWidth > 320.dp) 2 else 1
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
@@ -225,7 +253,7 @@ private fun Meter(name: String, detail: String, fraction: Float, warn: Boolean, 
         Line(name, Modifier.weight(1f).alignByBaseline(), Type.label)
         Line(detail, Modifier.alignByBaseline(), Type.small, if (warn) palette.danger else palette.muted)
     }
-    Bar(fraction, Modifier.fillMaxWidth().height(4.dp), if (warn) palette.danger else palette.ink)
+    Bar(fraction, Modifier.fillMaxWidth().height(4.dp), if (warn) palette.danger else palette.accent)
     if (note.isNotEmpty()) Line(note, style = Type.small, color = palette.muted)
 }
 

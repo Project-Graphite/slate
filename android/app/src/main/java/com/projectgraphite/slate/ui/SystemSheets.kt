@@ -42,7 +42,6 @@ import com.projectgraphite.slate.widgets.span
 import com.projectgraphite.slate.widgets.speed
 import com.projectgraphite.slate.widgets.text
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import java.time.Instant
@@ -299,23 +298,18 @@ class ProcessSheet(private val name: String) : Sheet(name.removeSuffix(".exe")) 
                     },
                 )
             } catch (error: ActionFailed) {
-                slate.notify(error.message)
+                slate.notify(error.message.orEmpty(), false)
             }
         }
         if (process == null) return Line(if (processes == null) "Waiting for the PC" else "Not among the busiest programs any more", color = LocalPalette.current.muted)
         val send: (String, String?, Boolean?) -> Unit = { action, level, on ->
             scope.launch {
-                try {
-                    val said = slate.link.act(action) {
-                        put("name", name)
-                        put("pid", process.pid)
-                        put("born", process.born)
-                        if (level != null) put("level", level)
-                        if (on != null) put("on", on)
-                    }
-                    slate.notify((said as? JsonPrimitive)?.contentOrNull)
-                } catch (error: ActionFailed) {
-                    slate.notify(error.message)
+                slate.perform(action) {
+                    put("name", name)
+                    put("pid", process.pid)
+                    put("born", process.born)
+                    if (level != null) put("level", level)
+                    if (on != null) put("on", on)
                 }
                 changes++
             }
