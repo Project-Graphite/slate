@@ -13,11 +13,12 @@ use crate::collect::privacy::Privacy;
 use crate::collect::quotas::Quotas;
 use crate::collect::shadowplay::ShadowPlay;
 use crate::collect::sonar::Sonar;
-use crate::collect::spotify::{self, Spotify};
+use crate::collect::spotify::Spotify;
 use crate::collect::{
     agents, audio, calendar, front, lattice, process, processes, startup, stats, weather,
 };
 use crate::config::Config;
+use crate::features::Features;
 use crate::hub::Hub;
 use crate::input::{self, Held};
 use crate::local::BEACON;
@@ -61,6 +62,7 @@ pub struct Actions {
     pub discord: Arc<Discord>,
     pub quotas: Arc<Quotas>,
     pub services: Services,
+    pub features: Features,
     families: HashMap<&'static str, Family>,
     locked: AtomicBool,
 }
@@ -72,9 +74,11 @@ impl Actions {
             config,
             families,
             services,
+            features,
             ..
         } = registry;
         let folder = config.folder().to_owned();
+        let features = Features::new(hub.clone(), config.clone(), features);
         let actions = Self {
             power: Power::new(hub.clone()),
             discord: Arc::new(Discord::new(hub.clone(), config.clone())),
@@ -91,10 +95,11 @@ impl Actions {
             media: Arc::default(),
             batteries: Arc::new(batteries::Store::open(&folder)),
             sonar: Arc::new(Sonar::new()),
-            spotify: Arc::new(spotify::stagehand()),
+            spotify: Arc::default(),
             shadowplay: Arc::new(ShadowPlay::new()),
             quotas: Arc::default(),
             services,
+            features,
             families,
             locked: AtomicBool::new(false),
         };
@@ -121,6 +126,11 @@ impl Actions {
             self.hub.poke(topic);
             done
         };
+        if action != "talk.gone"
+            && let Some(why) = self.features.refuses(family(message))
+        {
+            return Err(why);
+        }
         match family(message) {
             "batteries" => then_poke("batteries", self.batteries.act(message)),
             "media" => then_poke(

@@ -37,6 +37,7 @@ import com.projectgraphite.slate.board.Page
 import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.board.get
 import com.projectgraphite.slate.board.newId
+import com.projectgraphite.slate.board.offers
 import com.projectgraphite.slate.board.with
 import com.projectgraphite.slate.link.ActionFailed
 import com.projectgraphite.slate.link.FoundPlace
@@ -45,8 +46,8 @@ import com.projectgraphite.slate.link.wire
 import com.projectgraphite.slate.widgets.CalendarSources
 import com.projectgraphite.slate.widgets.KeyIcon
 import com.projectgraphite.slate.widgets.Ready
-import com.projectgraphite.slate.widgets.catalogue
 import com.projectgraphite.slate.widgets.cityName
+import com.projectgraphite.slate.widgets.offeredKeys
 import com.projectgraphite.slate.widgets.playlistKeys
 import com.projectgraphite.slate.widgets.soundChoices
 import java.util.TimeZone
@@ -66,13 +67,15 @@ class AddTileSheet(private val page: String) : Sheet("Add a widget") {
     @Composable
     override fun ColumnScope.Content() {
         val store = LocalSlate.current.store
+        val topics = LocalSlate.current.link.topics
         val sheets = LocalSheets.current
         val goTo = LocalGoTo.current
         val board by store.board.collectAsStateWithLifecycle()
+        val off by topics.off.value.collectAsStateWithLifecycle()
         val here = board.pages.firstOrNull { it.id == page } ?: return
         var query by remember { mutableStateOf("") }
         TextBox(query, "Search widgets") { query = it }
-        val found = Kind.entries.filter { kind -> listOf(kind.title, kind.about, kind.group.title).any { it.contains(query.trim(), ignoreCase = true) } }
+        val found = Kind.entries.filter { kind -> topics.offers(kind, off) && listOf(kind.title, kind.about, kind.group.title).any { it.contains(query.trim(), ignoreCase = true) } }
         found.groupBy(Kind::group).toSortedMap().forEach { (group, kinds) ->
             Heading(group.title)
             kinds.forEach { kind ->
@@ -306,12 +309,13 @@ fun ColumnScope.ActionPicker(chosen: KeyAction?, onChoose: (Ready) -> Unit) {
     val slate = LocalSlate.current
     var query by remember { mutableStateOf("") }
     val commands by produceState(emptyList<String>()) { value = slate.ask("commands") }
+    val offered = offeredKeys()
     val choices = soundChoices()
     val playlists = playlistKeys()
     val discord by produceState(emptyList<Ready>()) { value = slate.discordChoices() }
     TextBox(query, "Search actions") { query = it }
     LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        (commands.map { Ready("Your commands", it, "keyboard", KeyAction.Command(it)) } + catalogue + choices + discord + playlists)
+        (commands.map { Ready("Your commands", it, "keyboard", KeyAction.Command(it)) } + offered + choices + discord + playlists)
             .filter { it.label.contains(query.trim(), ignoreCase = true) || it.group.contains(query.trim(), ignoreCase = true) }
             .groupBy(Ready::group).forEach { (group, found) ->
                 item(group) { Heading(group) }

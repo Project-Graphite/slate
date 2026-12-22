@@ -1,5 +1,6 @@
 package com.projectgraphite.slate.link
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -12,6 +13,12 @@ val wire = Json {
 
 @Serializable
 data class PcState(val name: String = "PC", val locked: Boolean = false)
+
+@Serializable
+data class Off(val topics: Set<String> = emptySet(), val actions: Set<String> = emptySet())
+
+@Serializable
+data class Stagehand(@SerialName("Lights") val lights: Boolean = false, @SerialName("Screens") val screens: Boolean = false, @SerialName("EverythingOff") val everythingOff: Boolean = false)
 
 @Serializable
 data class GpuStats(

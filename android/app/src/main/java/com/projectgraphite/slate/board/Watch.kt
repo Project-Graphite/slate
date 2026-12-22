@@ -1,8 +1,10 @@
 package com.projectgraphite.slate.board
 
-import com.projectgraphite.slate.link.Topic
+import com.projectgraphite.slate.link.Off
 import com.projectgraphite.slate.link.Topics
 import com.projectgraphite.slate.tools.Tools
+import com.projectgraphite.slate.tools.request
+import com.projectgraphite.slate.widgets.Ready
 import com.projectgraphite.slate.widgets.readyFor
 
 private val Topics.byKind
@@ -11,7 +13,7 @@ private val Topics.byKind
         Kind.AGENDA to listOf(calendar),
         Kind.WEATHER to listOf(weather),
         Kind.MEDIA to listOf(media, art, sound, spotify),
-        Kind.LYRICS to listOf(media, lyrics),
+        Kind.LYRICS to listOf(lyrics, media),
         Kind.STAT to listOf(stats),
         Kind.GRAPH to listOf(stats),
         Kind.PROCESSES to listOf(processes),
@@ -36,14 +38,27 @@ private val Topics.byKind
         Kind.POWER to listOf(power),
     )
 
+private val HANDS = setOf("trackpad", "typing", "numbers")
+
+private fun Topics.shows(kind: Kind) = byKind[kind].orEmpty() + families.flatMap { it.shownBy[kind].orEmpty() }
+
+fun Topics.offers(kind: Kind, off: Off?): Boolean = off == null || shows(kind).firstOrNull()?.key !in off.topics && !(kind in setOf(Kind.TRACKPAD, Kind.TYPING) && "input" in off.actions)
+
+fun Topics.offers(ready: Ready, off: Off?): Boolean {
+    if (off == null) return true
+    ready.topics(this).firstOrNull()?.let { return it.key !in off.topics }
+    val action = ready.action
+    return (if (action is KeyAction.Tool && action.what in HANDS) "input" else action.request()?.act?.substringBefore('.')) !in off.actions
+}
+
 fun Topics.glance(): Map<String, Int> =
     mapOf(pc.key to 3_000, media.key to 3_000, agents.key to 3_000, batteries.key to 180_000, weather.key to 900_000, calendar.key to 900_000)
 
 fun Topics.always(tools: Tools): Map<String, Int> =
-    mapOf(power.key to 3_000) + if (tools.rules.isEmpty()) emptyMap() else mapOf(front.key to 1_000)
+    mapOf(power.key to 3_000, off.key to 3_000) + if (tools.rules.isEmpty()) emptyMap() else mapOf(front.key to 1_000)
 
 fun Topics.plan(tiles: List<Tile>, slow: Boolean, opened: List<String> = emptyList()): Map<String, Int> {
-    val wanted = tiles.flatMap { tile -> (byKind[tile.kind].orEmpty() + families.flatMap { it.shownBy[tile.kind].orEmpty() }).map { it.key } + tile.keys.flatMap { key -> (key.action as? KeyAction.Folder)?.keys ?: listOf(key) }.flatMap { key -> readyFor(key.action)?.topics?.invoke(this).orEmpty().map { it.key } } }
+    val wanted = tiles.flatMap { tile -> shows(tile.kind).map { it.key } + tile.keys.flatMap { key -> (key.action as? KeyAction.Folder)?.keys ?: listOf(key) }.flatMap { key -> readyFor(key.action)?.topics?.invoke(this).orEmpty().map { it.key } } }
     val keys = wanted.toSet() + opened + pc.key + batteries.key - if (slow) setOf(peaks.key) else emptySet()
     val paces = families.flatMap { it.pace.entries }.associate { it.key.key to it.value }
     return keys.associateWith { key ->

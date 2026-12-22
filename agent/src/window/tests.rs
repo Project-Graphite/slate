@@ -1,8 +1,9 @@
-use super::{SHARE, UNSHARE, serve};
+use super::{SHARE, UNSHARE, pc, serve};
 use crate::actions::Actions;
 use crate::config::{Config, Device};
 use crate::hub::Hub;
 use crate::identity::Identity;
+use crate::input::Held;
 use crate::registry::Registry;
 use crate::server::Server;
 use serde_json::{Value, json};
@@ -162,6 +163,51 @@ fn edits_go_to_the_tablet_and_its_answer_comes_back() {
     );
     let kept = fs::read_to_string(bench.folder.join("desk.json")).unwrap();
     assert!(kept.contains(r#""shown":"home""#), "{kept}");
+}
+
+#[test]
+fn a_feature_that_is_off_is_quiet_and_refuses() {
+    let bench = Bench::new("features");
+    let server = &bench.server;
+    let lines = bench.connect();
+    server.hub.watch(1, &json!({"off": 1000, "spotify": 1000}));
+    assert!(
+        lines
+            .recv_timeout(PATIENCE)
+            .unwrap()
+            .contains(r#""actions":[]"#)
+    );
+    let turn = |id: &str, on: bool| pc::act(server, &json!({"do": "feature", "id": id, "on": on}));
+    let ask = |act: &str| {
+        server
+            .actions
+            .run(&json!({"act": act}), &mut Held::default())
+    };
+
+    assert_eq!(turn("spotify", false), Ok(json!("")));
+    let told = lines.recv_timeout(PATIENCE).unwrap();
+    assert!(told.contains(r#""topics":["spotify"]"#), "{told}");
+    assert!(
+        lines
+            .recv_timeout(PATIENCE)
+            .unwrap()
+            .contains(r#""v":null"#)
+    );
+    assert!(!server.hub.watched("spotify"));
+    assert_eq!(
+        ask("spotify.wipe"),
+        Err("Spotify is turned off in Slate on the PC".to_owned())
+    );
+    assert!(
+        fs::read_to_string(bench.folder.join("config.json"))
+            .unwrap()
+            .contains("spotify")
+    );
+
+    turn("spotify", true).unwrap();
+    assert!(server.hub.watched("spotify"));
+    assert!(ask("spotify.wipe").unwrap_err().contains("unknown"));
+    assert!(turn("nothing", false).is_err());
 }
 
 #[test]

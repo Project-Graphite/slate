@@ -2,20 +2,31 @@ package com.projectgraphite.slate.widgets
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.Power
 import com.projectgraphite.slate.board.Kind
 import com.projectgraphite.slate.board.Preferences
 import com.projectgraphite.slate.board.TEXT_SIZE
 import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.board.get
+import com.projectgraphite.slate.board.offers
+import com.projectgraphite.slate.ui.Card
+import com.projectgraphite.slate.ui.Hint
 import com.projectgraphite.slate.ui.LocalTile
 
 @Composable
 fun Widget(tile: Tile, preferences: Preferences, tablet: Power) {
     val density = LocalDensity.current
-    CompositionLocalProvider(LocalTile provides tile, LocalDensity provides Density(density.density, density.fontScale * tile[TEXT_SIZE].toInt() / 100)) { Content(tile, preferences, tablet) }
+    CompositionLocalProvider(LocalTile provides tile, LocalDensity provides Density(density.density, density.fontScale * tile[TEXT_SIZE].toInt() / 100)) {
+        val topics = LocalSlate.current.link.topics
+        val off by topics.off.value.collectAsStateWithLifecycle()
+        if (topics.offers(tile.kind, off)) Content(tile, preferences, tablet)
+        else Card(title = tile.kind.title) { Hint("Turned off in Slate on the PC") }
+    }
 }
 
 @Composable

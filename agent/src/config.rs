@@ -1,6 +1,6 @@
 use crate::services::Entry;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::{env, fs, io};
@@ -60,6 +60,7 @@ pub struct Settings {
     pub discord_favourites: Vec<Room>,
     pub discord_recent: Vec<Room>,
     pub services: BTreeMap<String, Vec<Entry>>,
+    pub off: BTreeSet<String>,
 }
 
 pub struct Config {

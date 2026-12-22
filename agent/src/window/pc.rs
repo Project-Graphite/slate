@@ -27,6 +27,7 @@ pub fn state(server: &Server) -> Value {
         "weather": weather,
         "commands": commands,
         "services": server.actions.services.state(&server.config),
+        "features": server.actions.features.state(),
         "tablets": devices
             .iter()
             .map(|device| json!({"id": device.id, "name": device.name, "connected": connected.contains(&device.id)}))
@@ -110,6 +111,13 @@ pub fn act(server: &Server, body: &Value) -> Result<Value, String> {
         "notify" => {
             let quiet = body["on"] != true;
             save(&|settings| settings.quiet = quiet)?;
+            String::new()
+        }
+        "feature" => {
+            server
+                .actions
+                .features
+                .turn(text("id")?, body["on"] == true)?;
             String::new()
         }
         "startup" => {

@@ -1,4 +1,5 @@
 use crate::config::Config;
+use crate::features::Feature;
 use crate::hub::Hub;
 use crate::services::{Service, Services};
 use serde_json::Value;
@@ -20,6 +21,7 @@ pub struct Registry {
     pub always: Vec<(&'static str, Run)>,
     pub families: HashMap<&'static str, Family>,
     pub services: Services,
+    pub features: Vec<&'static Feature>,
 }
 
 impl Registry {
@@ -31,6 +33,7 @@ impl Registry {
             always: Vec::new(),
             families: HashMap::new(),
             services: Services::default(),
+            features: Vec::new(),
         }
     }
 
@@ -60,5 +63,9 @@ impl Registry {
 
     pub fn service(&mut self, service: &'static Service) {
         self.services.all.push(service);
+    }
+
+    pub fn feature(&mut self, feature: &'static Feature) {
+        self.features.push(feature);
     }
 }

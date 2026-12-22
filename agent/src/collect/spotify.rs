@@ -1,11 +1,10 @@
+use crate::collect::stagehand::Stagehand;
 use crate::hub::Hub;
 use crate::wait::until;
 use serde_json::{Map, Value, json};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
-use ureq::Agent;
 
-const STAGEHAND: &str = "http://localhost:47820";
 const SETTLES: Duration = Duration::from_secs(3);
 const BROWSING: [&str; 10] = [
     "queue",
@@ -31,40 +30,21 @@ const FIELDS: [(&str, &str); 6] = [
     ("on", "On"),
 ];
 
+#[derive(Default)]
 pub struct Spotify {
-    agent: Agent,
-    base: String,
+    stagehand: Stagehand,
     turned: Mutex<Option<(i64, Instant)>>,
 }
 
 impl Spotify {
-    pub fn new(base: &str) -> Self {
-        Self {
-            agent: Agent::config_builder()
-                .timeout_global(Some(Duration::from_secs(15)))
-                .proxy(None)
-                .build()
-                .into(),
-            base: base.to_owned(),
-            turned: Mutex::default(),
-        }
-    }
-
     pub fn run(&self, hub: &Hub) -> ! {
         hub.collect("spotify", Duration::from_secs(1), || Some(self.state()))
     }
 
     fn state(&self) -> Value {
         let mut state = self
-            .agent
-            .get(format!("{}/spotify-remote", self.base))
-            .config()
-            .timeout_global(Some(Duration::from_secs(1)))
-            .build()
-            .call()
-            .and_then(|mut reply| reply.body_mut().read_to_string())
-            .ok()
-            .and_then(|body| serde_json::from_str(&body).ok())
+            .stagehand
+            .get("spotify-remote")
             .map_or(Value::Null, |remote| reduce(&remote));
         let mut turned = self.turned.lock().unwrap();
         if let Some((volume, at)) = *turned {
@@ -77,27 +57,9 @@ impl Spotify {
         state
     }
 
-    fn post(&self, path: &str, body: String) -> Result<String, String> {
-        self.agent
-            .post(format!("{}/{path}", self.base))
-            .send(body)
-            .and_then(|mut reply| reply.body_mut().read_to_string())
-            .map_err(|error| match error {
-                ureq::Error::StatusCode(404) => "Update Stagehand on the PC to do this".to_owned(),
-                ureq::Error::StatusCode(code) => format!("Stagehand answered {code}"),
-                _ => "Stagehand is not running on the PC".to_owned(),
-            })
-    }
-
     fn ask(&self, request: Map<String, Value>) -> Result<Value, String> {
-        let reply: Value = serde_json::from_str(
-            &self.post("spotify-request", Value::Object(request).to_string())?,
-        )
-        .map_err(|error| format!("Stagehand answered something else: {error}"))?;
-        match reply["Error"].as_str() {
-            Some(error) => Err(error.to_owned()),
-            None => Ok(reply),
-        }
+        self.stagehand
+            .ask("spotify-request", Value::Object(request).to_string())
     }
 
     pub fn act(&self, message: &Value) -> Result<Value, String> {
@@ -164,7 +126,7 @@ impl Spotify {
                 ("On".to_owned(), json!(wanted)),
             ]))?;
         } else {
-            self.post(
+            self.stagehand.post(
                 "spotify-command",
                 if wanted { "like" } else { "unlike" }.to_owned(),
             )?;
@@ -199,51 +161,26 @@ fn reduce(remote: &Value) -> Value {
     })
 }
 
-pub fn stagehand() -> Spotify {
-    Spotify::new(STAGEHAND)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::{BufRead, BufReader, Read, Write};
-    use std::net::TcpListener;
-    use std::sync::mpsc::{Receiver, channel};
+    use crate::collect::stagehand::tests::stagehand_that;
+    use std::sync::mpsc::Receiver;
 
-    fn stagehand_that(replies: &'static [(&str, u16, &str)]) -> (Spotify, Receiver<String>) {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let address = listener.local_addr().unwrap();
-        let (heard, requests) = channel();
-        std::thread::spawn(move || {
-            for (_, status, reply) in replies {
-                let mut socket = BufReader::new(listener.accept().unwrap().0);
-                let mut head = String::new();
-                while !head.ends_with("\r\n\r\n") {
-                    socket.read_line(&mut head).unwrap();
-                }
-                let length = head
-                    .to_ascii_lowercase()
-                    .lines()
-                    .find_map(|line| line.strip_prefix("content-length: ")?.parse().ok())
-                    .unwrap_or(0);
-                let mut body = vec![0; length];
-                socket.read_exact(&mut body).unwrap();
-                let line = head.lines().next().unwrap().replace(" HTTP/1.1", " ");
-                let _ = heard.send(line + &String::from_utf8(body).unwrap());
-                write!(
-                    socket.get_mut(),
-                    "HTTP/1.1 {status} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}",
-                    reply.len()
-                )
-                .unwrap();
-            }
-        });
-        (Spotify::new(&format!("http://{address}")), requests)
+    fn spotify_that(replies: &'static [(&str, u16, &str)]) -> (Spotify, Receiver<String>) {
+        let (stagehand, heard) = stagehand_that(replies);
+        (
+            Spotify {
+                stagehand,
+                turned: Mutex::default(),
+            },
+            heard,
+        )
     }
 
     #[test]
     fn a_change_is_asked_of_stagehand_and_its_sentence_passed_on() {
-        let (spotify, heard) = stagehand_that(&[("play", 200, r#"{"Id":1,"Say":"Playing One"}"#)]);
+        let (spotify, heard) = spotify_that(&[("play", 200, r#"{"Id":1,"Say":"Playing One"}"#)]);
         let said = spotify
             .act(&json!({"act": "spotify.play", "uri": "spotify:track:x", "id": 7}))
             .unwrap();
@@ -256,7 +193,7 @@ mod tests {
 
     #[test]
     fn a_new_volume_shows_until_spotify_reports_it() {
-        let (spotify, heard) = stagehand_that(&[
+        let (spotify, heard) = spotify_that(&[
             ("volume", 200, "{}"),
             ("state", 200, r#"{"Api":3,"Volume":51}"#),
             ("state", 200, r#"{"Api":3,"Volume":51}"#),
@@ -282,7 +219,7 @@ mod tests {
 
     #[test]
     fn a_song_is_put_into_a_playlist() {
-        let (spotify, heard) = stagehand_that(&[
+        let (spotify, heard) = spotify_that(&[
             ("save", 200, r#"{"Say":"Added to Rain"}"#),
             (
                 "state",
@@ -305,7 +242,7 @@ mod tests {
 
     #[test]
     fn errors_and_an_older_stagehand_are_told_apart() {
-        let (spotify, _) = stagehand_that(&[
+        let (spotify, _) = spotify_that(&[
             ("add", 200, r#"{"Error":"Spotify did not add it"}"#),
             ("queue", 404, ""),
         ]);
@@ -322,7 +259,7 @@ mod tests {
 
     #[test]
     fn an_older_stagehand_likes_through_its_command() {
-        let (spotify, heard) = stagehand_that(&[
+        let (spotify, heard) = spotify_that(&[
             ("state", 200, r#"{"Title":"One","Liked":false}"#),
             ("command", 204, ""),
             ("state", 200, r#"{"Title":"One","Liked":true}"#),
@@ -335,6 +272,6 @@ mod tests {
     #[test]
     #[ignore = "reads the Spotify state of this PC"]
     fn print_what_stagehand_says() {
-        println!("{}", stagehand().state());
+        println!("{}", Spotify::default().state());
     }
 }

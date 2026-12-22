@@ -34,6 +34,10 @@ Click the tray icon, or start Slate again from the Start menu, to open its windo
 
 The window is a Microsoft Edge app window on a page that Slate serves to this PC only, and only while the window is open. The tablet sends its board and pictures of its screen only during that time.
 
+### Features
+
+**Features** in the window turns off what you don't use. A feature that is off costs nothing: the PC stops reading it and refuses its actions, and its widgets and keys leave the lists on the tablet. A widget already on a page says it is off, and works again when you turn the feature back on.
+
 ## Widgets
 
 | Widget | What it does |
@@ -83,6 +87,10 @@ Lyrics come from [LRCLIB](https://lrclib.net). The PC asks only while a tablet s
 - **Strata** comes through the PC. Choose **Connect Strata** from the tray icon. Strata's token page opens: create a token that can read and change items (`items:read` and `items:write`), copy it, and choose **Connect Strata** again. Windows Credential Manager keeps the token, and the tablet never sees it. A read-only token still shows everything.
 
 An event that is in both is shown once.
+
+### Stagehand
+
+When [Stagehand](https://github.com/Project-Graphite/stagehand) runs on the PC, its shortcuts are offered as keys: **Lights**, **Screens** and **Everything off**. They light up with what is really on. Without Stagehand they are not shown.
 
 ### Lattice and Beacon
 

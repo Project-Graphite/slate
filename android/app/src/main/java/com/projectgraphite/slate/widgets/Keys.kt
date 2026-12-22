@@ -2,12 +2,17 @@ package com.projectgraphite.slate.widgets
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.Slate
 import com.projectgraphite.slate.board.KeyAction
+import com.projectgraphite.slate.board.offers
 import com.projectgraphite.slate.link.Capture
+import com.projectgraphite.slate.link.Stagehand
 import com.projectgraphite.slate.link.Topic
 import com.projectgraphite.slate.link.Topics
+import com.projectgraphite.slate.link.Watching
 import com.projectgraphite.slate.ui.Sheet
 import com.projectgraphite.slate.tools.attempt
 import com.projectgraphite.slate.tools.request
@@ -109,8 +114,30 @@ private val pcKeys = listOf(
     Ready("PC", "Cancel the shutdown", "close", KeyAction.System("stay")),
 )
 
-val catalogue = captureKeys + musicKeys + playerKeys + soundKeys + mixingKeys + discordKeys + pcKeys + systemKeys + calendarKeys + batteryKeys + agentKeys + handsKeys + windowsKeys + dockerKeys + githubKeys + monitorsKeys + networkKeys + privacyKeys + clipboardKeys + gamesKeys +
-    houseKeys + studioKeys + libraryKeys + webKeys + peopleKeys + assistantsKeys + routinesKeys + bridgeKeys + deskKeys
+private fun stagehandKey(label: String, icon: String, name: String, face: (Stagehand) -> Face?) = Ready("Stagehand", label, icon, does("stagehand.$name"), topics = { listOf(stagehand) }) {
+    val stagehand by link.topics.stagehand.value.collectAsStateWithLifecycle()
+    stagehand?.let(face)
+}
+
+private val stagehandKeys = listOf(
+    stagehandKey("Lights", "sun", "lights") { Face(on = it.lights, note = if (it.lights) "On" else "Off") },
+    stagehandKey("Screens", "monitor", "screens") { Face(on = it.screens, note = if (it.screens) "On" else "Off") },
+    stagehandKey("Everything off", "power", "everything") { if (it.everythingOff) Face(on = true, label = "Wake everything", note = "Everything is off") else null },
+)
+
+@Composable
+fun offeredKeys(): List<Ready> {
+    val topics = LocalSlate.current.link.topics
+    Watching(3_000) { listOf(stagehand) }
+    val off by topics.off.value.collectAsStateWithLifecycle()
+    val stagehand by topics.stagehand.value.collectAsStateWithLifecycle()
+    return remember(off, stagehand == null) { (if (stagehand == null) catalogue - stagehandKeys else catalogue).filter { topics.offers(it, off) } }
+}
+
+val catalogue by lazy {
+    captureKeys + musicKeys + playerKeys + soundKeys + mixingKeys + discordKeys + pcKeys + systemKeys + calendarKeys + batteryKeys + agentKeys + handsKeys + windowsKeys + dockerKeys + githubKeys + monitorsKeys + networkKeys + privacyKeys + clipboardKeys + gamesKeys +
+        houseKeys + studioKeys + libraryKeys + webKeys + peopleKeys + assistantsKeys + routinesKeys + bridgeKeys + deskKeys + stagehandKeys
+}
 
 fun Slate.run(action: KeyAction, goTo: (String) -> Unit) {
     val request = action.request()

@@ -33,6 +33,7 @@ pub mod sensors;
 pub mod shadowplay;
 pub mod sonar;
 pub mod spotify;
+pub mod stagehand;
 pub mod startup;
 pub mod stats;
 pub mod studio;
@@ -61,6 +62,7 @@ pub fn register(registry: &mut Registry) {
     assistants::register(registry);
     routines::register(registry);
     bridge::register(registry);
+    stagehand::register(registry);
 }
 
 fn begin(hub: &Arc<Hub>, name: &str, run: Run) {

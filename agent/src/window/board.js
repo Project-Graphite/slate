@@ -281,7 +281,7 @@ export function board() {
 
   function kindList(desk, live, shownPage) {
     const text = wanted.trim().toLowerCase();
-    const found = desk.kinds.filter((kind) => [kind.title, kind.about, kind.group ?? ""].some((words) => words.toLowerCase().includes(text)));
+    const found = desk.kinds.filter((kind) => !kind.off && [kind.title, kind.about, kind.group ?? ""].some((words) => words.toLowerCase().includes(text)));
     if (!found.length) return h("p", { class: "empty" }, "No widget is called that.");
     return [...new Set(found.map((kind) => kind.group ?? ""))].map((group) => [
       group ? h("h3", null, group) : null,

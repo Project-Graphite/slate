@@ -28,10 +28,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.board.Board
+import com.projectgraphite.slate.board.Kind
 import com.projectgraphite.slate.board.Refused
 import com.projectgraphite.slate.board.apply
 import com.projectgraphite.slate.board.encodeBoard
 import com.projectgraphite.slate.board.importedBoard
+import com.projectgraphite.slate.board.offers
 import com.projectgraphite.slate.board.text
 import com.projectgraphite.slate.link.ActionFailed
 import com.projectgraphite.slate.link.DiscordKeys
@@ -41,6 +43,7 @@ import com.projectgraphite.slate.link.wire
 import kotlinx.serialization.json.decodeFromJsonElement
 import com.projectgraphite.slate.widgets.Ready
 import com.projectgraphite.slate.widgets.choices
+import com.projectgraphite.slate.widgets.offeredKeys
 import com.projectgraphite.slate.widgets.playlistKeys
 import com.projectgraphite.slate.widgets.soundChoices
 import kotlinx.coroutines.Dispatchers
@@ -101,7 +104,8 @@ fun DeskShare(desk: Desk, board: Board, page: String, goTo: (String) -> Unit) {
         }
     }
 
-    val more = soundChoices() + playlistKeys() + rooms
+    val off by link.topics.off.value.collectAsStateWithLifecycle()
+    val ready = offeredKeys() + soundChoices() + playlistKeys() + rooms
 
     fun screen(): DeskScreen {
         val width = window.decorView.width.toFloat()
@@ -121,11 +125,11 @@ fun DeskShare(desk: Desk, board: Board, page: String, goTo: (String) -> Unit) {
 
     fun message(current: Board, extra: Map<String, JsonPrimitive> = emptyMap(), showing: String = shown) = buildJsonObject {
         put("t", "desk")
-        put("desk", deskDocument(current, showing, desk.undoes(current), screen(), more))
+        put("desk", deskDocument(current, showing, desk.undoes(current), screen(), ready, Kind.entries.filterNot { link.topics.offers(it, off) }.toSet()))
         extra.forEach(::put)
     }
 
-    LaunchedEffect(board, page, desk.grid, more.map(Ready::label)) {
+    LaunchedEffect(board, page, desk.grid, ready.map(Ready::label), off) {
         delay(100)
         link.send(message(board))
     }

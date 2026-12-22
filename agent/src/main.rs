@@ -7,6 +7,7 @@ mod collect;
 mod config;
 mod credentials;
 mod discovery;
+mod features;
 mod hub;
 mod identity;
 mod input;

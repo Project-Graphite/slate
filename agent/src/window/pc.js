@@ -314,6 +314,21 @@ export function actions() {
   });
 }
 
+export function features() {
+  return sheet("Features", () => {
+    const all = store.pc.features;
+    return [
+      h("p", { class: "hint" }, "Turn off what you don't use. The PC stops reading it, and its widgets and keys leave the tablet's lists. Widgets already on a page say they are off."),
+      [...new Set(all.map((one) => one.group))].map((name) =>
+        group(
+          name,
+          all.filter((one) => one.group === name).map((one) => row(words(one.name, one.about), toggle(`feature ${one.id}`, one.name, one.on, (on) => pc({ do: "feature", id: one.id, on })))),
+        ),
+      ),
+    ];
+  });
+}
+
 function splitArguments(text) {
   return [...text.matchAll(/"([^"]*)"|(\S+)/g)].map((match) => match[1] ?? match[2]);
 }

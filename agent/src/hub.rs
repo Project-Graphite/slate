@@ -4,8 +4,9 @@ use std::sync::mpsc::Sender;
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
-pub const TOPICS: [&str; 38] = [
+pub const TOPICS: [&str; 39] = [
     "pc",
+    "off",
     "stats",
     "processes",
     "media",
@@ -58,17 +59,33 @@ struct State {
     topics: HashMap<&'static str, Arc<str>>,
     pokes: HashMap<&'static str, u64>,
     known: Vec<&'static str>,
+    off: HashSet<&'static str>,
     clients: Vec<Client>,
     next: u64,
 }
 
 impl State {
     fn interval(&self, topic: &str) -> Option<u32> {
+        if self.off.contains(topic) {
+            return None;
+        }
         self.clients
             .iter()
             .filter_map(|client| client.watch.get(topic).copied())
             .min()
     }
+
+    fn tell(&self, topic: &str, line: &Arc<str>) {
+        for client in &self.clients {
+            if client.watch.contains_key(topic) {
+                let _ = client.out.send(line.clone());
+            }
+        }
+    }
+}
+
+fn topic_line(topic: &str, value: &Value) -> Arc<str> {
+    format!("{}\n", json!({"t": "topic", "k": topic, "v": value})).into()
 }
 
 #[derive(Default)]
@@ -160,7 +177,12 @@ impl Hub {
     }
 
     pub fn last(&self, topic: &str) -> Option<Value> {
-        let line = self.state.lock().unwrap().topics.get(topic)?.clone();
+        let state = self.state.lock().unwrap();
+        if state.off.contains(topic) {
+            return None;
+        }
+        let line = state.topics.get(topic)?.clone();
+        drop(state);
         serde_json::from_str::<Value>(&line)
             .ok()
             .map(|mut message| message["v"].take())
@@ -172,6 +194,7 @@ impl Hub {
             topics,
             clients,
             known,
+            off,
             ..
         } = &mut *state;
         let Some(client) = clients.iter_mut().find(|client| client.id == id) else {
@@ -186,9 +209,12 @@ impl Hub {
             })
             .collect::<HashMap<_, _>>();
         for topic in next.keys() {
-            if !client.watch.contains_key(topic)
-                && let Some(line) = topics.get(topic)
-            {
+            if client.watch.contains_key(topic) {
+                continue;
+            }
+            if off.contains(topic) {
+                let _ = client.out.send(topic_line(topic, &Value::Null));
+            } else if let Some(line) = topics.get(topic) {
                 let _ = client.out.send(line.clone());
             }
         }
@@ -198,17 +224,30 @@ impl Hub {
     }
 
     pub fn publish(&self, topic: &'static str, value: &Value) {
-        let line: Arc<str> = format!("{}\n", json!({"t": "topic", "k": topic, "v": value})).into();
+        let line = topic_line(topic, value);
         let mut state = self.state.lock().unwrap();
         if state.topics.get(topic) == Some(&line) {
             return;
         }
-        for client in &state.clients {
-            if client.watch.contains_key(topic) {
-                let _ = client.out.send(line.clone());
-            }
+        if !state.off.contains(topic) {
+            state.tell(topic, &line);
         }
         state.topics.insert(topic, line);
+    }
+
+    pub fn turn_off(&self, topics: HashSet<&'static str>) {
+        let mut state = self.state.lock().unwrap();
+        for topic in topics.difference(&state.off) {
+            state.tell(topic, &topic_line(topic, &Value::Null));
+        }
+        for topic in state.off.difference(&topics) {
+            if let Some(line) = state.topics.get(topic) {
+                state.tell(topic, line);
+            }
+        }
+        state.off = topics;
+        drop(state);
+        self.changed.notify_all();
     }
 
     pub fn watched(&self, topic: &str) -> bool {
@@ -309,5 +348,27 @@ mod tests {
         assert!(hub.watched("media") && !hub.watched("stats"));
         hub.leave(id);
         assert!(!hub.watched("media"));
+    }
+
+    #[test]
+    fn a_topic_that_is_off_goes_quiet_and_comes_back() {
+        let hub = Hub::default();
+        let (out, lines) = channel();
+        let id = hub.join("a".into(), "Tablet".into(), out);
+        hub.watch(id, &json!({"media": 500}));
+        hub.publish("media", &json!({"title": "One"}));
+        assert!(lines.try_recv().unwrap().contains("One"));
+        hub.turn_off(HashSet::from(["media"]));
+        assert!(lines.try_recv().unwrap().contains("null"));
+        assert!(!hub.watched("media") && hub.last("media").is_none());
+        hub.publish("media", &json!({"title": "Two"}));
+        assert!(lines.try_recv().is_err());
+        let (out, late) = channel();
+        let other = hub.join("b".into(), "Phone".into(), out);
+        hub.watch(other, &json!({"media": 500}));
+        assert!(late.try_recv().unwrap().contains("null"));
+        hub.turn_off(HashSet::new());
+        assert!(lines.try_recv().unwrap().contains("Two"));
+        assert!(hub.watched("media"));
     }
 }
