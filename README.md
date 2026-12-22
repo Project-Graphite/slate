@@ -33,8 +33,8 @@ To add another tablet later, choose **Pair a tablet** from the tray icon first. 
 | Widget | What it does |
 | --- | --- |
 | Now playing | Cover, position, shuffle, repeat and controls for any Windows media app |
-| Windows mixer | A fader, mute and live meter per app, and the default devices. It scrolls sideways when the apps do not fit |
-| Sonar mixer, Sonar routing | SteelSeries Sonar's channels, output, microphone and voice preset |
+| Windows mixer | A fader, mute and live meter per app from every output. Tap an app to solo it, move it to another output or hide it; tap a device to change it |
+| Sonar mixer, Sonar routing | SteelSeries Sonar's channels with their apps, which drag between channels. Sheets hold chat mix, a draggable equaliser, smart volume, microphone processing, presets with search, outputs, Media and Aux, and streamer mode. Changes are saved into the selected preset |
 | Keys | Apps, hotkeys, web links, media, mutes, lock, displays off, sleep and your own commands |
 | Batteries | Every wireless device, lowest first, with a warning on every page when one runs low |
 | Agents | Approvals from Beacon, and every Claude Code, Codex and Antigravity session from Lattice. Open or continue one on the PC, or start a new one |
