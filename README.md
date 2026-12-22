@@ -154,7 +154,7 @@ When an action fails, `slate.log` in the settings folder keeps the reason too.
 
 - The connection is TLS 1.3 or 1.2 to a certificate the tablet pins when it pairs. The code on both screens proves nobody is in between.
 - The PC answers only paired tablets on the local network. It keeps a hash of each tablet's token, and seals its own key with Windows data protection. The tablet seals its token with the Android Keystore.
-- A tablet can press keys, open installed apps, open web links and start a coding agent in a folder that Lattice knows, so pair only tablets you trust. It cannot send a command line.
+- A paired tablet can move the mouse, type, press keys, open installed apps and web links, and start a coding agent in a folder that Lattice knows. That is as much as someone sitting at the PC can do, so pair only tablets you trust and forget the ones you no longer use.
 
 ## Development
 

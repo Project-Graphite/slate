@@ -98,7 +98,7 @@ impl Power {
                 Ok(format!("{} {}", doing.says(), when(after)).into())
             }
             "power.cancel" => {
-                if planned.take().is_some() {
+                if planned.take().is_some_and(|plan| plan.send(()).is_ok()) {
                     self.hub.publish("power", &json!({"what": null}));
                 } else {
                     shutdown(&["/a"])?;
