@@ -37,9 +37,10 @@ enum class Kind(
     ROUTING("Sonar routing", "Output, microphone and voice preset", 5, 6, 3, 3),
     KEYS("Keys", "Apps, hotkeys, links and actions", 6, 4, 1, 1, listOf(KEY_NAMES, KEY_COLUMNS)),
     BATTERIES("Batteries", "Every wireless device, lowest first", 3, 4, 2, 2, listOf(batteryOrder)),
-    AGENTS("Agents", "Approvals and every Claude Code, Codex and Antigravity session", 8, 8, 4, 3),
-    LIMITS("Plan limits", "How much of each plan is used", 4, 4, 2, 2),
-    TOKENS("Tokens", "What each agent and model used in 30 days", 4, 4, 3, 3),
+    AGENTS("Agents", "Approvals and every Claude Code, Codex and Antigravity session", 8, 8, 4, 3, AGENT_WIDGET_OPTIONS),
+    LIMITS("Plan limits", "How much of each plan is used", 4, 4, 2, 2, LIMIT_WIDGET_OPTIONS),
+    TOKENS("Tokens", "What each agent and model used in 30 days", 4, 4, 3, 3, TOKEN_WIDGET_OPTIONS),
+    DISCORD("Discord", "Your call, mute and channels to join", 4, 5, 2, 2, listOf(DISCORD_IDLE, DISCORD_FACES, DISCORD_TALK)),
     STARTUP("Startup apps", "What starts with Windows, on or off", 4, 4, 2, 2, listOf(startupShown)),
     MACHINE("This PC", "Uptime, last start and a waiting restart", 3, 3, 2, 2),
 }

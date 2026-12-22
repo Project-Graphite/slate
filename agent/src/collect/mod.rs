@@ -3,6 +3,7 @@ pub mod audio;
 pub mod batteries;
 pub mod calendar;
 pub mod detail;
+pub mod discord;
 pub mod graphics;
 pub mod lattice;
 pub mod media;
@@ -15,6 +16,7 @@ pub mod shadowplay;
 pub mod sonar;
 pub mod startup;
 pub mod stats;
+pub mod transcript;
 pub mod weather;
 
 use crate::actions::Actions;
@@ -115,9 +117,10 @@ pub fn start(hub: &Arc<Hub>, config: &Arc<Config>, actions: &Arc<Actions>) {
         "lattice",
         Box::new(|hub| LATTICE.run(&hub, "lattice", lattice::reduce)),
     );
+    let quotas = actions.quotas.clone();
     spawn(
         "quotas",
-        Box::new(|hub| hub.collect("quotas", Duration::from_secs(30), quotas::read)),
+        Box::new(move |hub| hub.collect("quotas", Duration::from_secs(30), || quotas.read())),
     );
     spawn(
         "calendar",
@@ -132,6 +135,8 @@ pub fn start(hub: &Arc<Hub>, config: &Arc<Config>, actions: &Arc<Actions>) {
     );
     let shadowplay = actions.shadowplay.clone();
     spawn("capture", Box::new(move |hub| shadowplay.run(&hub)));
+    let discord = actions.discord.clone();
+    spawn("discord", Box::new(move |_| discord.run()));
     let media = actions.media.clone();
     spawn("media", Box::new(move |hub| media.run(&hub)));
     let config = config.clone();

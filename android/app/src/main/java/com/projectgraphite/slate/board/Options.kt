@@ -19,6 +19,9 @@ val READING = Option("reading", "Reading", *Reading.entries.map { it.name to it.
 val BAR = switch("bar", "Bar")
 val FILL = switch("fill", "Fill under the line", on = false)
 val MINUTES = Option("minutes", "Length", "25" to "25 min", "5" to "5 min", "10" to "10 min", "15" to "15 min", "45" to "45 min", "50" to "50 min", "90" to "90 min")
+val DISCORD_IDLE = Option("idle", "When not in a call", "rooms" to "Channels to join", "buttons" to "Buttons only", "notices" to "Notifications")
+val DISCORD_FACES = switch("faces", "Pictures")
+val DISCORD_TALK = switch("talk", "Hold to talk button", on = false)
 val KEY_NAMES = switch("names", "Names")
 val KEY_COLUMNS = Option("columns", "Columns", "0" to "Automatic", *(1..12).map { "$it" to "$it" }.toTypedArray())
 

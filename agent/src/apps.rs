@@ -165,7 +165,7 @@ pub fn open_link(url: &str) -> std::result::Result<String, String> {
     ))
 }
 
-fn execute(target: &str) -> std::result::Result<(), String> {
+pub fn execute(target: &str) -> std::result::Result<(), String> {
     crate::collect::audio::prepare();
     let result = unsafe {
         ShellExecuteW(

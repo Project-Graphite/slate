@@ -25,12 +25,22 @@ pub struct Command {
     pub args: Vec<String>,
 }
 
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Room {
+    pub id: String,
+    pub name: String,
+    pub server: Option<String>,
+    pub place: Option<String>,
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
     pub devices: Vec<Device>,
     pub weather: Option<Place>,
     pub commands: BTreeMap<String, Command>,
+    pub discord_favourites: Vec<Room>,
+    pub discord_recent: Vec<Room>,
 }
 
 pub struct Config {
@@ -48,6 +58,10 @@ impl Config {
             )
             .join("Slate"),
         };
+        Self::at(folder)
+    }
+
+    pub fn at(folder: PathBuf) -> io::Result<Self> {
         fs::create_dir_all(&folder)?;
         let settings = match fs::read(folder.join("config.json")) {
             Ok(bytes) => serde_json::from_slice(&bytes)?,

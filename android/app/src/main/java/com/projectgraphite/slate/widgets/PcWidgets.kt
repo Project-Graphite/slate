@@ -51,7 +51,6 @@ import com.projectgraphite.slate.board.Reading
 import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.board.shows
 import com.projectgraphite.slate.link.Disk
-import com.projectgraphite.slate.link.LimitWindow
 import com.projectgraphite.slate.link.PcProcess
 import com.projectgraphite.slate.link.Stats
 import com.projectgraphite.slate.ui.Bar
@@ -65,10 +64,7 @@ import com.projectgraphite.slate.ui.Line
 import com.projectgraphite.slate.ui.LocalPalette
 import com.projectgraphite.slate.ui.Type
 import com.projectgraphite.slate.ui.rememberTick
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
-import java.time.OffsetDateTime
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -270,44 +266,5 @@ fun ago(millis: Long): String {
         minutes < 60 -> "$minutes min ago"
         minutes < 1_440 -> "${minutes / 60} h ago"
         else -> "${minutes / 1_440} d ago"
-    }
-}
-
-@Composable
-fun LimitsWidget() {
-    val palette = LocalPalette.current
-    val topics = LocalSlate.current.link.topics
-    val own by topics.plans.value.collectAsStateWithLifecycle()
-    val lattice by topics.lattice.value.collectAsStateWithLifecycle()
-    val plans = lattice?.limits?.takeIf { it.isNotEmpty() } ?: own
-    val now = rememberTick(60_000)
-    Card(title = "Plan limits") {
-        if (plans?.isEmpty() == true) Hint("No Claude or Codex usage was found on the PC")
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), Arrangement.spacedBy(14.dp)) {
-            plans.orEmpty().forEach { plan ->
-                Line(plan.name, style = Type.headline)
-                plan.windows.forEach { window ->
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
-                            Line(window.name, Modifier.weight(1f).alignByBaseline(), Type.label)
-                            Line("${window.used.roundToInt()}%", Modifier.alignByBaseline(), Type.strong)
-                        }
-                        Bar((window.used / 100).toFloat(), Modifier.fillMaxWidth().height(4.dp), if (window.used >= 90) palette.danger else palette.ink)
-                        window.resetsAt()?.let { Line(if (it > now) "Resets in ${span(it - now)}" else "Has reset", style = Type.small, color = palette.muted) }
-                    }
-                }
-            }
-        }
-    }
-}
-
-fun LimitWindow.resetsAt(): Long? = resets?.jsonPrimitive?.let { it.longOrNull ?: OffsetDateTime.parse(it.content).toInstant().toEpochMilli() }
-
-fun span(millis: Long): String {
-    val minutes = millis / 60_000
-    return when {
-        minutes < 60 -> "$minutes min"
-        minutes < 1_440 -> "${minutes / 60} h ${minutes % 60} min"
-        else -> "${minutes / 1_440} d ${minutes % 1_440 / 60} h"
     }
 }
