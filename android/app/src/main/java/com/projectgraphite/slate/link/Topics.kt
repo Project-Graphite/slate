@@ -44,12 +44,14 @@ class Topics {
     val capture = Topic("capture", Capture.serializer())
     val weather = Topic("weather", Weather.serializer())
     val calendar = Topic("calendar", StrataCalendar.serializer())
+    val spotify = Topic("spotify", Spotify.serializer())
+    val lyrics = Topic("lyrics", Lyrics.serializer())
 
-    private val all = listOf(pc, stats, drives, processes, media, art, sound, peaks, sonar, batteries, agents, lattice, plans, weather, calendar, capture).associateBy { it.key }
+    private val all = listOf(pc, stats, drives, processes, media, art, sound, peaks, sonar, batteries, agents, lattice, plans, weather, calendar, capture, spotify, lyrics).associateBy { it.key }
 
     internal fun accept(key: String, element: JsonElement) {
         all[key]?.accept(element)
     }
 
-    internal fun clear() = listOf(stats, processes, media, art, sound, peaks, sonar, agents, lattice, capture).forEach { it.clear() }
+    internal fun clear() = listOf(stats, processes, media, art, sound, peaks, sonar, agents, lattice, capture, spotify, lyrics).forEach { it.clear() }
 }

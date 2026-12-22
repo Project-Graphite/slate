@@ -26,6 +26,8 @@ import com.projectgraphite.slate.Slate
 import com.projectgraphite.slate.link.ActionFailed
 import com.projectgraphite.slate.link.Entry
 import com.projectgraphite.slate.link.Listing
+import com.projectgraphite.slate.link.Topic
+import com.projectgraphite.slate.link.Topics
 import com.projectgraphite.slate.link.wire
 import com.projectgraphite.slate.widgets.Cover
 import com.projectgraphite.slate.widgets.EntryRow
@@ -38,19 +40,19 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObjectBuilder
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.put
 
 private suspend fun Slate.reply(action: String, build: JsonObjectBuilder.() -> Unit): JsonElement? = try {
     link.act(action, build)
 } catch (error: ActionFailed) {
-    notify(error.message)
+    notify(error.message.orEmpty(), false)
     null
 }
 
 class NowPlayingSheet(private val colour: Boolean) : Sheet("Now playing", wide = true) {
+    override val topics: Topics.() -> List<Topic<*>> = { listOf(media, art, sound, spotify) }
+
     @Composable
     override fun ColumnScope.Content() {
         val slate = LocalSlate.current
@@ -104,12 +106,14 @@ class NowPlayingSheet(private val colour: Boolean) : Sheet("Now playing", wide =
 }
 
 class ListSheet(title: String, private val what: String, private val colour: Boolean, private val uri: String = "") : Sheet(title, scrolls = false) {
+    override val topics: Topics.() -> List<Topic<*>> = { listOf(spotify) }
+    private var listing by mutableStateOf<Listing?>(null)
+
     @Composable
     override fun ColumnScope.Content() {
         val slate = LocalSlate.current
         val scope = rememberCoroutineScope()
         val spotify by slate.link.topics.spotify.value.collectAsStateWithLifecycle()
-        var listing by remember { mutableStateOf<Listing?>(null) }
         var changes by remember { mutableIntStateOf(0) }
         val load = suspend { offset: Int ->
             slate.reply("spotify.$what") {
@@ -117,7 +121,9 @@ class ListSheet(title: String, private val what: String, private val colour: Boo
                 if (offset > 0) put("offset", offset)
             }?.let { wire.decodeFromJsonElement<Listing>(it) }
         }
-        LaunchedEffect(changes, if (what == "queue") spotify?.queue else null) { listing = load(0) ?: listing ?: Listing() }
+        LaunchedEffect(changes, if (what == "queue") spotify?.queue else null) {
+            if (listing == null || what == "queue" || what == "devices") listing = load(0) ?: listing ?: Listing()
+        }
         val shown = listing ?: return Line("Asking Spotify", color = LocalPalette.current.muted)
         shown.play?.let { context ->
             TextButton("Play all", Modifier.fillMaxWidth(), "play", strong = true) { slate.act("spotify.play") { put("uri", context) } }
@@ -140,13 +146,12 @@ private fun Entries(items: List<Entry>, colour: Boolean, modifier: Modifier, con
     val scope = rememberCoroutineScope()
     val change = { action: String, entry: Entry ->
         scope.launch {
-            val said = slate.reply(action) {
+            val done = slate.perform(action) {
                 put("uri", entry.uri)
                 if (entry.uid.isNotEmpty()) put("uid", entry.uid)
                 if (action == "spotify.play" && context != null && entry.kind == "track") put("context", context)
-            } ?: return@launch
-            (said as? JsonPrimitive)?.contentOrNull?.let(slate::notify)
-            changed()
+            }
+            if (done) changed()
         }
         Unit
     }
@@ -176,15 +181,19 @@ private fun Entries(items: List<Entry>, colour: Boolean, modifier: Modifier, con
 }
 
 class SearchSheet(private val colour: Boolean) : Sheet("Search Spotify", scrolls = false) {
+    private var query by mutableStateOf("")
+    private var found by mutableStateOf<Listing?>(null)
+    private var searched = ""
+
     @Composable
     override fun ColumnScope.Content() {
         val slate = LocalSlate.current
-        var query by remember { mutableStateOf("") }
-        var found by remember { mutableStateOf<Listing?>(null) }
         LaunchedEffect(query) {
-            if (query.trim().length > 1) {
+            val text = query.trim()
+            if (text.length > 1 && text != searched) {
                 delay(450)
-                found = slate.reply("spotify.search") { put("text", query.trim()) }?.let { wire.decodeFromJsonElement<Listing>(it) }
+                found = slate.reply("spotify.search") { put("text", text) }?.let { wire.decodeFromJsonElement<Listing>(it) }
+                searched = text
             }
         }
         TextBox(query, "Song, artist, album or playlist") { query = it }
@@ -193,6 +202,8 @@ class SearchSheet(private val colour: Boolean) : Sheet("Search Spotify", scrolls
 }
 
 class LyricsSheet : Sheet("Lyrics", scrolls = false) {
+    override val topics: Topics.() -> List<Topic<*>> = { listOf(media, lyrics) }
+
     @Composable
     override fun ColumnScope.Content() {
         val media by LocalSlate.current.link.topics.media.value.collectAsStateWithLifecycle()

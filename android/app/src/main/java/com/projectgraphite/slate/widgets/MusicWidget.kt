@@ -105,12 +105,13 @@ fun MediaWidget(tile: Tile, colour: Boolean) {
         if (playing == null) return@Card Hint("Nothing is playing on the PC")
         val mine = spotify?.takeIf { playing.app == "Spotify" }
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val tall = maxHeight > 170.dp
+            val height = maxHeight
+            val tall = height > 210.dp
             val named = tile.shows(playerName)
-            val volume = tile.shows(playerVolume) && maxHeight > 230.dp
-            val picker = named && maxHeight > 290.dp && playing.players.size > 1
-            val queued = mine?.takeIf { tile.shows(playerQueue) && maxHeight > 360.dp }?.queue.orEmpty()
-            val rows = ((maxHeight - 360.dp) / 52.dp).toInt() + 1
+            val volume = tile.shows(playerVolume) && height > 270.dp
+            val picker = named && height > 330.dp && playing.players.size > 1
+            val queued = mine?.takeIf { tile.shows(playerQueue) && height > 440.dp }?.queue.orEmpty()
+            val rows = (((height - 440.dp) / 52.dp).toInt() + 1).coerceAtLeast(0)
             Column(Modifier.fillMaxSize(), Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.weight(1f).fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
                     val cover = tile[coverSize]
@@ -118,9 +119,9 @@ fun MediaWidget(tile: Tile, colour: Boolean) {
                         Cover(playing.art, colour, Modifier.fillMaxHeight(if (cover == "small") 0.6f else 1f).aspectRatio(1f, matchHeightConstraintsFirst = cover != "large").weight(if (cover == "large") 1.2f else 1f, fill = false))
                     }
                     Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
-                        Text(playing.title, style = Type.title, maxLines = if (tall) 3 else 2, overflow = TextOverflow.Ellipsis)
+                        Text(playing.title, style = Type.title, maxLines = if (tall && height < 280.dp) 1 else 2, overflow = TextOverflow.Ellipsis)
                         Line(playing.artist, color = palette.muted)
-                        if (tall && named) Line(playing.app, Modifier.padding(top = 4.dp), Type.small, palette.muted)
+                        if (height > 300.dp && named) Line(playing.app, Modifier.padding(top = 4.dp), Type.small, palette.muted)
                     }
                     if (mine != null && tile.shows(playerLike)) LikeButton(mine.liked)
                 }
@@ -257,7 +258,8 @@ private val covers = LruCache<String, ImageBitmap>(80)
 @Composable
 fun RemoteCover(url: String, colour: Boolean, modifier: Modifier) {
     val image by produceState(covers[url], url) {
-        value = covers[url] ?: if (!url.startsWith("https://")) null else withContext(Dispatchers.IO) {
+        value = covers[url]
+        if (value == null && url.startsWith("https://")) value = withContext(Dispatchers.IO) {
             try {
                 val bytes = URL(url).openConnection().apply {
                     connectTimeout = 4_000

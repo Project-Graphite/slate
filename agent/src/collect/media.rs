@@ -223,7 +223,7 @@ impl Media {
         }
         .map_err(|error| error.message())?
         .ok_or("Nothing is playing")?;
-        if action == "volume" {
+        if action == "nudge" {
             return self.louder(
                 &session,
                 message["step"].as_i64().ok_or("a step is needed")?,

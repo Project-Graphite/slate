@@ -12,7 +12,7 @@ import com.projectgraphite.slate.link.wire
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.decodeFromJsonElement
 
-private fun volumeKey(label: String, icon: String, step: Int) = Ready("Music", label, icon, does("media.volume", "step" to JsonPrimitive(step)), topics = { listOf(media, sound) }) {
+private fun volumeKey(label: String, icon: String, step: Int) = Ready("Music", label, icon, does("media.nudge", "step" to JsonPrimitive(step)), topics = { listOf(media, sound) }) {
     val media by link.topics.media.value.collectAsStateWithLifecycle()
     val sound by link.topics.sound.value.collectAsStateWithLifecycle()
     media?.let { sound?.playerOf(it.app) }?.let { Face(note = "${it.volume}%") }
