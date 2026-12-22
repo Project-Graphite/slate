@@ -1,5 +1,5 @@
+use super::plain;
 use super::stores::registry_text;
-use super::{Game, Start, folder, plain};
 use crate::collect::startup;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -39,13 +39,9 @@ const ASIDE: [&str; 9] = [
     "support",
     "engine",
 ];
-const INNER: [&str; 7] = ["bin", "x64", "x86", "win64", "win32", "game", "x64_dx12"];
-const STORES: [&str; 3] = [r"\steamapps\", r"\windowsapps\", r"\xboxgames\"];
-
 pub struct Ran {
     pub program: PathBuf,
     pub played: u64,
-    pub game: bool,
 }
 
 pub fn helper(file: &str) -> bool {
@@ -111,87 +107,6 @@ pub fn program(location: &Path) -> Option<PathBuf> {
     pick(&name, &found).map(|path| location.join(path))
 }
 
-pub fn title(folder: &str) -> String {
-    let mut depth = 0;
-    let bare = folder
-        .chars()
-        .filter(|letter| match letter {
-            '[' => {
-                depth += 1;
-                false
-            }
-            ']' => {
-                depth -= 1;
-                false
-            }
-            _ => depth == 0,
-        })
-        .collect::<String>();
-    bare.split_whitespace().collect::<Vec<_>>().join(" ")
-}
-
-fn other(location: &Path, program: PathBuf) -> Game {
-    Game {
-        id: format!("other:{}", program.display()),
-        name: title(&location.file_name().unwrap_or_default().to_string_lossy()),
-        ready: true,
-        folders: vec![folder(location)],
-        start: Start::Run(program.clone(), String::new()),
-        icon: program.display().to_string(),
-        proof: program,
-        ..Game::default()
-    }
-}
-
-pub fn named(folders: &[&str], taken: &[String]) -> Vec<Game> {
-    folders
-        .iter()
-        .map(|line| Path::new(line.trim_matches('"')))
-        .flat_map(|root| {
-            let loose = fs::read_dir(root)
-                .into_iter()
-                .flatten()
-                .flatten()
-                .any(|file| {
-                    let name = file.file_name().to_string_lossy().to_ascii_lowercase();
-                    name.ends_with(".exe") && !helper(&name)
-                });
-            if loose {
-                return vec![root.to_path_buf()];
-            }
-            fs::read_dir(root)
-                .into_iter()
-                .flatten()
-                .flatten()
-                .map(|entry| entry.path())
-                .filter(|path| path.is_dir())
-                .collect()
-        })
-        .filter(|location| {
-            let location = folder(location);
-            !taken.iter().any(|known| known.starts_with(&location))
-        })
-        .filter_map(|location| Some(other(&location, program(&location)?)))
-        .collect()
-}
-
-pub fn home(program: &Path) -> Option<&Path> {
-    let mut location = program.parent()?;
-    if let Some(binaries) = location.ancestors().find(|part| {
-        part.file_name()
-            .is_some_and(|name| name.eq_ignore_ascii_case("Binaries"))
-    }) {
-        return binaries.parent()?.parent();
-    }
-    while location
-        .file_name()
-        .is_some_and(|name| INNER.contains(&name.to_string_lossy().to_ascii_lowercase().as_str()))
-    {
-        location = location.parent()?;
-    }
-    Some(location)
-}
-
 pub fn ran() -> Vec<Ran> {
     startup::keys(HKEY_CURRENT_USER, CHILDREN)
         .iter()
@@ -205,7 +120,6 @@ pub fn ran() -> Vec<Ran> {
             Some(Ran {
                 program: program.into(),
                 played,
-                game: registry_text(HKEY_CURRENT_USER, &key, "TitleId").is_some(),
             })
         })
         .collect()
@@ -213,19 +127,4 @@ pub fn ran() -> Vec<Ran> {
 
 pub fn unix(filetime: u64) -> u64 {
     (filetime / 10_000_000).saturating_sub(11_644_473_600)
-}
-
-pub fn recognised(ran: &[Ran]) -> Vec<Game> {
-    ran.iter()
-        .filter(|ran| {
-            let path = ran.program.to_string_lossy().to_ascii_lowercase();
-            ran.game && !STORES.iter().any(|store| path.contains(store))
-        })
-        .filter_map(|ran| {
-            let file = ran.program.file_name()?.to_string_lossy();
-            home(&ran.program)
-                .filter(|_| !helper(&file))
-                .map(|location| other(location, ran.program.clone()))
-        })
-        .collect()
 }

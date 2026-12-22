@@ -84,7 +84,7 @@ fn list(folder: &Path) -> Value {
             }
         }
     }
-    found.sort_by(|one, other| other.0.cmp(&one.0));
+    found.sort_by_key(|one| std::cmp::Reverse(one.0));
     found
         .into_iter()
         .take(LISTED)

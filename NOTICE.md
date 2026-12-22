@@ -2,7 +2,16 @@
 
 ## PhoneBox
 
-The idea of the panel, the way Slate reads Razer and Bluetooth batteries, the way it talks to Discord, and the way it reads the Steam library and several PC integrations are adapted from [PhoneBox](https://github.com/ersinkoc/phonebox).
+Slate replaces [PhoneBox](https://github.com/ersinkoc/phonebox) by Ersin KOÇ and is built on its ideas. Most of Slate's features follow PhoneBox's, and these parts are adapted from its code:
+
+- **Devices:** Razer, Corsair, Sonix and Bluetooth batteries, Corsair device names, MSI Afterburner's shared memory, login codes in notifications, battery care, and the subnet check of Wake-on-LAN.
+- **Agents:** where each coding agent keeps its sessions and how their state is read, plan limits, the approval hooks, llama-swap and Hermes.
+- **People and work:** Discord, mail, Slack, Trello, Gitea, GitHub stars and workflows, and Steam friends.
+- **Home:** Home Assistant and Assist, MQTT, and Klipper, Bambu Lab and OctoPrint printers.
+- **Sound and media:** lyrics matching, spectrum bars, OBS sign-in, lowering music while you talk, sound profiles, radio, Plex queues, Jellyfin, photo folders, camera streams and the microphone buffer.
+- **Web:** stocks, stock forums, feeds, website checks, pushed values and exchange rates.
+- **Time and control:** prayer times, the word clock, time gone, breathing, quotes, Pomodoro and focus history, the pet's moods, stacks, the rule engine, command values and jobs.
+- **Look:** the tones, ideas for templates and appearance, and the translations.
 
 ```text
 MIT License
@@ -28,8 +37,6 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-Lyrics matching follows PhoneBox's `LyricsService`.
-
 ## Device protocols
 
 - The Razer battery request was worked out by the [OpenRazer](https://github.com/openrazer/openrazer) project.
@@ -39,7 +46,13 @@ Slate contains no code from either.
 
 The SteelSeries Arctis, HyperX, Corsair Void and Logitech Centurion battery requests follow what [HeadsetControl](https://github.com/Sapd/HeadsetControl) worked out, and the Sony controller report layout is the one the Linux `hid-playstation` driver documents. Slate contains none of their code.
 
-The Corsair and Sonix battery requests, the Corsair device names and the reading of MSI Afterburner's shared memory are adapted from PhoneBox.
+## Protocols and formulas
+
+Slate follows the published descriptions of these and contains none of their code, unless the line says so:
+
+- obs-websocket 5, the Voicemeeter Remote API, the Plex, Jellyfin, Immich and Spotify Web APIs, ONVIF, and RFC 2617 sign-in for cameras.
+- The Windows display scale request, as described by [windows-DPI-scaling-sample](https://github.com/lihas/windows-DPI-scaling-sample).
+- The moon's phase, after Jean Meeus, *Astronomical Algorithms*.
 
 ## Sensor modules
 
@@ -49,11 +62,11 @@ The meaning of the processor and AMD temperature registers was learned from [Lib
 
 ## Services
 
-Forecasts and place search come from [Open-Meteo](https://open-meteo.com), under CC BY 4.0. Lyrics come from [LRCLIB](https://lrclib.net).
+Forecasts and place search come from [Open-Meteo](https://open-meteo.com), under CC BY 4.0. Lyrics come from [LRCLIB](https://lrclib.net), and radio stations from [Radio Browser](https://www.radio-browser.info).
 
 ## Libraries
 
 - Agent: ring, rustls, serde, serde_json, ureq, windows and winresource.
-- Tablet: AndroidX, Jetpack Compose, Kotlin, kotlinx.coroutines and kotlinx.serialization.
+- App: AndroidX, Jetpack Compose, Kotlin, kotlinx.coroutines and kotlinx.serialization.
 
 Each keeps its own licence.
