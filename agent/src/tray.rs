@@ -339,7 +339,7 @@ fn connect_strata(server: &Server) {
             Ok(false) => {
                 open(&HSTRING::from(calendar::token_page()));
                 alert_info(
-                    "Create an access token that can read items on the page that just opened and copy it.\n\nThen choose Connect Strata here again.",
+                    "Create an access token that can read and change items on the page that just opened and copy it.\n\nThen choose Connect Strata here again.",
                 );
             }
             Err(problem) => alert(&problem),

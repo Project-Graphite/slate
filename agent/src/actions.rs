@@ -1,8 +1,11 @@
+use crate::collect::batteries;
 use crate::collect::media::Media;
 use crate::collect::shadowplay::ShadowPlay;
 use crate::collect::sonar::Sonar;
 use crate::collect::spotify::{self, Spotify};
-use crate::collect::{agents, audio, lattice, processes, weather};
+use crate::collect::{
+    agents, audio, calendar, lattice, process, processes, startup, stats, weather,
+};
 use crate::config::Config;
 use crate::hub::Hub;
 use crate::wait::until;
@@ -27,6 +30,7 @@ pub struct Actions {
     hub: Arc<Hub>,
     config: Arc<Config>,
     pub media: Arc<Media>,
+    pub batteries: Arc<batteries::Store>,
     pub sonar: Arc<Sonar>,
     pub spotify: Arc<Spotify>,
     pub shadowplay: Arc<ShadowPlay>,
@@ -35,10 +39,12 @@ pub struct Actions {
 
 impl Actions {
     pub fn new(hub: Arc<Hub>, config: Arc<Config>) -> Self {
+        let folder = config.folder().to_owned();
         let actions = Self {
             hub,
             config,
             media: Arc::default(),
+            batteries: Arc::new(batteries::Store::open(&folder)),
             sonar: Arc::new(Sonar::new()),
             spotify: Arc::new(spotify::stagehand()),
             shadowplay: Arc::new(ShadowPlay::new()),
@@ -68,6 +74,7 @@ impl Actions {
             done
         };
         match family(message) {
+            "batteries" => then_poke("batteries", self.batteries.act(message)),
             "media" => self
                 .media
                 .act(action.trim_start_matches("media."), message)
@@ -82,7 +89,12 @@ impl Actions {
             "command" => self.command(text("name")?).map(Value::from),
             "system" => self.system(text("what")?).map(Value::from),
             "agents" => agents::decide(message).map(Value::from),
+            "strata" => then_poke("calendar", calendar::act(message)),
+            "agenda" => calendar::look(message),
             "lattice" => lattice::act(message).map(Value::from),
+            "process" => then_poke("processes", process::act(message)),
+            "startup" => then_poke("startup", startup::act(message).map(Value::from)),
+            "disk" => open_drive(text("drive")?).map(Value::from),
             "end" => {
                 let id = message["pid"].as_u64().ok_or("a process is needed")? as u32;
                 let born = text("born")?.parse().map_err(|_| "a process is needed")?;
@@ -168,6 +180,13 @@ impl Actions {
             other => Err(format!("unknown system action {other}")),
         }
     }
+}
+
+fn open_drive(drive: &str) -> Result<String, String> {
+    if !stats::fixed_drives().any(|fixed| fixed == drive) {
+        return Err(format!("{drive} is not a disk in this PC"));
+    }
+    process::show_in_explorer(&format!("{drive}\\"), drive)
 }
 
 fn shutdown(arguments: &[&str]) -> Result<(), String> {

@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.ActivityManager
 import android.app.admin.DeviceAdminReceiver
 import android.app.admin.DevicePolicyManager
+import android.app.role.RoleManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -21,6 +22,7 @@ class Kiosk(private val context: Context) {
     private val policy = context.getSystemService(DevicePolicyManager::class.java)
     private val keeper = ComponentName(context, Keeper::class.java)
     private val home = ComponentName(context, "${context.packageName}.Home")
+    private var asked = false
     private val saved = context.getSharedPreferences("kiosk", Context.MODE_PRIVATE)
 
     val hasPin get() = saved.contains("pin")
@@ -49,7 +51,14 @@ class Kiosk(private val context: Context) {
                 )
             }
         }
-        if (on) activity.startLockTask() else activity.stopLockTask()
+        if (!on) {
+            asked = false
+            return activity.stopLockTask()
+        }
+        val roles = if (Build.VERSION.SDK_INT >= 29 && !complete && !asked) context.getSystemService(RoleManager::class.java) else null
+        asked = true
+        if (roles?.isRoleHeld(RoleManager.ROLE_HOME) == false) activity.startActivityForResult(roles.createRequestRoleIntent(RoleManager.ROLE_HOME), 0)
+        else activity.startLockTask()
     }
 
     fun setPin(pin: String) = saved.edit {

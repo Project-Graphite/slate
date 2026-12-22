@@ -26,8 +26,7 @@ import com.projectgraphite.slate.Slate
 import com.projectgraphite.slate.link.ActionFailed
 import com.projectgraphite.slate.link.Entry
 import com.projectgraphite.slate.link.Listing
-import com.projectgraphite.slate.link.Topic
-import com.projectgraphite.slate.link.Topics
+import com.projectgraphite.slate.link.Watching
 import com.projectgraphite.slate.link.wire
 import com.projectgraphite.slate.widgets.Cover
 import com.projectgraphite.slate.widgets.EntryRow
@@ -51,10 +50,9 @@ private suspend fun Slate.reply(action: String, build: JsonObjectBuilder.() -> U
 }
 
 class NowPlayingSheet(private val colour: Boolean) : Sheet("Now playing", wide = true) {
-    override val topics: Topics.() -> List<Topic<*>> = { listOf(media, art, sound, spotify) }
-
     @Composable
     override fun ColumnScope.Content() {
+        Watching(1_000) { listOf(media, art, sound, spotify) }
         val slate = LocalSlate.current
         val sheets = LocalSheets.current
         val palette = LocalPalette.current
@@ -106,11 +104,11 @@ class NowPlayingSheet(private val colour: Boolean) : Sheet("Now playing", wide =
 }
 
 class ListSheet(title: String, private val what: String, private val colour: Boolean, private val uri: String = "") : Sheet(title, scrolls = false) {
-    override val topics: Topics.() -> List<Topic<*>> = { listOf(spotify) }
     private var listing by mutableStateOf<Listing?>(null)
 
     @Composable
     override fun ColumnScope.Content() {
+        Watching(1_000) { listOf(spotify) }
         val slate = LocalSlate.current
         val scope = rememberCoroutineScope()
         val spotify by slate.link.topics.spotify.value.collectAsStateWithLifecycle()
@@ -202,10 +200,9 @@ class SearchSheet(private val colour: Boolean) : Sheet("Search Spotify", scrolls
 }
 
 class LyricsSheet : Sheet("Lyrics", scrolls = false) {
-    override val topics: Topics.() -> List<Topic<*>> = { listOf(media, lyrics) }
-
     @Composable
     override fun ColumnScope.Content() {
+        Watching(1_000) { listOf(media, lyrics) }
         val media by LocalSlate.current.link.topics.media.value.collectAsStateWithLifecycle()
         val playing = media?.takeIf { it.title.isNotEmpty() } ?: return Line("Nothing is playing on the PC", color = LocalPalette.current.muted)
         Line("${playing.title} · ${playing.artist}", color = LocalPalette.current.muted)

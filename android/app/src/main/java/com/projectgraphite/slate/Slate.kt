@@ -9,10 +9,14 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.projectgraphite.slate.board.BoardStore
 import com.projectgraphite.slate.board.Results
+import com.projectgraphite.slate.calendar.Reminders
 import com.projectgraphite.slate.calendar.TabletCalendar
 import com.projectgraphite.slate.link.ActionFailed
+import com.projectgraphite.slate.link.Battery
+import com.projectgraphite.slate.link.batteryNews
 import com.projectgraphite.slate.link.Link
 import com.projectgraphite.slate.link.Stats
+import com.projectgraphite.slate.link.trend
 import com.projectgraphite.slate.ui.AppIcons
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -49,14 +53,23 @@ class Slate(context: Context, private val scope: CoroutineScope) {
     val timers = Timers(context, scope)
     val calendar = TabletCalendar(context, scope)
     val kiosk = Kiosk(context)
+    val reminders = Reminders(context, scope, calendar, link.topics.calendar.value)
     private val sound by lazy(::MediaActionSound)
 
     private val samples = MutableStateFlow<List<Sample>>(emptyList())
     val history: StateFlow<List<Sample>> = samples
+    val trend = link.topics.stats.value.trend(scope)
     private val said = MutableStateFlow<List<Notice>>(emptyList())
     val notices: StateFlow<List<Notice>> = said
 
     init {
+        scope.launch {
+            var known = emptyList<Battery>()
+            link.topics.batteries.value.filterNotNull().collect { batteries ->
+                batteryNews(known, batteries, store.board.value.preferences.lowBattery).takeIf { it.isNotEmpty() }?.let { notify(it.joinToString(". ")) }
+                known = batteries
+            }
+        }
         scope.launch {
             link.topics.stats.value.filterNotNull().collect { stats ->
                 val now = SystemClock.elapsedRealtime()
@@ -81,6 +94,16 @@ class Slate(context: Context, private val scope: CoroutineScope) {
         } catch (error: ActionFailed) {
             notify(error.message.orEmpty(), false)
             false
+        }
+    }
+
+    fun tell(work: suspend () -> String) {
+        scope.launch {
+            try {
+                notify(work(), true)
+            } catch (error: ActionFailed) {
+                notify(error.message.orEmpty(), false)
+            }
         }
     }
 
