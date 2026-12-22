@@ -3,6 +3,7 @@ package com.projectgraphite.slate.ui
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
@@ -134,7 +134,7 @@ class MonthSheet(private val start: LocalDate? = null, private val numbered: Boo
                     GlyphButton("forward", "Month after") { scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } }
                 }
                 Row(Modifier.fillMaxWidth()) {
-                    if (numbered) Box(Modifier.width(28.dp))
+                    if (numbered) Box(Modifier.widthIn(min = 28.dp))
                     (0L..6L).forEach { day ->
                         Box(Modifier.weight(1f), Alignment.Center) {
                             Line(today.with(weeks.dayOfWeek(), 1).plusDays(day).dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()), style = Type.small, color = palette.muted)
@@ -163,7 +163,7 @@ class MonthSheet(private val start: LocalDate? = null, private val numbered: Boo
                         (0L..5L).forEach { week ->
                             val monday = first.plusWeeks(week)
                             Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                if (numbered) Line("${monday.get(weeks.weekOfWeekBasedYear())}", Modifier.width(28.dp), Type.small, palette.faint)
+                                if (numbered) Line("${monday.get(weeks.weekOfWeekBasedYear())}", Modifier.widthIn(min = 28.dp), Type.small, palette.faint)
                                 (0L..6L).forEach { offset ->
                                     val day = monday.plusDays(offset)
                                     val chosen = day == selected

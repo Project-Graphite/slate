@@ -8,6 +8,7 @@ let apps = null;
 let picking = false;
 let copied = null;
 let wanted = "";
+let size = 0;
 
 const clamp = (value, low, high) => Math.min(Math.max(value, low), high);
 const percent = (share) => `${share * 100}%`;
@@ -30,10 +31,16 @@ async function kept(data) {
   return reply.ok ? reply.v : null;
 }
 
+function fitted(page) {
+  const fit = page?.fits?.[size];
+  if (!fit) return page;
+  return { ...page, columns: fit.columns, rows: fit.rows, row: fit.row, tiles: page.tiles.map((tile) => ({ ...tile, ...fit.tiles[tile.id] })) };
+}
+
 export function board() {
   const header = h("header");
   const notice = h("div", { class: "notice", role: "status" });
-  const picture = h("img", { alt: "The tablet's screen" });
+  const picture = h("img", { alt: "The device's screen" });
   const grid = h("div", { class: "grid" });
   const bar = h("div", { class: "bar", "aria-hidden": "true" });
   const screen = h("div", { class: "screen" }, picture, grid, bar);
@@ -51,13 +58,14 @@ export function board() {
       if (!desk.pages.some((one) => one.id === page)) page = desk.pages[0]?.id ?? null;
     }
     const shownPage = desk?.pages.find((one) => one.id === page) ?? null;
-    const tile = shownPage?.tiles.find((one) => one.id === selected) ?? null;
-    return { tabletDesk, desk, live, page: shownPage, tile };
+    const view = fitted(shownPage);
+    const tile = view?.tiles.find((one) => one.id === selected) ?? null;
+    return { tabletDesk, desk, live, page: shownPage, view, tile };
   }
 
   function drawPicture() {
     const { live } = state();
-    const source = live ? store.picture[store.device] : null;
+    const source = live && !size ? store.picture[store.device] : null;
     picture.hidden = !source;
     bar.hidden = Boolean(source);
     if (source) picture.src = source;
@@ -151,7 +159,7 @@ export function board() {
 
   function pageSettings(desk, shownPage) {
     const look = (key, value) => send({ op: "page.look", page: shownPage.id, key, value });
-    const grids = ["12 by 8", "16 by 10", "20 by 12"];
+    const grids = ["4 by 8", "6 by 12", "12 by 8", "16 by 10", "20 by 12"];
     return [
       h("h3", null, "Look of this page"),
       pictureInput("Picture behind the page", 1920, (id) => look("wallpaper", id)),
@@ -177,6 +185,7 @@ export function board() {
           grids.map((grid) => h("option", { value: grid }, grid)),
         ),
       ),
+      shownPage.own ? h("button", { type: "button", "data-key": "page arrange", onclick: () => send({ op: "page.arrange", page: shownPage.id }, "Other sizes are arranged by themselves again") }, "Arrange other screen sizes by themselves again") : null,
       h("button", { type: "button", "data-key": "home page", disabled: desk.home === shownPage.id, onclick: () => send({ op: "page.home", page: shownPage.id }, "This is the home page now") }, "Make this the home page"),
     ];
   }
@@ -234,14 +243,17 @@ export function board() {
         { class: "status" },
         h("span", { class: live ? "dot on" : "dot" }),
         store.desks.length > 1
-          ? h(
-              "select",
-              { "data-key": "device", "aria-label": "Tablet", value: store.device, onchange: (event) => ((store.device = event.target.value), render()) },
-              store.desks.map((one) => h("option", { value: one.id }, one.name)),
-            )
-          : (tabletDesk?.name ?? "No tablet"),
+          ? store.desks.map((one) => h("button", { type: "button", class: "quiet", "data-key": `device ${one.id}`, "aria-pressed": String(store.device === one.id), onclick: () => ((store.device = one.id), render()) }, one.name))
+          : (tabletDesk?.name ?? "No device"),
         h("span", { class: "live" }, live ? "Live" : "Not live"),
       ),
+      desk?.sizes
+        ? h(
+            "select",
+            { "data-key": "screen size", "aria-label": "Screen size", value: String(size), onchange: (event) => ((size = Number(event.target.value)), (selected = null), draw()) },
+            desk.sizes.map((one, index) => h("option", { value: String(index) }, `${one.name}, ${one.width} by ${one.height}`)),
+          )
+        : null,
       h("button", { class: "quiet", "data-key": "undo", disabled: !live || !desk.undo, onclick: () => send({ op: "undo" }, "Undone") }, "Undo"),
       h("button", { class: "quiet", "data-key": "export", disabled: !live, onclick: download }, "Back up"),
       h("button", { class: "quiet", "data-key": "import", disabled: !live, onclick: () => file.click() }, "Restore"),
@@ -262,10 +274,10 @@ export function board() {
   function drawNotice({ tabletDesk, desk, live }) {
     notice.hidden = live;
     if (live) return;
-    if (!tabletDesk) notice.textContent = "No tablet is paired. Pair one under Tablets, then its board appears here.";
-    else if (!desk && tabletDesk.live) notice.textContent = "Waiting for the tablet's board. If nothing appears, update Slate on the tablet.";
-    else if (!desk) notice.textContent = "Connect the tablet once while this window is open to see its board.";
-    else notice.textContent = "Not live. This is the last known board, drawn here. Connect the tablet to make changes.";
+    if (!tabletDesk) notice.textContent = "No phone or tablet is paired. Pair one under Devices, then its board appears here.";
+    else if (!desk && tabletDesk.live) notice.textContent = "Waiting for the board. If nothing appears, update Slate on the phone or tablet.";
+    else if (!desk) notice.textContent = "Connect the device once while this window is open to see its board.";
+    else notice.textContent = "Not live. This is the last known board, drawn here. Connect the device to make changes.";
   }
 
   function place(element, tile, size) {
@@ -275,14 +287,20 @@ export function board() {
     element.style.height = `calc(${percent(tile.h / size.rows)} - 4px)`;
   }
 
-  function drawScreen({ desk, live, page: shownPage }) {
+  function drawScreen({ desk, live, view }) {
     tablet.hidden = !desk;
     if (!desk) return;
-    tablet.style.setProperty("--ratio", desk.screen.width / desk.screen.height);
+    const chosen = desk.sizes?.[size] ?? { ...desk.screen, areaHeight: 0 };
+    tablet.style.setProperty("--ratio", chosen.width / chosen.height);
     screen.classList.toggle("stale", !live);
-    for (const side of ["left", "top", "width", "height"]) grid.style[side] = percent(desk.grid[side]);
+    screen.classList.toggle("other", size > 0);
+    const [left, top, width, height] = size
+      ? [14 / chosen.width, 14 / chosen.height, chosen.areaWidth / chosen.width, chosen.areaHeight / chosen.height]
+      : [desk.grid.left, desk.grid.top, desk.grid.width, desk.grid.height];
+    const tall = view?.row ? Math.max(view.rows * view.row, chosen.areaHeight) / chosen.areaHeight : 1;
+    for (const [side, share] of Object.entries({ left, top, width, height: height * tall })) grid.style[side] = percent(share);
     redraw(bar, desk.pages.map((one) => h(one.id === page ? "b" : "span", null, one.name)));
-    redraw(grid, (shownPage?.tiles ?? []).map((tile) => tileButton(desk, live, shownPage, tile)));
+    redraw(grid, (view?.tiles ?? []).map((tile) => tileButton(desk, live, view, tile)));
   }
 
   function tileButton(desk, live, shownPage, tile) {
@@ -317,8 +335,8 @@ export function board() {
     if (step) {
       event.preventDefault();
       const [x, y] = step;
-      if (event.shiftKey) send({ op: "resize", page: shownPage.id, tile: tile.id, w: tile.w + x, h: tile.h + y });
-      else send({ op: "move", page: shownPage.id, tile: tile.id, x: tile.x + x, y: tile.y + y });
+      if (event.shiftKey) send({ op: "resize", page: shownPage.id, tile: tile.id, columns: shownPage.columns, w: tile.w + x, h: tile.h + y });
+      else send({ op: "move", page: shownPage.id, tile: tile.id, columns: shownPage.columns, x: tile.x + x, y: tile.y + y });
     } else if (event.key === "Delete") {
       event.preventDefault();
       send({ op: "delete", page: shownPage.id, tile: tile.id }, "Widget removed. Undo brings it back");
@@ -352,8 +370,8 @@ export function board() {
       if (end.type === "pointerup" && changed) {
         await send(
           resizing
-            ? { op: "resize", page: shownPage.id, tile: tile.id, w: next.w, h: next.h }
-            : { op: "move", page: shownPage.id, tile: tile.id, x: next.x, y: next.y },
+            ? { op: "resize", page: shownPage.id, tile: tile.id, columns: shownPage.columns, w: next.w, h: next.h }
+            : { op: "move", page: shownPage.id, tile: tile.id, columns: shownPage.columns, x: next.x, y: next.y },
         );
       }
       draw();
@@ -396,14 +414,14 @@ export function board() {
     );
   }
 
-  function drawInspector({ desk, live, page: shownPage, tile }) {
+  function drawInspector({ desk, live, page: shownPage, view, tile }) {
     inspector.hidden = !desk;
     if (!desk) return;
     if (picking && !tile) return redraw(inspector, templateList(desk, live, shownPage));
     if (!tile) {
       redraw(
         inspector,
-        h("header", null, h("div", { class: "words" }, h("h2", null, "Add a widget"), h("p", { class: "hint" }, "Select a widget on the tablet to set it up. Drag it to move it, drag its corner to resize it. With the keyboard, arrows move, shift and arrows resize, Delete removes."))),
+        h("header", null, h("div", { class: "words" }, h("h2", null, "Add a widget"), h("p", { class: "hint" }, "Select a widget on the board to set it up. Drag it to move it, drag its corner to resize it. With the keyboard, arrows move, shift and arrows resize, Delete removes."))),
         h("input", { type: "search", "data-key": "find widget", "aria-label": "Search widgets", placeholder: "Search widgets", value: wanted, oninput: (event) => ((wanted = event.target.value), draw()) }),
         copied?.tile ? h("button", { "data-key": "paste widget", disabled: !live, onclick: () => send({ op: "tile.copy", tile: copied.tile, page: shownPage.id }, "Widget pasted") }, "Paste the copied widget") : null,
         kindList(desk, live, shownPage),
@@ -435,8 +453,8 @@ export function board() {
         h(
           "div",
           { class: "pair" },
-          size("Width", tile.w, kind?.minWidth ?? 1, shownPage.columns, (w) => ({ op: "resize", page: shownPage.id, tile: tile.id, w, h: tile.h })),
-          size("Height", tile.h, kind?.minHeight ?? 1, shownPage.rows, (rows) => ({ op: "resize", page: shownPage.id, tile: tile.id, w: tile.w, h: rows })),
+          measure("Width", tile.w, Math.min(kind?.minWidth ?? 1, view.columns), view.columns, (w) => ({ op: "resize", page: shownPage.id, tile: tile.id, columns: view.columns, w, h: tile.h })),
+          measure("Height", tile.h, kind?.minHeight ?? 1, view.rows, (rows) => ({ op: "resize", page: shownPage.id, tile: tile.id, columns: view.columns, w: tile.w, h: rows })),
         ),
         h("button", { "data-key": "copy widget", onclick: () => ((copied = { ...copied, tile: tile.id }), toast("Copied. Open a page and paste it")) }, "Copy widget"),
         h("button", { class: "danger", "data-key": "remove", onclick: () => send({ op: "delete", page: shownPage.id, tile: tile.id }, "Widget removed. Undo brings it back") }, "Remove widget"),
@@ -467,7 +485,7 @@ export function board() {
     ]);
   }
 
-  function size(label, value, low, high, op) {
+  function measure(label, value, low, high, op) {
     return field(
       label,
       h(

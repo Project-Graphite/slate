@@ -1,12 +1,12 @@
 package com.projectgraphite.slate.ui
 
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
@@ -44,7 +44,7 @@ private fun onOff(on: Boolean) = if (on) "On" else "Off"
 private fun VolumeRow(volume: Int, muted: Boolean, name: String, onMute: () -> Unit, onVolume: (Int) -> Unit) =
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Slide(volume, muted, name, Modifier.weight(1f), onChange = onVolume)
-        Line("$volume", Modifier.width(36.dp), Type.strong)
+        Line("$volume", Modifier.widthIn(min = 36.dp), Type.strong)
         GlyphButton("volumeMute", if (muted) "Unmute $name" else "Mute $name", active = muted, onClick = onMute)
     }
 

@@ -212,7 +212,7 @@ class PageLookSheet(private val id: String) : Sheet("Look of this page") {
     }
 }
 
-private val grids = listOf(COLUMNS to ROWS, 16 to 10, 20 to 12)
+private val grids = listOf(4 to ROWS, 6 to 12, COLUMNS to ROWS, 16 to 10, 20 to 12)
 
 @Composable
 fun PageExtras(page: Page) {
@@ -230,10 +230,7 @@ fun PageExtras(page: Page) {
         val sized = page.sized(columns, rows)
         if (sized == null) slate.notify("Move or shrink the widgets first, they do not fit", false) else change { sized }
     }
-    Heading("When the tablet is upright")
-    Options(listOf(false, true), page.upright.isNotEmpty(), { if (it) "Its own layout" else "Arranged by itself" }) { own ->
-        change { latest -> if (own) latest.keepTurned(latest.turned()) else latest.copy(upright = emptyList()) }
-    }
+    if (page.fitted.isNotEmpty()) TextButton("Arrange other screen sizes by themselves again", Modifier.fillMaxWidth(), "refresh") { change { it.copy(fitted = emptyMap()) } }
 }
 
 class LayoutsSheet : Sheet("Layouts and backup") {

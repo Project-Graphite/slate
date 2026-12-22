@@ -94,7 +94,7 @@ class Slate(context: Context, val scope: CoroutineScope) {
                 } catch (_: ActionFailed) {
                     null
                 }
-                store.change { if (it.fresh) it.copy(pages = defaultBoard(has, apps).pages, fresh = false) else it }
+                store.change { if (it.fresh) it.copy(pages = defaultBoard(has, apps, context.resources.configuration.smallestScreenWidthDp < 600).pages, fresh = false) else it }
             }
         }
         scope.launch {

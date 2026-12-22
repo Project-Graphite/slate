@@ -9,7 +9,6 @@ import com.projectgraphite.slate.board.Refused
 import com.projectgraphite.slate.board.Theme
 import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.board.apply
-import com.projectgraphite.slate.board.arrange
 import com.projectgraphite.slate.board.backupText
 import com.projectgraphite.slate.board.defaultBoard
 import com.projectgraphite.slate.board.nightNow
@@ -87,16 +86,6 @@ class LooksTest {
         val home = board.copy(preferences = Preferences(homeAfter = 30, homePage = "b"))
         assertEquals(1, home.turnTo(0, idleMillis = 31_000, sinceTurnMillis = 0))
         assertNull(home.turnTo(1, idleMillis = 31_000, sinceTurnMillis = 0))
-    }
-
-    @Test
-    fun anUprightLayoutIsKeptApart() {
-        val page = board.pages.first()
-        val turned = page.turned()
-        val own = page.keepTurned(turned.copy(tiles = listOf(clock.copy(x = 1, y = 3, w = 4, h = 2))))
-        assertEquals(clock, own.tiles.single())
-        assertEquals(3, own.arrange(portrait = true).tiles.single().y)
-        assertEquals(0, own.arrange(portrait = false).tiles.single().y)
     }
 
     @Test

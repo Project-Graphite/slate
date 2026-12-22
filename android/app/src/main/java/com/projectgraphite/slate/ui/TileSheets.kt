@@ -44,6 +44,7 @@ import com.projectgraphite.slate.board.MINUTES
 import com.projectgraphite.slate.tools.change
 import com.projectgraphite.slate.board.Page
 import com.projectgraphite.slate.board.Tile
+import com.projectgraphite.slate.board.duplicate
 import com.projectgraphite.slate.board.get
 import com.projectgraphite.slate.board.newId
 import com.projectgraphite.slate.board.with
@@ -96,7 +97,7 @@ class AddTileSheet(private val page: String) : Sheet("Add a widget") {
             kinds.forEach { kind ->
                 val room = here.roomFor(kind)
                 Choice(kind.title, false, Modifier.fillMaxWidth(), if (room == null) "This page is full, so it opens on a new page" else kind.about) {
-                    if (room == null) Page(name = kind.title, tiles = listOf(Tile(kind = kind, x = 0, y = 0))).let { added ->
+                    if (room == null) board.blank(kind.title, page).let { blank -> blank.copy(tiles = listOfNotNull(blank.roomFor(kind))) }.let { added ->
                         store.change { it.insert(added, after = page) }
                         goTo(added.id)
                     }
@@ -136,9 +137,9 @@ class PageSheet(private val id: String) : Sheet("Page") {
             goTo(added.id)
             sheets.close()
         }
-        TextButton("Add an empty page after this one", Modifier.fillMaxWidth(), "plus") { insert(Page(name = "Page ${board.pages.size + 1}")) }
+        TextButton("Add an empty page after this one", Modifier.fillMaxWidth(), "plus") { insert(board.blank("Page ${board.pages.size + 1}", id)) }
         TextButton("Add a ready-made page", Modifier.fillMaxWidth(), "dashboard") { sheets.open(TemplatesSheet(id)) }
-        TextButton("Duplicate this page", Modifier.fillMaxWidth(), "copy") { insert(page.copy(id = newId(), name = "${page.name} copy", tiles = page.tiles.map { it.copy(id = newId()) })) }
+        TextButton("Duplicate this page", Modifier.fillMaxWidth(), "copy") { insert(page.duplicate("${page.name} copy")) }
         if (board.pages.size > 1) HoldButton("Hold to delete “${page.name}”", Modifier.fillMaxWidth(), "trash") {
             store.change { known -> known.copy(pages = known.pages.filter { it.id != id }) }
             sheets.close()

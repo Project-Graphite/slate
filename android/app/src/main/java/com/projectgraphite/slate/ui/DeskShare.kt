@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
+import com.projectgraphite.slate.board.ScreenSize
 import com.projectgraphite.slate.board.Board
 import com.projectgraphite.slate.board.Refused
 import com.projectgraphite.slate.board.apply
@@ -91,6 +92,7 @@ fun DeskShare(desk: Desk, board: Board, page: String, goTo: (String) -> Unit) {
     val window = (LocalContext.current as Activity).window
     val density = LocalDensity.current
     val gap = LocalGap.current
+    val margin = board.preferences.margin
     val shown by rememberUpdatedState(page)
     val turn by rememberUpdatedState(goTo)
 
@@ -116,6 +118,7 @@ fun DeskShare(desk: Desk, board: Board, page: String, goTo: (String) -> Unit) {
                 desk.grid.top / height,
                 (desk.grid.width + spacing) / width,
                 (desk.grid.height + spacing) / height,
+                ScreenSize("This device", (desk.grid.width.toDp().value - 2 * margin).roundToInt(), (desk.grid.height.toDp().value - margin).roundToInt()),
             )
         }
     }
@@ -147,7 +150,7 @@ fun DeskShare(desk: Desk, board: Board, page: String, goTo: (String) -> Unit) {
                         val after = if (op.text("op") == "import") {
                             if (before.preferences.locked) throw Refused("The layout is locked. Unlock it in the tablet settings")
                             restored(op.text("board"), before).also { it.files.forEach(slate.pictures::put) }.board
-                        } else before.apply(op, slate.abilities())
+                        } else before.apply(op, slate.abilities(), window.context.resources.configuration.smallestScreenWidthDp < 600)
                         store.change { after }
                         desk.did(before, after)
                         if (after.pages.size > before.pages.size && op.text("op") in setOf("add", "page.add", "page.duplicate", "page.template")) turn(after.pages.first { it !in before.pages }.id)

@@ -217,25 +217,12 @@ data class Page(
     val columns: Int = COLUMNS,
     val rows: Int = ROWS,
     val look: Map<String, String> = emptyMap(),
-    val upright: List<Spot> = emptyList(),
+    val fitted: Map<Int, List<Spot>> = emptyMap(),
 ) {
-    fun accepts(tile: Tile) = tile.x >= 0 && tile.y >= 0 && tile.w >= tile.kind.minWidth && tile.h >= tile.kind.minHeight &&
+    fun accepts(tile: Tile) = tile.x >= 0 && tile.y >= 0 && tile.w >= tile.kind.minWidth.coerceAtMost(columns) && tile.h >= tile.kind.minHeight.coerceAtMost(rows) &&
         tile.x + tile.w <= columns && tile.y + tile.h <= rows && tiles.none(tile::overlaps)
 
-    fun sized(columns: Int, rows: Int): Page? {
-        val next = copy(columns = columns, rows = rows, upright = emptyList())
-        return next.takeIf { tiles.all(next::accepts) }
-    }
-
-    fun turned(): Page {
-        val arrangement = arrange(portrait = true)
-        return copy(tiles = arrangement.tiles.map { it.tile.copy(x = it.x, y = it.y, w = it.w, h = it.h) }, columns = arrangement.columns, rows = arrangement.rows, upright = emptyList())
-    }
-
-    fun keepTurned(edited: Page) = copy(
-        upright = edited.tiles.map { Spot(it.id, it.x, it.y, it.w, it.h) },
-        tiles = tiles.filter { tile -> edited.tiles.any { it.id == tile.id } },
-    )
+    fun sized(columns: Int, rows: Int) = copy(columns = columns, rows = rows).takeIf { next -> tiles.all(next::accepts) }
 
     fun with(tile: Tile) = copy(tiles = tiles.filter { it.id != tile.id } + tile)
 
@@ -247,8 +234,9 @@ data class Page(
     }
 
     fun roomFor(kind: Kind): Tile? {
-        val sizes = generateSequence(kind.width to kind.height) { (w, h) ->
-            if (w == kind.minWidth && h == kind.minHeight) null else maxOf(w - 1, kind.minWidth) to maxOf(h - 1, kind.minHeight)
+        val least = kind.minWidth.coerceAtMost(columns) to kind.minHeight.coerceAtMost(rows)
+        val sizes = generateSequence(kind.width.coerceAtMost(columns) to kind.height.coerceAtMost(rows)) { (w, h) ->
+            if (w to h == least) null else maxOf(w - 1, least.first) to maxOf(h - 1, least.second)
         }
         return sizes.firstNotNullOfOrNull { (w, h) ->
             (0..rows - h).firstNotNullOfOrNull { y -> (0..columns - w).firstNotNullOfOrNull { x -> Tile(kind = kind, x = x, y = y, w = w, h = h).takeIf(::accepts) } }
@@ -375,37 +363,7 @@ data class Board(
 ) {
     fun update(page: Page) = copy(pages = pages.map { if (it.id == page.id) page else it })
 
+    fun blank(name: String, after: String) = pages.first { it.id == after }.let { Page(name = name, columns = it.columns, rows = it.rows) }
+
     fun insert(page: Page, after: String) = copy(pages = pages.flatMap { if (it.id == after) listOf(it, page) else listOf(it) })
 }
-
-data class Placed(val tile: Tile, val x: Int, val y: Int, val w: Int, val h: Int)
-
-data class Arrangement(val columns: Int, val rows: Int, val tiles: List<Placed>)
-
-fun Page.arrange(portrait: Boolean): Arrangement {
-    if (!portrait) return Arrangement(this.columns, this.rows, tiles.map { Placed(it, it.x, it.y, it.w, it.h) })
-    val columns = this.columns / 2
-    val set = upright.mapNotNull { spot -> tiles.firstOrNull { it.id == spot.id }?.let { Placed(it, spot.x, spot.y, spot.w, spot.h) } }
-    val taken = set.flatMap { cells(it.x, it.y, it.w, it.h) }.toMutableSet()
-    val placed = tiles.filter { tile -> set.none { it.tile.id == tile.id } }.sortedWith(compareBy(Tile::y, Tile::x)).map { tile ->
-        val w = if (tile.w > columns / 2) columns else maxOf(tile.w, tile.kind.minWidth.coerceAtMost(columns))
-        val (x, y) = generateSequence(0) { it + 1 }.firstNotNullOf { y ->
-            (0..columns - w).firstOrNull { x -> cells(x, y, w, tile.h).none(taken::contains) }?.let { it to y }
-        }
-        taken += cells(x, y, w, tile.h)
-        Placed(tile, x, y, w, tile.h)
-    }
-    val rows = maxOf((set + placed).maxOfOrNull { it.y + it.h } ?: 0, this.rows)
-    if (set.isNotEmpty()) return Arrangement(columns, rows, set + placed)
-    val grown = placed.map { tile ->
-        taken -= cells(tile.x, tile.y, tile.w, tile.h)
-        val free = { w: Int, h: Int -> tile.x + w <= columns && tile.y + h <= rows && cells(tile.x, tile.y, w, h).none(taken::contains) }
-        val w = generateSequence(tile.w) { it + 1 }.takeWhile { free(it, tile.h) }.last()
-        val h = generateSequence(tile.h) { it + 1 }.takeWhile { free(w, it) }.last()
-        taken += cells(tile.x, tile.y, w, h)
-        tile.copy(w = w, h = h)
-    }
-    return Arrangement(columns, rows, grown)
-}
-
-private fun cells(x: Int, y: Int, w: Int, h: Int) = (y until y + h).flatMap { row -> (x until x + w).map { it to row } }.toSet()

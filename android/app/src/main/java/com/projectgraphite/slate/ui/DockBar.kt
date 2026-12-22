@@ -38,6 +38,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -62,17 +63,23 @@ fun DockBar(board: Board, current: Int, goTo: (String) -> Unit, upright: Boolean
             ) { goTo(page.id) }
         }
     }
+    val window = LocalConfiguration.current
+    val narrow = window.screenWidthDp < 600
     if (upright) Column(Modifier.fillMaxHeight().width(74.dp), Arrangement.spacedBy(10.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
         Capsule(Modifier.weight(1f, fill = false), true) {
             Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) { pages() }
         }
-        Capsule(upright = true, content = tools)
+        Capsule(if (window.screenHeightDp < 600) Modifier.weight(1f, fill = false) else Modifier, true) {
+            Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) { tools() }
+        }
     }
     else Row(Modifier.fillMaxWidth().height(74.dp), Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
         Capsule(Modifier.weight(1f, fill = false)) {
             Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(4.dp)) { pages() }
         }
-        Capsule(content = tools)
+        Capsule(if (narrow) Modifier.weight(1f, fill = false) else Modifier) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(4.dp)) { tools() }
+        }
     }
 }
 

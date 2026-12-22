@@ -57,7 +57,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import com.projectgraphite.slate.board.Board
 import com.projectgraphite.slate.board.Buzz
 import com.projectgraphite.slate.board.Motion
-import com.projectgraphite.slate.board.ROWS
+import com.projectgraphite.slate.board.columnsFor
+import com.projectgraphite.slate.board.rowHeight
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import com.projectgraphite.slate.board.Side
 import com.projectgraphite.slate.board.Theme
 import com.projectgraphite.slate.board.Tone
@@ -95,7 +98,7 @@ private const val DOCK_PEEK = 8_000L
 @Composable
 fun Root(board: Board, power: Power, dimmed: Boolean, night: Boolean, onRest: () -> Unit) {
     val state by LocalSlate.current.link.state.collectAsStateWithLifecycle()
-    Box(Modifier.fillMaxSize().background(LocalPalette.current.background).windowInsetsPadding(WindowInsets.displayCutout)) {
+    Box(Modifier.fillMaxSize().background(LocalPalette.current.background).windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))) {
         if (state is LinkState.Unpaired) PairScreen() else BoardScreen(board, state, power, dimmed, night, onRest)
         if (!night) ReminderBanner()
     }
@@ -264,9 +267,10 @@ private fun Modifier.turning(motion: Motion, offset: () -> Float): Modifier =
 
 @Composable
 private fun PageView(page: Page, preferences: Preferences, power: Power, away: Boolean) = BoxWithConstraints(Modifier.fillMaxSize()) {
-    val arrangement = remember(page, maxWidth > maxHeight) { page.arrange(maxHeight > maxWidth) }
+    val columns = page.columnsFor(maxWidth.value, maxHeight.value)
+    val arrangement = remember(page, columns) { page.arrange(columns) }
     val cellWidth = (maxWidth + GAP) / arrangement.columns
-    val cellHeight = maxOf((maxHeight + GAP) / arrangement.rows, 76.dp.takeIf { maxHeight > maxWidth && page.rows == ROWS } ?: 0.dp)
+    val cellHeight = page.rowHeight(arrangement, maxHeight.value, GAP.value).dp
     Box(Modifier.fillMaxSize().then(if (cellHeight * arrangement.rows > maxHeight + GAP) Modifier.verticalScroll(rememberScrollState()) else Modifier)) {
         Box(Modifier.fillMaxWidth().height(cellHeight * arrangement.rows - GAP)) {
             arrangement.tiles.forEach { (tile, x, y, w, h) ->

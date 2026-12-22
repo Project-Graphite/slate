@@ -63,7 +63,7 @@ class BoardTest {
 
     @Test
     fun portraitFillsThePageWithEveryTile() = defaultBoard().pages.forEach { page ->
-        val arrangement = page.arrange(portrait = true)
+        val arrangement = page.arrange(page.columns / 2)
         assertEquals(page.tiles.size, arrangement.tiles.size)
         val cells = arrangement.tiles.flatMap { placed -> (placed.x until placed.x + placed.w).flatMap { x -> (placed.y until placed.y + placed.h).map { x to it } } }
         assertEquals(cells.size, cells.toSet().size)

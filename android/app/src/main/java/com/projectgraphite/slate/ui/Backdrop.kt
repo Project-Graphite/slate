@@ -6,6 +6,7 @@ import android.util.Base64
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -78,8 +79,8 @@ private fun CoverTint() {
 fun NightClock(preferences: Preferences, shift: Pair<Int, Int>) {
     val now = Instant.ofEpochMilli(rememberTick(60_000)).atZone(ZoneId.systemDefault())
     val ink = if (preferences.nightInk == NightInk.RED) Color(0xFF7A1F1A) else Color(0xFF5A5A5A)
-    Box(Modifier.fillMaxSize().background(Color.Black), Alignment.Center) {
-        val height = with(LocalDensity.current) { 120.dp.toSp() }
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black), Alignment.Center) {
+        val height = with(LocalDensity.current) { minOf(120.dp, maxWidth * 0.28f).toSp() }
         Text(
             clockFormat().format(now),
             Modifier.graphicsLayer {

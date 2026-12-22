@@ -10,7 +10,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import com.projectgraphite.slate.board.arrange
+import com.projectgraphite.slate.board.columnsFor
+import com.projectgraphite.slate.board.fitted
+import com.projectgraphite.slate.board.keep
+import com.projectgraphite.slate.board.rowHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -50,25 +56,23 @@ fun PageEditor(page: Page) {
     val palette = LocalPalette.current
     val store = LocalSlate.current.store
     var selected by remember(page.id) { mutableStateOf<String?>(null) }
-    BoxWithConstraints(Modifier.fillMaxSize().padding(start = 14.dp, end = 14.dp, top = 14.dp), Alignment.Center) {
-        val turned = maxHeight > maxWidth && page.upright.isNotEmpty()
-        val shown = if (turned) page.turned() else page
-        BoxWithConstraints(
-            (if (maxHeight > maxWidth && !turned) Modifier.fillMaxWidth().aspectRatio(shown.columns / shown.rows.toFloat()) else Modifier.fillMaxSize())
-                .clickable(remember { MutableInteractionSource() }, null) { selected = null },
-        ) {
-            val gap = GAP
-            val cellWidth = (maxWidth + gap) / shown.columns
-            val cellHeight = (maxHeight + gap) / shown.rows
-            Box(
-                Modifier.fillMaxSize().drawBehind {
-                    for (x in 0..shown.columns) for (y in 0..shown.rows) drawCircle(palette.faint, 1.5.dp.toPx(), Offset(cellWidth.toPx() * x - gap.toPx() / 2, cellHeight.toPx() * y - gap.toPx() / 2))
-                },
-            )
-            shown.tiles.forEach { tile ->
-                key(tile.id) {
-                    EditableTile(shown, tile, tile.id == selected, cellWidth, cellHeight, { selected = tile.id }) { changed ->
-                        store.change { board -> board.update(if (turned) board.pages.first { it.id == page.id }.keepTurned(changed) else changed) }
+    BoxWithConstraints(Modifier.fillMaxSize().padding(start = 14.dp, end = 14.dp, top = 14.dp)) {
+        val shown = page.fitted(page.columnsFor(maxWidth.value, maxHeight.value))
+        val gap = GAP
+        val cellWidth = (maxWidth + gap) / shown.columns
+        val cellHeight = page.rowHeight(shown.arrange(shown.columns), maxHeight.value, gap.value).dp
+        Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            Box(Modifier.fillMaxWidth().height(cellHeight * shown.rows - gap).clickable(remember { MutableInteractionSource() }, null) { selected = null }) {
+                Box(
+                    Modifier.fillMaxSize().drawBehind {
+                        for (x in 0..shown.columns) for (y in 0..shown.rows) drawCircle(palette.faint, 1.5.dp.toPx(), Offset(cellWidth.toPx() * x - gap.toPx() / 2, cellHeight.toPx() * y - gap.toPx() / 2))
+                    },
+                )
+                shown.tiles.forEach { tile ->
+                    key(tile.id) {
+                        EditableTile(shown, tile, tile.id == selected, cellWidth, cellHeight, { selected = tile.id }) { changed ->
+                            store.change { board -> board.update(board.pages.first { it.id == page.id }.keep(changed)) }
+                        }
                     }
                 }
             }

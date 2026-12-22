@@ -12,6 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -53,7 +54,8 @@ class SettingsSheet : Sheet("Settings") {
             into("PC", linkText(state)) { PcSheet() }
         rows.forEach { (title, detail, sheet) -> Choice(title, false, Modifier.fillMaxWidth(), detail) { sheets.open(sheet()) } }
         Heading("Layout")
-        if (!preferences.locked) HoldButton("Hold to bring back the first layout", Modifier.fillMaxWidth(), "refresh") { slate.store.change { it.copy(pages = defaultBoard(slate.abilities()).pages) } }
+        val phone = LocalConfiguration.current.smallestScreenWidthDp < 600
+        if (!preferences.locked) HoldButton("Hold to bring back the first layout", Modifier.fillMaxWidth(), "refresh") { slate.store.change { it.copy(pages = defaultBoard(slate.abilities(), phone = phone).pages) } }
         Text("Slate ${BuildConfig.VERSION_NAME}. Weather by Open-Meteo.", color = LocalPalette.current.muted, style = Type.small)
     }
 }

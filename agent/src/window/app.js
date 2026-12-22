@@ -5,15 +5,32 @@ export const store = { pc: null, desks: [], device: null, picture: {} };
 
 const SVG = "http://www.w3.org/2000/svg";
 
+const rightToLeft = ["ar", "fa"];
+let words = {};
+
+export const tr = (text) => (typeof text === "string" ? (words[text] ?? text) : text);
+
+async function speak() {
+  const locale = new Intl.Locale(navigator.language).maximize();
+  const code =
+    locale.language === "zh" && locale.script === "Hant" ? "zh-Hant" : locale.language === "pt" && locale.region === "BR" ? "pt-BR" : locale.language;
+  if (code === "en") return;
+  const response = await fetch(`/lang/${code}.json`);
+  if (!response.ok) return;
+  words = await response.json();
+  document.documentElement.lang = code;
+  document.documentElement.dir = rightToLeft.includes(code) ? "rtl" : "ltr";
+}
+
 export function h(tag, props, ...children) {
   const element = document.createElement(tag);
   for (const [key, value] of Object.entries(props ?? {})) {
     if (value === undefined || value === null || value === false) continue;
     if (key.startsWith("on")) element[key] = value;
     else if (key === "value" || key === "checked" || key === "disabled") element[key] = value;
-    else element.setAttribute(key, value === true ? "" : value);
+    else element.setAttribute(key, value === true ? "" : ["title", "aria-label", "placeholder"].includes(key) ? tr(value) : value);
   }
-  element.append(...children.flat(Infinity).filter((child) => child !== null && child !== undefined && child !== false));
+  element.append(...children.flat(Infinity).filter((child) => child !== null && child !== undefined && child !== false).map(tr));
   if (props && "value" in props) element.value = props.value;
   return element;
 }
@@ -59,7 +76,7 @@ let fading;
 
 export function toast(text, bad) {
   if (!text) return;
-  toastBox.textContent = text;
+  toastBox.textContent = tr(text);
   toastBox.className = bad ? "toast shown bad" : "toast shown";
   clearTimeout(fading);
   fading = setTimeout(() => toastBox.classList.remove("shown"), bad ? 6000 : 3000);
@@ -91,8 +108,8 @@ export function current() {
 
 const sections = [
   ["board", "Board", "M5 4h4a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM15 4h4a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM15 12h4a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1zM5 16h4a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-2a1 1 0 0 1 1-1z", board],
-  ["tablet", "Tablet settings", "M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4", tabletSettings],
-  ["tablets", "Tablets", "M5 3h14a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2", tablets],
+  ["tablet", "Device settings", "M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4", tabletSettings],
+  ["tablets", "Devices", "M5 3h14a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2", tablets],
   ["connections", "Connections", "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1", connections],
   ["actions", "Action results", "M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 20.5a2 2 0 0 0 4 0", actions],
   ["commands", "Commands", "M4 6h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zM7 10l3 2-3 2M12.5 15h4", commands],
@@ -116,7 +133,7 @@ function drawRail() {
     sections.map(([id, title, icon]) =>
       h("button", { "data-key": id, title, "aria-current": id === section()[0] ? "page" : null, onclick: () => (location.hash = id) }, glyph(icon), h("span", null, title)),
     ),
-    h("div", { class: "foot" }, h("span", { class: live.length ? "dot on" : "dot" }), h("span", null, live.length ? live.map((desk) => desk.name).join(", ") : "No tablet connected")),
+    h("div", { class: "foot" }, h("span", { class: live.length ? "dot on" : "dot" }), h("span", null, live.length ? live.map((desk) => desk.name).join(", ") : "No device connected")),
   );
 }
 
@@ -133,6 +150,7 @@ export function render() {
 
 window.onhashchange = render;
 
+await speak();
 const events = new EventSource("/events");
 const curtain = document.querySelector(".curtain");
 let lost;

@@ -4,6 +4,7 @@ import com.projectgraphite.slate.board.get
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,7 +18,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -120,7 +120,7 @@ private fun RowScope.Entry(event: Event, day: LocalDate, now: ZonedDateTime) {
             event.starts.toLocalDate() < day -> "Until ${clock.format(event.ends)}"
             else -> clock.format(event.starts)
         },
-        Modifier.width(72.dp).alignByBaseline(),
+        Modifier.widthIn(min = 72.dp).alignByBaseline(),
         Type.strong,
         if (running) palette.ink else palette.muted,
     )

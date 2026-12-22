@@ -1,12 +1,12 @@
 # Slate
 
-A tablet as a control panel for a Windows PC: what is playing, a volume mixer, a key deck, system readings, batteries, coding agents, your calendar, weather and clocks. Every page is yours to rearrange on the tablet itself.
+A phone or tablet as a control panel for a Windows PC: what is playing, a volume mixer, a key deck, system readings, batteries, coding agents, your calendar, weather and clocks. Every page is yours to rearrange on the device itself.
 
-Slate has two parts. A small tray program on the PC reads the PC and carries out actions. An Android app on the tablet shows them. They talk directly over your own network, with no account and no server in between.
+Slate has two parts. A small tray program on the PC reads the PC and carries out actions. An Android app on the phone or tablet shows them. They talk directly over your own network, with no account and no server in between.
 
 ## Set up
 
-You need Windows 10 or 11, an Android 8 or newer tablet on the same network, [Rust](https://rustup.rs) and the Android SDK.
+You need Windows 10 or 11, an Android 8 or newer phone or tablet on the same network, [Rust](https://rustup.rs) and the Android SDK.
 
 1. On the PC, build and start the tray program:
 
@@ -16,7 +16,7 @@ You need Windows 10 or 11, an Android 8 or newer tablet on the same network, [Ru
 
    Windows asks once whether Slate may use the network. Allow it on private networks.
 
-2. Build the tablet app and copy the APK to the tablet, or install it over USB:
+2. Build the Android app and copy the APK to the phone or tablet, or install it over USB:
 
    ```powershell
    cd android
@@ -24,13 +24,15 @@ You need Windows 10 or 11, an Android 8 or newer tablet on the same network, [Ru
    adb install app\build\outputs\apk\release\app-release.apk
    ```
 
-3. Open Slate on the tablet and choose your PC. Both screens show a six-digit code. If they match, choose OK on the PC.
+3. Open Slate on the phone or tablet and choose your PC. Both screens show a six-digit code. If they match, choose OK on the PC.
 
 To add another tablet later, choose **Pair a tablet** from the tray icon first. **Start with Windows** and **Forget** are in the same menu.
 
 ## The window on the PC
 
-Click the tray icon, or start Slate again from the Start menu, to open its window. It shows the tablet's screen live, and you can move, resize, add and set up widgets there, edit pages and keys, undo, and export or import the whole layout. It also pairs, renames and forgets tablets, shows what Slate is connected to and what the last actions did, edits your own commands, and sets the weather place and start with Windows.
+Click the tray icon, or start Slate again from the Start menu, to open its window. It shows the device's screen live, or draws any page at another screen size, and you can move, resize, add and set up widgets there, edit pages and keys, undo, and export or import the whole layout. It also pairs, renames and forgets tablets, shows what Slate is connected to and what the last actions did, edits your own commands, and sets the weather place and start with Windows.
+
+**Screen sizes.** The grid follows the window. On a screen too small or the wrong way round for a page, Slate arranges its widgets into fewer or more columns and scrolls when needed. The saved page stays as it is until you edit it at that size, and that arrangement is then kept beside it. A phone starts with its own first layout. The size picker in the window shows and edits these arrangements.
 
 The window is a Microsoft Edge app window on a page that Slate serves to this PC only, and only while the window is open. The tablet sends its board and pictures of its screen only during that time.
 

@@ -163,6 +163,9 @@ fieldset { border: 0; padding: 0; min-width: 0; }
 .screen { position: relative; width: 100%; aspect-ratio: var(--ratio); overflow: hidden; border-radius: 12px; background: var(--background); }
 .screen > img { position: absolute; inset: 0; width: 100%; height: 100%; }
 .grid { position: absolute; }
+.screen.other { overflow-y: auto; }
+.status button[aria-pressed="true"] { color: var(--ink); border: 1px solid var(--outline); }
+.stage > header select { width: auto; }
 .tile {
   position: absolute;
   display: flex;

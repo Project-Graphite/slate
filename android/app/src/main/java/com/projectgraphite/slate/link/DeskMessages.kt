@@ -4,6 +4,12 @@ import com.projectgraphite.slate.board.Board
 import com.projectgraphite.slate.board.COLUMNS
 import com.projectgraphite.slate.board.COMMON
 import com.projectgraphite.slate.board.Kind
+import com.projectgraphite.slate.board.screenSizes
+import com.projectgraphite.slate.board.rowHeight
+import com.projectgraphite.slate.board.columnsFor
+import com.projectgraphite.slate.board.arrange
+import com.projectgraphite.slate.board.ScreenSize
+import com.projectgraphite.slate.board.Page
 import com.projectgraphite.slate.board.Option
 import com.projectgraphite.slate.board.ROWS
 import com.projectgraphite.slate.board.Tile
@@ -31,7 +37,30 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import java.util.TimeZone
 
-data class DeskScreen(val width: Int, val height: Int, val left: Float, val top: Float, val gridWidth: Float, val gridHeight: Float)
+data class DeskScreen(val width: Int, val height: Int, val left: Float, val top: Float, val gridWidth: Float, val gridHeight: Float, val room: ScreenSize = ScreenSize("This device", width, height))
+
+private const val DOCK = 74
+private const val MARGIN = 14
+private const val GAP = 10
+
+private fun area(size: ScreenSize) = ScreenSize(size.name, size.width - 2 * MARGIN, size.height - DOCK - MARGIN)
+
+private fun arranged(page: Page, area: ScreenSize) = buildJsonObject {
+    val arrangement = page.arrange(page.columnsFor(area.width.toFloat(), area.height.toFloat()))
+    put("columns", arrangement.columns)
+    put("rows", arrangement.rows)
+    put("row", page.rowHeight(arrangement, area.height.toFloat(), GAP.toFloat()))
+    putJsonObject("tiles") {
+        arrangement.tiles.forEach { placed ->
+            putJsonObject(placed.tile.id) {
+                put("x", placed.x)
+                put("y", placed.y)
+                put("w", placed.w)
+                put("h", placed.h)
+            }
+        }
+    }
+}
 
 private val zones by lazy {
     TimeZone.getAvailableIDs()
@@ -85,6 +114,18 @@ fun deskDocument(board: Board, shown: String, undo: Boolean, screen: DeskScreen,
         put("width", screen.gridWidth)
         put("height", screen.gridHeight)
     }
+    val areas = listOf(screen.room) + screenSizes.map(::area)
+    putJsonArray("sizes") {
+        (listOf(ScreenSize("This device", screen.width, screen.height)) + screenSizes).forEachIndexed { index, size ->
+            addJsonObject {
+                put("name", size.name)
+                put("width", size.width)
+                put("height", size.height)
+                put("areaWidth", areas[index].width + GAP)
+                put("areaHeight", areas[index].height + GAP)
+            }
+        }
+    }
     put("shown", shown)
     put("undo", undo)
     putJsonArray("pages") {
@@ -96,6 +137,8 @@ fun deskDocument(board: Board, shown: String, undo: Boolean, screen: DeskScreen,
                 put("columns", page.columns)
                 put("rows", page.rows)
                 putJsonObject("look") { page.look.forEach { put(it.key, it.value) } }
+                put("own", page.fitted.isNotEmpty())
+                put("fits", JsonArray(areas.map { arranged(page, it) }))
                 putJsonArray("tiles") {
                     page.tiles.forEach { tile ->
                         addJsonObject {

@@ -49,7 +49,7 @@ private fun Tile.changed(key: String, value: kotlinx.serialization.json.JsonElem
     }
 }
 
-fun Board.apply(op: JsonObject, has: Set<String>? = null): Board = if (preferences.locked && op.text("op") != "setting") throw Refused(LOCKED) else when (op.text("op")) {
+fun Board.apply(op: JsonObject, has: Set<String>? = null, phone: Boolean = false): Board = if (preferences.locked && op.text("op") != "setting") throw Refused(LOCKED) else when (op.text("op")) {
     "setting" -> {
         val value = op.text("value")
         val setting = deskSettings.firstOrNull { it.key == op.text("key") && it.accepts(value) }
@@ -62,29 +62,33 @@ fun Board.apply(op: JsonObject, has: Set<String>? = null): Board = if (preferenc
     "add" -> {
         val page = page(op.text("page"))
         val kind = Kind.entries.firstOrNull { it.name == op.text("kind") } ?: throw Refused("This tablet has no such widget")
-        page.roomFor(kind)?.let { update(page.with(it)) } ?: insert(Page(name = kind.title, tiles = listOf(Tile(kind = kind, x = 0, y = 0))), page.id)
+        page.roomFor(kind)?.let { update(page.with(it)) } ?: blank(kind.title, page.id).let { insert(it.copy(tiles = listOfNotNull(it.roomFor(kind))), page.id) }
     }
 
     "move" -> {
-        val page = page(op.text("page"))
+        val home = page(op.text("page"))
+        val page = home.fitted((op["columns"] as? JsonPrimitive)?.intOrNull?.coerceIn(2, 20) ?: home.columns)
         val tile = page.tiles.firstOrNull { it.id == op.text("tile") } ?: throw Refused(GONE)
-        update(page.move(tile, op.number("x"), op.number("y")) ?: throw Refused(NO_FIT))
+        update(home.keep(page.move(tile, op.number("x"), op.number("y")) ?: throw Refused(NO_FIT)))
     }
 
     "resize" -> {
-        val page = page(op.text("page"))
+        val home = page(op.text("page"))
+        val page = home.fitted((op["columns"] as? JsonPrimitive)?.intOrNull?.coerceIn(2, 20) ?: home.columns)
         val tile = page.tiles.firstOrNull { it.id == op.text("tile") } ?: throw Refused(GONE)
         val sized = tile.copy(w = op.number("w"), h = op.number("h"))
         if (!page.accepts(sized)) throw Refused(NO_FIT)
-        update(page.with(sized))
+        update(home.keep(page.with(sized)))
     }
+
+    "page.arrange" -> update(page(op.text("page")).copy(fitted = emptyMap()))
 
     "delete" -> {
         val page = page(op.text("page"))
         update(page.copy(tiles = page.tiles.filter { it.id != op.text("tile") }))
     }
 
-    "page.add" -> insert(Page(name = op.text("name")), page(op.text("after")).id)
+    "page.add" -> page(op.text("after")).id.let { insert(blank(op.text("name"), it), it) }
 
     "page.rename" -> update(page(op.text("page")).copy(name = op.text("name").trim().ifEmpty { throw Refused("Give the page a name") }))
 
@@ -94,10 +98,10 @@ fun Board.apply(op: JsonObject, has: Set<String>? = null): Board = if (preferenc
 
     "page.duplicate" -> {
         val page = page(op.text("page"))
-        insert(page.copy(id = newId(), name = "${page.name} copy", tiles = page.tiles.map { it.copy(id = newId()) }), page.id)
+        insert(page.duplicate("${page.name} copy"), page.id)
     }
 
-    "reset" -> copy(pages = defaultBoard(has).pages)
+    "reset" -> copy(pages = defaultBoard(has, phone = phone).pages)
 
     "page.template" -> {
         val template = templates.firstOrNull { it.id == op.text("template") } ?: throw Refused("This tablet has no such page")
@@ -112,7 +116,7 @@ fun Board.apply(op: JsonObject, has: Set<String>? = null): Board = if (preferenc
         update(page.copy(look = if (value.isEmpty()) page.look - key else page.look + (key to value)))
     }
 
-    "page.grid" -> update(page(op.text("page")).sized(op.number("columns").coerceIn(COLUMNS, 20), op.number("rows").coerceIn(ROWS, 12)) ?: throw Refused(NO_FIT))
+    "page.grid" -> update(page(op.text("page")).sized(op.number("columns").coerceIn(4, 20), op.number("rows").coerceIn(ROWS, 12)) ?: throw Refused(NO_FIT))
 
     "page.home" -> copy(preferences = preferences.copy(homePage = page(op.text("page")).id))
 
