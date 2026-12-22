@@ -9,11 +9,7 @@ const BASE: [&str; 4] = [
     "rpc.voice.write",
     "rpc.notifications.read",
 ];
-const EXTRA: [&str; 3] = [
-    "rpc.screenshare.read",
-    "rpc.screenshare.write",
-    "messages.read",
-];
+const EXTRA: [&str; 2] = ["rpc.screenshare.read", "rpc.screenshare.write"];
 const CONSENT: Duration = Duration::from_secs(120);
 const RENEW: u64 = 24 * 60 * 60;
 
