@@ -1,116 +1,639 @@
+mod antigravity;
+mod claude;
+mod codex;
+mod codexbar;
+mod engine;
+mod remote;
+mod services;
+
 use crate::actions::CREATE_NO_WINDOW;
+use crate::config::Config;
 use crate::local::BEACON;
+use crate::registry::Registry;
 use crate::server::now_ms;
+use crate::services::Account;
 use crate::wait::until;
+use engine::{HEALTHY, Outcome, Sources, span};
 use serde_json::{Value, json};
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::mpsc::{Receiver, channel};
+use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, SystemTime};
+use ureq::Agent;
 use windows::Win32::Security::Credentials::{CRED_TYPE_GENERIC, CredFree, CredReadW};
 use windows::core::w;
 
 const TAIL: u64 = 512 * 1024;
 const WEEK_MINUTES: u64 = 10_080;
-const ANTIGRAVITY_FRESH: Duration = Duration::from_secs(900);
-const ANTIGRAVITY_AFTER_FAILURE: Duration = Duration::from_secs(1_800);
+const ANTIGRAVITY_OPEN: u64 = 60_000;
+const ANTIGRAVITY_FRESH: u64 = 900_000;
+const ANTIGRAVITY_AFTER_FAILURE: u64 = 1_800_000;
 const ANTIGRAVITY_PATIENCE: Duration = Duration::from_secs(20);
 const REFRESH_PATIENCE: Duration = Duration::from_secs(13);
+const BEACON_TRUSTED: u64 = 600_000;
+const LIVE_STALE: u64 = 360_000;
+const EXTERNAL_FRESH: u64 = 600_000;
 
-#[derive(Default)]
-struct Reading {
-    plan: Value,
-    next: Option<Instant>,
+pub fn register(registry: &mut Registry) {
+    registry.service(&services::ACCOUNTS);
+    registry.service(&services::OPTIONS);
 }
 
 #[derive(Default)]
+struct Timed {
+    next: u64,
+    value: Value,
+}
+
 pub struct Quotas {
-    antigravity: Mutex<Reading>,
+    config: Arc<Config>,
+    agent: Agent,
+    sources: Sources,
+    antigravity: Mutex<Timed>,
+    codexbar: Mutex<Timed>,
+    spend: Mutex<Timed>,
+    plans: Mutex<HashMap<String, (u64, Option<String>)>>,
 }
 
 impl Quotas {
-    pub fn read(&self) -> Option<Value> {
-        let home = PathBuf::from(std::env::var_os("USERPROFILE")?);
-        let beacon = BEACON
-            .ask(&json!({"op": "snapshot"}))
-            .map(|mut reply| reply["snapshot"]["account_usage"].take())
-            .unwrap_or_default();
-        Some(json!(
-            [
-                newer(claude(&home), beacon_limits(&beacon)),
-                codex(&home),
-                self.antigravity(&home)
-            ]
-            .into_iter()
-            .filter(|plan| !plan.is_null())
-            .collect::<Vec<_>>()
-        ))
+    pub fn new(config: Arc<Config>) -> Self {
+        Self {
+            config,
+            agent: engine::agent(),
+            sources: Sources::default(),
+            antigravity: Mutex::default(),
+            codexbar: Mutex::default(),
+            spend: Mutex::default(),
+            plans: Mutex::default(),
+        }
     }
 
-    fn antigravity(&self, home: &Path) -> Value {
-        let mut reading = self.antigravity.lock().unwrap();
-        if reading.next.is_none_or(|next| Instant::now() >= next) {
-            let read = antigravity(home);
-            reading.next = Some(
-                Instant::now()
-                    + if read.is_ok() {
-                        ANTIGRAVITY_FRESH
-                    } else {
-                        ANTIGRAVITY_AFTER_FAILURE
-                    },
-            );
-            match read {
-                Ok(plan) => reading.plan = plan,
-                Err(error) => crate::log::write(&format!("Antigravity limits: {error}")),
+    pub fn read(&self) -> Option<Value> {
+        let home = PathBuf::from(std::env::var_os("USERPROFILE")?);
+        let now = now_ms();
+        let options = self.config.account("limit-sources");
+        let switched = |key: &str| options.as_ref().is_some_and(|options| options.on(key));
+        let accounts = self.config.accounts("limits");
+        let program = codexbar::program();
+        let (mut cards, external, spend) = std::thread::scope(|scope| {
+            let claude = scope.spawn(|| self.claude(&home, switched("wsl"), now));
+            let codex = scope.spawn(|| self.codex(&home, switched("codex"), now));
+            let antigravity = scope.spawn(|| self.antigravity(&home, now));
+            let grok = scope.spawn(|| self.grok(&home, now));
+            let vibe = scope.spawn(|| self.vibe(&home, now));
+            let added = accounts
+                .iter()
+                .map(|account| scope.spawn(move || self.added(account, now)))
+                .collect::<Vec<_>>();
+            let external = scope.spawn(|| self.codexbar(program.as_deref(), now));
+            let spend =
+                scope.spawn(|| self.spend(program.as_deref().filter(|_| switched("spend")), now));
+            let mut cards = [claude, codex, antigravity, grok, vibe]
+                .into_iter()
+                .chain(added)
+                .map(|job| job.join().unwrap_or_default())
+                .collect::<Vec<_>>();
+            cards.push(command_code());
+            (
+                cards,
+                external.join().unwrap_or_default(),
+                spend.join().unwrap_or_default(),
+            )
+        });
+        cards.retain(|card| !card.is_null());
+        let mut cards = preferred(cards, external, now);
+        if !spend.is_null() {
+            cards.push(spend);
+        }
+        Some(cards.into())
+    }
+
+    fn ask(
+        &self,
+        key: &str,
+        who: (&str, &str),
+        healthy: u64,
+        sign_in: impl FnOnce() -> Result<Option<String>, String>,
+        fetch: impl FnOnce(&str) -> Outcome,
+    ) -> Value {
+        let source = self.sources.get(key);
+        let mut state = source.lock().unwrap();
+        state.ask(now_ms(), who, healthy, sign_in, fetch);
+        state.card.clone().unwrap_or_default()
+    }
+
+    fn claude(&self, home: &Path, wsl: bool, now: u64) -> Value {
+        let beacon = BEACON
+            .ask(&json!({"op": "snapshot"}))
+            .ok()
+            .and_then(|reply| beacon_limits(&reply["snapshot"]["account_usage"]));
+        let trusted = beacon
+            .as_ref()
+            .is_some_and(|beacon| claude::cached_at(beacon) + BEACON_TRUSTED > now);
+        let local = newer(claude(home), beacon);
+        let fresh = trusted || claude::cached_at(&local) + HEALTHY > now;
+        let folder = claude::folder(home);
+        let direct = self.claude_account(
+            "claude",
+            "Claude",
+            || {
+                if wsl && !folder.join(".credentials.json").is_file() {
+                    claude::in_wsl().unwrap_or(folder)
+                } else {
+                    folder
+                }
+            },
+            fresh,
+            now,
+        );
+        let plan = direct["plan"].clone();
+        let mut card = newer(direct, Some(local).filter(|local| !local.is_null()));
+        if card.is_object() {
+            card["id"] = "claude".into();
+            if card["plan"].is_null() {
+                card["plan"] = plan;
             }
         }
-        reading.plan.clone()
+        card
+    }
+
+    fn claude_account(
+        &self,
+        id: &str,
+        name: &str,
+        folder: impl FnOnce() -> PathBuf,
+        fresh: bool,
+        now: u64,
+    ) -> Value {
+        let source = self.sources.get(id);
+        let mut state = source.lock().unwrap();
+        let kept = self
+            .config
+            .folder()
+            .join(format!("limits-{}.json", id.replace('@', "-")));
+        if state.next == 0
+            && state.card.is_none()
+            && let Some(saved) = fs::read(&kept)
+                .ok()
+                .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+        {
+            state.next = saved["next"]
+                .as_u64()
+                .unwrap_or_default()
+                .min(now + 3_605_000);
+            state.card = Some(saved["card"].clone()).filter(|card| !card.is_null());
+        }
+        if !fresh && now >= state.next {
+            let mut plan = String::new();
+            state.ask(
+                now,
+                (id, name),
+                HEALTHY,
+                || {
+                    Ok(claude::sign_in(&folder(), now)?.map(|sign_in| {
+                        plan = sign_in.plan;
+                        sign_in.token
+                    }))
+                },
+                |token| {
+                    let card = json!({"id": id, "name": name});
+                    claude::read(&self.agent, claude::URL, token, card, now)
+                },
+            );
+            if let Some(card) = &mut state.card
+                && !plan.is_empty()
+            {
+                card["plan"] = plan.into();
+            }
+            let saved = json!({"next": state.next, "card": state.card}).to_string();
+            if let Err(error) = crate::config::write(&kept, saved.as_bytes()) {
+                crate::log::write(&format!("The Claude limits were not kept: {error}"));
+            }
+        }
+        state.card.clone().unwrap_or_default()
+    }
+
+    fn codex(&self, home: &Path, live: bool, now: u64) -> Value {
+        let local = codex(home);
+        if !live {
+            return local;
+        }
+        let mut card = self.ask(
+            "codex-live",
+            ("codex", "Codex"),
+            HEALTHY,
+            || Ok(Some(String::new())),
+            |_| match codex::command() {
+                Some(command) => codex::read(command, now),
+                None => Outcome::Failed("The Codex program is not on this PC".to_owned()),
+            },
+        );
+        if card["at"].as_u64().is_some_and(|at| at + LIVE_STALE > now) {
+            card["details"] = local["details"].clone();
+            card
+        } else if local.is_null() {
+            card
+        } else {
+            let mut local = local;
+            local["error"] = card["error"].take();
+            local
+        }
+    }
+
+    fn antigravity(&self, home: &Path, now: u64) -> Value {
+        let mut reading = self.antigravity.lock().unwrap();
+        if now >= reading.next {
+            let (value, wait) = match antigravity::read(&antigravity::running(), now) {
+                Some(plan) => (Some(plan), ANTIGRAVITY_OPEN),
+                None => match antigravity(home) {
+                    Ok(plan) if plan.is_null() => (Some(plan), ANTIGRAVITY_OPEN),
+                    Ok(plan) => (Some(plan), ANTIGRAVITY_FRESH),
+                    Err(error) => {
+                        crate::log::write(&format!("Antigravity limits: {error}"));
+                        (None, ANTIGRAVITY_AFTER_FAILURE)
+                    }
+                },
+            };
+            reading.next = now + wait;
+            if let Some(mut value) = value {
+                if value.is_object() {
+                    value["id"] = "antigravity".into();
+                }
+                reading.value = value;
+            }
+        }
+        reading.value.clone()
+    }
+
+    fn plan(&self, key: String, now: u64, read: impl FnOnce() -> Option<String>) -> Option<String> {
+        let mut plans = self.plans.lock().unwrap();
+        let known = plans.entry(key).or_default();
+        if now >= known.0 {
+            let found = read();
+            known.0 = now
+                + if found.is_some() {
+                    6 * 3_600_000
+                } else {
+                    1_800_000
+                };
+            known.1 = found.or(known.1.take());
+        }
+        known.1.clone()
+    }
+
+    fn grok(&self, home: &Path, now: u64) -> Value {
+        let file = std::env::var_os("GROK_HOME")
+            .map_or_else(|| home.join(".grok"), PathBuf::from)
+            .join("auth.json");
+        if !file.is_file() {
+            return Value::Null;
+        }
+        let fallback = Cell::new("Grok");
+        self.ask(
+            "grok",
+            ("grok", "Grok"),
+            HEALTHY,
+            || {
+                let auth = json_file(&file).ok_or("The Grok sign-in file cannot be read")?;
+                Ok(remote::grok_sign_in(&auth, now)?.map(|(token, plan)| {
+                    fallback.set(plan);
+                    token
+                }))
+            },
+            |token| {
+                let plan = self.plan(format!("grok {token}"), now, || {
+                    remote::grok_plan(&self.agent, remote::GROK, token)
+                });
+                let plan = plan.as_deref().unwrap_or(fallback.get());
+                remote::grok(&self.agent, remote::GROK, token, plan, now)
+            },
+        )
+    }
+
+    fn vibe(&self, home: &Path, now: u64) -> Value {
+        let folder =
+            std::env::var_os("VIBE_HOME").map_or_else(|| home.join(".vibe"), PathBuf::from);
+        if !folder.is_dir() {
+            return Value::Null;
+        }
+        self.ask(
+            "vibe",
+            ("vibe", "Mistral Vibe"),
+            HEALTHY,
+            || Ok(vibe_key(&folder)),
+            |key| remote::vibe(&self.agent, remote::MISTRAL, key, now),
+        )
+    }
+
+    fn added(&self, account: &Account, now: u64) -> Value {
+        let provider = account.text("provider");
+        let label = account.text("name");
+        let (kind, name) = match provider {
+            "claude" => ("claude", "Claude"),
+            "ollama" => ("ollama", "Ollama"),
+            "zai" => ("zai", "Z.ai"),
+            "cline" => ("cline", "Cline"),
+            _ => ("minimax", "MiniMax"),
+        };
+        let name = if label.is_empty() {
+            name.to_owned()
+        } else {
+            format!("{name}, {label}")
+        };
+        let id = format!("{kind}@{}", account.id);
+        let mut card = match provider {
+            "claude" => {
+                let folder = PathBuf::from(account.text("folder"));
+                self.claude_account(&id, &name, || folder, false, now)
+            }
+            "cline" => {
+                let signed = RefCell::new(None);
+                self.ask(
+                    &id,
+                    (&id, &name),
+                    300_000,
+                    || {
+                        Ok(cline_file(now)?.map(|sign_in| {
+                            let token = sign_in.token.clone();
+                            signed.replace(Some(sign_in));
+                            token
+                        }))
+                    },
+                    |token| {
+                        let plan = self.plan(format!("cline {token}"), now, || {
+                            remote::cline_plan(&self.agent, remote::CLINE, token)
+                        });
+                        match &*signed.borrow() {
+                            Some(sign_in) => remote::cline(
+                                &self.agent,
+                                remote::CLINE,
+                                sign_in,
+                                plan.as_deref(),
+                                now,
+                            ),
+                            None => Outcome::Failed("Sign in to Cline on this PC".to_owned()),
+                        }
+                    },
+                )
+            }
+            _ => self.ask(
+                &id,
+                (&id, &name),
+                HEALTHY,
+                || {
+                    key(account)
+                        .map(Some)
+                        .ok_or_else(|| "Add the API key in Slate on the PC".to_owned())
+                },
+                |key| match provider {
+                    "ollama" => remote::ollama(&self.agent, remote::OLLAMA, key, now),
+                    "zai" => remote::zai(&self.agent, remote::ZAI, key, now),
+                    "minimax" => remote::minimax(&self.agent, &remote::MINIMAX, key, now),
+                    _ => remote::minimax(&self.agent, &remote::MINIMAX_CHINA, key, now),
+                },
+            ),
+        };
+        if card.is_object() {
+            card["id"] = id.into();
+            card["name"] = name.into();
+        }
+        card
+    }
+
+    fn codexbar(&self, program: Option<&Path>, now: u64) -> Vec<Value> {
+        let mut reading = self.codexbar.lock().unwrap();
+        let Some(program) = program else {
+            return Vec::new();
+        };
+        if now >= reading.next {
+            match codexbar::read(program, now) {
+                Some(latest) => {
+                    let previous = reading.value.take();
+                    reading.value = held(previous, latest, now).into();
+                    reading.next = now + HEALTHY;
+                }
+                None => reading.next = now + 60_000,
+            }
+        }
+        reading.value.as_array().cloned().unwrap_or_default()
+    }
+
+    fn spend(&self, program: Option<&Path>, now: u64) -> Value {
+        let mut reading = self.spend.lock().unwrap();
+        let Some(program) = program else {
+            return Value::Null;
+        };
+        if now >= reading.next {
+            match codexbar::spend(program, now) {
+                Some(card) => {
+                    reading.value = card;
+                    reading.next = now + 1_200_000;
+                }
+                None => reading.next = now + 300_000,
+            }
+        }
+        reading.value.clone()
     }
 
     pub fn act(self: &Arc<Self>, message: &Value) -> Result<Value, String> {
         if message["act"] != "quotas.refresh" {
             return Err("unknown limits action".to_owned());
         }
-        let claude = aside(|| BEACON.ask(&json!({"op": "refresh_usage"})).map(drop));
         let quotas = self.clone();
-        let antigravity = aside(move || {
-            let home = PathBuf::from(std::env::var_os("USERPROFILE").unwrap_or_default());
-            let mut reading = quotas.antigravity.lock().unwrap();
-            reading.plan = antigravity(&home)?;
-            reading.next = Some(Instant::now() + ANTIGRAVITY_FRESH);
-            Ok(())
+        let (done, result) = channel();
+        std::thread::spawn(move || {
+            let beacon = if BEACON.running() {
+                BEACON.ask(&json!({"op": "refresh_usage"})).map(drop)
+            } else {
+                Ok(())
+            };
+            quotas.antigravity.lock().unwrap().next = 0;
+            quotas.codexbar.lock().unwrap().next = 0;
+            quotas.spend.lock().unwrap().next = 0;
+            let failed = quotas
+                .read()
+                .iter()
+                .flat_map(|cards| cards.as_array().into_iter().flatten())
+                .filter_map(|card| {
+                    Some(format!(
+                        "{}: {}",
+                        card["name"].as_str()?,
+                        card["error"].as_str()?
+                    ))
+                })
+                .chain(beacon.err())
+                .collect::<Vec<_>>();
+            let _ = done.send(failed);
         });
-        let end = Instant::now() + REFRESH_PATIENCE;
-        let failed = [("Claude", claude), ("Antigravity", antigravity)]
-            .into_iter()
-            .filter_map(|(name, done)| {
-                match done.recv_timeout(end.saturating_duration_since(Instant::now())) {
-                    Ok(Ok(())) => None,
-                    Ok(Err(error)) => Some(format!("{name}: {error}")),
-                    Err(_) => Some(format!("{name} is still being read")),
-                }
-            })
-            .collect::<Vec<_>>();
-        if failed.is_empty() {
-            Ok("Limits are up to date".into())
-        } else {
-            Err(failed.join(". "))
+        match result.recv_timeout(REFRESH_PATIENCE) {
+            Ok(failed) if failed.is_empty() => Ok("Limits are up to date".into()),
+            Ok(failed) => Err(failed.join(". ")),
+            Err(_) => Err("The limits are still being read".to_owned()),
         }
     }
 }
 
-fn aside(
-    work: impl FnOnce() -> Result<(), String> + Send + 'static,
-) -> Receiver<Result<(), String>> {
-    let (done, result) = channel();
-    std::thread::spawn(move || {
-        let _ = done.send(work());
-    });
-    result
+fn json_file(path: &Path) -> Option<Value> {
+    serde_json::from_slice(&fs::read(path).ok()?).ok()
+}
+
+fn key(account: &Account) -> Option<String> {
+    account.secret("key").or_else(|| {
+        let variable = match account.text("provider") {
+            "ollama" => "OLLAMA_API_KEY",
+            "zai" => "ZAI_API_KEY",
+            "minimax" => "MINIMAX_API_KEY",
+            "minimax-china" => "MINIMAX_CN_API_KEY",
+            _ => return None,
+        };
+        std::env::var(variable)
+            .ok()
+            .filter(|key| !key.trim().is_empty())
+    })
+}
+
+fn vibe_key(folder: &Path) -> Option<String> {
+    std::env::var("MISTRAL_API_KEY")
+        .ok()
+        .or_else(|| {
+            fs::read_to_string(folder.join(".env"))
+                .ok()?
+                .lines()
+                .find_map(|line| line.trim().strip_prefix("MISTRAL_API_KEY="))
+                .map(|key| key.trim().trim_matches(['"', '\'']).to_owned())
+        })
+        .or_else(|| {
+            crate::credentials::read_named("ai.mistral.vibe").map(|key| key.replace('\0', ""))
+        })
+        .map(|key| key.trim().to_owned())
+        .filter(|key| !key.is_empty())
+}
+
+fn cline_file(now: u64) -> Result<Option<remote::Cline>, String> {
+    let data = std::env::var_os("CLINE_DATA_DIR")
+        .map(PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("CLINE_DIR")
+                .map(PathBuf::from)
+                .or_else(|| Some(PathBuf::from(std::env::var_os("USERPROFILE")?).join(".cline")))
+                .map(|home| home.join("data"))
+        });
+    let file = data.and_then(|data| json_file(&data.join(r"settings\providers.json")));
+    remote::cline_sign_in(&file.unwrap_or_default(), now)
+}
+
+fn command_code() -> Value {
+    let Some(file) = std::env::var_os("APPDATA")
+        .map(|data| PathBuf::from(data).join(r"Command Code\app-state.json"))
+    else {
+        return Value::Null;
+    };
+    let written = fs::metadata(&file)
+        .and_then(|found| found.modified())
+        .ok()
+        .and_then(|time| time.duration_since(SystemTime::UNIX_EPOCH).ok())
+        .map_or(0, |age| age.as_millis() as u64);
+    json_file(&file)
+        .and_then(|state| remote::command_code(&state, written))
+        .unwrap_or_default()
+}
+
+fn held(previous: Value, latest: Vec<Value>, now: u64) -> Vec<Value> {
+    let measured = |card: &Value| {
+        card["error"].is_null()
+            && card["windows"]
+                .as_array()
+                .is_some_and(|all| !all.is_empty())
+    };
+    latest
+        .into_iter()
+        .map(|card| {
+            let old = previous
+                .as_array()
+                .into_iter()
+                .flatten()
+                .find(|old| old["id"] == card["id"]);
+            match old {
+                Some(old)
+                    if !measured(&card)
+                        && measured(old)
+                        && claude::cached_at(old) + codexbar::HELD > now =>
+                {
+                    old.clone()
+                }
+                _ => card,
+            }
+        })
+        .collect()
+}
+
+fn preferred(local: Vec<Value>, external: Vec<Value>, now: u64) -> Vec<Value> {
+    let measured = |card: &Value| {
+        card["error"].is_null()
+            && card["windows"]
+                .as_array()
+                .is_some_and(|all| !all.is_empty())
+    };
+    let gemini = |card: &Value| {
+        card["windows"].as_array().is_some_and(|windows| {
+            windows.iter().any(|window| {
+                window["name"]
+                    .as_str()
+                    .is_some_and(|name| name.contains("Gemini"))
+            })
+        })
+    };
+    let mut cards = local;
+    for other in external {
+        match cards.iter_mut().find(|card| card["id"] == other["id"]) {
+            Some(card) => {
+                let fresh = measured(&other) && claude::cached_at(&other) + EXTERNAL_FRESH > now;
+                if (fresh && !(gemini(card) && !gemini(&other)))
+                    || !measured(card) && measured(&other)
+                {
+                    let details = card["details"].take();
+                    *card = other;
+                    card["details"] = details;
+                }
+            }
+            None => cards.push(other),
+        }
+    }
+    cards
+}
+
+fn said(reached: bool, credits: Option<String>) -> Option<String> {
+    let said = reached
+        .then(|| "Limit reached".to_owned())
+        .into_iter()
+        .chain(credits)
+        .collect::<Vec<_>>();
+    (!said.is_empty()).then(|| said.join(". "))
+}
+
+fn credits(unlimited: &Value, has: &Value, balance: &Value) -> Option<String> {
+    if unlimited == &Value::Bool(true) {
+        Some("Credits: unlimited".to_owned())
+    } else if has == &Value::Bool(false) {
+        Some("Credits not enabled".to_owned())
+    } else {
+        let balance = balance.as_str()?.parse::<f64>().ok()?;
+        Some(format!("Credits: {}", (balance * 100.).round() / 100.))
+    }
+}
+
+fn counted(tokens: f64) -> String {
+    match tokens {
+        tokens if tokens >= 1e6 => format!("{:.1}M", tokens / 1e6),
+        tokens if tokens >= 1e3 => format!("{:.1}k", tokens / 1e3),
+        tokens => format!("{tokens:.0}"),
+    }
 }
 
 fn newer(cached: Value, beacon: Option<Value>) -> Value {
@@ -249,9 +772,7 @@ fn antigravity_limits(reply: &Value, now: u64) -> Option<Value> {
 }
 
 fn claude(home: &Path) -> Value {
-    fs::read(home.join(".claude.json"))
-        .ok()
-        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+    json_file(&home.join(".claude.json"))
         .and_then(|config| claude_limits(&config["cachedUsageUtilization"]))
         .unwrap_or_default()
 }
@@ -306,19 +827,77 @@ fn codex_limits(text: &str) -> Option<Value> {
                     let window = &limits[key];
                     Some(json!({
                         "minutes": window["window_minutes"],
-                        "name": match window["window_minutes"].as_u64()? {
-                            WEEK_MINUTES => "Week".to_owned(),
-                            minutes if minutes % 1_440 == 0 => format!("{} days", minutes / 1_440),
-                            minutes => format!("{} hours", minutes / 60),
-                        },
+                        "name": span(window["window_minutes"].as_u64()?),
                         "used": window["used_percent"].as_f64()?,
                         "resets": window["resets_at"].as_u64().map(|seconds| seconds * 1_000),
                     }))
                 })
                 .collect::<Vec<_>>();
-            (!windows.is_empty())
-                .then(|| json!({"name": "Codex", "at": line["timestamp"], "windows": windows}))
+            let balance = &limits["credits"];
+            let extra = said(
+                windows.iter().any(|window| window["used"].as_f64() >= Some(100.))
+                    || limits["rate_limit_reached_type"].is_string()
+                    || limits["spend_control_reached"] == true,
+                credits(&balance["unlimited"], &balance["has_credits"], &balance["balance"]),
+            );
+            let plan = limits["plan_type"].as_str().map(capital);
+            (!windows.is_empty()).then(|| {
+                json!({"id": "codex", "name": "Codex", "plan": plan, "at": line["timestamp"].as_str().and_then(engine::iso_ms), "windows": windows, "extra": extra, "details": codex_session(text)})
+            })
         })
+}
+
+fn codex_session(text: &str) -> Vec<String> {
+    let mut model = None;
+    let mut used = None;
+    for line in text.lines().rev() {
+        if model.is_some() && used.is_some() {
+            break;
+        }
+        if !line.contains(r#""token_count""#) && !line.contains(r#""turn_context""#) {
+            continue;
+        }
+        let Ok(mut line) = serde_json::from_str::<Value>(line) else {
+            continue;
+        };
+        if model.is_none() && line["type"] == "turn_context" {
+            let payload = &line["payload"];
+            model = payload["model"]
+                .as_str()
+                .map(|model| match payload["effort"].as_str() {
+                    Some(effort) => format!("{model}, {effort}"),
+                    None => model.to_owned(),
+                });
+        }
+        if used.is_none()
+            && line["payload"]["type"] == "token_count"
+            && line["payload"]["info"].is_object()
+        {
+            used = Some(line["payload"]["info"].take());
+        }
+    }
+    let used = used.unwrap_or_default();
+    let count = |of: &str, key: &str| used[of][key].as_f64().map(counted);
+    let total = |key: &str| count("total_token_usage", key);
+    [
+        model.map(|model| format!("Latest session: {model}")),
+        total("total_tokens").map(|tokens| format!("Session tokens: {tokens}")),
+        total("input_tokens")
+            .zip(total("output_tokens"))
+            .map(|(input, output)| {
+                format!(
+                    "In {input}, out {output}, cached {}, reasoning {}",
+                    total("cached_input_tokens").unwrap_or_else(|| "0".to_owned()),
+                    total("reasoning_output_tokens").unwrap_or_else(|| "0".to_owned())
+                )
+            }),
+        count("last_token_usage", "input_tokens")
+            .zip(used["model_context_window"].as_f64().map(counted))
+            .map(|(last, window)| format!("Last input {last} of {window} context")),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 fn newest(folder: &Path, depth: usize) -> Vec<(SystemTime, PathBuf)> {
@@ -412,6 +991,44 @@ mod tests {
     #[test]
     #[ignore = "reads this PC's plan limits"]
     fn show_the_limits() {
-        println!("{:#}", Quotas::default().read().unwrap());
+        let folder = std::env::temp_dir().join(format!("slate-limits-{}", std::process::id()));
+        let config = Arc::new(Config::at(folder).unwrap());
+        println!("{:#}", Quotas::new(config).read().unwrap());
+    }
+
+    #[test]
+    fn codex_tells_its_credits_and_session() {
+        let text = [
+            r#"{"type":"turn_context","payload":{"model":"m-1","effort":"high"}}"#,
+            r#"{"timestamp":"2027-01-15T08:00:00Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":1500,"input_tokens":1000,"output_tokens":500},"last_token_usage":{"input_tokens":200},"model_context_window":2000000},"rate_limits":{"plan_type":"plus","primary":{"used_percent":100,"window_minutes":10080},"credits":{"has_credits":true,"balance":"4"}}}}"#,
+        ]
+        .join("\n");
+        let card = codex_limits(&text).unwrap();
+        assert_eq!(card["at"], 1_800_000_000_000_u64);
+        assert_eq!(card["plan"], "Plus");
+        assert_eq!(card["extra"], "Limit reached. Credits: 4");
+        assert_eq!(card["details"][0], "Latest session: m-1, high");
+        assert_eq!(card["details"][3], "Last input 200 of 2.0M context");
+    }
+
+    #[test]
+    fn codexbar_wins_only_while_its_reading_is_fresh_and_good_ones_are_held() {
+        let good = |id: &str, at: u64| json!({"id": id, "at": at, "windows": [{"name": "Week"}]});
+        let now = 10_000_000;
+        let merged = preferred(
+            vec![good("codex", 1)],
+            vec![good("codex", now), good("cursor", now)],
+            now,
+        );
+        assert_eq!(merged[0]["at"], now);
+        assert_eq!(merged[1]["id"], "cursor");
+        let stale = preferred(vec![good("codex", 1)], vec![good("codex", 2)], now);
+        assert_eq!(stale[0]["at"], 1);
+        let kept = held(
+            json!([good("cursor", now - 1)]),
+            vec![json!({"id": "cursor", "windows": [], "error": "no"})],
+            now,
+        );
+        assert_eq!(kept[0]["windows"][0]["name"], "Week");
     }
 }

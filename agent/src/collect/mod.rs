@@ -59,6 +59,7 @@ pub fn register(registry: &mut Registry) {
     web::register(registry);
     people::register(registry);
     assistants::register(registry);
+    quotas::register(registry);
     routines::register(registry);
     bridge::register(registry);
 }
