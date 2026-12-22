@@ -183,6 +183,141 @@ pub fn front(program_path: &str) -> Result<String, String> {
     front_of(&open)
 }
 
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
+pub struct Spot {
+    pub path: String,
+    pub title: String,
+    pub screen: usize,
+    pub part: [f64; 4],
+    pub minimised: bool,
+    pub maximised: bool,
+}
+
+fn part(window: RECT, work: RECT) -> [f64; 4] {
+    let wide = f64::from((work.right - work.left).max(1));
+    let high = f64::from((work.bottom - work.top).max(1));
+    [
+        f64::from(window.left - work.left) / wide,
+        f64::from(window.top - work.top) / high,
+        f64::from(window.right - window.left) / wide,
+        f64::from(window.bottom - window.top) / high,
+    ]
+}
+
+fn spread(part: [f64; 4], work: RECT) -> RECT {
+    let wide = f64::from(work.right - work.left);
+    let high = f64::from(work.bottom - work.top);
+    let width = (part[2] * wide).round().min(wide) as i32;
+    let height = (part[3] * high).round().min(high) as i32;
+    let left = (work.left + (part[0] * wide).round() as i32)
+        .clamp(work.left - 8, work.right - width.min(100));
+    let top =
+        (work.top + (part[1] * high).round() as i32).clamp(work.top, work.bottom - height.min(100));
+    RECT {
+        left,
+        top,
+        right: left + width,
+        bottom: top + height,
+    }
+}
+
+fn pick(spots: &[Spot], open: &[(&str, &str)]) -> Vec<Option<usize>> {
+    let mut taken = vec![false; open.len()];
+    let mut found = vec![None; spots.len()];
+    for exact in [true, false] {
+        for (spot, chosen) in spots.iter().zip(&mut found) {
+            if chosen.is_some() {
+                continue;
+            }
+            *chosen = (0..open.len()).find(|&at| {
+                !taken[at]
+                    && open[at].0.eq_ignore_ascii_case(&spot.path)
+                    && (!exact || open[at].1 == spot.title)
+            });
+            if let Some(at) = *chosen {
+                taken[at] = true;
+            }
+        }
+    }
+    found
+}
+
+fn aware() {
+    prepare();
+    unsafe { SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
+}
+
+pub fn arrangement() -> Vec<Spot> {
+    aware();
+    let screens = screens();
+    list()
+        .into_iter()
+        .filter(|open| !open.path.is_empty())
+        .map(|open| {
+            let screen = screen_of(&screens, open.handle);
+            let placed = frame(open.handle);
+            Spot {
+                screen,
+                part: screens
+                    .get(screen)
+                    .map_or_else(Default::default, |(_, work)| part(placed, *work)),
+                minimised: minimised(open.handle),
+                maximised: maximised(open.handle),
+                title: open.title,
+                path: open.path,
+            }
+        })
+        .collect()
+}
+
+pub fn arrange(spots: &[Spot]) -> Result<String, String> {
+    aware();
+    let open = list();
+    let screens = screens();
+    let names = open
+        .iter()
+        .map(|open| (open.path.as_str(), open.title.as_str()))
+        .collect::<Vec<_>>();
+    let (mut placed, mut stuck) = (0, Vec::new());
+    for (spot, at) in spots.iter().zip(pick(spots, &names)) {
+        let Some(window) = at.map(|at| &open[at]) else {
+            continue;
+        };
+        let handle = window.handle;
+        let (_, work) = screens
+            .get(spot.screen.min(screens.len().saturating_sub(1)))
+            .ok_or("No screen was found")?;
+        let done = if spot.minimised {
+            show(handle, SW_SHOWMINNOACTIVE);
+            until(PATIENCE, || minimised(handle))
+        } else {
+            let normal = unshrink(handle).is_some();
+            let moved = normal && place(handle, spread(spot.part, *work));
+            if moved && spot.maximised {
+                show(handle, SW_MAXIMIZE);
+                until(PATIENCE, || maximised(handle))
+            } else {
+                moved || spot.maximised
+            }
+        };
+        if done {
+            placed += 1;
+        } else {
+            stuck.push(window.app.clone());
+        }
+    }
+    let gone = spots.len() - placed - stuck.len();
+    let mut said = format!("{placed} of {} windows are back", spots.len());
+    if gone > 0 {
+        said.push_str(&format!(", {gone} are not open"));
+    }
+    if stuck.is_empty() {
+        Ok(said)
+    } else {
+        Err(format!("{said}. {} would not move", stuck.join(", ")))
+    }
+}
+
 fn front_of(open: &Open) -> Result<String, String> {
     let handle = open.handle;
     if minimised(handle) {
@@ -518,6 +653,25 @@ mod tests {
             ),
             rect(-7, 0, 107, 107)
         );
+    }
+
+    #[test]
+    fn a_saved_place_fits_another_screen_and_finds_its_window_again() {
+        let wide = rect(0, 0, 2000, 1000);
+        let kept = part(rect(1000, 0, 2000, 500), wide);
+        assert_eq!(spread(kept, rect(-1000, 0, 0, 800)), rect(-500, 0, 0, 400));
+        let spot = |path: &str, title: &str| Spot {
+            path: path.to_owned(),
+            title: title.to_owned(),
+            ..Spot::default()
+        };
+        let spots = [
+            spot("a.exe", "old"),
+            spot("a.exe", "Mail"),
+            spot("b.exe", "x"),
+        ];
+        let open = [("A.EXE", "Mail"), ("a.exe", "new")];
+        assert_eq!(pick(&spots, &open), [Some(1), Some(0), None]);
     }
 
     #[test]

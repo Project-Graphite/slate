@@ -292,6 +292,7 @@ fn serve_made_up_data() {
                 crate::config::Command {
                     path: r"C:\Tools\backup.exe".to_owned(),
                     args: vec!["--fast".to_owned()],
+                    ..Default::default()
                 },
             );
         })

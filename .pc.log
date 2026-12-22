@@ -1,0 +1,12 @@
+warning: associated function `open` is never used
+  --> src\socket.rs:56:12
+   |
+55 | impl Socket {
+   | ----------- associated function in this implementation
+56 |     pub fn open(url: &str, headers: &[(&str, &str)], patience: Duration) -> io::Result<Self> {
+   |            ^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+--
+warning: `slate-agent` (bin "Slate") generated 1 warning
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1m 24s

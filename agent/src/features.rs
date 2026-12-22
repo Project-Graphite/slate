@@ -38,7 +38,7 @@ pub const fn feature(
     }
 }
 
-static BUILT_IN: [Feature; 28] = [
+static BUILT_IN: [Feature; 27] = [
     feature(
         TIME,
         "weather",
@@ -136,14 +136,6 @@ static BUILT_IN: [Feature; 28] = [
         "Keys that open an app or a page on the PC",
         &[],
         &["open", "link"],
-    ),
-    feature(
-        CONTROL,
-        "commands",
-        "Your commands",
-        "The programs and scripts listed under Commands",
-        &[],
-        &["command"],
     ),
     feature(
         CONTROL,
@@ -284,12 +276,11 @@ impl Features {
         features
     }
 
-    fn off(&self) -> impl Iterator<Item = &'static Feature> {
-        let off = self.config.read(|settings| settings.off.clone());
+    fn off(&self) -> impl Iterator<Item = &'static Feature> + '_ {
         self.all
             .iter()
             .copied()
-            .filter(move |feature| off.contains(feature.id))
+            .filter(|feature| !self.config.allows(feature.id))
     }
 
     fn apply(&self) {
@@ -315,7 +306,6 @@ impl Features {
     }
 
     pub fn state(&self) -> Value {
-        let off = self.config.read(|settings| settings.off.clone());
         self.all
             .iter()
             .map(|feature| {
@@ -324,7 +314,7 @@ impl Features {
                     "id": feature.id,
                     "name": feature.name,
                     "about": feature.about,
-                    "on": !off.contains(feature.id),
+                    "on": self.config.allows(feature.id),
                 })
             })
             .collect()

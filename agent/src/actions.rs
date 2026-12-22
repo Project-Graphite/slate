@@ -11,6 +11,7 @@ use crate::collect::openwindows::OpenWindows;
 use crate::collect::power::Power;
 use crate::collect::privacy::Privacy;
 use crate::collect::quotas::Quotas;
+use crate::collect::routines;
 use crate::collect::shadowplay::ShadowPlay;
 use crate::collect::sonar::Sonar;
 use crate::collect::spotify::Spotify;
@@ -287,21 +288,7 @@ pub fn command(config: &Config, name: &str) -> Result<String, String> {
     let command = config
         .read(|settings| settings.commands.get(name).cloned())
         .ok_or_else(|| format!("“{name}” is not in the PC's config.json"))?;
-    let mut running = std::process::Command::new(&command.path)
-        .args(&command.args)
-        .creation_flags(CREATE_NO_WINDOW)
-        .spawn()
-        .map_err(|error| format!("{name} did not start: {error}"))?;
-    let mut ended = None;
-    until(Duration::from_millis(1_500), || {
-        ended = running.try_wait().ok().flatten();
-        ended.is_some()
-    });
-    match ended {
-        None => Ok(format!("{name} is running")),
-        Some(status) if status.success() => Ok(format!("{name} finished")),
-        Some(status) => Err(format!("{name} failed with {status}")),
-    }
+    routines::run_command(name, &command, None)
 }
 
 fn open_drive(drive: &str) -> Result<String, String> {

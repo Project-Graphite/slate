@@ -38,11 +38,21 @@ pub struct Place {
     pub longitude: f64,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Command {
     pub path: String,
-    #[serde(default)]
     pub args: Vec<String>,
+    pub folder: String,
+    pub terminal: bool,
+    pub output: bool,
+    pub every: u64,
+    pub value: bool,
+    pub confirm: bool,
+    pub limit: u64,
+    pub check: Vec<String>,
+    pub off: Vec<String>,
+    pub range: Option<[f64; 3]>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -81,6 +91,7 @@ pub struct Settings {
     pub discord_recent: Vec<Room>,
     pub services: BTreeMap<String, Vec<Entry>>,
     pub off: BTreeSet<String>,
+    pub routines: crate::collect::routines::Kept,
 }
 
 pub struct Config {
@@ -120,6 +131,10 @@ impl Config {
 
     pub fn read<T>(&self, pick: impl FnOnce(&Settings) -> T) -> T {
         pick(&self.settings.lock().unwrap())
+    }
+
+    pub fn allows(&self, feature: &str) -> bool {
+        self.read(|settings| !settings.off.contains(feature))
     }
 
     pub fn update(&self, change: impl FnOnce(&mut Settings)) -> io::Result<()> {

@@ -386,13 +386,48 @@ function splitArguments(text) {
 
 const joinArguments = (args) => args.map((arg) => (/\s|^$/.test(arg) ? `"${arg}"` : arg)).join(" ");
 
+const commandSwitches = [
+  ["terminal", "Run in a terminal you can see"],
+  ["output", "Show its output on the tablet"],
+  ["value", "Show the last number it prints on its key"],
+  ["confirm", "Hold the key to run it"],
+];
+
 export function commands() {
   let form = null;
   return sheet("Commands", (draw) => {
     const all = Object.entries(store.pc.commands);
-    const open = (name, command) => ((form = { old: name, name: name ?? "", path: command?.path ?? "", args: joinArguments(command?.args ?? []) }), draw());
+    const open = (name, command) => {
+      form = {
+        old: name,
+        name: name ?? "",
+        path: command?.path ?? "",
+        args: joinArguments(command?.args ?? []),
+        folder: command?.folder ?? "",
+        every: String(command?.every || ""),
+        limit: String(command?.limit || ""),
+        check: joinArguments(command?.check ?? []),
+        off: joinArguments(command?.off ?? []),
+        range: (command?.range ?? []).join(" "),
+      };
+      for (const [key] of commandSwitches) form[key] = command?.[key] ?? false;
+      draw();
+    };
     const input = (label, key, placeholder) =>
       field(label, h("input", { type: "text", "data-key": key, placeholder, value: form[key], oninput: (event) => (form[key] = event.target.value) }));
+    const body = () => {
+      const range = form.range.split(/[\s,]+/).filter(Boolean).map(Number);
+      return {
+        ...form,
+        do: "command.save",
+        args: splitArguments(form.args),
+        off: splitArguments(form.off),
+        check: splitArguments(form.check),
+        every: Number(form.every) || 0,
+        limit: Number(form.limit) || 0,
+        range: range.length >= 2 ? [range[0], range[1], range[2] ?? 1] : null,
+      };
+    };
     return [
       h("p", { class: "hint" }, "Programs and scripts a key on the tablet can run. The tablet only chooses from this list."),
       group(
@@ -415,7 +450,7 @@ export function commands() {
               class: "editor",
               onsubmit: async (event) => {
                 event.preventDefault();
-                const reply = await pc({ do: "command.save", old: form.old, name: form.name, path: form.path, args: splitArguments(form.args) });
+                const reply = await pc(body());
                 if (reply.ok) form = null;
                 draw();
               },
@@ -424,6 +459,13 @@ export function commands() {
             input("Name", "name", "Backup"),
             input("Program or script", "path", "C:\\Tools\\backup.exe"),
             input("Arguments", "args", "--fast \"D:\\My files\""),
+            input("Working folder (optional)", "folder", ""),
+            commandSwitches.map(([key, label]) => h("label", null, h("input", { type: "checkbox", "data-key": key, checked: form[key], onchange: (event) => (form[key] = event.target.checked) }), ` ${label}`)),
+            input("Run again every so many seconds, while shown (optional)", "every", "30"),
+            input("Stop it after so many seconds (optional)", "limit", "60"),
+            input("On and off: a command that succeeds while it is on (optional)", "check", "tasklist /fi ..."),
+            input("On and off: arguments that switch it off (optional)", "off", "--off"),
+            input("Takes a number for {value}: lowest, highest, step (optional)", "range", "0 100 1"),
             h("div", { class: "actions" }, h("button", { type: "submit", class: "strong", "data-key": "save" }, "Save command"), button("cancel", "Cancel", () => ((form = null), draw()), "quiet")),
           )
         : h("div", { class: "actions" }, button("add", "Add a command", () => open(undefined), "strong")),

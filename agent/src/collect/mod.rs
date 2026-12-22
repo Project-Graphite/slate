@@ -85,6 +85,11 @@ pub fn start(
     for (name, run) in always {
         spawn(name, run);
     }
+    let (rules, ruled) = (actions.clone(), config.clone());
+    spawn(
+        "rules",
+        Box::new(move |hub| routines::run(&hub, &ruled, rules)),
+    );
     let mut lazy = |topic: &'static str, run: Run| waiting.push((topic, run));
     lazy(
         "stats",

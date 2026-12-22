@@ -150,6 +150,7 @@ private fun BoardScreen(board: Board, state: LinkState, power: Power, dimmed: Bo
         }
         CompositionLocalProvider(LocalTurns provides turns) { SheetStack() }
         Notice(board.preferences)
+        RuleDim()
     }
 }
 

@@ -45,7 +45,7 @@ class SettingsSheet : Sheet("Settings") {
         val into = { title: String, detail: String, sheet: () -> Sheet -> Triple(title, detail, sheet) }
         val rows = groups.map { (group, all) ->
             into(group, all.joinToString(", ") { it.title }) { GroupSheet(group) }
-        } + into("Pages that follow the PC", if (board.tools.rules.isEmpty()) "No apps yet" else board.tools.rules.joinToString(", ") { it.title }) { RulesSheet() } +
+        } + into("Rules", "When this happens, do that") { RulesSheet() } +
             into("Tablet notification apps", if (preferences.tabletNoticesAll) "All apps" else "${preferences.tabletNoticeApps.size} chosen") { TabletNoticesSheet() } +
             into("Lock to Slate", if (preferences.kiosk) "On" else "Off") { KioskSheet() } +
             into("What was done", notices.lastOrNull()?.text ?: "Nothing yet") { DoneSheet() } +

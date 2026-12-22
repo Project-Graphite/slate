@@ -63,7 +63,7 @@ fun Topics.glance(): Map<String, Int> =
     mapOf(pc.key to 3_000, media.key to 3_000, agents.key to 3_000, batteries.key to 180_000, weather.key to 900_000, calendar.key to 900_000)
 
 fun Topics.always(tools: Tools): Map<String, Int> =
-    mapOf(power.key to 3_000, off.key to 3_000) + if (tools.rules.isEmpty()) emptyMap() else mapOf(front.key to 1_000)
+    mapOf(power.key to 3_000, off.key to 3_000, routines.rules.key to 1_000)
 
 fun Topics.plan(tiles: List<Tile>, slow: Boolean, opened: List<String> = emptyList()): Map<String, Int> {
     val wanted = tiles.flatMap { tile -> shows(tile.kind).map { it.key } + tile.keys.flatMap { key -> (key.action as? KeyAction.Folder)?.keys ?: listOf(key) }.flatMap { key -> readyFor(key.action)?.topics?.invoke(this).orEmpty().map { it.key } } }
