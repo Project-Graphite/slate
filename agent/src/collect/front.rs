@@ -136,6 +136,10 @@ fn covers(window: &RECT, screen: &RECT) -> bool {
         && window.bottom >= screen.bottom
 }
 
+pub fn program() -> Option<String> {
+    program_path(unsafe { GetForegroundWindow() }).map(|path| file_name(&path))
+}
+
 pub fn open() -> Value {
     prepare();
     let mut paths = Vec::<String>::new();

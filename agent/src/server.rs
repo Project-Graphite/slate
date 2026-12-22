@@ -1,5 +1,5 @@
-use crate::actions::{Actions, family, superseded};
-use crate::config::{Config, Device};
+use crate::actions::{Actions, family, permit, superseded};
+use crate::config::{Access, Config, Device};
 use crate::hub::Hub;
 use crate::identity::{Identity, pairing_code, sha256, tls_config};
 use crate::input::{self, Held};
@@ -192,6 +192,7 @@ impl Server {
             id: id.to_owned(),
             name,
             token_hash: hex(&sha256(token.as_bytes())),
+            access: self.access(id),
         };
         line.write(&json!({"t": "paired", "token": token}))?;
         self.config.update(|settings| {
@@ -200,6 +201,29 @@ impl Server {
         })?;
         *self.pairing_until.lock().unwrap() = None;
         Ok(Some((line, device)))
+    }
+
+    fn access(&self, id: &str) -> Access {
+        self.config.read(|settings| {
+            settings
+                .devices
+                .iter()
+                .find(|device| device.id == id)
+                .map(|device| device.access)
+                .unwrap_or_default()
+        })
+    }
+
+    pub fn allow(&self, id: &str, access: Access) -> Result<(), String> {
+        self.config
+            .update(|settings| {
+                for device in &mut settings.devices {
+                    if device.id == id {
+                        device.access = access;
+                    }
+                }
+            })
+            .map_err(|error| format!("The access was not saved: {error}"))
     }
 
     fn knows(&self, device: &Device) -> bool {
@@ -251,6 +275,13 @@ impl Server {
                     let _ = out.send("{\"t\":\"pong\"}\n".into());
                 }
                 Some("do") => {
+                    if let Err(error) = permit(self.access(&device.id), &message) {
+                        if !message["ask"].is_null() {
+                            let reply = json!({"t": "done", "ok": false, "error": error, "ask": message["ask"]});
+                            let _ = out.send(format!("{reply}\n").into());
+                        }
+                        continue;
+                    }
                     let mut message = message;
                     message["client"] = client.into();
                     let lane = lanes

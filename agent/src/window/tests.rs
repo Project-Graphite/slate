@@ -34,6 +34,7 @@ impl Bench {
                     id: TABLET.to_owned(),
                     name: "Desk tablet".to_owned(),
                     token_hash: String::new(),
+                    access: Default::default(),
                 });
             })
             .unwrap();

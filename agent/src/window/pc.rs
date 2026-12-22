@@ -1,8 +1,9 @@
+use crate::collect::bridge::{updates, usb};
 use crate::collect::{calendar, discord, weather};
 use crate::config::Command;
 use crate::local::{BEACON, LATTICE};
 use crate::server::{Server, computer_name};
-use crate::{apps, credentials, tray};
+use crate::{actions, apps, credentials, tray};
 use serde_json::{Value, json};
 use std::os::windows::process::CommandExt;
 use std::path::Path;
@@ -29,7 +30,7 @@ pub fn state(server: &Server) -> Value {
         "services": server.actions.services.state(&server.config),
         "tablets": devices
             .iter()
-            .map(|device| json!({"id": device.id, "name": device.name, "connected": connected.contains(&device.id)}))
+            .map(|device| json!({"id": device.id, "name": device.name, "access": device.access, "connected": connected.contains(&device.id)}))
             .collect::<Vec<_>>(),
         "pairing": {
             "seconds": server.pairing_left(),
@@ -37,6 +38,8 @@ pub fn state(server: &Server) -> Value {
             "code": asking.as_ref().map(|asking| &asking.1),
         },
         "done": server.window.state.lock().unwrap().done.clone(),
+        "usb": usb::state(&server.config),
+        "update": updates::state(),
     })
 }
 
@@ -75,6 +78,15 @@ pub fn act(server: &Server, body: &Value) -> Result<Value, String> {
             server.rename(text("id")?, text("name")?)?;
             "Renamed".to_owned()
         }
+        "tablet.access" => {
+            let access = serde_json::from_value(body["access"].clone())
+                .map_err(|_| "Choose what the tablet may do".to_owned())?;
+            server.allow(text("id")?, access)?;
+            "Saved".to_owned()
+        }
+        request if request.starts_with("usb.") => usb::window(&server.config, body)?,
+        "update.check" => updates::check()?,
+        "update.install" => updates::install()?,
         "tablet.forget" => {
             server.forget(text("id")?)?;
             "The tablet is forgotten".to_owned()
@@ -160,7 +172,7 @@ pub fn act(server: &Server, body: &Value) -> Result<Value, String> {
             format!("{name} is removed")
         }
         "command.test" => {
-            let done = server.actions.command(text("name")?).map(Value::from);
+            let done = actions::command(&server.config, text("name")?).map(Value::from);
             server.window.record("command", &done);
             return done;
         }

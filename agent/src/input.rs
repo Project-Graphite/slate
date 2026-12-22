@@ -99,6 +99,13 @@ fn plan(message: &Value, held: &mut Held) -> Result<(Vec<INPUT>, Value), String>
         }
         "input.alive" => Vec::new(),
         "input.press" => keys::strokes(text("keys")?, true, true)?,
+        "input.erase" => {
+            let mut strokes = Vec::new();
+            for _ in 0..amount("count") {
+                strokes.extend(keys::strokes("backspace", true, true)?);
+            }
+            return Ok((strokes, "Removed what was typed".into()));
+        }
         "input.text" => {
             let typed = text("text")?;
             if typed.chars().count() > TEXT_LIMIT {
@@ -260,6 +267,14 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn erasing_presses_backspace_and_never_backwards() {
+        let strokes = planned(json!({"act": "input.erase", "count": 2}));
+        assert_eq!(keyboard(&strokes).len(), 4);
+        assert!(keyboard(&strokes).iter().all(|key| key.0 == VK_BACK.0));
+        assert!(planned(json!({"act": "input.erase", "count": -5})).is_empty());
     }
 
     #[test]

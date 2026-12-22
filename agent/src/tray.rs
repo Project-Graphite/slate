@@ -112,6 +112,10 @@ pub fn tell(text: &str) {
     post(TELL);
 }
 
+pub fn quit() {
+    post(WM_CLOSE);
+}
+
 pub fn refresh() {
     post(REFRESH);
 }
@@ -240,6 +244,21 @@ unsafe extern "system" fn procedure(
                 let setting = &*(lparam.0 as *const POWERBROADCAST_SETTING);
                 if setting.PowerSetting == DISPLAY_STATE {
                     DISPLAYS_OFF.store(setting.Data[0] == 0, Ordering::Relaxed);
+                    if let Some(server) = SERVER.get() {
+                        server.actions.set_dark(displays_off());
+                    }
+                }
+                return LRESULT(1);
+            }
+            WM_POWERBROADCAST
+                if matches!(wparam.0 as u32, PBT_APMSUSPEND | PBT_APMRESUMEAUTOMATIC) =>
+            {
+                if let Some(server) = SERVER.get() {
+                    let asleep = wparam.0 as u32 == PBT_APMSUSPEND;
+                    server.actions.set_asleep(asleep);
+                    if asleep {
+                        std::thread::sleep(std::time::Duration::from_millis(300));
+                    }
                 }
                 return LRESULT(1);
             }
