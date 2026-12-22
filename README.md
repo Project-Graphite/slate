@@ -76,14 +76,15 @@ Settings on a device also has **Mods**, to see each state and switch one on or o
 | Microphone and camera | Which app is listening or watching, mute, and bring it to front |
 | Clipboard | The PC's copied text or picture, copy from the tablet, and saved snippets. What password managers copy is never shown |
 | Games | Installed games from Steam, Xbox and the Microsoft Store, Epic, GOG, Ubisoft Connect, EA, Battle.net and Riot, and everything else in the NVIDIA app's library, last played first, with covers, search, launch, and what is running |
-| Dictation | Speak to the tablet and the words are typed on the PC, with a live preview, a language choice, punctuation words, undo and Enter. Android asks for the microphone on the first tap |
+| Voice typing | Starts and stops Windows voice typing in the window in front, with undo and Enter. The PC's own microphone does the listening |
+| Home voice | Speak or type to Home Assistant Assist. The pipeline in Home Assistant turns speech into text and speaks the answer, so nothing is recognised on the tablet |
 | App keys | Keys and a dial that follow the app in front on the PC, with ready-made sets for common programs that you can change |
 | PC notifications | What your Windows apps tell you, with dismiss, open, hide an app and one-tap login codes. Off until you turn it on in the window on the PC |
 | Weather | Current weather, sunrise, sunset and rain, with hours, days, air quality and saved places behind it |
 | Plex, Jellyfin | What plays where, with position, controls, volume, audio and subtitle tracks and the queue, and continue watching, new items and the libraries to start on a chosen player |
 | Photo frame | Pictures from folders on the PC or an Immich album, shrunk on the PC before they are sent |
 | Camera | An IP camera over RTSP, MJPEG or snapshots, with ONVIF pan, tilt and zoom, or a PC screen or window you allow |
-| Listen, Tablet microphone | The PC's sound on the tablet, and the tablet as the PC's microphone through a virtual audio cable |
+| Listen, Tablet microphone | The PC's sound on the tablet, and the tablet as the PC's microphone through a virtual audio cable. Both also as keys, and the microphone can start muted |
 | Clock, World clock | World clock compares hours across cities |
 | Timer, Note, Prayer times, Water, Counter, Habits, Focus history | Kept and run on the PC, the same on every device. See **Time and notes** |
 
@@ -234,6 +235,8 @@ It covers the profile Slate runs in. **Settings, Lock to Slate** also has the bu
 The PC only reads what a tablet is showing. With no tablet connected, nothing is read at all. The tablet connects only while Slate is open, or follows the PC or passes notifications on while you have switched that on, keeps to the visible page, and on battery asks less often and turns the live meters off.
 
 When nobody touches the tablet it switches to an always-on display: a large clock with the date, the weather, the next event, what is playing, a running timer, agents that wait for you and low batteries. It redraws about once a minute, moves a little to spare the screen, and comes sooner when the PC is locked. The moon button shows it right away, and a touch brings the page back. Settings has its delay and brightness, or the dimmed page instead.
+
+The time zone, 12 or 24 hour clock, first day of the week, country and units follow the PC unless you choose otherwise in the settings.
 
 When an action fails, `slate.log` in the settings folder keeps the reason too.
 

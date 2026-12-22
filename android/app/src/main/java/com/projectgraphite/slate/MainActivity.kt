@@ -27,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.compose.ui.geometry.Offset
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -102,6 +103,7 @@ class MainActivity : ComponentActivity() {
                 if (night && !asking?.requests.isNullOrEmpty()) wake(SystemClock.uptimeMillis())
             }
             val brightness = when {
+                night && slate.lamp -> 1f
                 night -> preferences.nightBrightness / 100f
                 dimmed -> preferences.dimTo / 100f
                 preferences.autoBrightness -> lux?.let(::roomBrightness)
@@ -145,7 +147,7 @@ class MainActivity : ComponentActivity() {
                 if (power.plugged && !dimmed) fastWifi?.acquire() else fastWifi?.release()
             }
             CompositionLocalProvider(LocalSlate provides slate) {
-                Spoken(preferences.language) {
+                Spoken(preferences.language, slate.region.collectAsStateWithLifecycle().value) {
                     SlateTheme(preferences) {
                         LocalView.current.isHapticFeedbackEnabled = preferences.vibrate
                         Root(board, power, dimmed, night) { resting = true }
@@ -177,6 +179,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (night && (slate.lamp || slate.lampButton.contains(Offset(event.x, event.y)))) return super.dispatchTouchEvent(event)
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
             swallowing = dimmed || night
             wake(event.eventTime)

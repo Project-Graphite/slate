@@ -43,7 +43,7 @@ const val SAFETY = "Safety and start"
 
 private val background = setting(
     LOOKS, "black", "Background",
-    listOf("true" to "Black", "false" to "Graphite", "light" to "Light", "contrast" to "High contrast", "eink" to "E-ink"),
+    listOf("true" to "Black", "false" to "Graphite", "light" to "Light", "contrast" to "High contrast", "eink" to "E-ink", "glass" to "Glass", "terminal" to "Terminal", "soft" to "Soft", "deep" to "Deep"),
     { if (it.theme == Theme.DARK) "${it.black}" else it.theme.name.lowercase() },
 ) { chosen ->
     if (chosen == "true" || chosen == "false") copy(theme = Theme.DARK, black = chosen.toBoolean())
@@ -64,6 +64,7 @@ val settings = listOf(
     number(LOOKS, "gap", "Space between widgets", listOf(0 to "None", 4 to "Tight", 10 to "Normal", 16 to "Wide", 24 to "Widest"), { it.gap }) { copy(gap = it) },
     number(LOOKS, "inner", "Space inside widgets", listOf(6 to "Tight", 16 to "Normal", 24 to "Wide"), { it.inner }) { copy(inner = it) },
     number(LOOKS, "margin", "Space around the page", listOf(0 to "None", 14 to "Normal", 28 to "Wide"), { it.margin }) { copy(margin = it) },
+    toggle(WALLPAPER, "wallpaperPhotos", "Photos from the PC", "Behind the widgets", "Off", { it.wallpaperPhotos }) { copy(wallpaperPhotos = it) },
     number(WALLPAPER, "wallpaperDim", "Darken the picture", listOf(0 to "Not at all", 25 to "A little", 45 to "Normal", 65 to "A lot", 80 to "Most"), { it.wallpaperDim }) { copy(wallpaperDim = it) },
     number(WALLPAPER, "wallpaperBlur", "Blur", listOf(0 to "None", 4 to "Soft", 10 to "Strong", 20 to "Very strong"), { it.wallpaperBlur }) { copy(wallpaperBlur = it) },
     setting(WALLPAPER, "wallpaperPlace", "Part of the picture", listOf("centre" to "Middle", "top" to "Top", "bottom" to "Bottom", "left" to "Left", "right" to "Right"), { it.wallpaperPlace }) { copy(wallpaperPlace = it) },
@@ -84,6 +85,9 @@ val settings = listOf(
     choice(AROUND, "motion", "Page animation", Motion.entries, { it.title }, { it.motion }) { copy(motion = it) },
     number(AROUND, "homeAfter", "Return to the home page", listOf(0 to "Never", 30 to "After 30 s", 90 to "After 90 s", 300 to "After 5 min"), { it.homeAfter }) { copy(homeAfter = it) },
     number(AROUND, "turnEvery", "Turn pages by themselves", listOf(0 to "Off", 10 to "Every 10 s", 30 to "Every 30 s", 60 to "Every minute"), { it.turnEvery }) { copy(turnEvery = it) },
+    number(AROUND, "switchCountdown", "Before a rule turns the page", listOf(0 to "Turn at once", 3 to "Wait 3 s", 5 to "Wait 5 s", 10 to "Wait 10 s"), { it.switchCountdown }) { copy(switchCountdown = it) },
+    number(AROUND, "switchGap", "Between turns by rules", listOf(0 to "No limit", 10 to "At least 10 s", 30 to "At least 30 s", 60 to "At least 1 min"), { it.switchGap }) { copy(switchGap = it) },
+    number(AROUND, "ruleHold", "A rule keeps its page", listOf(0 to "While it holds", 5 to "5 min at most", 15 to "15 min at most", 60 to "1 hour at most"), { it.ruleHold }) { copy(ruleHold = it) },
     number(AROUND, "turnPause", "Pause after a touch", listOf(15 to "15 s", 30 to "30 s", 120 to "2 min"), { it.turnPause }) { copy(turnPause = it) },
     choice(AROUND, "orientation", "Screen direction", Hold.entries, { it.title }, { it.orientation }) { copy(orientation = it) },
     toggle(AROUND, "fullScreen", "Android's bars", "Hidden", "Shown", { it.fullScreen }) { copy(fullScreen = it) },
@@ -94,6 +98,7 @@ val settings = listOf(
     toggle(DONE, "resultSound", "Sound when done or failed", "On", "Off", { it.resultSound }) { copy(resultSound = it) },
     choice(DONE, "toneDone", "Done", Tone.entries, { it.title }, { it.toneDone }) { copy(toneDone = it) },
     choice(DONE, "toneFailed", "Failed", Tone.entries, { it.title }, { it.toneFailed }) { copy(toneFailed = it) },
+    toggle(DONE, "agentBanner", "Answer agents from any page", "On", "Off", { it.agentBanner }) { copy(agentBanner = it) },
     choice(DONE, "toneApproval", "An agent asks", Tone.entries, { it.title }, { it.toneApproval }) { copy(toneApproval = it) },
     choice(DONE, "toneMessage", "A message", Tone.entries, { it.title }, { it.toneMessage }) { copy(toneMessage = it) },
     choice(DONE, "toneTimer", "A timer ends", Tone.entries, { if (it == Tone.OFF) "Android's sound" else it.title }, { it.toneTimer }) { copy(toneTimer = it) },
@@ -114,6 +119,7 @@ val settings = listOf(
     toggle(REST, "aodWeather", "Weather", "Show", "Hide", { it.aodWeather }) { copy(aodWeather = it) },
     toggle(REST, "aodEvents", "Next event", "Show", "Hide", { it.aodEvents }) { copy(aodEvents = it) },
     toggle(REST, "aodAgents", "Agents that wait", "Show", "Hide", { it.aodAgents }) { copy(aodAgents = it) },
+    toggle(REST, "aodPhotos", "Photos behind the clock", "Show", "Hide", { it.aodPhotos }) { copy(aodPhotos = it) },
     toggle(REST, "aodBatteries", "Low batteries", "Show", "Hide", { it.aodBatteries }) { copy(aodBatteries = it) },
     choice(POWER, "awake", "Keep the screen on", Awake.entries, { it.title }, { it.awake }) { copy(awake = it) },
     toggle(POWER, "sleepWithPc", "When the PC is locked, asleep or away", "Screen off, back with the PC", "Only dim", { it.sleepWithPc }) { copy(sleepWithPc = it) },

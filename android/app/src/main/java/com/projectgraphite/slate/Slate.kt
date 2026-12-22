@@ -1,5 +1,7 @@
 package com.projectgraphite.slate
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.app.Application
 import android.content.Context
 import android.media.AudioAttributes
@@ -17,12 +19,15 @@ import com.projectgraphite.slate.board.BoardStore
 import com.projectgraphite.slate.board.DeckKey
 import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.board.Tone
+import com.projectgraphite.slate.link.Region
+import com.projectgraphite.slate.link.wire
 import com.projectgraphite.slate.tools.buzz
 import com.projectgraphite.slate.tools.play
 import com.projectgraphite.slate.ui.Pictures
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Rect
 import kotlinx.coroutines.flow.MutableSharedFlow
 import java.io.File
 import com.projectgraphite.slate.board.Results
@@ -44,9 +49,11 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.distinctUntilChanged
 import com.projectgraphite.slate.ui.Sheets
 import com.projectgraphite.slate.ui.RingSheet
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -79,9 +86,13 @@ class Slate(context: Context, val scope: CoroutineScope) {
     val turns = MutableSharedFlow<Int>(extraBufferCapacity = 4)
     var touchedAt = SystemClock.uptimeMillis()
     var unlockedAt = 0L
+    var lamp by mutableStateOf(false)
+    var lampButton = Rect.Zero
     var copiedTile by mutableStateOf<Tile?>(null)
     var copiedKey by mutableStateOf<DeckKey?>(null)
     private val app = context.applicationContext
+    private val regionFile = File(context.filesDir, "region.json")
+    val region = MutableStateFlow(regionFile.takeIf { it.exists() }?.let { wire.decodeFromString<Region>(it.readText()) })
     private val hushed = MutableStateFlow(emptySet<String>())
 
     private val samples = MutableStateFlow<List<Sample>>(emptyList())
@@ -135,6 +146,12 @@ class Slate(context: Context, val scope: CoroutineScope) {
             }
         }
         bridge.start()
+        scope.launch {
+            link.topics.pc.value.mapNotNull { it?.region }.distinctUntilChanged().collect {
+                region.value = it
+                regionFile.writeText(wire.encodeToString(it))
+            }
+        }
         scope.launch {
             link.topics.stats.value.filterNotNull().collect { stats ->
                 val now = SystemClock.elapsedRealtime()
@@ -205,11 +222,18 @@ class Slate(context: Context, val scope: CoroutineScope) {
 
     fun chime() = signal(store.board.value.preferences.toneMessage)
 
+    fun ding() {
+        val preferences = store.board.value.preferences
+        if (preferences.toneMessage == Tone.OFF) scope.launch { play(Tone.DINGDONG, preferences.volume) }
+    }
+
     private fun signal(tone: Tone) {
         val preferences = store.board.value.preferences
         app.buzz(preferences.buzz)
         scope.launch { play(tone, preferences.volume) }
     }
+
+    fun mayRecord() = app.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
     fun abilities() = link.topics.pc.value.value?.abilities.orEmpty().toSet()
 }

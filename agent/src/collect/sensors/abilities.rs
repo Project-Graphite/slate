@@ -1,3 +1,4 @@
+use super::region;
 use crate::collect::{monitors, network, stagehand};
 use crate::hub::Hub;
 use crate::local::{BEACON, LATTICE};
@@ -51,6 +52,7 @@ pub fn publish(hub: &Hub, change: impl FnOnce(&mut Pc)) {
             "asleep": now.asleep,
             "macs": macs,
             "abilities": abilities,
+            "region": region::read(),
         }),
     );
 }

@@ -1,14 +1,15 @@
 package com.projectgraphite.slate.board
 
+import com.projectgraphite.slate.link.weekStart
 import kotlinx.serialization.Serializable
 import java.time.DayOfWeek
 import java.time.temporal.WeekFields
 import java.util.Locale
 import kotlin.math.roundToInt
 
-enum class Hours(val title: String) { AUTO("Tablet's setting"), H24("24 hour"), H12("12 hour") }
+enum class Hours(val title: String) { AUTO("PC's setting"), H24("24 hour"), H12("12 hour") }
 
-enum class WeekStart(val title: String, val day: DayOfWeek?) { AUTO("Tablet's region", null), MONDAY("Monday", DayOfWeek.MONDAY), SATURDAY("Saturday", DayOfWeek.SATURDAY), SUNDAY("Sunday", DayOfWeek.SUNDAY) }
+enum class WeekStart(val title: String, val day: DayOfWeek?) { AUTO("PC's region", null), MONDAY("Monday", DayOfWeek.MONDAY), SATURDAY("Saturday", DayOfWeek.SATURDAY), SUNDAY("Sunday", DayOfWeek.SUNDAY) }
 
 enum class Degrees(val title: String) { AUTO("Region"), CELSIUS("°C"), FAHRENHEIT("°F") }
 
@@ -21,6 +22,9 @@ enum class Pressure(val title: String) { AUTO("Region"), HPA("hPa"), INHG("inHg"
 private val imperial = setOf("US", "LR", "MM")
 private val fahrenheit = imperial + setOf("BS", "KY", "PW", "FM", "MH")
 
+private fun american(countries: Set<String>, country: String) =
+    Locale.getDefault().getUnicodeLocaleType("ms")?.let { it == "ussystem" || country in countries - imperial } ?: (country in countries)
+
 @Serializable
 data class Units(
     val hours: Hours = Hours.AUTO,
@@ -30,14 +34,14 @@ data class Units(
     val rain: Rain = Rain.AUTO,
     val pressure: Pressure = Pressure.AUTO,
 ) {
-    fun inFahrenheit(country: String = Locale.getDefault().country) = degrees == Degrees.FAHRENHEIT || degrees == Degrees.AUTO && country in fahrenheit
+    fun inFahrenheit(country: String = Locale.getDefault().country) = degrees == Degrees.FAHRENHEIT || degrees == Degrees.AUTO && american(fahrenheit, country)
 
-    fun inInches(country: String = Locale.getDefault().country) = rain == Rain.INCH || rain == Rain.AUTO && country in imperial
+    fun inInches(country: String = Locale.getDefault().country) = rain == Rain.INCH || rain == Rain.AUTO && american(imperial, country)
 
     fun temperature(celsius: Double, country: String = Locale.getDefault().country) = (if (inFahrenheit(country)) celsius * 9 / 5 + 32 else celsius).roundToInt()
 
     fun speed(kmh: Double, country: String = Locale.getDefault().country): String {
-        val chosen = if (wind != Wind.AUTO) wind else if (country in imperial || country == "GB") Wind.MPH else Wind.KMH
+        val chosen = if (wind != Wind.AUTO) wind else if (american(imperial, country) || country == "GB") Wind.MPH else Wind.KMH
         val factor = when (chosen) {
             Wind.MPH -> 0.621371
             Wind.MS -> 1 / 3.6
@@ -50,7 +54,7 @@ data class Units(
     fun depth(millimetres: Double, country: String = Locale.getDefault().country) =
         if (inInches(country)) "%.2f in".format(Locale.ROOT, millimetres / 25.4) else "%.1f mm".format(Locale.ROOT, millimetres)
 
-    fun air(hectopascals: Double, country: String = Locale.getDefault().country) = when (if (pressure != Pressure.AUTO) pressure else if (country == "US") Pressure.INHG else Pressure.HPA) {
+    fun air(hectopascals: Double, country: String = Locale.getDefault().country) = when (if (pressure != Pressure.AUTO) pressure else if (american(imperial, country)) Pressure.INHG else Pressure.HPA) {
         Pressure.INHG -> "%.2f inHg".format(Locale.ROOT, hectopascals * 0.02953)
         Pressure.MMHG -> "${(hectopascals * 0.750062).roundToInt()} mmHg"
         else -> "${hectopascals.roundToInt()} hPa"
@@ -59,5 +63,5 @@ data class Units(
     fun volume(millilitres: Int, country: String = Locale.getDefault().country) =
         if (inInches(country)) "${(millilitres / 29.5735).roundToInt()} fl oz" else "$millilitres ml"
 
-    fun weeks(locale: Locale = Locale.getDefault()): WeekFields = WeekFields.of(locale).let { region -> week.day?.let { WeekFields.of(it, region.minimalDaysInFirstWeek) } ?: region }
+    fun weeks(locale: Locale = Locale.getDefault()): WeekFields = WeekFields.of(locale).let { region -> (week.day ?: locale.weekStart())?.let { WeekFields.of(it, region.minimalDaysInFirstWeek) } ?: region }
 }

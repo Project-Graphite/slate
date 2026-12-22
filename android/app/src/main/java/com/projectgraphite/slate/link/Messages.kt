@@ -19,6 +19,7 @@ data class PcState(
     val asleep: Boolean = false,
     val macs: List<String> = emptyList(),
     val abilities: List<String> = emptyList(),
+    val region: Region? = null,
 ) {
     val resting get() = locked || dark || asleep
 }

@@ -7,7 +7,8 @@ use crate::server::PORT;
 use crate::wait::until;
 use serde_json::{Value, json};
 use std::env;
-use std::io::Read;
+use std::io::{Read, Write};
+use std::net::SocketAddrV4;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -67,6 +68,42 @@ fn locate(folder: &str, variable: impl Fn(&str) -> Option<String>) -> Option<Pat
     candidates.into_iter().find(|path| path.is_file())
 }
 
+fn wireless(address: &str) -> Result<SocketAddrV4, String> {
+    address
+        .trim()
+        .parse::<SocketAddrV4>()
+        .ok()
+        .filter(|address| address.ip().is_private() || address.ip().is_link_local())
+        .ok_or_else(|| {
+            "Give the address and port the device shows, for example 192.168.1.5:41234".to_owned()
+        })
+}
+
+fn pair(
+    adb: impl FnOnce(&[&str], &str) -> Result<String, String>,
+    address: &str,
+    code: &str,
+) -> Result<(), String> {
+    let address = wireless(address)?.to_string();
+    if code.len() != 6 || !code.bytes().all(|digit| digit.is_ascii_digit()) {
+        return Err("The pairing code has six digits".to_owned());
+    }
+    adb(&["pair", &address], code)?
+        .contains("Successfully paired")
+        .then_some(())
+        .ok_or_else(|| "The device did not accept the pairing code".to_owned())
+}
+
+fn connect(adb: &Adb, address: &str) -> Result<String, String> {
+    let address = wireless(address)?.to_string();
+    adb(&["connect", &address])?
+        .contains("connected to")
+        .then_some(address)
+        .ok_or_else(|| {
+            "The device did not answer. Check that Wireless debugging is on and use the address on its first screen".to_owned()
+        })
+}
+
 fn command(path: &Path, arguments: &[&str]) -> Command {
     let mut command = Command::new(path);
     command
@@ -77,11 +114,22 @@ fn command(path: &Path, arguments: &[&str]) -> Command {
 }
 
 fn run(path: &Path, arguments: &[&str], patience: Duration) -> Result<String, String> {
-    let mut child = command(path, arguments)
+    fed(path, arguments, "", patience)
+}
+
+fn fed(path: &Path, arguments: &[&str], input: &str, patience: Duration) -> Result<String, String> {
+    let mut command = command(path, arguments);
+    if !input.is_empty() {
+        command.stdin(Stdio::piped());
+    }
+    let mut child = command
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|error| format!("adb did not start: {error}"))?;
+    if let Some(mut to) = child.stdin.take() {
+        writeln!(to, "{input}").map_err(|error| error.to_string())?;
+    }
     let mut ended = None;
     until(patience, || {
         ended = child.try_wait().ok().flatten();
@@ -138,7 +186,7 @@ struct Tablet {
     model: String,
 }
 
-fn cabled(listing: &str) -> Vec<Tablet> {
+fn listed(listing: &str) -> Vec<Tablet> {
     listing
         .lines()
         .skip_while(|line| !line.starts_with("List of devices"))
@@ -157,6 +205,12 @@ fn cabled(listing: &str) -> Vec<Tablet> {
                 model,
             })
         })
+        .collect()
+}
+
+fn cabled(listing: &str) -> Vec<Tablet> {
+    listed(listing)
+        .into_iter()
         .filter(|tablet| {
             !(tablet.serial.contains(':')
                 || tablet.serial.starts_with("adb-")
@@ -169,10 +223,10 @@ fn ready(adb: &Adb, serial: &str) -> Result<(), String> {
     if serial.is_empty() {
         return Err("Choose which tablet first".to_owned());
     }
-    let found = cabled(&adb(&["devices", "-l"])?)
+    let found = listed(&adb(&["devices", "-l"])?)
         .into_iter()
         .find(|tablet| tablet.serial == serial)
-        .ok_or("The chosen tablet is not connected by USB")?;
+        .ok_or("The chosen tablet is not connected")?;
     match found.state.as_str() {
         "device" => Ok(()),
         "unauthorized" => Err("Allow USB debugging on the tablet".to_owned()),
@@ -249,6 +303,12 @@ fn keep(config: &Config) -> ! {
             String::new()
         } else {
             let done = started(config).and_then(|path| {
+                if wireless(&usb.serial).is_ok() {
+                    connect(
+                        &|arguments: &[&str]| run(&path, arguments, EVERY),
+                        &usb.serial,
+                    )?;
+                }
                 link(
                     &|arguments: &[&str]| run(&path, arguments, EVERY),
                     &usb.serial,
@@ -256,7 +316,7 @@ fn keep(config: &Config) -> ! {
                 linked = Some((path, usb.serial.clone()));
                 Ok(())
             });
-            done.map_or_else(|why| why, |()| "Connected over USB".to_owned())
+            done.map_or_else(|why| why, |()| "Connected through adb".to_owned())
         };
         STATE.lock().unwrap().status = status;
         pause(changes, usb.on.then_some(EVERY));
@@ -310,6 +370,27 @@ pub fn window(config: &Config, body: &Value) -> Result<String, String> {
             };
             STATE.lock().unwrap().found = found;
             Ok(said)
+        }
+        "usb.pair" => {
+            let path = started(config)?;
+            pair(
+                |arguments, code| fed(&path, arguments, code, EVERY),
+                body["address"].as_str().unwrap_or_default(),
+                body["code"].as_str().unwrap_or_default().trim(),
+            )?;
+            Ok(
+                "Paired. Now connect with the address on the first Wireless debugging screen"
+                    .to_owned(),
+            )
+        }
+        "usb.connect" => {
+            let path = started(config)?;
+            let address = connect(
+                &|arguments: &[&str]| run(&path, arguments, EVERY),
+                body["address"].as_str().unwrap_or_default(),
+            )?;
+            save(&|usb| usb.serial.clone_from(&address))?;
+            Ok("Connected without a cable".to_owned())
         }
         "usb.install" => {
             let path = started(config)?;
@@ -421,6 +502,29 @@ mod tests {
         assert!(install(&adb, "TAB1", Path::new("no such file")).is_err());
         assert!(fake.asked.borrow().iter().all(|line| line == "devices -l"));
         install(&adb, "TAB1", &env::current_exe().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn wireless_debugging_is_paired_and_connected_on_the_local_network_only() {
+        let told = RefCell::new(Vec::new());
+        let paired = pair(
+            |arguments, code| {
+                told.borrow_mut()
+                    .push((arguments.join(" "), code.to_owned()));
+                Ok("Successfully paired to 192.168.1.5:41000".into())
+            },
+            "192.168.1.5:41000",
+            "123456",
+        );
+        assert!(paired.is_ok());
+        assert_eq!(
+            *told.borrow(),
+            [("pair 192.168.1.5:41000".to_owned(), "123456".to_owned())]
+        );
+        assert!(pair(|_, _| panic!("asked"), "8.8.8.8:5555", "123456").is_err());
+        assert!(pair(|_, _| panic!("asked"), "192.168.1.5:41000", "12ab").is_err());
+        let failed = |_: &[&str]| Ok("failed to connect to 192.168.1.5:1".to_owned());
+        assert!(connect(&failed, "192.168.1.5:1").is_err());
     }
 
     #[test]

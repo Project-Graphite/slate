@@ -23,7 +23,8 @@ val PAGE_VERSION = Option("version", "Version", "mobile" to "Mobile", "desktop" 
 val PAGE_RELOAD = Option("reload", "Reload", "0" to "Never", "60" to "Every minute", "300" to "5 minutes", "900" to "15 minutes", "3600" to "Hour")
 val PAGE_SCROLL = typed("scroll", "Start this far down", "Pixels, such as 400")
 
-val STOCK_OPTIONS = listOf(MARKET_LINE, RED_MARKS)
+val STOCK_LOOK = Option("look", "Shows", "list" to "A list", "2" to "Charts, 2 across", "3" to "Charts, 3 across", "4" to "Charts, 4 across")
+val STOCK_OPTIONS = listOf(STOCK_LOOK, MARKET_LINE, RED_MARKS)
 val CRYPTO_OPTIONS = listOf(MARKET_LINE, COIN_SPAN, RED_MARKS)
 val RATE_OPTIONS = listOf(MARKET_LINE, RED_MARKS)
 val NEWS_OPTIONS = listOf(NEWS_KIND, NEWS_ONLY, NEWS_UNREAD, NEWS_META, NEWS_PICTURES)

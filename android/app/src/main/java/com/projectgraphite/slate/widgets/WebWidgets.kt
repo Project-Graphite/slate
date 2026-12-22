@@ -1,6 +1,5 @@
 package com.projectgraphite.slate.widgets
 
-import android.media.RingtoneManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,9 +62,7 @@ fun WebEvents(pages: List<Page>, current: String, goTo: (String) -> Unit) {
                 "page" -> pageFor(known, here, text("page"))?.let(goTo) ?: slate.notify("There is no page called ${text("page")}")
                 "banner" -> {
                     slate.notify(listOf(text("title"), text("text")).filter(String::isNotEmpty).joinToString(". "))
-                    if (call["sound"]?.jsonPrimitive?.booleanOrNull == true) {
-                        RingtoneManager.getRingtone(context, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION))?.play()
-                    }
+                    if (call["sound"]?.jsonPrimitive?.booleanOrNull == true) slate.ding()
                 }
             }
         }

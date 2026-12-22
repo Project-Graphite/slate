@@ -1,5 +1,6 @@
 package com.projectgraphite.slate
 
+import com.projectgraphite.slate.library.framed
 import com.projectgraphite.slate.board.Chosen
 import com.projectgraphite.slate.board.chosenEntities
 import com.projectgraphite.slate.board.written
@@ -71,5 +72,11 @@ class HouseTest {
         assertTrue(houseReady(does("printer.stop", "id" to JsonPrimitive("a"), "held" to JsonPrimitive(true)))!!.careful)
         assertFalse(houseReady(does("ha.toggle", "entity" to JsonPrimitive("light.desk")))!!.careful)
         assertNull(houseReady(does("docker.launch")))
+    }
+
+    @Test
+    fun soundForAssistCarriesItsLength() {
+        assertEquals(listOf<Byte>(3, 0, 1, 2, 3), framed(byteArrayOf(1, 2, 3, 4), 3).toList())
+        assertEquals(listOf<Byte>(0, 0), framed(byteArrayOf(1), 0).toList())
     }
 }

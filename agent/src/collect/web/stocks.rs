@@ -6,6 +6,7 @@ use crate::services::{Account, Ask, Field, Service};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 const QUOTES: &str = "https://qt.gtimg.cn/q=";
@@ -267,9 +268,16 @@ fn chart(config: &Config, message: &Value) -> Result<Value, String> {
 pub fn register(registry: &mut Registry) {
     registry.service(&SERVICE);
     let config = registry.config.clone();
+    let stale = Arc::new(AtomicBool::new(false));
+    let (asked, hub) = (stale.clone(), registry.hub.clone());
     registry.family("stocks", &["stocks"], move |message| {
         match message["act"].as_str().unwrap_or_default() {
             "stocks.chart" => chart(&config, message),
+            "stocks.refresh" => {
+                asked.store(true, Ordering::Relaxed);
+                hub.poke("stocks");
+                Ok("Reading the prices again".into())
+            }
             other => Err(format!("unknown action {other}")),
         }
     });
@@ -279,6 +287,10 @@ pub fn register(registry: &mut Registry) {
         let mut lines = HashMap::new();
         let mut trading = false;
         hub.collect("stocks", FRESH, move || {
+            if stale.swap(false, Ordering::Relaxed) {
+                kept = Kept::new();
+                lines.clear();
+            }
             let Some(account) = config.account(SERVICE.id) else {
                 return Some(json!({"setup": false}));
             };

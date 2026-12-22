@@ -5,6 +5,7 @@ mod chip;
 pub mod cpu;
 pub mod helper;
 mod nvidia;
+mod region;
 
 use crate::registry::Registry;
 use std::time::Duration;

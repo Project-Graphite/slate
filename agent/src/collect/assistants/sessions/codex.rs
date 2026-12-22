@@ -100,6 +100,7 @@ fn session(cache: &mut Cache, path: &Path, names: &Names, now: u64) -> Option<Se
             at: written.max(rollout.at),
             since: rollout.since,
             tokens: rollout.tokens,
+            transcript: Some(path.to_owned()),
             ..Session::default()
         }
         .quiet_after(now, BUSY),

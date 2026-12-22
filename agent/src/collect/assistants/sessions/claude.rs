@@ -118,6 +118,7 @@ fn status(cache: &mut Cache, home: &Home, root: &Path, status: &Value) -> Option
             .max(changed)?,
         since: changed,
         tokens: Some(chat.tokens),
+        transcript: Some(transcript),
         ..Session::default()
     })
 }

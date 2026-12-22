@@ -415,6 +415,7 @@ pub fn permit(access: Access, message: &Value) -> Result<(), String> {
                 family(message),
                 "media"
                     | "spotify"
+                    | "sleeptimer"
                     | "audio"
                     | "sonar"
                     | "device"

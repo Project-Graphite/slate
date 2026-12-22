@@ -10,3 +10,4 @@ val CAMERA_RATE = Option("rate", "Pictures", "500" to "Twice a second", "200" to
 val LISTEN_PC = Option("mute", "PC speakers while listening", "no" to "Keep playing", "yes" to "Mute")
 val MIC_GAIN = Option("gain", "Gain", "100" to "Normal", "200" to "Double", "400" to "Four times", "50" to "Half")
 val MIC_DELAY = Option("delay", "Delay", "60" to "Normal", "30" to "Shortest", "150" to "Steadiest")
+val MIC_MUTED = switch("muted", "Start muted", on = false)

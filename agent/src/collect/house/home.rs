@@ -1,3 +1,4 @@
+use super::assist;
 use super::entities::{self, domain, name_of};
 use super::web::{self, Address};
 use super::{followed, tell};
@@ -72,7 +73,7 @@ impl Assistant {
         })
     }
 
-    fn configured(config: &Config) -> Result<Self, String> {
+    pub(super) fn configured(config: &Config) -> Result<Self, String> {
         Self::of(
             &config.account(SERVICE.id).ok_or(
                 "Add your Home Assistant address and token in Slate on the PC, under Mods",
@@ -103,6 +104,24 @@ impl Assistant {
         self.request("GET", path, None)
     }
 
+    pub(super) fn download(&self, path: &str) -> Result<Vec<u8>, String> {
+        let bearer = format!("Bearer {}", self.token);
+        let (status, answer) = web::ask(
+            &self.account,
+            &self.address,
+            "GET",
+            path,
+            &[("Authorization", &bearer)],
+            None,
+        )?;
+        match status {
+            200 => Ok(answer),
+            other => Err(format!(
+                "Home Assistant answered {other} for the spoken answer"
+            )),
+        }
+    }
+
     fn state(&self, entity: &str) -> Result<Value, String> {
         if entity.is_empty()
             || !entity
@@ -114,7 +133,7 @@ impl Assistant {
         self.get(&format!("/api/states/{entity}"))
     }
 
-    fn live(&self) -> Result<Live, String> {
+    pub(super) fn live(&self) -> Result<Live, String> {
         let mut live = Live {
             socket: web::socket(&self.account, &self.address, "api/websocket")?,
             asked: 0,
@@ -261,7 +280,17 @@ impl Assistant {
         if reply.is_empty() {
             return Err("Home Assistant answered without any words".to_owned());
         }
-        Ok(json!({"reply": reply, "conversation": answer["conversation_id"]}))
+        let mut said = json!({"reply": reply, "conversation": answer["conversation_id"]});
+        if message["speak"] == true
+            && let Err(why) = assist::aloud(
+                self,
+                message["assistant"].as_str().unwrap_or_default(),
+                &mut said,
+            )
+        {
+            said["silent"] = why.into();
+        }
+        Ok(said)
     }
 }
 
@@ -272,7 +301,7 @@ fn spoken(text: &str) -> String {
         .join(" ")
 }
 
-struct Live {
+pub(super) struct Live {
     socket: Socket,
     asked: u64,
 }
@@ -284,14 +313,14 @@ impl Live {
             .map_err(|error| web::why(&error))
     }
 
-    fn command(&mut self, mut command: Value) -> Result<u64, String> {
+    pub(super) fn command(&mut self, mut command: Value) -> Result<u64, String> {
         self.asked += 1;
         command["id"] = self.asked.into();
         self.write(&command)?;
         Ok(self.asked)
     }
 
-    fn receive(&mut self, patience: Duration) -> Result<Option<Value>, String> {
+    pub(super) fn receive(&mut self, patience: Duration) -> Result<Option<Value>, String> {
         let message = self
             .socket
             .receive(patience)
@@ -304,7 +333,13 @@ impl Live {
             .ok_or_else(|| "Home Assistant did not answer".to_owned())
     }
 
-    fn call(&mut self, command: Value) -> Result<Value, String> {
+    pub(super) fn sound(&mut self, handler: u8, chunk: &[u8]) -> Result<(), String> {
+        self.socket
+            .send_bytes(&[&[handler], chunk].concat())
+            .map_err(|error| web::why(&error))
+    }
+
+    pub(super) fn call(&mut self, command: Value) -> Result<Value, String> {
         let id = self.command(command)?;
         let end = Instant::now() + REPLY;
         loop {
@@ -559,13 +594,13 @@ impl Home {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use std::io::{Read, Write};
     use std::net::TcpListener;
     use std::thread;
 
-    fn assistant(port: u16) -> Assistant {
+    pub(in crate::collect::house) fn assistant(port: u16) -> Assistant {
         let config = Config::at(std::env::temp_dir().join(format!("slate-ha-{port}"))).unwrap();
         config
             .update(|settings| {

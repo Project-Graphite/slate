@@ -2,16 +2,11 @@ package com.projectgraphite.slate.widgets
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.http.SslCertificate
+import android.media.MediaPlayer
 import android.net.http.SslError
-import android.os.Bundle
 import android.os.SystemClock
-import android.speech.RecognitionListener
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
-import android.speech.tts.TextToSpeech
 import android.webkit.SslErrorHandler
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -56,11 +51,12 @@ import com.projectgraphite.slate.board.HOME_ADDRESS
 import com.projectgraphite.slate.board.HOME_BARS
 import com.projectgraphite.slate.board.HOME_VIEW
 import com.projectgraphite.slate.board.Tile
-import com.projectgraphite.slate.board.VOICE_LANGUAGE
-import com.projectgraphite.slate.board.VOICE_OFFLINE
+import com.projectgraphite.slate.board.VOICE_ASSISTANT
 import com.projectgraphite.slate.board.VOICE_SPOKEN
 import com.projectgraphite.slate.board.get
 import com.projectgraphite.slate.board.shows
+import com.projectgraphite.slate.library.assist
+import com.projectgraphite.slate.library.playAnswer
 import com.projectgraphite.slate.link.ActionFailed
 import com.projectgraphite.slate.link.HaDashboards
 import com.projectgraphite.slate.link.HaReply
@@ -71,14 +67,16 @@ import com.projectgraphite.slate.ui.DashboardSheet
 import com.projectgraphite.slate.ui.Glyph
 import com.projectgraphite.slate.ui.Hint
 import com.projectgraphite.slate.ui.LocalPalette
+import com.projectgraphite.slate.ui.TextBox
 import com.projectgraphite.slate.ui.TextButton
 import com.projectgraphite.slate.ui.Type
 import com.projectgraphite.slate.ui.onScreen
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.put
+import java.io.IOException
 import java.security.MessageDigest
-import java.util.Locale
 
 private fun fingerprint(certificate: SslCertificate): String? = SslCertificate.saveState(certificate)?.getByteArray("x509-certificate")?.let { bytes ->
     MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
@@ -145,143 +143,115 @@ fun HomeVoiceWidget(tile: Tile) {
     val slate = LocalSlate.current
     val context = LocalContext.current
     val palette = LocalPalette.current
-    var listening by remember { mutableStateOf(false) }
+    var listening by remember { mutableStateOf<Job?>(null) }
+    var finished by remember { mutableStateOf(false) }
     var heard by remember { mutableStateOf("") }
     var reply by remember { mutableStateOf("") }
+    var typed by remember { mutableStateOf("") }
     var conversation by remember { mutableStateOf<String?>(null) }
     val shown = onScreen()
-    val speaker = remember { mutableStateOf<TextToSpeech?>(null) }
-    val recognizer = remember { mutableStateOf<SpeechRecognizer?>(null) }
-    val language = tile[VOICE_LANGUAGE].trim().ifEmpty { Locale.getDefault().toLanguageTag() }
+    val player = remember { mutableStateOf<MediaPlayer?>(null) }
+    val assistant = tile[VOICE_ASSISTANT].trim()
     val spoken = tile.shows(VOICE_SPOKEN)
 
-    val say = { text: String ->
-        if (spoken) {
-            val ready = speaker.value
-            if (ready != null) {
-                ready.language = Locale.forLanguageTag(language)
-                ready.speak(text, TextToSpeech.QUEUE_FLUSH, null, "reply")
-            } else speaker.value = TextToSpeech(context.applicationContext) { status ->
-                if (status == TextToSpeech.SUCCESS) speaker.value?.run {
-                    this.language = Locale.forLanguageTag(language)
-                    speak(text, TextToSpeech.QUEUE_FLUSH, null, "reply")
-                }
-            }
-        }
+    val hush = {
+        player.value?.release()
+        player.value = null
+    }
+    val answered = { answer: HaReply ->
+        conversation = answer.conversation
+        reply = answer.reply.orEmpty()
+        answer.silent?.let { slate.notify(it, false) }
+        answer.sound?.takeIf { spoken }?.let { player.value = playAnswer(it) }
     }
     val ask = { text: String ->
+        hush()
         heard = text
         reply = "Asking Home Assistant"
         slate.scope.launch {
-            reply = try {
-                val answer = wire.decodeFromJsonElement<HaReply>(
-                    slate.link.act("ha.ask") {
-                        put("text", text)
-                        put("language", language.substringBefore('-'))
-                        conversation?.let { put("conversation", it) }
-                    },
+            try {
+                answered(
+                    wire.decodeFromJsonElement<HaReply>(
+                        slate.link.act("ha.ask") {
+                            put("text", text)
+                            put("speak", spoken)
+                            put("assistant", assistant)
+                            conversation?.let { put("conversation", it) }
+                        },
+                    ),
                 )
-                conversation = answer.conversation
-                say(answer.reply)
-                answer.reply
             } catch (error: ActionFailed) {
-                error.message.orEmpty()
+                reply = error.message.orEmpty()
             }
         }
     }
     val listen = {
-        speaker.value?.stop()
-        val engine = recognizer.value ?: SpeechRecognizer.createSpeechRecognizer(context).also { recognizer.value = it }
-        engine.setRecognitionListener(object : RecognitionListener {
-            override fun onResults(results: Bundle) {
-                listening = false
-                results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.takeIf { it.isNotBlank() }?.let(ask)
-            }
-
-            override fun onPartialResults(results: Bundle) {
-                results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.let { heard = it }
-            }
-
-            override fun onError(error: Int) {
-                listening = false
-                reply = when (error) {
-                    SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Nothing was heard"
-                    SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Speech recognition needs a network"
-                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Allow the microphone for Slate in Android settings"
-                    else -> "Speech recognition failed"
-                }
-            }
-
-            override fun onReadyForSpeech(params: Bundle?) = Unit
-            override fun onBeginningOfSpeech() = Unit
-            override fun onRmsChanged(rmsdB: Float) = Unit
-            override fun onBufferReceived(buffer: ByteArray?) = Unit
-            override fun onEndOfSpeech() = Unit
-            override fun onEvent(eventType: Int, params: Bundle?) = Unit
-        })
+        hush()
         heard = ""
         reply = ""
-        listening = true
-        engine.startListening(
-            Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
-                .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, tile[VOICE_OFFLINE] == "yes"),
-        )
+        finished = false
+        listening = slate.scope.launch {
+            try {
+                answered(assist(slate.link, assistant, conversation, { finished }) { heard = it })
+            } catch (error: ActionFailed) {
+                reply = error.message.orEmpty()
+            } catch (error: IOException) {
+                reply = error.message ?: "The PC could not be reached"
+            } finally {
+                listening = null
+            }
+        }
     }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) listen() else reply = "Slate needs the microphone to hear you"
     }
     val start = {
-        when {
-            !SpeechRecognizer.isRecognitionAvailable(context) -> reply = "This tablet has no speech recognition"
-            context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED -> listen()
-            else -> permission.launch(Manifest.permission.RECORD_AUDIO)
-        }
+        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) listen()
+        else permission.launch(Manifest.permission.RECORD_AUDIO)
     }
-    val stop = { recognizer.value?.stopListening() }
 
     DisposableEffect(shown) {
         onDispose {
-            recognizer.value?.destroy()
-            recognizer.value = null
-            speaker.value?.shutdown()
-            speaker.value = null
-            listening = false
+            listening?.cancel()
+            hush()
         }
     }
 
     Card(title = "Voice") {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
             Box(
-                Modifier.size(64.dp).clip(CircleShape).background(if (listening) palette.accent else palette.raised)
+                Modifier.size(64.dp).clip(CircleShape).background(if (listening != null) palette.accent else palette.raised)
                     .semantics {
                         role = Role.Button
                         contentDescription = "Speak to Home Assistant"
-                        onClick { if (listening) stop() else start(); true }
+                        onClick { if (listening != null) finished = true else start(); true }
                     }
-                    .pointerInput(language, spoken) {
+                    .pointerInput(assistant, spoken) {
                         detectTapGestures(onPress = {
-                            if (listening) {
-                                stop()
+                            if (listening != null) {
+                                finished = true
                                 return@detectTapGestures
                             }
                             val pressed = SystemClock.elapsedRealtime()
                             start()
-                            if (tryAwaitRelease() && SystemClock.elapsedRealtime() - pressed > 600) stop()
+                            if (tryAwaitRelease() && SystemClock.elapsedRealtime() - pressed > 600) finished = true
                         })
                     },
                 Alignment.Center,
-            ) { Glyph("mic", tint = if (listening) palette.onInk else palette.ink, size = 28.dp) }
+            ) { Glyph("mic", tint = if (listening != null) palette.onInk else palette.ink, size = 28.dp) }
             if (heard.isNotEmpty()) Text(heard, color = palette.muted, style = Type.small, textAlign = TextAlign.Center)
             Text(
-                reply.ifEmpty { if (listening) "Listening" else "Tap or hold to speak" },
+                reply.ifEmpty { if (listening != null) "Listening" else "Tap or hold to speak" },
                 Modifier.fillMaxWidth(),
                 color = if (reply.isEmpty()) palette.muted else palette.ink,
                 style = Type.body,
                 textAlign = TextAlign.Center,
             )
+            TextBox(typed, "Or type a sentence") { typed = it }
+            if (typed.isNotBlank()) TextButton("Ask", icon = "send") {
+                ask(typed)
+                typed = ""
+            }
         }
     }
 }

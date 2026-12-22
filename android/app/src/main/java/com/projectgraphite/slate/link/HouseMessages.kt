@@ -140,7 +140,14 @@ data class HaDashboards(val address: String = "", val print: String? = null, val
 data class HaView(val path: String, val name: String = "")
 
 @Serializable
-data class HaReply(val reply: String = "", val conversation: String? = null)
+data class HaReply(
+    val reply: String? = null,
+    val conversation: String? = null,
+    val heard: String? = null,
+    val sound: String? = null,
+    val silent: String? = null,
+    val why: String? = null,
+)
 
 fun dashboardUrl(address: String, view: String, bars: Boolean) =
     address.trim().trimEnd('/').let { if ("://" in it) it else "http://$it" } + "/" + view.trim().trim('/') + if (bars) "" else "?kiosk"

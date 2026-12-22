@@ -69,11 +69,15 @@ fun ServerPlaying.positionAt(pcNow: Long): Long {
     return if (duration > 0) (position + moved).coerceIn(0, duration) else position + moved
 }
 
+@Serializable
+data class SleepTimer(val ends: Long? = null)
+
 class LibraryTopics : TopicFamily() {
+    val sleep = Topic("sleeptimer", SleepTimer.serializer())
     val plex = Topic("plex", MediaServer.serializer())
     val jellyfin = Topic("jellyfin", MediaServer.serializer())
     val cameras = Topic("cameras", ListSerializer(CameraSource.serializer()))
-    override val all = listOf(plex, jellyfin, cameras)
+    override val all = listOf(plex, jellyfin, cameras, sleep)
     override val shownBy = mapOf(Kind.PLEX to listOf(plex), Kind.JELLYFIN to listOf(jellyfin), Kind.CAMERA to listOf(cameras))
     override val pace: Map<Topic<*>, Int> = mapOf(plex to 2_000, jellyfin to 2_000, cameras to 10_000)
 }

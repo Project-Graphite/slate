@@ -211,10 +211,10 @@ static BUILT_IN: [Mod; 27] = [
         CONTROL,
         "input",
         "Trackpad and keyboard",
-        "Moving the pointer, typing and hotkeys from a device",
+        "Moving the pointer, typing, voice typing and hotkeys from a device",
         icons::CURSOR,
-        &[],
-        &["input", "keys"],
+        &["dictation"],
+        &["input", "keys", "dictation"],
     ),
     Mod::new(
         CONTROL,
@@ -265,10 +265,10 @@ static BUILT_IN: [Mod; 27] = [
         SOUND,
         "media",
         "Now playing",
-        "What plays on the PC, with its controls",
+        "What plays on the PC, with its controls and a sleep timer",
         icons::PLAY,
-        &["media", "art"],
-        &["media"],
+        &["media", "art", "sleeptimer"],
+        &["media", "sleeptimer"],
     ),
     Mod::new(
         SOUND,
@@ -325,7 +325,7 @@ static BUILT_IN: [Mod; 27] = [
         "Sessions, approvals and tokens",
         icons::SPARKLE,
         &["agents", "lattice", "sessions"],
-        &["agents", "lattice"],
+        &["agents", "lattice", "sessions"],
     )
     .services(&["agent-sessions"])
     .checked(agents),

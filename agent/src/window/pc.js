@@ -90,6 +90,22 @@ function usbSection(folder, draw) {
         usb.serial === found.serial ? h("span", { class: "dot on" }) : button(`use ${found.serial}`, "Use this one", () => pc({ do: "usb.choose", serial: found.serial })),
       ),
     ),
+    row(
+      words("Without a cable", "On the device open Developer options, then Wireless debugging. Pair once with the address and code under Pair device with pairing code, then connect with the address on the first screen."),
+      h(
+        "form",
+        {
+          class: "entry",
+          onsubmit: (event) => {
+            event.preventDefault();
+            pc(folder.code ? { do: "usb.pair", address: folder.address ?? "", code: folder.code } : { do: "usb.connect", address: folder.address ?? "" });
+          },
+        },
+        h("input", { type: "text", "data-key": "adb address", "aria-label": "Address and port", placeholder: "192.168.1.5:41234", value: folder.address ?? "", oninput: (event) => (folder.address = event.target.value) }),
+        h("input", { type: "text", "data-key": "adb code", "aria-label": "Pairing code", placeholder: "Code, when pairing", value: folder.code ?? "", oninput: (event) => (folder.code = event.target.value) }),
+        h("button", { type: "submit", "data-key": "adb connect" }, "Pair or connect"),
+      ),
+    ),
     usb.serial ? row(words("Install Slate on the chosen tablet", "Installs or updates the app that came with this program."), button("usb install", "Install", () => pc({ do: "usb.install" }), "strong")) : null,
   );
 }

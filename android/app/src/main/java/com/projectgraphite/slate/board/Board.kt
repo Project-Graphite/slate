@@ -37,7 +37,7 @@ enum class Kind(
     val minHeight: Int,
     val options: List<Option> = emptyList(),
 ) {
-    CLOCK(Group.TIME, "clock", "Clock", "Time and date", 4, 3, 2, 1, listOf(SECONDS, DATE, CLOCK_HOURS, CLOCK_DATE_STYLE, CLOCK_ALIGN, CLOCK_WEEK, CLOCK_WEATHER, CLOCK_STATUS)),
+    CLOCK(Group.TIME, "clock", "Clock", "Time and date", 4, 3, 2, 1, listOf(SECONDS, CLOCK_BLINK, DATE, CLOCK_HOURS, CLOCK_DATE_STYLE, CLOCK_ALIGN, CLOCK_WEEK, CLOCK_WEATHER, CLOCK_STATUS)),
     WORLD_CLOCK(Group.TIME, "clock", "World clock", "Other cities at a glance", 4, 3, 2, 2, listOf(CITY_NAMES)),
     CALENDAR(Group.TIME, "calendar", "Month", "This month, with a dot on busy days", 4, 4, 3, 3, listOf(weekNumbers, MONTH_LIST)),
     AGENDA(Group.TIME, "calendar", "Agenda", "Events and tasks from Strata and your calendar links", 4, 6, 3, 2, listOf(agendaDays, agendaTasks)),
@@ -75,7 +75,7 @@ enum class Kind(
 
     HOME_ASSISTANT(Group.HOME, "home", "Home Assistant", "Lights, switches, climate and scenes of your home", 5, 5, 2, 2, listOf(HOUSE_ENTITIES, HOUSE_TAP, HOUSE_LAYOUT)),
     HOME_DASHBOARD(Group.HOME, "dashboard", "Home dashboard", "One of your Home Assistant dashboards, as it is", 8, 6, 3, 3, listOf(HOME_VIEW, HOME_ADDRESS, HOME_BARS)),
-    HOME_VOICE(Group.HOME, "mic", "Home voice", "Speak to Home Assistant and hear the answer", 3, 3, 2, 2, listOf(VOICE_LANGUAGE, VOICE_SPOKEN, VOICE_OFFLINE)),
+    HOME_VOICE(Group.HOME, "mic", "Home voice", "Speak to Home Assistant and hear the answer", 3, 3, 2, 2, listOf(VOICE_ASSISTANT, VOICE_SPOKEN)),
     PRINTERS(Group.HOME, "printer", "3D printers", "Klipper, Bambu Lab and OctoPrint printers", 5, 4, 3, 2, listOf(PRINTER_NAME, PRINTER_HEATS, PRINTER_FILE, PRINTER_CAMERA)),
     MQTT(Group.HOME, "wifi", "MQTT", "Values and switches from your MQTT broker", 4, 4, 2, 2, listOf(MQTT_VALUES, MQTT_ACTIONS, MQTT_CONNECTION)),
 
@@ -93,7 +93,7 @@ enum class Kind(
     PHOTOS(Group.PERSONAL, "image", "Photo frame", "Pictures from a folder on the PC or Immich", 5, 4, 2, 2, listOf(PHOTO_INTERVAL, PHOTO_FIT, PHOTO_ORDER)),
     CAMERA(Group.HOME, "camera", "Camera", "A live picture from an IP camera or a PC screen", 5, 4, 2, 2, listOf(CAMERA_NAME, CAMERA_RATE)),
     LISTEN(Group.SOUND, "headphones", "Listen", "The PC sound, on this device", 3, 3, 2, 1, listOf(LISTEN_PC)),
-    TABLET_MIC(Group.SOUND, "mic", "Device microphone", "This device as a microphone for the PC", 3, 3, 2, 1, listOf(MIC_GAIN, MIC_DELAY)),
+    TABLET_MIC(Group.SOUND, "mic", "Device microphone", "This device as a microphone for the PC", 3, 3, 2, 1, listOf(MIC_GAIN, MIC_DELAY, MIC_MUTED)),
 
     STOCKS(Group.WEB, "dashboard", "Stocks", "Your list, with today's line", 4, 4, 2, 2, STOCK_OPTIONS),
     CRYPTO(Group.WEB, "dashboard", "Crypto", "Prices, the last day and the last week", 4, 4, 2, 2, CRYPTO_OPTIONS),
@@ -120,7 +120,7 @@ enum class Kind(
     SCREEN_TIME(Group.PC, "clock", "Computer time", "How long you used each app", 4, 5, 2, 2, listOf(TIME_SPAN, TIME_CHART)),
     JOBS(Group.CONTROL, "play", "Jobs", "Builds, tests, servers and Windows services to start and stop", 4, 5, 2, 2),
 
-    DICTATION(Group.CONTROL, "mic", "Dictation", "Speak here, and it is typed on the PC", 3, 3, 2, 1, listOf(DICTATION_LANGUAGE, DICTATION_WORDS, DICTATION_AFTER, DICTATION_OFFLINE)),
+    DICTATION(Group.CONTROL, "mic", "Voice typing", "Windows voice typing on the PC, into the window in front", 3, 3, 2, 1),
     APP_KEYS(Group.CONTROL, "keyboard", "App keys", "Keys that follow the app in front on the PC", 5, 4, 2, 1, listOf(KEY_NAMES, APP_DIAL)),
     PC_NOTICES(Group.PC, "bell", "PC notifications", "What your PC apps tell you", 4, 5, 2, 2, listOf(NOTICE_TEXT)),
 
@@ -136,7 +136,7 @@ enum class Kind(
     HABITS(Group.PERSONAL, "check", "Habits", "Tick what you did today", 3, 4, 2, 2),
     BREATHE(Group.PERSONAL, "sparkle", "Breathe", "Slow breathing to follow", 3, 3, 2, 2, listOf(BREATHE_RHYTHM, BREATHE_OWN)),
     QUOTE(Group.PERSONAL, "note", "Quotes", "One quote at a time, or your own", 4, 2, 2, 1, listOf(QUOTE_EVERY, QUOTE_FROM)),
-    PET(Group.PERSONAL, "sparkle", "Pet", "A small companion that reacts to your PC and your agents", 3, 3, 2, 2, listOf(PET_CAPTION, PET_AGENTS, PET_LOAD, PET_CPU, PET_CHECKS, PET_QUOTA, PET_MUSIC, PET_SLEEP)),
+    PET(Group.PERSONAL, "sparkle", "Pet", "A small companion that reacts to your PC and your agents", 3, 3, 2, 2, listOf(PET_CAPTION, PET_COLOUR, PET_AGENTS, PET_LOAD, PET_CPU, PET_CHECKS, PET_QUOTA, PET_MUSIC, PET_SLEEP)),
     TITLE(Group.LAYOUT, "note", "Title", "A heading for part of a page", 4, 1, 1, 1, listOf(TITLE_WORDS, TITLE_ALIGN, TITLE_SIZE)),
     STACK(Group.LAYOUT, "copy", "Stack", "Several widgets in one place, turning by themselves", 4, 4, 2, 2, listOf(STACK_TURN, STACK_ORDER, STACK_DOTS)),
     PAGES(Group.LAYOUT, "dashboard", "Page buttons", "Buttons that open your pages", 6, 1, 1, 1, listOf(PAGE_LABELS, PAGE_ONLY)),
@@ -253,7 +253,7 @@ data class Page(
 
 enum class Accent(val title: String) { INK("White"), BLUE("Blue"), GREEN("Green"), AMBER("Amber"), ROSE("Rose"), VIOLET("Violet"), OWN("Your own") }
 
-enum class Theme(val title: String) { DARK("Dark"), LIGHT("Light"), CONTRAST("High contrast"), EINK("E-ink") }
+enum class Theme(val title: String) { DARK("Dark"), LIGHT("Light"), CONTRAST("High contrast"), EINK("E-ink"), GLASS("Glass"), TERMINAL("Terminal"), SOFT("Soft"), DEEP("Deep") }
 
 enum class Edges(val title: String) { NONE("None"), BORDER("Border"), SHADOW("Shadow") }
 
@@ -304,6 +304,7 @@ data class Preferences(
     val margin: Int = 14,
     val font: Face = Face.PLAIN,
     val wallpaper: String = "",
+    val wallpaperPhotos: Boolean = false,
     val wallpaperDim: Int = 45,
     val wallpaperBlur: Int = 0,
     val wallpaperPlace: String = "centre",
@@ -318,6 +319,9 @@ data class Preferences(
     val homeAfter: Int = 0,
     val homePage: String = "",
     val turnEvery: Int = 0,
+    val switchCountdown: Int = 0,
+    val switchGap: Int = 0,
+    val ruleHold: Int = 0,
     val turnPause: Int = 30,
     val motion: Motion = Motion.SLIDE,
     val fullScreen: Boolean = true,
@@ -339,6 +343,7 @@ data class Preferences(
     val results: Results = Results.BOTH,
     val resultSeconds: Int = 3,
     val resultSound: Boolean = false,
+    val agentBanner: Boolean = true,
     val toneDone: Tone = Tone.RISING,
     val toneFailed: Tone = Tone.FALLING,
     val toneApproval: Tone = Tone.OFF,
@@ -351,6 +356,7 @@ data class Preferences(
     val aodEvents: Boolean = true,
     val aodAgents: Boolean = true,
     val aodBatteries: Boolean = true,
+    val aodPhotos: Boolean = false,
     val aodSize: Int = 100,
     val kiosk: Boolean = false,
     val quietApps: List<String> = emptyList(),
