@@ -41,7 +41,7 @@ import androidx.compose.ui.draw.clip
 val Battery.glyph get() = batteryIcon(icon ?: kind)
 
 fun allBatteries(pc: List<Battery>?, tablet: Power, pinnedFirst: Boolean = false) =
-    (pc.orEmpty().filterNot { it.hidden } + Battery("This device", tablet.level, "tablet", tablet.plugged))
+    (pc.orEmpty().filterNot { it.hidden } + Battery("This device", tablet.level, "tablet", tablet.plugged, celsius = tablet.celsius))
         .sortedWith(compareBy({ pinnedFirst && !it.pinned }, { it.charging == true }, { it.level }))
 
 @Composable
@@ -60,6 +60,7 @@ fun BatteryRow(battery: Battery, usual: Int, modifier: Modifier = Modifier) {
             Bar(battery.level / 100f, Modifier.fillMaxWidth().height(4.dp), if (low) palette.danger else palette.ink)
             if (battery.away) Line(battery.seen?.let { "Away, seen ${ago(now - it * 1_000)}" } ?: "Away, last known level", style = Type.small, color = palette.muted)
             else battery.left?.let { Line("About ${lasting(it)} left", style = Type.small, color = palette.muted) }
+            battery.celsius?.let { Line("Battery ${degrees(it.toDouble())}", style = Type.small, color = palette.muted) }
         }
     }
 }

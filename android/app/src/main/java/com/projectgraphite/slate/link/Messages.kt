@@ -108,6 +108,7 @@ data class Battery(
     val pinned: Boolean = false,
     val charged: Long? = null,
     val left: Long? = null,
+    val celsius: Int? = null,
 )
 
 @Serializable

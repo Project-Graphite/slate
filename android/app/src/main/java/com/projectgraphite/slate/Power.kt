@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 
-data class Power(val level: Int = 100, val plugged: Boolean = false)
+data class Power(val level: Int = 100, val plugged: Boolean = false, val celsius: Int? = null)
 
 fun Context.power(): Flow<Power> = callbackFlow {
     val receiver = object : BroadcastReceiver() {
@@ -20,6 +20,7 @@ fun Context.power(): Flow<Power> = callbackFlow {
                 Power(
                     level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) * 100 / intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100),
                     plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0,
+                    celsius = if (intent.hasExtra(BatteryManager.EXTRA_TEMPERATURE)) intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) / 10 else null,
                 ),
             )
         }
