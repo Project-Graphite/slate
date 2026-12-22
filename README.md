@@ -60,6 +60,9 @@ The window is a Microsoft Edge app window on a page that Slate serves to this PC
 | Microphone and camera | Which app is listening or watching, mute, and bring it to front |
 | Clipboard | The PC's copied text or picture, copy from the tablet, and saved snippets. What password managers copy is never shown |
 | Games | Installed Steam games and the NVIDIA app's library with covers, search and launch, and what is running |
+| Dictation | Speak to the tablet and the words are typed on the PC, with a live preview, a language choice, punctuation words, undo and Enter. Android asks for the microphone on the first tap |
+| App keys | Keys and a dial that follow the app in front on the PC, with ready-made sets for common programs that you can change |
+| PC notifications | What your Windows apps tell you, with dismiss, open, hide an app and one-tap login codes. Off until you turn it on in the window on the PC |
 | Weather | Current weather, sunrise, sunset and rain, with hours, days, air quality and saved places behind it |
 | Clock, World clock, Timer, Note | Kept on the tablet. World clock compares hours across cities |
 
@@ -133,6 +136,19 @@ Record, Save clip, Instant replay, Screenshot and Performance overlay drive NVID
 
 The PC releases held keys and mouse buttons when the tablet disconnects or stops answering.
 
+## PC and tablet
+
+Each of these is off until you turn it on.
+
+- **PC notifications** are switched on in the window on the PC, under **Connections**, where you can also hide apps or show titles only. Dismissing on the tablet dismisses on the PC.
+- **The tablet's notifications on the PC.** In the tablet's settings, under **PC and tablet**. Android asks you to allow Slate to read them, you choose the apps, and login codes can go to the PC's clipboard.
+- **Clipboard.** Send either way by button, or by itself when switched on. What an app marks as private is not sent.
+- **Following the PC.** The tablet can turn its screen off or dim when the PC locks, sleeps or is idle, come back with it, and wake a sleeping PC over the network.
+- **USB cable.** Turn it on in the window on the PC, under **Tablets**. With `adb` installed and USB debugging on, Slate forwards the connection over the cable, falls back to Wi-Fi by itself, and can install `Slate.apk` from the folder of `Slate.exe` on the chosen tablet.
+- **Charging.** For a tablet that is always plugged in, Slate reminds you to unplug and plug it in at the levels you choose, or switches a smart charger through two web addresses or commands set on the PC.
+- **What a tablet may do.** Under **Tablets**, each one may do everything, control only media and sound, or only look.
+- **Updates.** When switched on, Slate looks at its releases once a day, and installs one only when you choose to, after checking the file's SHA-256.
+
 ## Results
 
 The PC checks that an action really happened before it says so. The tablet then shows the result, such as “Recording saved” or the reason it failed, and Settings keeps the list under **What was done**. Choose there whether results show on the tablet, as a Windows notification, on both, or only when something goes wrong.
@@ -158,7 +174,7 @@ It covers the profile Slate runs in. **Settings, Lock to Slate** also has the bu
 
 ## Battery and speed
 
-The PC only reads what a tablet is showing. With no tablet connected, nothing is read at all. The tablet connects only while Slate is open, keeps to the visible page, and on battery asks less often and turns the live meters off.
+The PC only reads what a tablet is showing. With no tablet connected, nothing is read at all. The tablet connects only while Slate is open, or follows the PC or passes notifications on while you have switched that on, keeps to the visible page, and on battery asks less often and turns the live meters off.
 
 When nobody touches the tablet it switches to an always-on display: a large clock with the date, the weather, the next event, what is playing, a running timer, agents that wait for you and low batteries. It redraws about once a minute, moves a little to spare the screen, and comes sooner when the PC is locked. The moon button shows it right away, and a touch brings the page back. Settings has its delay and brightness, or the dimmed page instead.
 
@@ -168,7 +184,7 @@ When an action fails, `slate.log` in the settings folder keeps the reason too.
 
 - The connection is TLS 1.3 or 1.2 to a certificate the tablet pins when it pairs. The code on both screens proves nobody is in between.
 - The PC answers only paired tablets on the local network. It keeps a hash of each tablet's token, and seals its own key with Windows data protection. The tablet seals its token with the Android Keystore.
-- A paired tablet can move the mouse, type, press keys, open installed apps and web links, and start a coding agent in a folder that Lattice knows. That is as much as someone sitting at the PC can do, so pair only tablets you trust and forget the ones you no longer use.
+- Unless you limit it, a paired tablet can move the mouse, type, press keys, open installed apps and web links, and start a coding agent in a folder that Lattice knows. That is as much as someone sitting at the PC can do, so pair only tablets you trust and forget the ones you no longer use.
 - It can also read the clipboard, close windows, stop containers, and approve and merge pull requests as you.
 - Snippets are kept in `config.json` as plain text. Games without a local cover are looked up by name on the Steam store.
 
