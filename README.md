@@ -86,7 +86,9 @@ The PC checks that an action really happened before it says so. The tablet then 
 
 **Settings, Lock to Slate** keeps the tablet in Slate: Home opens Slate, and Recents and notifications stop working. A PIN is optional and is the only way to unlock it when set.
 
-By itself Android calls this app pinning. Holding Back and Recents together unpins it for a moment, and Slate then asks to pin again. To close that way out as well, let Slate manage the tablet's user profile once:
+Android asks twice the first time: to make Slate the Home app, and to pin it. Accept both. Unlocking brings your usual Home back.
+
+By itself this is Android's app pinning. Holding Back and Recents together unpins Slate for a moment, and it then asks to pin again. Android's own **Ask for PIN before unpinning**, under **Security, Pin app**, makes that gesture lock the tablet. To close that way out completely, let Slate manage the tablet's user profile once:
 
 1. On the tablet, remove every account under **Settings, Accounts and backup**. Android allows the next step only on a profile without accounts.
 2. On the PC, with USB debugging on:

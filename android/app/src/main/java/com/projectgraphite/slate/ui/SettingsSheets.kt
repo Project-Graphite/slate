@@ -134,6 +134,6 @@ class KioskSheet : Sheet("Lock to Slate") {
         if (slate.kiosk.complete) {
             Text("Slate manages this profile, so there is no way out except the one above.", color = palette.muted)
             if (!on) HoldButton("Hold to stop managing this profile", Modifier.fillMaxWidth(), "close") { slate.kiosk.giveUp() }
-        } else Text("Android pins the app. Holding Back and Recents together still leaves it. To close that way out too, follow “Lock the tablet” in Slate's README on the PC once.", color = palette.muted)
+        } else Text("Android pins the app. Holding Back and Recents together unpins it for a moment. To close that way out too, follow “Lock the tablet” in Slate's README on the PC once.", color = palette.muted)
     }
 }
