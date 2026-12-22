@@ -44,6 +44,7 @@ fun AlwaysOnDisplay(preferences: Preferences, connected: Boolean, power: Power, 
     val now = Instant.ofEpochMilli(rememberTick(60_000)).atZone(ZoneId.systemDefault())
     val clock = clockFormat()
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
+        if (preferences.aodPhotos && connected) PcPhoto(0.65f, Color.Black)
         val size = with(LocalDensity.current) { (minOf(maxWidth * 0.26f, maxHeight * 0.4f) * (preferences.aodSize / 100f)).toSp() }
         Column(
             Modifier.fillMaxWidth(0.8f).align(BiasAlignment(shift.first / 8f, shift.second / 8f)),

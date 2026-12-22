@@ -139,7 +139,7 @@ fun Looked(preferences: Preferences, content: @Composable () -> Unit) {
         LocalStyle provides Style(
             if (preferences.theme == Theme.CONTRAST || preferences.theme == Theme.EINK) Edges.BORDER else preferences.edges,
             preferences.inner.dp,
-            if (preferences.theme == Theme.EINK) 1f else preferences.opacity / 100f * if (preferences.wallpaper.isEmpty()) 1f else 0.9f,
+            if (preferences.theme == Theme.EINK) 1f else preferences.opacity / 100f * if (preferences.wallpaper.isEmpty() && !preferences.wallpaperPhotos) 1f else 0.9f,
         ),
         LocalFont provides remember(preferences.font) { faces.family(preferences.font) },
         LocalDensity provides Density(system.density, system.fontScale * preferences.textSize / 100),
