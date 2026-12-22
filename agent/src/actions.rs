@@ -1,9 +1,11 @@
 use crate::collect::media::Media;
+use crate::collect::quotas::Quotas;
 use crate::collect::shadowplay::ShadowPlay;
 use crate::collect::sonar::Sonar;
 use crate::collect::{agents, audio, lattice, processes, weather};
 use crate::config::Config;
 use crate::hub::Hub;
+use crate::local::BEACON;
 use crate::wait::until;
 use crate::{apps, keys, server, tray};
 use serde_json::{Value, json};
@@ -19,7 +21,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     HWND_BROADCAST, PostMessageW, SC_MONITORPOWER, WM_SYSCOMMAND,
 };
 
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const GRACE: &str = "10";
 
 pub struct Actions {
@@ -28,6 +30,7 @@ pub struct Actions {
     pub media: Arc<Media>,
     pub sonar: Arc<Sonar>,
     pub shadowplay: Arc<ShadowPlay>,
+    pub quotas: Arc<Quotas>,
     locked: AtomicBool,
 }
 
@@ -39,6 +42,7 @@ impl Actions {
             media: Arc::default(),
             sonar: Arc::new(Sonar::new()),
             shadowplay: Arc::new(ShadowPlay::new()),
+            quotas: Arc::default(),
             locked: AtomicBool::new(false),
         };
         actions.set_locked(false);
@@ -77,7 +81,8 @@ impl Actions {
             "link" => apps::open_link(text("url")?).map(Value::from),
             "command" => self.command(text("name")?).map(Value::from),
             "system" => self.system(text("what")?).map(Value::from),
-            "agents" => agents::decide(message).map(Value::from),
+            "agents" => agents::act(&BEACON, message),
+            "quotas" => then_poke("quotas", self.quotas.act(message)),
             "lattice" => lattice::act(message).map(Value::from),
             "end" => {
                 let id = message["pid"].as_u64().ok_or("a process is needed")? as u32;

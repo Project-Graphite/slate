@@ -23,5 +23,5 @@ pub fn act(message: &Value) -> Result<&'static str, String> {
         ),
         _ => return Err("unknown Lattice action".to_owned()),
     };
-    LATTICE.ask(&request).map(|()| said)
+    LATTICE.ask(&request).map(|_| said)
 }
