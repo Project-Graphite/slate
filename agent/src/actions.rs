@@ -144,7 +144,7 @@ impl Actions {
         }
     }
 
-    fn command(&self, name: &str) -> Result<String, String> {
+    pub fn command(&self, name: &str) -> Result<String, String> {
         let command = self
             .config
             .read(|settings| settings.commands.get(name).cloned())

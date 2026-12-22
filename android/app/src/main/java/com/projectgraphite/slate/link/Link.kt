@@ -14,7 +14,9 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
@@ -62,6 +64,10 @@ class ActionFailed(message: String) : Exception(message)
 
 class Link(context: Context, private val scope: CoroutineScope) {
     val topics = Topics()
+    private val asked = MutableStateFlow(false)
+    val sharing: StateFlow<Boolean> = asked
+    private val changes = MutableSharedFlow<JsonObject>(extraBufferCapacity = 16)
+    val edits: SharedFlow<JsonObject> = changes
     val trust = Trust(context)
     val finder = Finder(context)
     private val networks = context.getSystemService(ConnectivityManager::class.java)
@@ -104,6 +110,10 @@ class Link(context: Context, private val scope: CoroutineScope) {
         networks.unregisterNetworkCallback(networkBack)
         job.cancel()
         session?.close()
+    }
+
+    fun send(message: JsonObject) {
+        session?.send(message)
     }
 
     fun watch(topics: Map<String, Int>) {
@@ -293,6 +303,7 @@ class Link(context: Context, private val scope: CoroutineScope) {
             while (isActive) receive(open.read(50_000))
         } finally {
             session = null
+            asked.value = false
             closer.cancel()
             waiting.values.forEach { it.completeExceptionally(ActionFailed("The PC disconnected")) }
         }
@@ -301,6 +312,8 @@ class Link(context: Context, private val scope: CoroutineScope) {
     private fun receive(message: JsonObject) {
         when (message["t"]?.jsonPrimitive?.contentOrNull) {
             "topic" -> topics.accept(message["k"]?.jsonPrimitive?.contentOrNull.orEmpty(), message["v"] ?: JsonNull)
+            "share" -> asked.value = message["on"]?.jsonPrimitive?.booleanOrNull == true
+            "edit" -> changes.tryEmit(message)
             "done" -> {
                 val answer = message["id"]?.jsonPrimitive?.longOrNull?.let(waiting::get) ?: return
                 if (message["ok"]?.jsonPrimitive?.booleanOrNull == true) answer.complete(message["v"] ?: JsonNull)

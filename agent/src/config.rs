@@ -40,6 +40,7 @@ pub struct Settings {
     pub weather: Option<Place>,
     pub places: Vec<Place>,
     pub commands: BTreeMap<String, Command>,
+    pub quiet: bool,
     pub discord_favourites: Vec<Room>,
     pub discord_recent: Vec<Room>,
 }

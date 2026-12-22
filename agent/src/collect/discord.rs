@@ -270,6 +270,18 @@ impl Discord {
         self.publish();
     }
 
+    pub fn check(&self) -> Result<(), String> {
+        let live = self.live.lock().unwrap();
+        match live.status {
+            "ready" => Ok(()),
+            "asleep" => Err("Discord is not running".to_owned()),
+            _ => Err(live
+                .problem
+                .clone()
+                .unwrap_or_else(|| "Not connected yet".to_owned())),
+        }
+    }
+
     fn status(&self) -> &'static str {
         self.live.lock().unwrap().status
     }

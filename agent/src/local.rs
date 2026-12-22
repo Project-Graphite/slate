@@ -45,6 +45,10 @@ impl App {
         Ok(BufReader::new(pipe))
     }
 
+    pub fn running(&self) -> bool {
+        self.connect().is_ok()
+    }
+
     pub fn ask(&self, request: &Value) -> Result<Value, String> {
         let reply = self
             .connect()

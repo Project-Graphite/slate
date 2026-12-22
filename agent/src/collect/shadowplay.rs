@@ -91,7 +91,7 @@ impl ShadowPlay {
             .replace("Rate limited: too many tool calls", BUSY))
     }
 
-    fn status(&self, age: Duration) -> Result<Value, String> {
+    pub fn status(&self, age: Duration) -> Result<Value, String> {
         let mut seen = self.seen.lock().unwrap();
         if let Some((at, status)) = &*seen
             && at.elapsed() < age

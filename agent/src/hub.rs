@@ -1,5 +1,5 @@
 use serde_json::{Value, json};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
@@ -108,6 +108,48 @@ impl Hub {
             .iter()
             .map(|client| client.name.clone())
             .collect()
+    }
+
+    pub fn devices(&self) -> HashSet<String> {
+        self.state
+            .lock()
+            .unwrap()
+            .clients
+            .iter()
+            .map(|client| client.device.clone())
+            .collect()
+    }
+
+    pub fn rename(&self, device: &str, name: &str) {
+        for client in &mut self.state.lock().unwrap().clients {
+            if client.device == device {
+                name.clone_into(&mut client.name);
+            }
+        }
+    }
+
+    pub fn send(&self, device: &str, line: Arc<str>) -> bool {
+        self.state
+            .lock()
+            .unwrap()
+            .clients
+            .iter()
+            .rev()
+            .find(|client| client.device == device)
+            .is_some_and(|client| client.out.send(line).is_ok())
+    }
+
+    pub fn broadcast(&self, line: Arc<str>) {
+        for client in &self.state.lock().unwrap().clients {
+            let _ = client.out.send(line.clone());
+        }
+    }
+
+    pub fn last(&self, topic: &str) -> Option<Value> {
+        let line = self.state.lock().unwrap().topics.get(topic)?.clone();
+        serde_json::from_str::<Value>(&line)
+            .ok()
+            .map(|mut message| message["v"].take())
     }
 
     pub fn watch(&self, id: u64, wanted: &Value) {
