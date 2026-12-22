@@ -221,7 +221,7 @@ fn launcher_game(id: String, name: String, location: &str, start: Start) -> Game
         ready: true,
         folders: vec![folder(&location)],
         start,
-        icon: super::folders::program(&location)
+        icon: super::programs::program(&location)
             .unwrap_or_default()
             .display()
             .to_string(),

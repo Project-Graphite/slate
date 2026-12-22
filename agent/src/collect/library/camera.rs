@@ -453,9 +453,11 @@ fn capture(
         let before = SelectObject(memory, bitmap.into());
         let drawn = draw(memory, screen);
         SelectObject(memory, before);
-        let picture = drawn
-            .then(|| picture::from_bitmap(bitmap, frame).map_err(|error| error.message()))
-            .unwrap_or_else(|| Err("Windows did not let Slate see it".to_owned()));
+        let picture = if drawn {
+            picture::from_bitmap(bitmap, frame).map_err(|error| error.message())
+        } else {
+            Err("Windows did not let Slate see it".to_owned())
+        };
         let _ = DeleteObject(bitmap.into());
         let _ = DeleteDC(memory);
         ReleaseDC(None, screen);
