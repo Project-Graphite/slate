@@ -44,8 +44,8 @@ class GamesSheet(private val firstOrder: String, private val firstSource: String
         val games by slate.link.topics.games.value.collectAsStateWithLifecycle()
         val known = games ?: return Text("Waiting for the PC", color = palette.muted)
         known.running?.let { running ->
-            val now = rememberTick(30_000)
-            val playing = running.since?.let { " for ${playedFor(maxOf(now, slate.link.pcNow()) - it)}" }.orEmpty()
+            rememberTick(30_000)
+            val playing = running.since?.let { " for ${playedFor(slate.link.pcNow() - it)}" }.orEmpty()
             Choice("Playing ${running.name}$playing", true, Modifier.fillMaxWidth()) { running.id?.let { sheets.open(GameSheet(it, running.name)) } }
         }
         TextBox(query, "Search your games") { query = it }
@@ -77,7 +77,7 @@ class GameSheet(private val id: String, name: String) : Sheet(name) {
         val now = rememberTick(30_000)
         Cover(game, Modifier.align(Alignment.CenterHorizontally).height(330.dp).aspectRatio(2f / 3f))
         if (running != null) {
-            Text("Running" + running.since?.let { " for ${playedFor(maxOf(now, slate.link.pcNow()) - it)}" }.orEmpty())
+            Text("Running" + running.since?.let { " for ${playedFor(slate.link.pcNow() - it)}" }.orEmpty())
         } else {
             TextButton("Play", Modifier.fillMaxWidth(), "play", strong = true) { slate.act("game.launch") { put("game", id) } }
         }

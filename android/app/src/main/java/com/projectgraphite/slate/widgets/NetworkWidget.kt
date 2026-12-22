@@ -74,10 +74,8 @@ private val routerPage = KeyAction.Link("http://192.168.1.1")
 val networkKeys = listOf(
     Ready("Network", "Wake a device", "power", wakeFirst, topics = { listOf(network) }) {
         val network by link.topics.network.value.collectAsStateWithLifecycle()
-        network?.let { known ->
-            known.wake.firstOrNull()?.let { Face(label = "Wake ${it.name}", note = it.mac, tap = does("network.wake", "mac" to JsonPrimitive(it.mac))) }
-                ?: Face(note = "Save a device first", tap = KeyAction.Page(""))
-        }
+        network?.wake?.firstOrNull()?.let { Face(label = "Wake ${it.name}", note = it.mac, tap = does("network.wake", "mac" to JsonPrimitive(it.mac))) }
+            ?: Face(note = if (network == null) "Waiting for the PC" else "Save a device first", tap = KeyAction.Page(""))
     },
     Ready("Network", "Router page", "wifi", routerPage, topics = { listOf(network) }) {
         val network by link.topics.network.value.collectAsStateWithLifecycle()

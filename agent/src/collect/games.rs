@@ -1,5 +1,5 @@
 use crate::apps::base64;
-use crate::collect::shadowplay::{PACE, ShadowPlay};
+use crate::collect::shadowplay::{BUSY, PACE, ShadowPlay};
 use crate::config::{Config, write};
 use crate::hub::Hub;
 use crate::server::now_ms;
@@ -153,10 +153,16 @@ impl Games {
         {
             return current.clone();
         }
-        let current = self
+        let current = match self
             .nvidia
             .call("nvapp_overlay_get_current_game_info", json!({}))
-            .unwrap_or_else(|_| seen.take().map(|(_, last)| last).unwrap_or_default());
+        {
+            Ok(current) => current,
+            Err(error) if error.starts_with(BUSY) => {
+                seen.take().map(|(_, last)| last).unwrap_or_default()
+            }
+            Err(_) => Value::Null,
+        };
         seen.insert((Instant::now(), current)).1.clone()
     }
 

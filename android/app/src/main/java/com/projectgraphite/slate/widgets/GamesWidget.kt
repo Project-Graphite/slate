@@ -72,10 +72,10 @@ val gamesKeys = listOf(
         val running = games?.running
         val last = games?.games?.arranged()?.firstOrNull { it.played > 0 }
         when {
-            games == null -> null
-            running != null -> Face(on = true, label = running.name, since = running.since, tap = running.id?.let(::launch))
+            games == null -> Face(note = "Waiting for the PC", tap = KeyAction.Page(""))
+            running != null -> Face(on = true, label = running.name, since = running.since, tap = running.id?.let(::launch) ?: KeyAction.Page(""))
             last != null -> Face(label = last.name, note = "Play", tap = launch(last.id))
-            else -> Face(note = "Nothing played yet")
+            else -> Face(note = "Nothing played yet", tap = KeyAction.Page(""))
         }
     },
     Ready("Games", "Read the game list again", "refresh", does("game.refresh"), topics = { listOf(games) }) {
@@ -137,7 +137,8 @@ fun Cover(game: Game, modifier: Modifier = Modifier, named: Boolean = false, onC
 
 @Composable
 fun GamesWidget(tile: Tile) {
-    val games by LocalSlate.current.link.topics.games.value.collectAsStateWithLifecycle()
+    val link = LocalSlate.current.link
+    val games by link.topics.games.value.collectAsStateWithLifecycle()
     val sheets = LocalSheets.current
     val palette = LocalPalette.current
     val order = tile[GAME_ORDER]
@@ -148,8 +149,8 @@ fun GamesWidget(tile: Tile) {
         if (shown.isEmpty()) return@Card Hint(if (known.scanning) "Reading your games" else "No games found")
         Column(Modifier.fillMaxSize(), Arrangement.spacedBy(6.dp)) {
             known.running?.let { running ->
-                val now = rememberTick(30_000)
-                val playing = running.since?.let { " for ${playedFor(maxOf(now, System.currentTimeMillis()) - it)}" }.orEmpty()
+                rememberTick(30_000)
+                val playing = running.since?.let { " for ${playedFor(link.pcNow() - it)}" }.orEmpty()
                 Line("Playing ${running.name}$playing", style = Type.strong)
             }
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {

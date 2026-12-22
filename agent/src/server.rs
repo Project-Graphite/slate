@@ -20,7 +20,7 @@ pub const VERSION: u64 = 1;
 const STRANGERS: usize = 8;
 const GREETING: Duration = Duration::from_secs(10);
 const SILENCE: Duration = Duration::from_secs(50);
-const LINE_LIMIT: usize = 64 * 1024;
+const LINE_LIMIT: usize = 128 * 1024;
 
 pub struct Server {
     pub hub: Arc<Hub>,

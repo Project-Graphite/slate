@@ -12,7 +12,7 @@ use windows::core::{HSTRING, PCWSTR, w};
 const KEY: PCWSTR = w!(r"Software\NVIDIA Corporation\Global\ShadowPlay\NVSPCAPS");
 const PATIENCE: Duration = Duration::from_secs(6);
 pub const PACE: Duration = Duration::from_secs(20);
-const BUSY: &str = "The NVIDIA app takes only a few requests a minute";
+pub const BUSY: &str = "The NVIDIA app takes only a few requests a minute";
 
 pub struct ShadowPlay {
     agent: Agent,
