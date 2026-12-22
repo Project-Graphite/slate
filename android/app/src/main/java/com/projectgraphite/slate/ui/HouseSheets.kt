@@ -368,7 +368,7 @@ class PrintersSheet : Sheet("Printers") {
         val sheets = LocalSheets.current
         val known by LocalSlate.current.link.topics.house.printers.value.collectAsStateWithLifecycle()
         val printers = known?.printers ?: return Hint("Waiting for the PC", Modifier.height(80.dp))
-        if (printers.isEmpty()) Text("Add a printer in Slate on the PC, under Connections.", color = LocalPalette.current.muted, style = Type.small)
+        if (printers.isEmpty()) Text("Add a printer in Slate on the PC, under Mods.", color = LocalPalette.current.muted, style = Type.small)
         printers.forEach { printer -> Choice(printer.name, false, Modifier.fillMaxWidth(), printer.summary()) { sheets.open(PrinterSheet(printer.id, printer.name)) } }
     }
 }
@@ -509,7 +509,7 @@ class MqttSheet : Sheet("MQTT") {
         val known by LocalSlate.current.link.topics.house.mqtt.value.collectAsStateWithLifecycle()
         val mqtt = known ?: return Hint("Waiting for the PC", Modifier.height(80.dp))
         MqttStatus(mqtt)
-        if (mqtt.values.isEmpty() && mqtt.actions.isEmpty()) Text("Add values and actions in Slate on the PC, under Connections.", color = LocalPalette.current.muted, style = Type.small)
+        if (mqtt.values.isEmpty() && mqtt.actions.isEmpty()) Text("Add values and actions in Slate on the PC, under Mods.", color = LocalPalette.current.muted, style = Type.small)
         MqttValues(mqtt.values)
         MqttActions(mqtt.actions)
     }

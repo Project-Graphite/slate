@@ -112,7 +112,7 @@ fun DeskShare(desk: Desk, board: Board, page: String, goTo: (String) -> Unit) {
 
     fun message(current: Board, extra: Map<String, JsonPrimitive> = emptyMap(), showing: String = shown) = buildJsonObject {
         put("t", "desk")
-        put("desk", deskDocument(current, showing, desk.undoes(current), screen(), ready, Kind.entries.filterNot { link.topics.offers(it, off) }.toSet(), slate.abilities()))
+        put("desk", deskDocument(current, showing, desk.undoes(current), screen(), ready, Kind.entries.filterNot { link.topics.offers(it, off) }.toSet(), slate.abilities(), link.topics))
         extra.forEach(::put)
     }
 

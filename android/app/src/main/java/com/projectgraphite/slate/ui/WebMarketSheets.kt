@@ -99,7 +99,7 @@ class RatesSheet : Sheet("Exchange rates", wide = true) {
     override fun ColumnScope.Content() {
         val palette = LocalPalette.current
         val rates by LocalSlate.current.link.topics.web.rates.value.collectAsStateWithLifecycle()
-        val known = rates?.takeIf { it.setup } ?: return Text("Add your currencies in Slate on the PC, under Connections", color = palette.muted)
+        val known = rates?.takeIf { it.setup } ?: return Text("Add your currencies in Slate on the PC, under Mods", color = palette.muted)
         val all = linkedMapOf(known.base to 1.0).apply { known.rows.forEach { put(it.code, it.rate) } }
         var typed by remember { mutableStateOf("1") }
         var from by remember { mutableStateOf(known.base) }

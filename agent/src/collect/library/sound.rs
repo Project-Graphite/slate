@@ -243,7 +243,7 @@ fn listen(config: &Config, hello: &Value, pipe: &mut dyn Pipe) {
     if !may_listen(config) {
         answer(
             pipe,
-            Err("Turn on Let tablets hear this PC in Slate on the PC, under Mods"),
+            Err("Turn on Let tablets hear this PC in Slate's PC window, under Mods"),
         );
         return;
     }
@@ -381,7 +381,7 @@ fn microphone(config: &Config, busy: &AtomicBool, hello: &Value, pipe: &mut dyn 
     if into.is_empty() {
         answer(
             pipe,
-            Err("Choose where the microphone plays in Slate on the PC, under Mods"),
+            Err("Choose where the microphone plays in Slate's PC window, under Mods"),
         );
         return;
     }

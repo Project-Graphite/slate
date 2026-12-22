@@ -73,9 +73,11 @@ impl Assistant {
     }
 
     fn configured(config: &Config) -> Result<Self, String> {
-        Self::of(&config.account(SERVICE.id).ok_or(
-            "Add your Home Assistant address and token in Slate on the PC, under Mods",
-        )?)
+        Self::of(
+            &config.account(SERVICE.id).ok_or(
+                "Add your Home Assistant address and token in Slate on the PC, under Mods",
+            )?,
+        )
     }
 
     fn request(&self, method: &str, path: &str, body: Option<&Value>) -> Result<Value, String> {

@@ -115,8 +115,7 @@ impl Link {
         if wanted.is_object() {
             let password = password.ok_or_else(|| {
                 Failure::Refused(
-                    "OBS asks for a password. Add it in Slate on the PC, under Mods"
-                        .to_owned(),
+                    "OBS asks for a password. Add it in Slate on the PC, under Mods".to_owned(),
                 )
             })?;
             identify["authentication"] = answer(

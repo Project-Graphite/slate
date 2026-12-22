@@ -35,6 +35,7 @@ private val Topics.byKind
         Kind.GAMES to listOf(games),
         Kind.DISCORD to listOf(discord, discordLists),
         Kind.STARTUP to listOf(startup),
+        Kind.BATTERIES to listOf(batteries),
         Kind.MACHINE to listOf(machine),
         Kind.POWER to listOf(power),
     )
@@ -61,9 +62,14 @@ fun Topics.offers(kind: Kind, off: Off?): Boolean = off == null || shows(kind).f
 fun Topics.offers(ready: Ready, off: Off?): Boolean {
     if (off == null) return true
     ready.topics(this).firstOrNull()?.let { return it.key !in off.topics }
-    val action = ready.action
-    return (if (action is KeyAction.Tool && action.what in HANDS) "input" else action.request()?.act?.substringBefore('.')) !in off.actions
+    return family(ready.action) !in off.actions
 }
+
+private fun family(action: KeyAction) = if (action is KeyAction.Tool && action.what in HANDS) "input" else action.request()?.act?.substringBefore('.')
+
+fun Topics.uses(kind: Kind): List<String> = listOfNotNull(shows(kind).firstOrNull()?.key, needs[kind])
+
+fun Topics.uses(ready: Ready): List<String> = listOfNotNull(ready.topics(this).firstOrNull()?.key ?: family(ready.action))
 
 private fun Topics.byOptions(tile: Tile) = when {
     tile.kind == Kind.PRAYER -> listOf(weather)

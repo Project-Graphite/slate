@@ -47,7 +47,8 @@ class SettingsSheet : Sheet("Settings") {
         val into = { title: String, detail: String, sheet: () -> Sheet -> Triple(title, detail, sheet) }
         val rows = groups.map { (group, all) ->
             into(group, all.joinToString(", ") { it.title }) { GroupSheet(group) }
-        } + into("Layouts and backup", if (board.saved.isEmpty()) "Save, switch, back up" else board.saved.joinToString(", ") { it.name }) { LayoutsSheet() } +
+        } + into("Mods", "What Slate uses on the PC, on or off") { ModsSheet() } +
+            into("Layouts and backup", if (board.saved.isEmpty()) "Save, switch, back up" else board.saved.joinToString(", ") { it.name }) { LayoutsSheet() } +
             into("Rules", "When this happens, do that") { RulesSheet() } +
             into("Device notification apps", if (preferences.tabletNoticesAll) "All apps" else "${preferences.tabletNoticeApps.size} chosen") { TabletNoticesSheet() } +
             into("Lock to Slate", if (preferences.kiosk) "On" else "Off") { KioskSheet() } +

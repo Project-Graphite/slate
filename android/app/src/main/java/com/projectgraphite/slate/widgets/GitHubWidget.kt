@@ -172,7 +172,7 @@ fun GitHubWidget(tile: Tile, forge: Forge = githubForge) {
     val palette = LocalPalette.current
     Card(title = forge.name, detail = GitHubSheet(forge)) {
         val known = github ?: return@Card Hint("Reading ${forge.name}. This takes a few seconds")
-        if (known.state == "off") return@Card Hint("Add your ${forge.name} server in Slate on the PC, under Connections")
+        if (known.state == "off") return@Card Hint("Add your ${forge.name} server in Slate on the PC, under Mods")
         if (known.login.isEmpty()) return@Card Hint(known.error ?: "Reading ${forge.name}. This takes a few seconds")
         val chosen = forge.lists.firstOrNull { it.name == tile[GITHUB_LIST] }
         val rows = chosen?.let { known.entries(it, forge) } ?: known.everything(forge)

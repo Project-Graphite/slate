@@ -116,7 +116,7 @@ class Bridge(private val context: Context, private val slate: Slate) {
 
     fun forward(notice: TabletNotice) {
         val now = preferences
-        if (!now.tabletNotices || !forwards(notice, context.packageName, now.tabletNoticesAll, now.tabletNoticeApps)) return
+        if (!now.tabletNotices || switchedOff("tablet.notice") || !forwards(notice, context.packageName, now.tabletNoticesAll, now.tabletNoticeApps)) return
         val content = (notice.title + "\n" + notice.text).hashCode()
         if (forwarded.put(notice.key, content) == content) return
         slate.link.send("tablet.notice") {
@@ -126,6 +126,8 @@ class Bridge(private val context: Context, private val slate: Slate) {
             put("copy", now.tabletCodes)
         }
     }
+
+    private fun switchedOff(action: String) = slate.link.topics.off.value.value?.actions?.contains(action) == true
 
     fun tabletText(): String? {
         val clip = clipboard.primaryClip ?: return null
@@ -221,17 +223,17 @@ class Bridge(private val context: Context, private val slate: Slate) {
         val connected = slate.link.state.map { it is LinkState.Connected }.distinctUntilChanged()
         combine(context.power(), connected, beat) { power, _, _ -> power }.conflate().collect { power ->
             val plug = try {
-                val answer = slate.link.act("tablet.battery") {
+                val answer = if (switchedOff("tablet.battery")) null else slate.link.act("tablet.battery") {
                     put("level", power.level)
                     put("plugged", power.plugged)
                     put("low", low)
                     put("high", high)
                 }.jsonObject
-                answer["did"]?.jsonPrimitive?.contentOrNull?.let {
+                answer?.get("did")?.jsonPrimitive?.contentOrNull?.let {
                     paused.value = power.plugged
                     slate.notify(it, true)
                 }
-                answer["plug"]?.jsonPrimitive?.booleanOrNull == true
+                answer?.get("plug")?.jsonPrimitive?.booleanOrNull == true
             } catch (error: ActionFailed) {
                 if (slate.link.state.value is LinkState.Connected) slate.notify(error.message.orEmpty(), false)
                 false

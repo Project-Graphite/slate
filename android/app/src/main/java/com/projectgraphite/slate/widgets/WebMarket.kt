@@ -80,7 +80,7 @@ fun PricedList(tile: Tile, rows: List<Priced>) {
     }
 }
 
-private const val SET_UP = "in Slate on the PC, under Connections"
+private const val SET_UP = "in Slate on the PC, under Mods"
 
 @Composable
 fun StocksWidget(tile: Tile) {

@@ -209,7 +209,7 @@ class MediaServerSheet(private val server: String, name: String, private val top
         val sheets = LocalSheets.current
         val state by topic.value.collectAsStateWithLifecycle()
         val known = state ?: return Line("Waiting for the PC")
-        if (!known.ready) return Line(known.why.ifEmpty { "Set this up under Services in the PC window" })
+        if (!known.ready) return Line(known.why.ifEmpty { "Set this up in Slate on the PC, under Mods" })
         val open = { item: ServerItem -> sheets.open(BrowseSheet(server, topic, item.id, item.title, colour, picking.player)) }
         known.playing.forEach { playing ->
             ServerNow(server, playing, colour, compact = false)

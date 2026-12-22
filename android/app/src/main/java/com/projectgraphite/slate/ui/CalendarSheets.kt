@@ -74,7 +74,7 @@ private val longDay = DateTimeFormatter.ofPattern("EEEE d MMMM")
 private val repeats = listOf("" to "Never", "FREQ=DAILY" to "Daily", "FREQ=WEEKLY" to "Weekly", "FREQ=MONTHLY" to "Monthly", "FREQ=YEARLY" to "Yearly")
 
 private val StrataCalendar?.canWrite get() = this?.strata == "on" && writable
-const val READ_ONLY = "The Strata token can only read. Make one with items:write and connect it on the PC, under Connections."
+const val READ_ONLY = "The Strata token can only read. Make one with items:write and connect it on the PC, under Mods."
 
 suspend fun Link.details(entry: StrataEntry): EventDetails = wire.decodeFromJsonElement(
     EventDetails.serializer(),

@@ -20,6 +20,7 @@ import com.projectgraphite.slate.board.defaultKeySet
 import com.projectgraphite.slate.board.keySets
 import com.projectgraphite.slate.board.homeIndex
 import com.projectgraphite.slate.board.templates
+import com.projectgraphite.slate.board.uses
 import com.projectgraphite.slate.ui.Icons
 import com.projectgraphite.slate.ui.glyph
 import com.projectgraphite.slate.widgets.Ready
@@ -106,7 +107,7 @@ private fun values(tile: Tile) = buildJsonObject {
 
 private fun title(tile: Tile) = tile.name.ifEmpty { if (tile.kind == Kind.STAT || tile.kind == Kind.GRAPH) tile.reading.title else tile.kind.title }
 
-fun deskDocument(board: Board, shown: String, undo: Boolean, screen: DeskScreen, ready: List<Ready>, off: Set<Kind>, has: Set<String>?): JsonObject = buildJsonObject {
+fun deskDocument(board: Board, shown: String, undo: Boolean, screen: DeskScreen, ready: List<Ready>, off: Set<Kind>, has: Set<String>?, topics: Topics? = null): JsonObject = buildJsonObject {
     put("columns", COLUMNS)
     put("rows", ROWS)
     putJsonObject("screen") {
@@ -167,6 +168,7 @@ fun deskDocument(board: Board, shown: String, undo: Boolean, screen: DeskScreen,
             addJsonObject {
                 put("kind", kind.name)
                 put("off", kind in off)
+                put("uses", JsonArray(topics?.uses(kind).orEmpty().map(::JsonPrimitive)))
                 put("title", kind.title)
                 put("about", kind.about)
                 put("group", kind.group.title)
@@ -224,6 +226,7 @@ fun deskDocument(board: Board, shown: String, undo: Boolean, screen: DeskScreen,
                 put("label", ready.label)
                 put("icon", ready.icon)
                 put("action", wire.encodeToJsonElement(ready.action))
+                put("uses", JsonArray(topics?.uses(ready).orEmpty().map(::JsonPrimitive)))
             }
         }
     }
