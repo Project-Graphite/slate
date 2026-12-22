@@ -1,9 +1,11 @@
 use crate::collect::media::Media;
+use crate::collect::power::Power;
 use crate::collect::shadowplay::ShadowPlay;
 use crate::collect::sonar::Sonar;
-use crate::collect::{agents, audio, lattice, processes, weather};
+use crate::collect::{agents, audio, front, lattice, processes, weather};
 use crate::config::Config;
 use crate::hub::Hub;
+use crate::input::{self, Held};
 use crate::wait::until;
 use crate::{apps, keys, server, tray};
 use serde_json::{Value, json};
@@ -28,12 +30,14 @@ pub struct Actions {
     pub media: Arc<Media>,
     pub sonar: Arc<Sonar>,
     pub shadowplay: Arc<ShadowPlay>,
+    power: Power,
     locked: AtomicBool,
 }
 
 impl Actions {
     pub fn new(hub: Arc<Hub>, config: Arc<Config>) -> Self {
         let actions = Self {
+            power: Power::new(hub.clone()),
             hub,
             config,
             media: Arc::default(),
@@ -53,7 +57,7 @@ impl Actions {
         );
     }
 
-    pub fn run(&self, message: &Value) -> Result<Value, String> {
+    pub fn run(&self, message: &Value, held: &mut Held) -> Result<Value, String> {
         let action = message["act"].as_str().unwrap_or_default();
         let text = |key: &str| {
             message[key]
@@ -73,6 +77,13 @@ impl Actions {
             "sonar" => then_poke("sonar", self.sonar.act(message)),
             "capture" => then_poke("capture", self.shadowplay.act(message)),
             "keys" => keys::press(text("keys")?).map(Value::from),
+            "input" => input::act(message, held),
+            "power" => self.power.act(message),
+            "front" => Ok(front::open()),
+            "notice" => {
+                tray::tell(text("text")?);
+                Ok("Shown on the PC".into())
+            }
             "open" => apps::open(text("app")?).map(Value::from),
             "link" => apps::open_link(text("url")?).map(Value::from),
             "command" => self.command(text("name")?).map(Value::from),
@@ -89,7 +100,12 @@ impl Actions {
             }
             "place" => then_poke(
                 "weather",
-                weather::choose(&self.config, message).map(Value::from),
+                if action == "place.forget" {
+                    weather::forget(&self.config, message)
+                } else {
+                    weather::choose(&self.config, message)
+                }
+                .map(Value::from),
             ),
             "places" => weather::search(text("query")?),
             "apps" => apps::list().map_err(|error| error.message()),
@@ -150,8 +166,8 @@ impl Actions {
             "sleep" => {
                 std::thread::spawn(|| {
                     std::thread::sleep(Duration::from_millis(500));
-                    if !unsafe { SetSuspendState(false, false, false) } {
-                        crate::log::write("Windows refused to sleep");
+                    if let Err(error) = sleep() {
+                        crate::log::write(&error);
                     }
                 });
                 Ok("The PC is going to sleep".to_owned())
@@ -166,7 +182,13 @@ impl Actions {
     }
 }
 
-fn shutdown(arguments: &[&str]) -> Result<(), String> {
+pub fn sleep() -> Result<(), String> {
+    unsafe { SetSuspendState(false, false, false) }
+        .then_some(())
+        .ok_or_else(|| "Windows refused to sleep".to_owned())
+}
+
+pub fn shutdown(arguments: &[&str]) -> Result<(), String> {
     let done = std::process::Command::new("shutdown.exe")
         .args(arguments)
         .creation_flags(CREATE_NO_WINDOW)

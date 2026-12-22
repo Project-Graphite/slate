@@ -1,6 +1,6 @@
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 
-pub fn press(combo: &str) -> Result<String, String> {
+pub fn strokes(combo: &str, down: bool, up: bool) -> Result<Vec<INPUT>, String> {
     let keys = combo
         .split('+')
         .map(|name| code(name.trim()).ok_or_else(|| format!("unknown key “{name}”")))
@@ -8,11 +8,17 @@ pub fn press(combo: &str) -> Result<String, String> {
     if keys.is_empty() || keys.len() > 6 {
         return Err("a hotkey has one to six keys".to_owned());
     }
-    let strokes = keys
+    let pressed = keys.iter().filter(|_| down).map(|key| stroke(*key, false));
+    let released = keys
         .iter()
-        .map(|key| stroke(*key, false))
-        .chain(keys.iter().rev().map(|key| stroke(*key, true)))
-        .collect::<Vec<_>>();
+        .rev()
+        .filter(|_| up)
+        .map(|key| stroke(*key, true));
+    Ok(pressed.chain(released).collect())
+}
+
+pub fn press(combo: &str) -> Result<String, String> {
+    let strokes = strokes(combo, true, true)?;
     if unsafe { SendInput(&strokes, size_of::<INPUT>() as i32) } as usize == strokes.len() {
         Ok(format!("Pressed {}", combo.replace('+', " + ")))
     } else {

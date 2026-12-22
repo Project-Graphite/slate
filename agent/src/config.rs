@@ -30,6 +30,7 @@ pub struct Command {
 pub struct Settings {
     pub devices: Vec<Device>,
     pub weather: Option<Place>,
+    pub places: Vec<Place>,
     pub commands: BTreeMap<String, Command>,
 }
 

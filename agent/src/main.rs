@@ -9,6 +9,7 @@ mod credentials;
 mod discovery;
 mod hub;
 mod identity;
+mod input;
 mod keys;
 mod local;
 mod log;

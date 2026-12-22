@@ -2,6 +2,7 @@ use crate::actions::{Actions, family, superseded};
 use crate::config::{Config, Device};
 use crate::hub::Hub;
 use crate::identity::{Identity, pairing_code, sha256, tls_config};
+use crate::input::{self, Held};
 use crate::tray;
 use ring::rand::{SecureRandom, SystemRandom};
 use rustls::{ServerConfig, ServerConnection};
@@ -10,7 +11,7 @@ use std::collections::{HashMap, VecDeque};
 use std::io::{self, Read, Write};
 use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -20,6 +21,7 @@ pub const VERSION: u64 = 1;
 const STRANGERS: usize = 8;
 const GREETING: Duration = Duration::from_secs(10);
 const SILENCE: Duration = Duration::from_secs(50);
+const HELD_PATIENCE: Duration = Duration::from_secs(3);
 const LINE_LIMIT: usize = 64 * 1024;
 
 pub struct Server {
@@ -220,12 +222,30 @@ impl Server {
         let actions = self.actions.clone();
         thread::spawn(move || {
             let mut waiting = VecDeque::new();
-            while let Some(message) = waiting.pop_front().or_else(|| messages.recv().ok()) {
+            let mut held = Held::default();
+            let mut failed = String::new();
+            loop {
+                if waiting.is_empty() {
+                    let next = if held.is_empty() {
+                        messages.recv().map_err(|_| RecvTimeoutError::Disconnected)
+                    } else {
+                        messages.recv_timeout(HELD_PATIENCE)
+                    };
+                    match next {
+                        Ok(message) => waiting.push_back(message),
+                        Err(RecvTimeoutError::Timeout) => held.release(),
+                        Err(RecvTimeoutError::Disconnected) => break,
+                    }
+                }
                 waiting.extend(messages.try_iter());
+                let Some(mut message) = waiting.pop_front() else {
+                    continue;
+                };
+                input::gather(&mut message, &mut waiting);
                 let done = if superseded(&message, &waiting) {
                     Ok(Value::Null)
                 } else {
-                    actions.run(&message)
+                    actions.run(&message, &mut held)
                 };
                 if message["tell"] == true
                     && let Some(text) = done
@@ -233,6 +253,15 @@ impl Server {
                         .map_or_else(|error| Some(error.as_str()), Value::as_str)
                 {
                     tray::tell(text);
+                }
+                if message["id"].is_null() {
+                    if let Err(error) = done
+                        && error != failed
+                    {
+                        crate::log::write(&format!("{} failed: {error}", message["act"]));
+                        failed = error;
+                    }
+                    continue;
                 }
                 let mut reply = match done {
                     Ok(value) => json!({"t": "done", "ok": true, "v": value}),
@@ -244,6 +273,7 @@ impl Server {
                 reply["id"] = message["id"].clone();
                 let _ = out.send(format!("{reply}\n").into());
             }
+            held.release();
         });
         lane
     }

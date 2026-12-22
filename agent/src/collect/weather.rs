@@ -1,8 +1,10 @@
 use super::sonar::encode;
-use crate::config::{Config, Place};
+use crate::config::{Config, Place, Settings};
 use serde_json::{Value, json};
 use std::time::Duration;
 use ureq::Agent;
+
+const FORECAST: &str = "https://api.open-meteo.com/v1/forecast";
 
 fn get(url: &str) -> Result<Value, String> {
     let agent: Agent = Agent::config_builder()
@@ -17,24 +19,83 @@ fn get(url: &str) -> Result<Value, String> {
         .map_err(|error| error.to_string())
 }
 
+fn logged(found: Result<Value, String>) -> Option<Value> {
+    found
+        .inspect_err(|error| crate::log::write(&format!("weather: {error}")))
+        .ok()
+}
+
+fn saved(settings: &Settings) -> Vec<Place> {
+    let mut places = settings.places.clone();
+    if let Some(shown) = &settings.weather
+        && !places.contains(shown)
+    {
+        places.insert(0, shown.clone());
+    }
+    places
+}
+
 pub fn read(config: &Config) -> Option<Value> {
-    let Some(place) = config.read(|settings| settings.weather.clone()) else {
+    let (shown, places) = config.read(|settings| (settings.weather.clone(), saved(settings)));
+    let Some(place) = shown else {
         return Some(json!({"place": null}));
     };
-    let url = format!(
-        "https://api.open-meteo.com/v1/forecast?latitude={}&longitude={}&timezone=auto&forecast_days=6\
-         &current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day\
-         &hourly=temperature_2m,weather_code,is_day&forecast_hours=12\
-         &daily=weather_code,temperature_2m_max,temperature_2m_min",
+    let at = format!(
+        "latitude={}&longitude={}&timezone=auto",
         place.latitude, place.longitude
     );
-    match get(&url) {
-        Ok(forecast) => Some(shape(&place.name, &forecast)),
-        Err(error) => {
-            crate::log::write(&format!("weather: {error}"));
-            None
-        }
+    let forecast = logged(get(&format!(
+        "{FORECAST}?{at}&forecast_days=10\
+         &current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,wind_direction_10m,precipitation,uv_index,is_day\
+         &hourly=temperature_2m,weather_code,is_day,precipitation_probability,precipitation,wind_speed_10m,relative_humidity_2m,uv_index&forecast_hours=48\
+         &daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_sum,precipitation_probability_max,wind_speed_10m_max"
+    )))?;
+    let mut shaped = shape(&place.name, &forecast);
+    if let Some(air) = logged(get(&format!(
+        "https://air-quality-api.open-meteo.com/v1/air-quality?{at}&current=european_aqi,pm2_5,pm10"
+    ))) {
+        shaped["air"] = json!({
+            "index": air["current"]["european_aqi"],
+            "fine": air["current"]["pm2_5"],
+            "coarse": air["current"]["pm10"],
+        });
     }
+    let list = |pick: fn(&Place) -> f64| {
+        places
+            .iter()
+            .map(|place| pick(place).to_string())
+            .collect::<Vec<_>>()
+            .join(",")
+    };
+    let glance = (places.len() > 1)
+        .then(|| {
+            logged(get(&format!(
+                "{FORECAST}?latitude={}&longitude={}&current=temperature_2m,weather_code,is_day",
+                list(|place| place.latitude),
+                list(|place| place.longitude)
+            )))
+        })
+        .flatten();
+    shaped["places"] = beside(&places, glance.as_ref());
+    Some(shaped)
+}
+
+fn beside(places: &[Place], glance: Option<&Value>) -> Value {
+    places
+        .iter()
+        .enumerate()
+        .map(|(index, place)| {
+            let now = glance.map(|found| &found[index]["current"]);
+            json!({
+                "name": place.name,
+                "latitude": place.latitude,
+                "longitude": place.longitude,
+                "temp": now.map(|now| &now["temperature_2m"]),
+                "code": now.map(|now| &now["weather_code"]),
+                "day": now.map(|now| now["is_day"] == 1),
+            })
+        })
+        .collect()
 }
 
 fn shape(place: &str, forecast: &Value) -> Value {
@@ -55,10 +116,15 @@ fn shape(place: &str, forecast: &Value) -> Value {
         "feels": now["apparent_temperature"],
         "humidity": now["relative_humidity_2m"],
         "wind": now["wind_speed_10m"],
+        "direction": now["wind_direction_10m"],
+        "rain": now["precipitation"],
+        "uv": now["uv_index"],
         "code": now["weather_code"],
         "day": now["is_day"] == 1,
-        "hours": row("hourly", &[("time", "time"), ("temp", "temperature_2m"), ("code", "weather_code"), ("day", "is_day")]),
-        "days": row("daily", &[("date", "time"), ("code", "weather_code"), ("high", "temperature_2m_max"), ("low", "temperature_2m_min")]),
+        "hours": row("hourly", &[("time", "time"), ("temp", "temperature_2m"), ("code", "weather_code"), ("day", "is_day"),
+            ("chance", "precipitation_probability"), ("rain", "precipitation"), ("wind", "wind_speed_10m"), ("humidity", "relative_humidity_2m"), ("uv", "uv_index")]),
+        "days": row("daily", &[("date", "time"), ("code", "weather_code"), ("high", "temperature_2m_max"), ("low", "temperature_2m_min"),
+            ("sunrise", "sunrise"), ("sunset", "sunset"), ("uv", "uv_index_max"), ("rain", "precipitation_sum"), ("chance", "precipitation_probability_max"), ("wind", "wind_speed_10m_max")]),
     })
 }
 
@@ -87,12 +153,40 @@ pub fn search(query: &str) -> Result<Value, String> {
         .collect())
 }
 
+fn named(message: &Value) -> Result<Place, String> {
+    serde_json::from_value(message["place"].clone()).map_err(|error| error.to_string())
+}
+
+fn show(settings: &mut Settings, place: Place) {
+    settings.places = saved(settings);
+    if !settings.places.contains(&place) {
+        settings.places.push(place.clone());
+    }
+    settings.weather = Some(place);
+}
+
+fn remove(settings: &mut Settings, place: &Place) {
+    settings.places = saved(settings);
+    settings.places.retain(|known| known != place);
+    if settings.weather.as_ref() == Some(place) {
+        settings.weather = settings.places.first().cloned();
+    }
+}
+
 pub fn choose(config: &Config, message: &Value) -> Result<String, String> {
-    let place: Place =
-        serde_json::from_value(message["place"].clone()).map_err(|error| error.to_string())?;
+    let place = named(message)?;
     let said = format!("Weather is for {} now", place.name);
     config
-        .update(|settings| settings.weather = Some(place))
+        .update(|settings| show(settings, place))
+        .map(|()| said)
+        .map_err(|error| error.to_string())
+}
+
+pub fn forget(config: &Config, message: &Value) -> Result<String, String> {
+    let place = named(message)?;
+    let said = format!("{} is no longer saved", place.name);
+    config
+        .update(|settings| remove(settings, &place))
         .map(|()| said)
         .map_err(|error| error.to_string())
 }
@@ -106,11 +200,47 @@ mod tests {
         let shaped = shape(
             "Cairo",
             &json!({"current": {"temperature_2m": 18.2, "is_day": 1},
-                "hourly": {"time": ["2026-12-22T19:00"], "temperature_2m": [16.1], "weather_code": [0], "is_day": [0]},
-                "daily": {"time": ["2026-12-22"], "weather_code": [3], "temperature_2m_max": [20], "temperature_2m_min": [11]}}),
+                "hourly": {"time": ["2026-12-22T19:00"], "temperature_2m": [16.1], "weather_code": [0], "is_day": [0], "precipitation_probability": [40]},
+                "daily": {"time": ["2026-12-22"], "weather_code": [3], "temperature_2m_max": [20], "temperature_2m_min": [11], "sunrise": ["2026-12-22T06:46"]}}),
         );
         assert_eq!(shaped["days"][0]["high"], 20);
         assert_eq!(shaped["day"], true);
         assert_eq!(shaped["hours"][0]["day"], 0);
+        assert_eq!(shaped["hours"][0]["chance"], 40);
+        assert_eq!(shaped["days"][0]["sunrise"], "2026-12-22T06:46");
+    }
+
+    #[test]
+    fn places_are_saved_shown_and_forgotten() {
+        let place = |name: &str| Place {
+            name: name.to_owned(),
+            latitude: 1.0,
+            longitude: 2.0,
+        };
+        let mut settings = Settings {
+            weather: Some(place("Cairo")),
+            ..Default::default()
+        };
+        show(&mut settings, place("Oslo"));
+        show(&mut settings, place("Oslo"));
+        assert_eq!(settings.places, [place("Cairo"), place("Oslo")]);
+        remove(&mut settings, &place("Oslo"));
+        assert_eq!(settings.weather, Some(place("Cairo")));
+        remove(&mut settings, &place("Cairo"));
+        assert_eq!((settings.weather, settings.places.len()), (None, 0));
+    }
+
+    #[test]
+    fn each_saved_place_gets_its_own_reading() {
+        let place = Place {
+            name: "Oslo".to_owned(),
+            latitude: 1.0,
+            longitude: 2.0,
+        };
+        let glance =
+            json!([{"current": {"temperature_2m": -3.0, "weather_code": 71, "is_day": 0}}]);
+        let listed = beside(std::slice::from_ref(&place), Some(&glance));
+        assert_eq!(listed[0]["temp"], -3.0);
+        assert_eq!(beside(&[place], None)[0]["temp"], Value::Null);
     }
 }

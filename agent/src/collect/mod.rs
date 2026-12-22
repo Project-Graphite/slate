@@ -2,8 +2,10 @@ pub mod agents;
 pub mod audio;
 pub mod batteries;
 pub mod calendar;
+pub mod front;
 pub mod lattice;
 pub mod media;
+pub mod power;
 pub mod processes;
 pub mod quotas;
 pub mod shadowplay;
@@ -75,6 +77,7 @@ pub fn start(hub: &Arc<Hub>, config: &Arc<Config>, actions: &Arc<Actions>) {
         "calendar",
         Box::new(|hub| hub.collect("calendar", Duration::from_secs(300), calendar::read)),
     );
+    spawn("front", Box::new(|hub| front::run(&hub)));
     let sonar = actions.sonar.clone();
     spawn(
         "sonar",
