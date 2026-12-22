@@ -1,8 +1,172 @@
 package com.projectgraphite.slate.link
 
 import com.projectgraphite.slate.board.Kind
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+
+@Serializable
+data class PcCondition(
+    val kind: String = "",
+    val name: String = "",
+    val op: String = "",
+    val value: Double? = null,
+    val release: Double? = null,
+    val arg: String = "",
+    val not: Boolean = false,
+    val of: List<PcCondition> = emptyList(),
+) {
+    val group get() = kind == "all" || kind == "any"
+}
+
+@Serializable
+data class PcStep(
+    val kind: String = "",
+    val label: String = "",
+    val text: String = "",
+    val page: String = "",
+    val run: JsonElement? = null,
+    val key: JsonElement? = null,
+) {
+    val words get() = when (kind) {
+        "page" -> "Turn to ${label.ifEmpty { "a page" }}"
+        "message" -> "Show “$text”"
+        "notify" -> "Tell the PC “$text”"
+        "dim" -> "Dim the tablet"
+        else -> label
+    }
+}
+
+@Serializable
+data class PcRule(
+    val id: String = "",
+    val name: String = "",
+    val on: Boolean = true,
+    val `when`: PcCondition? = null,
+    val then: List<PcStep> = emptyList(),
+    val after: List<PcStep> = emptyList(),
+    val hold: Long = 0,
+    val keep: Long? = null,
+    val rest: Long = 0,
+    val back: Boolean = true,
+    val says: String = "",
+)
+
+@Serializable
+data class Holding(val id: String, val since: Long)
+
+@Serializable
+data class RulesState(val paused: Long? = null, val holding: List<Holding> = emptyList(), val rules: List<PcRule> = emptyList()) {
+    val held get() = rules.filter { rule -> holding.any { it.id == rule.id } }
+}
+
+@Serializable
+data class ConditionKind(
+    val id: String,
+    val title: String,
+    val name: String = "",
+    val unit: String = "",
+    val value: Double? = null,
+    val ops: List<String> = emptyList(),
+    val arg: String = "",
+)
+
+@Serializable
+data class CommandState(
+    val name: String,
+    val confirm: Boolean = false,
+    val terminal: Boolean = false,
+    val range: List<Double>? = null,
+    val value: Double? = null,
+    val on: Boolean? = null,
+    val running: Boolean = false,
+    val ok: Boolean? = null,
+    val at: Long = 0,
+    val lines: List<String> = emptyList(),
+)
+
+@Serializable
+data class Outputs(val commands: List<CommandState> = emptyList())
+
+@Serializable
+data class JobState(
+    val id: String,
+    val name: String,
+    val server: Boolean = false,
+    val state: String = "idle",
+    val since: Long? = null,
+    val took: Long? = null,
+    val lines: List<String> = emptyList(),
+    val port: Int? = null,
+    val open: Boolean? = null,
+    val web: Boolean = false,
+) {
+    val running get() = state == "running"
+}
+
+@Serializable
+data class ServiceState(val id: String, val name: String, val state: String = "")
+
+@Serializable
+data class ProjectState(val id: String, val name: String, val folder: String = "")
+
+@Serializable
+data class Jobs(val jobs: List<JobState> = emptyList(), val services: List<ServiceState> = emptyList(), val projects: List<ProjectState> = emptyList())
+
+@Serializable
+data class NamedLayout(val name: String, val windows: Int = 0)
+
+@Serializable
+data class ScreenShown(val name: String = "", val width: Int = 0, val height: Int = 0, val hertz: Int = 0, val scale: Int? = null)
+
+@Serializable
+data class ScreenProfile(val name: String, val screens: List<ScreenShown> = emptyList())
+
+@Serializable
+data class PowerScheme(val id: String, val name: String, val active: Boolean = false)
+
+@Serializable
+data class Desktops(val at: Int, val count: Int)
+
+@Serializable
+data class Profiles(
+    val layouts: List<NamedLayout> = emptyList(),
+    val displays: List<ScreenProfile> = emptyList(),
+    val trial: Long? = null,
+    val plans: List<PowerScheme> = emptyList(),
+    val desktop: Desktops? = null,
+)
+
+@Serializable
+data class AppTime(val app: String, val seconds: Long)
+
+@Serializable
+data class ScreenTime(
+    val on: Boolean = false,
+    val idle: Int = 5,
+    val ignore: List<String> = emptyList(),
+    val today: List<AppTime> = emptyList(),
+    val week: List<AppTime> = emptyList(),
+    val days: List<Long> = emptyList(),
+)
+
+@Serializable
+data class PcChoice(val group: String, val label: String, val icon: String, val act: String, val with: JsonObject = JsonObject(emptyMap()))
 
 class RoutinesTopics : TopicFamily() {
-    override val all = emptyList<Topic<*>>()
-    override val shownBy = emptyMap<Kind, List<Topic<*>>>()
+    val rules = Topic("rules", RulesState.serializer())
+    val outputs = Topic("outputs", Outputs.serializer())
+    val jobs = Topic("jobs", Jobs.serializer())
+    val profiles = Topic("profiles", Profiles.serializer())
+    val screenTime = Topic("screentime", ScreenTime.serializer())
+
+    override val all = listOf(rules, outputs, jobs, profiles, screenTime)
+    override val shownBy = mapOf(
+        Kind.RULES to listOf(rules),
+        Kind.OUTPUT to listOf(outputs),
+        Kind.JOBS to listOf(jobs),
+        Kind.SCREEN_TIME to listOf(screenTime),
+    )
+    override val pace = mapOf<Topic<*>, Int>(rules to 1_000, outputs to 1_000, jobs to 2_000, profiles to 3_000, screenTime to 30_000)
+    override val kept = setOf<Topic<*>>(rules)
 }

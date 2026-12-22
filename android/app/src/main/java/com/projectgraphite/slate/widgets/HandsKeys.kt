@@ -66,7 +66,7 @@ val handsKeys = listOf(
         val weather by link.topics.weather.value.collectAsStateWithLifecycle()
         weather?.takeIf { it.place != null }?.let { Face(label = degrees(it.temp), icon = weatherIcon(it.code, it.day), note = it.place) }
     },
-    tool("Slate", "Pages that follow the PC", "dashboard", "rules"),
+    tool("Slate", "Rules", "dashboard", "rules"),
 )
 
 @Composable

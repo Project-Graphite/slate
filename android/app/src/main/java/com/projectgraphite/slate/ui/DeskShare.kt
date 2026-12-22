@@ -42,6 +42,7 @@ import kotlinx.serialization.json.decodeFromJsonElement
 import com.projectgraphite.slate.widgets.Ready
 import com.projectgraphite.slate.widgets.choices
 import com.projectgraphite.slate.widgets.playlistKeys
+import com.projectgraphite.slate.widgets.routineChoices
 import com.projectgraphite.slate.widgets.soundChoices
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -101,7 +102,7 @@ fun DeskShare(desk: Desk, board: Board, page: String, goTo: (String) -> Unit) {
         }
     }
 
-    val more = soundChoices() + playlistKeys() + rooms
+    val more = routineChoices() + soundChoices() + playlistKeys() + rooms
 
     fun screen(): DeskScreen {
         val width = window.decorView.width.toFloat()

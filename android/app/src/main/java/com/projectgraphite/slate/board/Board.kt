@@ -115,8 +115,8 @@ enum class Kind(
     HERMES(Group.WORK, "sparkle", "Hermes", "Hermes profiles, boards, tokens and cost", 5, 5, 3, 2),
 
     RULES(Group.CONTROL, "refresh", "Rules", "What your rules do right now, with a pause", 4, 4, 2, 2),
-    OUTPUT(Group.CONTROL, "keyboard", "Command output", "What a command of yours prints, renewed as you like", 4, 3, 2, 1),
-    SCREEN_TIME(Group.PC, "clock", "Computer time", "How long you used each app", 4, 5, 2, 2),
+    OUTPUT(Group.CONTROL, "keyboard", "Command output", "What a command of yours prints, renewed as you like", 4, 3, 2, 1, listOf(OUTPUT_COMMAND)),
+    SCREEN_TIME(Group.PC, "clock", "Computer time", "How long you used each app", 4, 5, 2, 2, listOf(TIME_SPAN, TIME_CHART)),
     JOBS(Group.CONTROL, "play", "Jobs", "Builds, tests, servers and Windows services to start and stop", 4, 5, 2, 2),
 
     DICTATION(Group.CONTROL, "mic", "Dictation", "Speak here, and it is typed on the PC", 3, 3, 2, 1),
