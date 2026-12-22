@@ -1,4 +1,5 @@
 import { board } from "/board.js";
+import { scripts } from "/web.js";
 import { tabletSettings, tablets, connections, actions, commands, thisPc } from "/pc.js";
 
 export const store = { pc: null, desks: [], device: null, picture: {} };
@@ -94,6 +95,7 @@ const sections = [
   ["tablet", "Tablet settings", "M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4", tabletSettings],
   ["tablets", "Tablets", "M5 3h14a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2", tablets],
   ["connections", "Connections", "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1", connections],
+  ["scripts", "Scripts", "M9 8l-4 4 4 4M15 8l4 4-4 4", scripts],
   ["actions", "Action results", "M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 20.5a2 2 0 0 0 4 0", actions],
   ["commands", "Commands", "M4 6h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zM7 10l3 2-3 2M12.5 15h4", commands],
   ["pc", "This PC", "M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM9 21h6M12 17v4", thisPc],

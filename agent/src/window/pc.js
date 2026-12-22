@@ -291,6 +291,10 @@ const actionNames = {
   disk: "Disk",
   end: "End process",
   place: "Weather place",
+  news: "News",
+  websites: "Websites",
+  inbox: "Messages",
+  pushed: "Pushed values",
 };
 
 export function actions() {
