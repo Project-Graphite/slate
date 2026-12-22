@@ -76,7 +76,7 @@ enum class Kind(
 
     HOME_ASSISTANT(Group.HOME, "home", "Home Assistant", "Lights, switches, climate and scenes of your home", 5, 5, 2, 2, listOf(HOUSE_ENTITIES, HOUSE_TAP, HOUSE_LAYOUT)),
     HOME_DASHBOARD(Group.HOME, "dashboard", "Home dashboard", "One of your Home Assistant dashboards, as it is", 8, 6, 3, 3, listOf(HOME_VIEW, HOME_ADDRESS, HOME_BARS)),
-    HOME_VOICE(Group.HOME, "mic", "Home voice", "Speak to Home Assistant and hear the answer", 3, 3, 2, 2, listOf(VOICE_LANGUAGE, VOICE_SPOKEN, VOICE_OFFLINE)),
+    HOME_VOICE(Group.HOME, "mic", "Home voice", "Speak to Home Assistant and hear the answer", 3, 3, 2, 2, listOf(VOICE_ASSISTANT, VOICE_SPOKEN)),
     PRINTERS(Group.HOME, "printer", "3D printers", "Klipper, Bambu Lab and OctoPrint printers", 5, 4, 3, 2, listOf(PRINTER_NAME, PRINTER_HEATS, PRINTER_FILE, PRINTER_CAMERA)),
     MQTT(Group.HOME, "wifi", "MQTT", "Values and switches from your MQTT broker", 4, 4, 2, 2, listOf(MQTT_VALUES, MQTT_ACTIONS, MQTT_CONNECTION)),
 
@@ -121,7 +121,7 @@ enum class Kind(
     SCREEN_TIME(Group.PC, "clock", "Computer time", "How long you used each app", 4, 5, 2, 2, listOf(TIME_SPAN, TIME_CHART)),
     JOBS(Group.CONTROL, "play", "Jobs", "Builds, tests, servers and Windows services to start and stop", 4, 5, 2, 2),
 
-    DICTATION(Group.CONTROL, "mic", "Dictation", "Speak here, and it is typed on the PC", 3, 3, 2, 1, listOf(DICTATION_LANGUAGE, DICTATION_WORDS, DICTATION_AFTER, DICTATION_OFFLINE)),
+    DICTATION(Group.CONTROL, "mic", "Voice typing", "Windows voice typing on the PC, into the window in front", 3, 3, 2, 1),
     APP_KEYS(Group.CONTROL, "keyboard", "App keys", "Keys that follow the app in front on the PC", 5, 4, 2, 1, listOf(KEY_NAMES, APP_DIAL)),
     PC_NOTICES(Group.PC, "bell", "PC notifications", "What your PC apps tell you", 4, 5, 2, 2, listOf(NOTICE_TEXT)),
 

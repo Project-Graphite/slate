@@ -1,3 +1,4 @@
+mod assist;
 mod broker;
 mod entities;
 mod home;
@@ -84,7 +85,7 @@ static FEATURES: [Feature; 3] = [
         "Home Assistant",
         "Your devices, a dashboard and Assist",
         &["home"],
-        &["ha"],
+        &["ha", "assist"],
     ),
     feature(
         HOME,
@@ -129,6 +130,10 @@ pub fn register(registry: &mut Registry) {
     let following = printers.clone();
     registry.topic("printers", move |hub| following.run(hub));
     HOUSE.get_or_init(|| (registry.hub.clone(), home.clone(), broker.clone()));
+    let config = registry.config.clone();
+    registry.stream("assist", move |hello, pipe| {
+        assist::listen(home::Assistant::configured(&config), hello, pipe)
+    });
     registry.family("ha", &["home"], move |message| home.answer(message));
     registry.family("mqtt", &["mqtt"], move |message| broker.answer(message));
     registry.family("printer", &["printers"], move |message| {

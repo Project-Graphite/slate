@@ -30,18 +30,12 @@ import com.projectgraphite.slate.board.keySets
 import com.projectgraphite.slate.board.keysOf
 import com.projectgraphite.slate.link.Watching
 import com.projectgraphite.slate.mayListen
-import com.projectgraphite.slate.widgets.DictationWidget
 import com.projectgraphite.slate.widgets.KeyIcon
 import com.projectgraphite.slate.widgets.NOTICES_OFF
 import com.projectgraphite.slate.widgets.NoticeRow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.put
-
-class DictationSheet : Sheet("Dictation") {
-    @Composable
-    override fun ColumnScope.Content() = Box(Modifier.fillMaxWidth().height(300.dp)) { DictationWidget(Tile(kind = Kind.DICTATION, x = 0, y = 0)) }
-}
 
 class PcNoticesSheet : Sheet("PC notifications") {
     override val topics = listOf("notices")

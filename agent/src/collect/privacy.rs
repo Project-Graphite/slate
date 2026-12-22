@@ -107,7 +107,7 @@ impl Privacy {
     }
 }
 
-fn recording(microphones: &IMMDeviceEnumerator) -> Result<Vec<String>> {
+pub fn recording(microphones: &IMMDeviceEnumerator) -> Result<Vec<String>> {
     let mut paths = Vec::new();
     unsafe {
         let devices = microphones.EnumAudioEndpoints(eCapture, DEVICE_STATE_ACTIVE)?;

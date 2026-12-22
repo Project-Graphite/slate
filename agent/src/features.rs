@@ -128,8 +128,8 @@ static BUILT_IN: [Feature; 27] = [
         "input",
         "Trackpad and keyboard",
         "Moving the pointer, typing and hotkeys from the tablet",
-        &[],
-        &["input", "keys"],
+        &["dictation"],
+        &["input", "keys", "dictation"],
     ),
     feature(
         CONTROL,

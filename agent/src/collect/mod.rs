@@ -6,6 +6,7 @@ pub mod bridge;
 pub mod calendar;
 pub mod clipboard;
 pub mod detail;
+mod dictation;
 pub mod discord;
 pub mod docker;
 pub mod front;
@@ -67,6 +68,7 @@ pub fn register(registry: &mut Registry) {
     routines::register(registry);
     bridge::register(registry);
     stagehand::register(registry);
+    dictation::register(registry);
     looks::register(registry);
     registry.service(&games::SERVICE);
 }
