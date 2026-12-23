@@ -17,6 +17,7 @@ use std::time::Duration;
 
 const EVERY: Duration = Duration::from_secs(10);
 const PACKAGE: &str = "Slate.apk";
+pub const CONNECTED: &str = "Connected through adb";
 
 static USB: Mod = Mod::new(
     DEVICES,
@@ -348,7 +349,7 @@ fn keep(config: &Config) -> ! {
             if done.is_err() {
                 linked = None;
             }
-            done.map_or_else(|why| why, |()| "Connected through adb".to_owned())
+            done.map_or_else(|why| why, |()| CONNECTED.to_owned())
         };
         STATE.lock().unwrap().status = status;
         pause(changes, usb.on.then_some(EVERY));
