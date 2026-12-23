@@ -2,7 +2,7 @@ use crate::actions::Actions;
 use crate::collect::assistants::approvals;
 use crate::collect::bridge::usb;
 use crate::collect::sensors::abilities;
-use crate::collect::{calendar, discord, routines, shadowplay};
+use crate::collect::{calendar, discord, processes, routines, shadowplay};
 use crate::config::Config;
 use crate::hub::Hub;
 use crate::icons;
@@ -467,8 +467,31 @@ fn app(app: &App, program: &str) -> Health {
     )
 }
 
+pub fn connection_off(
+    name: &str,
+    reached: io::Result<()>,
+    installed: bool,
+    running: impl FnOnce() -> bool,
+) -> Health {
+    match reached {
+        Err(error) if error.kind() == io::ErrorKind::NotFound && running() => Health::Setup(
+            format!("{name} is running. Switch Slate on in {name} under Customise > Mods"),
+        ),
+        reached => standing(name, reached, installed),
+    }
+}
+
 fn lattice(_: &Actions) -> Health {
-    app(&LATTICE, r"Programs\Lattice\lattice.exe")
+    connection_off(
+        LATTICE.name,
+        LATTICE.reach(),
+        abilities::under("LOCALAPPDATA", r"Programs\Lattice\lattice.exe"),
+        || {
+            processes::names()
+                .values()
+                .any(|name| name.eq_ignore_ascii_case("lattice.exe"))
+        },
+    )
 }
 
 fn beacon(_: &Actions) -> Health {

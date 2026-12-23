@@ -6,7 +6,7 @@ use crate::hub::Hub;
 use crate::identity::Identity;
 use crate::input::Held;
 use crate::local::fake;
-use crate::mods::{Health, Mod, Mods, standing};
+use crate::mods::{Health, Mod, Mods, connection_off, standing};
 use crate::registry::Registry;
 use crate::server::Server;
 use serde_json::{Value, json};
@@ -826,6 +826,23 @@ fn an_app_says_where_it_stands_and_where_to_get_it() {
     assert_eq!(
         said(standing("Lattice", Err(io::Error::other("busy")), true)),
         ("trouble", "Lattice did not answer: busy".to_owned())
+    );
+    for installed in [true, false] {
+        assert_eq!(
+            said(connection_off("Lattice", away(), installed, || true)),
+            (
+                "setup",
+                "Lattice is running. Switch Slate on in Lattice under Customise > Mods".to_owned()
+            )
+        );
+    }
+    assert_eq!(
+        said(connection_off("Lattice", away(), true, || false)),
+        said(standing("Lattice", away(), true))
+    );
+    assert_eq!(
+        said(connection_off("Lattice", Ok(()), true, || true)),
+        ("ready", "Lattice is running".to_owned())
     );
     fs::remove_dir_all(folder).unwrap();
 }
