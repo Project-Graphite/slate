@@ -33,8 +33,8 @@ const PATIENCE: Duration = Duration::from_secs(3);
 const SETTLED: Duration = Duration::from_millis(250);
 const FRAME_HOST: &str = r"\applicationframehost.exe";
 
-struct Open {
-    handle: HWND,
+pub struct Open {
+    pub handle: HWND,
     title: String,
     path: String,
     app: String,
@@ -334,7 +334,18 @@ pub fn arrange(spots: &[Spot]) -> Result<String, String> {
     }
 }
 
-fn front_of(open: &Open) -> Result<String, String> {
+pub fn shown(program: &str) -> Option<Open> {
+    list().into_iter().find(|open| {
+        !minimised(open.handle)
+            && open
+                .path
+                .rsplit('\\')
+                .next()
+                .is_some_and(|file| file.to_ascii_lowercase().starts_with(program))
+    })
+}
+
+pub fn front_of(open: &Open) -> Result<String, String> {
     let handle = open.handle;
     if minimised(handle) {
         show(handle, SW_RESTORE);

@@ -37,6 +37,7 @@ import com.projectgraphite.slate.link.DiscordRoom
 import com.projectgraphite.slate.link.DiscordRooms
 import com.projectgraphite.slate.link.DiscordServer
 import com.projectgraphite.slate.link.DiscordSide
+import com.projectgraphite.slate.link.SharedScreen
 import com.projectgraphite.slate.link.SharedWindow
 import com.projectgraphite.slate.link.wire
 import com.projectgraphite.slate.widgets.Ready
@@ -313,21 +314,22 @@ class ShareSheet : Sheet("Share a screen") {
         val slate = LocalSlate.current
         val sheets = LocalSheets.current
         val state = discordState()
+        val screens by produceState<List<SharedScreen>?>(null) { value = slate.fetch("browse.screens") }
         val windows by produceState<List<SharedWindow>?>(null) { value = slate.fetch("browse.windows") }
         if (state?.canShare == false) return Text("Discord has not allowed screen sharing. Disconnect Discord on the PC and connect it again.", color = LocalPalette.current.muted, style = Type.body)
         if (state?.call == null) Text("Join a voice channel to share", color = LocalPalette.current.muted, style = Type.body)
-        val share = { pid: Long? ->
+        val share = { what: JsonObjectBuilder.() -> Unit ->
             slate.act("discord.share") {
                 put("value", true)
-                pid?.let { put("pid", it) }
+                what()
             }
             sheets.back()
         }
-        Heading("An open app")
-        windows?.forEach { Choice(it.name, false, Modifier.fillMaxWidth(), it.app.takeIf { app -> app != it.name }) { share(it.pid) } }
         Heading("A whole screen")
-        Text("Discord lets Slate share an app, but not a screen. This opens Discord's own list on the PC. While a game runs, Discord shares the game instead of asking.", color = LocalPalette.current.muted, style = Type.body)
-        TextButton("Choose on the PC", Modifier.fillMaxWidth(), "monitor") { share(null) }
+        screens?.forEach { Choice(it.name, false, Modifier.fillMaxWidth(), it.detail) { share { put("screen", it.screen) } } }
+        Heading("An open app")
+        windows?.forEach { Choice(it.name, false, Modifier.fillMaxWidth(), it.app.takeIf { app -> app != it.name }) { share { put("pid", it.pid) } } }
+        TextButton("Choose on the PC", Modifier.fillMaxWidth(), "monitor") { share {} }
     }
 }
 

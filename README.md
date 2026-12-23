@@ -173,7 +173,7 @@ Discord asks once. Press **Authorize**. Reading the chat of a channel needs a si
 
 **Push to talk** opens your mic for as long as the button or key is held and then puts your mute and input mode back. Keys can also join a channel or play a soundboard sound.
 
-**Share a screen** asks on the device what to share. Discord lets Slate start sharing an open app, but not a whole screen: for that, Slate opens Discord's own list on the PC. While a game runs, Discord shares the game instead of showing that list.
+**Share a screen** asks on the device what to share: a whole screen or an open app. Discord gives other programs no way to share a whole screen, so Slate opens Discord's share window on the PC and presses that screen in it. **Choose on the PC** only opens that window.
 
 Discord lets one program at a time change voice settings, and undoes the changes when that program disconnects. So turn voice control off in any other program that does the same, and expect Slate to stay connected after it has changed one.
 

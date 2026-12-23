@@ -1,11 +1,14 @@
 mod login;
+mod picker;
 mod rpc;
 
+use crate::collect::{monitors, openwindows};
 use crate::config::{Config, Room};
 use crate::hub::Hub;
 use crate::wait::until;
 use crate::{apps, credentials, tray};
 use login::{Saved, Step};
+use picker::Picker;
 use rpc::{Failure, Rpc};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -38,7 +41,6 @@ const TOGGLES: [(&str, &str); 5] = [
 const TICK: Duration = Duration::from_millis(500);
 const HELD: Duration = Duration::from_secs(3);
 const CONFIRM: Duration = Duration::from_secs(4);
-const GAME_SHARED: Duration = Duration::from_secs(2);
 const LINGER: Duration = Duration::from_secs(10 * 60);
 const RECENT: usize = 5;
 const NOTIFICATIONS: usize = 20;
@@ -1030,20 +1032,35 @@ impl Discord {
             return Err("Join a voice channel first".to_owned());
         }
         let program = message["pid"].as_u64().filter(|_| on);
-        rpc.ask(
-            "TOGGLE_SCREENSHARE",
-            program.map_or_else(|| json!({}), |pid| json!({"pid": pid})),
-        )?;
-        if on && program.is_none() {
-            if until(GAME_SHARED, || {
-                self.live.lock().unwrap().sharing == Some(true)
-            }) {
-                return Ok("Discord shared the game that is running".into());
+        let picker = if on && program.is_none() {
+            crate::collect::audio::prepare();
+            let mut window = openwindows::shown("discord");
+            if window.is_none() {
+                apps::execute("discord://-/")?;
+                until(CONFIRM, || {
+                    window = openwindows::shown("discord");
+                    window.is_some()
+                });
             }
-            apps::execute("discord://-/")?;
-            return Ok("Choose what to share on the PC".into());
-        }
+            let window = window.ok_or("Discord's window did not open")?;
+            let picker = Picker::open(window.handle)?;
+            let Some(screen) = message["screen"].as_u64() else {
+                openwindows::front_of(&window)?;
+                return Ok("Choose what to share on the PC".into());
+            };
+            picker.choose(screen as usize, monitors::choices().len())?;
+            Some(picker)
+        } else {
+            rpc.ask(
+                "TOGGLE_SCREENSHARE",
+                program.map_or_else(|| json!({}), |pid| json!({"pid": pid})),
+            )?;
+            None
+        };
         if until(CONFIRM, || {
+            if let Some(picker) = &picker {
+                picker.confirm();
+            }
             (self.live.lock().unwrap().sharing == Some(true)) == on
         }) {
             Ok(if on {
@@ -1114,6 +1131,7 @@ impl Discord {
         match message["act"].as_str().unwrap_or_default() {
             "browse.keys" => Ok(self.choices()),
             "browse.windows" => Ok(windows()),
+            "browse.screens" => Ok(monitors::choices().into()),
             "browse.chat" => self.chat(message["channel"].as_str()),
             "browse.server" => {
                 let server = message["server"]
@@ -1615,6 +1633,7 @@ mod tests {
     fn show_the_discord_setup() {
         println!("app saved and signed in: {:?}", set_up());
         println!("windows that can be shared: {:#}", windows());
+        println!("screens: {:#}", Value::from(monitors::choices()));
         let running = (0..10)
             .any(|number| std::fs::metadata(format!(r"\\.\pipe\discord-ipc-{number}")).is_ok());
         println!("Discord pipe: {running}");

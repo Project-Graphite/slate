@@ -84,3 +84,6 @@ data class DiscordChat(val channel: String = "", val name: String? = null, val m
 
 @Serializable
 data class SharedWindow(val pid: Long, val name: String, val app: String)
+
+@Serializable
+data class SharedScreen(val screen: Int, val name: String, val detail: String)

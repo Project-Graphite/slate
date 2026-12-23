@@ -18,6 +18,9 @@ use windows::Win32::Foundation::{HANDLE, LPARAM, RECT};
 use windows::Win32::Graphics::Gdi::{
     EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO, MONITORINFOEXW,
 };
+use windows::Win32::UI::HiDpi::{
+    DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetThreadDpiAwarenessContext,
+};
 use windows::Win32::UI::WindowsAndMessaging::MONITORINFOF_PRIMARY;
 use windows::core::BOOL;
 
@@ -439,7 +442,7 @@ pub fn any_dims() -> bool {
         .any(|screen| read(screen.handle, 0x10).is_some())
 }
 
-fn screens() -> Vec<Screen> {
+fn attached() -> Vec<(HMONITOR, MONITORINFOEXW)> {
     let mut monitors = Vec::<HMONITOR>::new();
     let _ = unsafe {
         EnumDisplayMonitors(
@@ -449,14 +452,50 @@ fn screens() -> Vec<Screen> {
             LPARAM((&raw mut monitors) as isize),
         )
     };
+    monitors
+        .into_iter()
+        .filter_map(|monitor| {
+            let mut about = MONITORINFOEXW::default();
+            about.monitorInfo.cbSize = size_of::<MONITORINFOEXW>() as u32;
+            unsafe { GetMonitorInfoW(monitor, (&raw mut about).cast::<MONITORINFO>()) }
+                .as_bool()
+                .then_some((monitor, about))
+        })
+        .collect()
+}
+
+pub fn choices() -> Vec<Value> {
+    unsafe { SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
+    let targets = targets();
+    let mut found = attached().into_iter().zip(1..).collect::<Vec<_>>();
+    found.sort_by_key(|((_, about), _)| {
+        let work = about.monitorInfo.rcWork;
+        (work.left, work.top)
+    });
+    found
+        .iter()
+        .zip(1..)
+        .map(|(((_, about), place), number)| {
+            let (source, area) = (wide(&about.szDevice), about.monitorInfo.rcMonitor);
+            let screen = format!("Screen {number}");
+            let size = format!("{} × {}", area.right - area.left, area.bottom - area.top);
+            let main = about.monitorInfo.dwFlags & MONITORINFOF_PRIMARY != 0;
+            json!({
+                "screen": place,
+                "name": targets
+                    .iter()
+                    .find(|target| target.0 == source && !target.1.is_empty())
+                    .map_or(&screen, |target| &target.1),
+                "detail": format!("{screen}, {size}{}", if main { ", main" } else { "" }),
+            })
+        })
+        .collect()
+}
+
+fn screens() -> Vec<Screen> {
     let targets = targets();
     let mut screens = Vec::new();
-    for monitor in monitors {
-        let mut about = MONITORINFOEXW::default();
-        about.monitorInfo.cbSize = size_of::<MONITORINFOEXW>() as u32;
-        if !unsafe { GetMonitorInfoW(monitor, (&raw mut about).cast::<MONITORINFO>()) }.as_bool() {
-            continue;
-        }
+    for (monitor, about) in attached() {
         let source = wide(&about.szDevice);
         let number = source
             .trim_start_matches(r"\\.\DISPLAY")
