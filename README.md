@@ -266,7 +266,16 @@ cd android; .\gradlew.bat assembleDebug
 adb install app\build\outputs\apk\debug\app-debug.apk
 ```
 
-The first line builds the tray program, installs it for your account and starts it. Android does not install a build over one signed with another key, so uninstall the app first when you change between your own build and a release.
+The first line builds the tray program, installs it for your account and starts it.
+
+A release build of the app is smaller and faster than the debug build. Without a signing key of your own, `-PdebugKey` signs it with this computer's debug key:
+
+```powershell
+.\gradlew.bat assembleRelease -PdebugKey
+adb install -r app\build\outputs\apk\release\app-release.apk
+```
+
+It installs over an earlier build signed with the same debug key and keeps its pairing. Android does not install a build over one signed with another key, so uninstall the app first when you change between your own build and a published release.
 
 ## Development
 
