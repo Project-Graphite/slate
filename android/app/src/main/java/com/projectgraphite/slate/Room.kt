@@ -5,9 +5,14 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import com.projectgraphite.slate.board.Setting
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+
+private val sensed = mapOf("nightDark" to Sensor.TYPE_LIGHT, "autoBrightness" to Sensor.TYPE_LIGHT, "nightNear" to Sensor.TYPE_PROXIMITY)
+
+fun Context.offers(setting: Setting) = sensed[setting.key]?.let { getSystemService(SensorManager::class.java).getDefaultSensor(it) != null } ?: true
 
 private fun Context.readings(type: Int): Flow<Pair<Float, Float>> = callbackFlow {
     val sensors = getSystemService(SensorManager::class.java)

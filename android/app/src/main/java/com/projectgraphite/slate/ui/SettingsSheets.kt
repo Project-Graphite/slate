@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -31,6 +32,7 @@ import com.projectgraphite.slate.board.groupAbout
 import com.projectgraphite.slate.board.screenGroups
 import com.projectgraphite.slate.link.LinkState
 import com.projectgraphite.slate.link.Route
+import com.projectgraphite.slate.offers
 import com.projectgraphite.slate.widgets.ago
 
 private val groups = settings.groupBy { it.group }
@@ -76,6 +78,7 @@ class GroupSheet(title: String, private val shown: List<String>) : Sheet(title) 
     @Composable
     override fun ColumnScope.Content() {
         val store = LocalSlate.current.store
+        val context = LocalContext.current
         val board by store.board.collectAsStateWithLifecycle()
         if (WALLPAPER in shown) WallpaperChooser(board.preferences.wallpaper) { chosen -> store.change { it.copy(preferences = it.preferences.copy(wallpaper = chosen)) } }
         if (STYLES.first().second.keys.all { key -> shown.any { group -> groups.getValue(group).any { it.key == key } } }) {
@@ -86,7 +89,7 @@ class GroupSheet(title: String, private val shown: List<String>) : Sheet(title) 
         }
         shown.forEach { group ->
             if (shown.size > 1) Text(group, Modifier.padding(top = 12.dp), style = Type.headline)
-            groups.getValue(group).forEach { setting ->
+            groups.getValue(group).filter(context::offers).forEach { setting ->
                 Heading(setting.title)
                 val value = setting.read(board.preferences)
                 val write = { chosen: String -> store.change { it.copy(preferences = setting.write(it.preferences, chosen)) } }

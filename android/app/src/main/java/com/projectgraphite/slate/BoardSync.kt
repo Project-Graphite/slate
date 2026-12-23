@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Base64
 import com.projectgraphite.slate.board.Board
 import com.projectgraphite.slate.board.decodeBoard
+import com.projectgraphite.slate.board.deskSettings
 import com.projectgraphite.slate.board.encodeBoard
 import com.projectgraphite.slate.board.shared
 import com.projectgraphite.slate.link.catalogue
@@ -32,7 +33,7 @@ class BoardSync(private val context: Context, private val slate: Slate) {
     private var pending = 0
     private var unconfirmed: Board? = null
 
-    private val described by lazy { catalogue(zoneIds()).let { hex(sha256(it.toString().toByteArray())) to it } }
+    private val described by lazy { catalogue(zoneIds(), deskSettings.filter(context::offers)).let { hex(sha256(it.toString().toByteArray())) to it } }
 
     fun put(board: Board): Boolean {
         if (!slate.link.synced) {
