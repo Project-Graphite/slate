@@ -536,6 +536,7 @@ mod tests {
         assert_eq!(state["can"]["reply"], true);
         assert_eq!(state["can"]["mark"], false);
         assert_eq!(heard.lock().unwrap().len(), 5);
+        std::fs::remove_dir_all(slack.config.folder()).unwrap();
     }
 
     #[test]

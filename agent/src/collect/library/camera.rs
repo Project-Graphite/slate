@@ -852,12 +852,13 @@ mod tests {
             wanted: Mutex::new(Instant::now()),
         });
         let cameras = Cameras {
-            config: Arc::new(Config::at(folder).unwrap()),
+            config: Arc::new(Config::at(folder.clone()).unwrap()),
             feeds: Mutex::new([("door".to_owned(), feed.clone())].into()),
             movers: Mutex::default(),
         };
         assert!(feed.wanted());
         cameras.stop();
         assert!(!feed.wanted() && cameras.feeds.lock().unwrap().is_empty());
+        std::fs::remove_dir_all(folder).unwrap();
     }
 }

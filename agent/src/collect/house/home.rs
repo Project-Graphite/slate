@@ -627,6 +627,7 @@ pub(super) mod tests {
                 );
             })
             .unwrap();
+        std::fs::remove_dir_all(config.folder()).unwrap();
         Assistant {
             account: config.account(SERVICE.id).unwrap(),
             address: Address::parse(&format!("127.0.0.1:{port}"), 8123).unwrap(),
@@ -690,8 +691,9 @@ pub(super) mod tests {
     #[test]
     fn without_an_account_there_are_no_entities_to_pick() {
         let folder = std::env::temp_dir().join(format!("slate-home-none-{}", std::process::id()));
-        let home = Home::new(Arc::new(Config::at(folder).unwrap()));
+        let home = Home::new(Arc::new(Config::at(folder.clone()).unwrap()));
         assert_eq!(home.answer(&json!({"act": "ha.entities"})), Ok(json!([])));
+        std::fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]
@@ -727,7 +729,7 @@ pub(super) mod tests {
         listener.set_nonblocking(true).unwrap();
         let address = listener.local_addr().unwrap().to_string();
         let folder = std::env::temp_dir().join(format!("slate-home-off-{}", std::process::id()));
-        let config = Arc::new(Config::at(folder).unwrap());
+        let config = Arc::new(Config::at(folder.clone()).unwrap());
         config
             .update(|settings| {
                 settings.switch("home", false);
@@ -747,5 +749,6 @@ pub(super) mod tests {
         std::thread::sleep(Duration::from_millis(400));
         assert!(listener.accept().is_err());
         assert!(hub.last("home").is_none());
+        std::fs::remove_dir_all(folder).unwrap();
     }
 }

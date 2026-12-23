@@ -783,6 +783,7 @@ mod tests {
                 );
             })
             .unwrap();
+        std::fs::remove_dir_all(config.folder()).unwrap();
         config.account(ACTIONS.id).unwrap()
     }
 

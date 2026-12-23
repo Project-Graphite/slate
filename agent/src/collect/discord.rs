@@ -1653,6 +1653,7 @@ mod tests {
             discord.act(&json!({"act": "discord.mute"})),
             Ok("You are muted".into())
         );
+        std::fs::remove_dir_all(discord.config.folder()).unwrap();
     }
 
     #[test]
@@ -1672,6 +1673,7 @@ mod tests {
             *last,
             json!({"mute": true, "mode": {"type": "PUSH_TO_TALK"}})
         );
+        std::fs::remove_dir_all(discord.config.folder()).unwrap();
     }
 
     #[test]
@@ -1699,7 +1701,7 @@ mod tests {
     #[test]
     fn discord_is_left_alone_while_off() {
         let folder = std::env::temp_dir().join(format!("slate-discord-off-{}", std::process::id()));
-        let config = Arc::new(Config::at(folder).unwrap());
+        let config = Arc::new(Config::at(folder.clone()).unwrap());
         config
             .update(|settings| settings.switch("discord", false))
             .unwrap();
@@ -1710,5 +1712,6 @@ mod tests {
         std::thread::spawn(move || running.run());
         std::thread::sleep(Duration::from_millis(400));
         assert!(hub.last("discord").is_none());
+        std::fs::remove_dir_all(folder).unwrap();
     }
 }

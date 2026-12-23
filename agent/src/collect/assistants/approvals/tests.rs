@@ -313,6 +313,7 @@ fn hooks_get_no_answer_while_approvals_are_off() {
         .update(|settings| settings.switch("approvals", true))
         .unwrap();
     assert!(until(Duration::from_secs(5), answered));
+    std::fs::remove_dir_all(folder).unwrap();
 }
 
 #[test]
@@ -322,6 +323,7 @@ fn what_a_stopped_slate_left_behind_closes_without_an_error() {
     std::fs::write(&endpoint, "\\\\.\\pipe\\slate-hooks-gone\ntoken\n").unwrap();
     pipe::close(&folder).unwrap();
     assert!(!endpoint.exists());
+    std::fs::remove_dir_all(folder).unwrap();
 }
 
 #[test]

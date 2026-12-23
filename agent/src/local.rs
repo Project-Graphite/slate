@@ -227,6 +227,10 @@ pub mod fake {
         });
         requests
     }
+
+    pub fn clear(app: &App) {
+        fs::remove_dir_all(std::env::var(app.home).unwrap()).unwrap();
+    }
 }
 
 #[cfg(test)]
@@ -249,5 +253,6 @@ mod tests {
             .ask_within(Duration::from_millis(200), &json!({"op": "snapshot"}))
             .unwrap_err();
         assert!(told.starts_with("Silent did not answer"));
+        fake::clear(&app);
     }
 }

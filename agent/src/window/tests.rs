@@ -1002,4 +1002,6 @@ fn an_app_whose_mod_is_off_is_not_connected_to() {
         requests.recv_timeout(Duration::from_secs(5)).unwrap()["op"],
         "subscribe"
     );
+    fake::clear(&fake::LATTICE);
+    fs::remove_dir_all(folder).unwrap();
 }

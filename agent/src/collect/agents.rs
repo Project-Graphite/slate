@@ -628,6 +628,7 @@ mod tests {
             sent.iter()
                 .any(|request| request["op"] == "queue_prompt" && request["text"] == "go on")
         );
+        fake::clear(&fake::BEACON);
     }
 
     #[test]
