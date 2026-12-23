@@ -41,6 +41,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -99,7 +100,7 @@ import kotlin.math.roundToInt
 
 val CardShape @Composable get() = RoundedCornerShape(LocalCorners.current)
 val ControlShape @Composable get() = RoundedCornerShape(LocalCorners.current * 0.75f)
-val LocalTurns = compositionLocalOf { 0 }
+val LocalRound = compositionLocalOf { 0 }
 val LocalShown = compositionLocalOf { true }
 val LocalInView = compositionLocalOf { false }
 val LocalTile = staticCompositionLocalOf<Tile?> { null }
@@ -125,16 +126,18 @@ fun Glyph(name: String, modifier: Modifier = Modifier, tint: Color = LocalConten
 @Composable
 fun Line(text: String, modifier: Modifier = Modifier, style: TextStyle = Type.body, color: Color = LocalPalette.current.ink) {
     var cut by remember(text) { mutableStateOf(false) }
-    val turns = if (cut) LocalTurns.current else 0
-    Text(
-        text,
-        if (turns == 0) modifier else modifier.graphicsLayer().basicMarquee(turns, repeatDelayMillis = 8_000, initialDelayMillis = 2_500, velocity = 28.dp),
-        color = color,
-        style = style,
-        maxLines = 1,
-        overflow = if (turns == 0) TextOverflow.Ellipsis else TextOverflow.Clip,
-        onTextLayout = { if (turns == 0) cut = it.hasVisualOverflow },
-    )
+    val round = if (cut) LocalRound.current else 0
+    key(round) {
+        Text(
+            text,
+            if (round == 0) modifier else modifier.graphicsLayer().basicMarquee(1, initialDelayMillis = 2_500, velocity = 40.dp),
+            color = color,
+            style = style,
+            maxLines = 1,
+            overflow = if (round == 0) TextOverflow.Ellipsis else TextOverflow.Clip,
+            onTextLayout = { if (round == 0) cut = it.hasVisualOverflow },
+        )
+    }
 }
 
 @Composable
@@ -143,8 +146,7 @@ fun Modifier.cardSurface(back: Color = LocalPalette.current.surface, filled: Boo
     val style = LocalStyle.current
     val shape = CardShape
     return this
-        .then(if (filled && style.edges == Edges.SHADOW) Modifier.shadow(6.dp, shape) else Modifier)
-        .clip(shape)
+        .then(if (filled && style.edges == Edges.SHADOW) Modifier.shadow(6.dp, shape) else Modifier.clip(shape))
         .then(if (filled) Modifier.background(back.copy(alpha = back.alpha * style.opacity)) else Modifier)
         .then(if (bordered || style.edges == Edges.BORDER) Modifier.border(1.dp, palette.outline, shape) else Modifier)
 }
