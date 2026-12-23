@@ -238,7 +238,7 @@ It covers the profile Slate runs in. **Settings, Lock to Slate** also has the bu
 
 The PC only reads what a device is showing. With no device connected, nothing is read at all. The device connects only while Slate is open, or follows the PC or passes notifications on while you have switched that on, keeps to the visible page, and on battery asks less often and turns the live meters off.
 
-When nobody touches the device it switches to an always-on display: a large clock with the date, the weather, the next event, what is playing, a running timer, agents that wait for you and low batteries. It redraws about once a minute, moves a little to spare the screen, and comes sooner when the PC is locked. The moon button shows it right away, and a touch brings the page back. Settings has its delay and brightness, or the dimmed page instead.
+When nobody touches the device it switches to an always-on display: a large clock with the date, the weather, the next event, what is playing, a running timer, agents that wait for you and low batteries. It redraws about once a minute, moves a little to spare the screen, and comes sooner when the PC is locked. The moon button shows it right away, and a touch brings the page back. The button next to it turns the screen off completely, until you wake the device the way you always do. Android asks once to let Slate lock the screen; to uninstall Slate later, switch that off in Android's settings first. Settings has its delay and brightness, or the dimmed page instead.
 
 The time zone, 12 or 24 hour clock, first day of the week, country and units follow the PC unless you choose otherwise in the settings.
 

@@ -33,13 +33,9 @@ class Kiosk(private val context: Context) {
 
     fun asking(): Intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
         .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, keeper)
-        .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "Slate turns this screen off when the PC shuts down, and on again when it is back. It asks for nothing else.")
+        .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "Slate turns this screen off with the button in the dock, and with the PC if you choose that in the settings. It asks for nothing else.")
 
-    fun darken() = policy.lockNow()
-
-    fun letGo() {
-        if (mayDarken && !complete) policy.removeActiveAdmin(keeper)
-    }
+    fun darken() = mayDarken.also { if (it) policy.lockNow() }
 
     fun apply(activity: Activity, on: Boolean) {
         if (on == (context.getSystemService(ActivityManager::class.java).lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE)) return

@@ -151,8 +151,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
             LaunchedEffect(preferences.screenOff) {
-                if (preferences.screenOff == ScreenOff.NEVER) slate.kiosk.letGo()
-                else if (!slate.kiosk.mayDarken) keeper.launch(slate.kiosk.asking())
+                if (preferences.screenOff != ScreenOff.NEVER && !slate.kiosk.mayDarken) keeper.launch(slate.kiosk.asking())
             }
             LaunchedEffect(preferences.kiosk) {
                 repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -178,6 +177,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        wake(SystemClock.uptimeMillis())
         slate.bridge.shown()
     }
 

@@ -192,7 +192,10 @@ class Bridge(private val context: Context, private val slate: Slate) {
     }
 
     private suspend fun darken() {
-        if (slate.link.state.value !is LinkState.Away) off()
+        if (slate.link.state.value !is LinkState.Away) {
+            slept = kept.value
+            off()
+        }
         while (true) {
             val left = slate.touchedAt + UNTOUCHED - SystemClock.uptimeMillis()
             if (left <= 0) off()
@@ -201,7 +204,7 @@ class Bridge(private val context: Context, private val slate: Slate) {
     }
 
     private fun off() {
-        if (windows > 0 && slate.kiosk.mayDarken) slate.kiosk.darken()
+        if (windows > 0) slate.kiosk.darken()
     }
 
     @Suppress("DEPRECATION")

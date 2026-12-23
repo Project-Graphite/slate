@@ -1,6 +1,8 @@
 package com.projectgraphite.slate.ui
 
 import com.projectgraphite.slate.widgets.WebEvents
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -321,6 +323,8 @@ private fun DockTools(board: Board, state: LinkState, power: Power, goTo: (Strin
     }
     PowerBubble()
     Bubble("Always-on display", "moon", onClick = onRest)
+    val darkening = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { slate.kiosk.darken() }
+    Bubble("Screen off", "screenOff") { if (!slate.kiosk.darken()) darkening.launch(slate.kiosk.asking()) }
     if (!board.preferences.locked) Bubble("Edit this page", "edit") { guarded(onEdit) }
     Bubble("Settings", "settings") { guarded { sheets.open(SettingsSheet()) } }
 }
