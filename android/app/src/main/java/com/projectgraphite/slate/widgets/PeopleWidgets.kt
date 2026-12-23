@@ -1,5 +1,8 @@
 package com.projectgraphite.slate.widgets
 
+import com.projectgraphite.slate.ui.expecting
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.lazy.items
 import android.util.Base64
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -110,7 +113,7 @@ val peopleKeys = listOf(
         val now = rememberTick(60_000)
         trello?.takeIf { it.state == "ok" }?.let { known ->
             val late = known.cards.count { it.late(now) }
-            Face(on = late > 0, note = if (late > 0) "$late overdue" else "${known.cards.size} cards")
+            Face(on = late > 0, note = if (late > 0) "$late overdue" else if (known.cards.size == 1) "1 card" else "${known.cards.size} cards")
         }
     },
     peopleKey("Friends online", "game", FriendsSheet(), Kind.FRIENDS) {
@@ -135,16 +138,12 @@ fun workflowKey(id: String, name: String) = Ready(
 private data class WorkflowName(val id: String, val name: String = "Workflow")
 
 @Composable
-fun workflowKeys(): List<Ready> {
-    val slate = LocalSlate.current
-    val keys by produceState(emptyList<Ready>()) {
-        value = try {
-            wire.decodeFromJsonElement<List<WorkflowName>>(slate.link.act("workflow.list")).map { workflowKey(it.id, it.name) }
-        } catch (_: ActionFailed) {
-            emptyList()
-        }
+fun workflowKeys(every: Long): List<Ready> = kept("workflows", every) {
+    try {
+        wire.decodeFromJsonElement<List<WorkflowName>>(link.act("workflow.list")).map { workflowKey(it.id, it.name) }
+    } catch (_: ActionFailed) {
+        emptyList()
     }
-    return keys
 }
 
 fun chosenWorkflowKey(action: KeyAction): Ready? {
@@ -166,6 +165,7 @@ fun FriendFace(friend: SteamFriend, size: Dp, pictured: Boolean) {
     val palette = LocalPalette.current
     val address = friend.picture.takeIf { pictured }
     val image by produceState(address?.let(avatars::get), address) {
+        value = address?.let(avatars::get)
         if (address == null || value != null) return@produceState
         value = try {
             val bytes = Base64.decode(slate.link.act("steammore.picture") { put("id", friend.id) }.jsonPrimitive.content, Base64.DEFAULT)
@@ -216,10 +216,13 @@ fun TrelloRow(card: TrelloCard, now: Long) {
     val sheets = LocalSheets.current
     val palette = LocalPalette.current
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
-        GlyphButton("check", if (card.done) "Mark ${card.name} not done" else "Mark ${card.name} done", active = card.done) {
-            slate.act("trello.done") {
-                put("card", card.id)
-                put("value", !card.done)
+        val (done, expect) = expecting(card.done)
+        GlyphButton("check", if (done) "Mark ${card.name} not done" else "Mark ${card.name} done", active = done) {
+            expect(!done) {
+                slate.perform("trello.done") {
+                    put("card", card.id)
+                    put("value", !done)
+                }
             }
         }
         TapRow({ sheets.open(TrelloCardSheet(card.id)) }, Modifier.weight(1f)) {
@@ -324,7 +327,8 @@ fun PeopleWidgets(tile: Tile, preferences: Preferences) {
             Card(title = "Mail", detail = MailSheet()) {
                 val known = mail ?: return@Card Hint("Reading your mail")
                 if (known.state == "off") return@Card Hint(missing("a mail account"))
-                val accounts = known.accounts.filter { tile[MAIL_ACCOUNT].isBlank() || it.name.equals(tile[MAIL_ACCOUNT].trim(), true) }
+                val wanted = tile[MAIL_ACCOUNT].trim()
+                val accounts = remember(known.accounts, wanted) { known.accounts.filter { wanted.isEmpty() || it.name.equals(wanted, true) } }
                 if (accounts.isEmpty()) return@Card Hint("No account has that name")
                 MailAccounts(accounts, now)
             }
@@ -338,7 +342,7 @@ fun PeopleWidgets(tile: Tile, preferences: Preferences) {
                     known.error?.let { Line(it, style = Type.small, color = palette.danger) }
                     if (known.items.isEmpty()) {
                         if (known.error == null) Hint("Nothing unread")
-                    } else LazyColumn { items(known.items.size) { SlackRow(known.items[it], now) } }
+                    } else LazyColumn { items(known.items, { "${it.channel} ${it.ts}" }) { SlackRow(it, now) } }
                 }
             }
         }
@@ -347,14 +351,16 @@ fun PeopleWidgets(tile: Tile, preferences: Preferences) {
             Card(title = "Trello", detail = TrelloSheet()) {
                 val known = trello ?: return@Card Hint("Reading Trello")
                 if (known.state == "off") return@Card Hint(missing("your Trello key"))
-                val cards = known.cards.filter {
-                    (tile[TRELLO_BOARD].isBlank() || it.board.equals(tile[TRELLO_BOARD].trim(), true)) && (tile[TRELLO_SHOWS] == "all" || it.due != null)
+                val cards = remember(known.cards, tile.options) {
+                    known.cards.filter {
+                        (tile[TRELLO_BOARD].isBlank() || it.board.equals(tile[TRELLO_BOARD].trim(), true)) && (tile[TRELLO_SHOWS] == "all" || it.due != null)
+                    }
                 }
                 Column(Modifier.fillMaxSize()) {
                     known.error?.let { Line(it, style = Type.small, color = palette.danger) }
                     if (cards.isEmpty()) {
                         if (known.error == null) Hint("No cards")
-                    } else LazyColumn { items(cards.size) { TrelloRow(cards[it], now) } }
+                    } else LazyColumn { items(cards, { it.id }) { TrelloRow(it, now) } }
                 }
             }
         }
@@ -364,7 +370,7 @@ fun PeopleWidgets(tile: Tile, preferences: Preferences) {
             Card(title = "GitHub stars") {
                 val known = stars ?: return@Card Hint("Counting stars")
                 if (known.state == "off") return@Card Hint(missing("your repositories"))
-                LazyColumn(Modifier.fillMaxSize()) { items(known.repos.size) { StarRow(known.repos[it], tile.shows(STAR_LINE)) } }
+                LazyColumn(Modifier.fillMaxSize()) { items(known.repos.distinctBy { it.repo }, { it.repo }) { StarRow(it, tile.shows(STAR_LINE)) } }
             }
         }
         else -> {
@@ -372,12 +378,13 @@ fun PeopleWidgets(tile: Tile, preferences: Preferences) {
             Card(title = "Steam friends", detail = FriendsSheet()) {
                 val known = steam ?: return@Card Hint("Asking Steam")
                 if (known.state == "off") return@Card Hint(missing("your Steam Web API key"))
-                val friends = known.friends.filter { it.state != 0 || tile.shows(FRIENDS_OFFLINE) }
+                val offline = tile.shows(FRIENDS_OFFLINE)
+                val friends = remember(known.friends, offline) { known.friends.filter { it.state != 0 || offline } }
                 Column(Modifier.fillMaxSize()) {
                     known.error?.let { Line(it, style = Type.small, color = palette.danger) }
                     if (friends.isEmpty()) {
                         if (known.error == null) Hint("No friend is online")
-                    } else LazyColumn { items(friends.size) { FriendRow(friends[it], tile.shows(FRIENDS_PICTURES), now) } }
+                    } else LazyColumn { items(friends, { it.id }) { FriendRow(it, tile.shows(FRIENDS_PICTURES), now) } }
                 }
             }
         }

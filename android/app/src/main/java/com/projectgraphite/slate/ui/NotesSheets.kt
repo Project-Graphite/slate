@@ -17,6 +17,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.board.newId
 import com.projectgraphite.slate.Slate
+import com.projectgraphite.slate.tools.Item
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.put
 
@@ -68,13 +69,15 @@ class NotesSheet(private val tile: String) : Sheet("Notes") {
 
 class NoteSheet(private val id: String) : Sheet("Note", wide = true) {
     override val topics = listOf("notes")
+    private var removed by mutableStateOf<Item?>(null)
 
     @Composable
     override fun ColumnScope.Content() {
         val slate = LocalSlate.current
         val sheets = LocalSheets.current
         PcAway()
-        val note = pcData(slate.link.topics.pad.notes)?.notes?.firstOrNull { it.id == id } ?: return
+        val book = pcData(slate.link.topics.pad.notes) ?: return
+        val note = book.notes.firstOrNull { it.id == id } ?: return
         SavedText(note.name, "Name") { name -> slate.note(id, "save") { put("name", name) } }
         if (note.checklist) {
             var added by remember { mutableStateOf("") }
@@ -91,8 +94,24 @@ class NoteSheet(private val id: String) : Sheet("Note", wide = true) {
                         SavedText(item.text, "Item", Modifier.weight(1f)) { text -> change("set") { put("text", text) } }
                         GlyphButton("arrowUp", "Move ${item.text} up", enabled = index > 0) { change("move") { put("by", -1) } }
                         GlyphButton("arrowDown", "Move ${item.text} down", enabled = index < note.items.lastIndex) { change("move") { put("by", 1) } }
-                        GlyphButton("trash", "Remove ${item.text}") { change("remove") {} }
+                        GlyphButton("trash", "Remove ${item.text}") {
+                            removed = item
+                            change("remove") {}
+                        }
                     }
+                }
+            }
+            removed?.let { item ->
+                TextButton("Undo", Modifier.fillMaxWidth(), "undo") {
+                    slate.note(id, "item.add") {
+                        put("item", item.id)
+                        put("text", item.text)
+                    }
+                    if (item.done) slate.note(id, "item.set") {
+                        put("item", item.id)
+                        put("done", true)
+                    }
+                    removed = null
                 }
             }
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
@@ -109,7 +128,10 @@ class NoteSheet(private val id: String) : Sheet("Note", wide = true) {
             Heading("Ticks")
             Options(listOf(false, true), note.daily, { if (it) "Clear every day" else "Stay" }) { daily -> slate.note(id, "save") { put("daily", daily) } }
             TextButton("Untick everything", Modifier.fillMaxWidth(), "refresh") { slate.note(id, "untick") }
-        } else SavedText(note.text, "Write a note", lines = 16) { text -> slate.note(id, "save") { put("text", text) } }
+        } else {
+            SavedText(note.text, "Write a note", lines = 16) { text -> slate.note(id, "save") { put("text", text) } }
+            if (book.strata?.on == true) Text("Editing a Strata note here saves it as plain text, without its formatting.", color = LocalPalette.current.muted, style = Type.small)
+        }
         HoldButton("Hold to delete", Modifier.fillMaxWidth(), "trash") {
             slate.note(id, "remove")
             sheets.back()

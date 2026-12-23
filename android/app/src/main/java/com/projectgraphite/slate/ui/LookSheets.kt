@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -149,11 +148,8 @@ class PcPicturesSheet(private val onChoose: (String) -> Unit) : Sheet("Pictures 
     override fun ColumnScope.Content() {
         val slate = LocalSlate.current
         val sheets = LocalSheets.current
-        val found by produceState<List<PcPicture>?>(null) { value = slate.ask("look.pictures") }
-        val shown = found ?: return Line("Reading the Pictures folder", color = LocalPalette.current.muted)
-        if (shown.isEmpty()) Text("There are no pictures in the PC's Pictures folder.", color = LocalPalette.current.muted)
-        shown.forEach { picture ->
-            Choice(picture.name, false, Modifier.fillMaxWidth()) {
+        asked("There are no pictures in the PC's Pictures folder.") { slate.listed<PcPicture>("look.pictures") }?.forEach { picture ->
+            Choice(picture.name, null, Modifier.fillMaxWidth()) {
                 slate.scope.launch {
                     slate.fetched("look.picture") { put("path", picture.path) }?.let {
                         onChoose(it)
@@ -190,7 +186,7 @@ fun FontChooser() {
 @Composable
 fun OwnMark(chosen: String, onChoose: (String) -> Unit) {
     var letters by remember { mutableStateOf(chosen.removePrefix(MARK_TEXT).takeIf { it != chosen }.orEmpty()) }
-    TextBox(letters, "Or an emoji, or up to three letters") { typed ->
+    TextBox(letters, "Or an emoji, or up to three letters", draft = false) { typed ->
         letters = typed.take(8)
         if (letters.isNotBlank()) onChoose(MARK_TEXT + letters.trim())
     }
@@ -266,7 +262,7 @@ class LayoutsSheet : Sheet("Layouts and backup") {
                     val back = restored(text, store.board.value)
                     if (!slate.link.synced) return@launch slate.sync.away()
                     withContext(Dispatchers.IO) { back.files.forEach(slate.pictures::put) }
-                    if (store.change { back.board }) slate.notify("The backup is back", true)
+                    if (store.takeAway { back.board }) slate.notify("The backup is back", true)
                 } catch (error: IOException) {
                     slate.notify("The file could not be read: ${error.message}", false)
                 } catch (refused: Refused) {
@@ -278,17 +274,18 @@ class LayoutsSheet : Sheet("Layouts and backup") {
         if (board.saved.isEmpty()) Text("Save the pages you have now under a name, and switch between them.", color = palette.muted)
         board.saved.forEach { layout ->
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                Choice(layout.name, layout.pages == board.pages, Modifier.weight(1f)) { store.change { it.copy(pages = layout.pages) } }
-                GlyphButton("trash", "Delete ${layout.name}") { store.change { it.copy(saved = it.saved - layout) } }
+                Choice(layout.name, layout.pages == board.pages, Modifier.weight(1f)) { store.takeAway { it.copy(pages = layout.pages) } }
+                GlyphButton("trash", "Delete ${layout.name}") { store.takeAway { it.copy(saved = it.saved - layout) } }
             }
         }
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             TextBox(name, "Name", Modifier.weight(1f)) { name = it }
-            TextButton("Save", enabled = name.isNotBlank()) {
-                store.change { known -> known.copy(saved = known.saved.filter { it.name != name.trim() } + Layout(name.trim(), known.pages)) }
+            TextButton(if (board.saved.any { it.name == name.trim() }) "Replace" else "Save", enabled = name.isNotBlank()) {
+                store.takeAway { known -> known.copy(saved = known.saved.filter { it.name != name.trim() } + Layout(name.trim(), known.pages)) }
                 name = ""
             }
         }
+        UndoButton(board)
         Heading("Backup")
         Text("Pages, settings, notes, timers and pictures. Passwords and keys are never in it.", color = palette.muted)
         TextButton("Save to a file", Modifier.fillMaxWidth(), "download") { saving.launch("slate-backup.json") }

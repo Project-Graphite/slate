@@ -109,7 +109,7 @@ class CommandsSheet : Sheet("Your commands", wide = true) {
         val known = outputs ?: return Text("Waiting for the PC", color = palette.muted)
         if (known.commands.isEmpty()) Text("Add a command in Slate on the PC, under Commands.", color = palette.muted)
         known.commands.forEach { command ->
-            Heading(listOfNotNull(command.name, command.value?.let(::tidy), command.on?.let { if (it) "on" else "off" }).joinToString(", "))
+            Heading(listOfNotNull(command.name, command.value?.let(::tidy), command.on?.let { if (it) "on" else "off" }).joinToString(", ") { tr(it) })
             if (command.range != null) {
                 TextButton("Choose a number", Modifier.fillMaxWidth(), "dashboard") { sheets.open(RangeSheet(command.name)) }
             } else {
@@ -136,9 +136,10 @@ class RangeSheet(private val name: String) : Sheet(name) {
     override fun ColumnScope.Content() {
         val slate = LocalSlate.current
         val outputs by slate.link.topics.routines.outputs.value.collectAsStateWithLifecycle()
-        val (low, high, step) = outputs?.commands?.firstOrNull { it.name == name }?.range ?: return Text("This command takes no number", color = LocalPalette.current.muted)
+        val command = outputs?.commands?.firstOrNull { it.name == name }
+        val (low, high, step) = command?.range ?: return Text("This command takes no number", color = LocalPalette.current.muted)
         val width = (high - low).coerceAtLeast(1e-9)
-        val percent = chosen ?: 0
+        val percent = chosen ?: command.value?.let { ((it - low) / width * 100).roundToInt().coerceIn(0, 100) } ?: 0
         val number = (low + width * percent / 100).let { if (step > 0) low + ((it - low) / step).roundToInt() * step else it }.coerceIn(low, high)
         val shown = (number * 1_000).roundToInt() / 1_000.0
         Line(tidy(shown), style = Type.headline)
@@ -181,7 +182,7 @@ class ProfilesSheet : Sheet("Layouts, screens and power", wide = true) {
         }
         Heading("Screens")
         known.displays.forEach { saved ->
-            Saved(saved.name, saved.screens.joinToString(", ") { "${it.width} x ${it.height} at ${it.hertz} Hz" }, "display", send)
+            Saved(saved.name, saved.screens.joinToString(", ") { tr("${it.width} x ${it.height} at ${it.hertz} Hz") }, "display", send)
         }
         Keeping(screens, "Name for the screens as they are now", { screens = it }) {
             send("display.save", screens)
@@ -205,8 +206,8 @@ class ProfilesSheet : Sheet("Layouts, screens and power", wide = true) {
     @Composable
     private fun Saved(name: String, about: String, family: String, send: (String, String) -> Unit) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            Choice(name, false, Modifier.weight(1f), about) { send("$family.apply", name) }
-            GlyphButton("trash", "Remove $name") { send("$family.remove", name) }
+            Choice(name, null, Modifier.weight(1f), about) { send("$family.apply", name) }
+            HoldButton("Hold to delete", icon = "trash") { send("$family.remove", name) }
         }
     }
 

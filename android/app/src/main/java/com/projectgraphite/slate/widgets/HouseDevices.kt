@@ -1,4 +1,5 @@
 package com.projectgraphite.slate.widgets
+import androidx.compose.runtime.remember
 import android.util.Base64
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -104,7 +105,7 @@ fun PrintersWidget(tile: Tile) {
     val sheets = LocalSheets.current
     val known by slate.link.topics.house.printers.value.collectAsStateWithLifecycle()
     val wanted = tile[PRINTER_NAME].trim()
-    val printers = known?.printers.orEmpty().filter { wanted.isEmpty() || it.name.equals(wanted, ignoreCase = true) }
+    val printers = remember(known, wanted) { known?.printers.orEmpty().filter { wanted.isEmpty() || it.name.equals(wanted, ignoreCase = true) } }
     Card(title = "Printers", detail = printers.singleOrNull()?.let { PrinterSheet(it.id, it.name) } ?: PrintersSheet()) {
         if (known == null) return@Card Hint("Waiting for the PC")
         if (printers.isEmpty()) return@Card Hint(if (wanted.isEmpty()) "Add a printer in Slate on the PC, under Mods" else "No printer is called $wanted")

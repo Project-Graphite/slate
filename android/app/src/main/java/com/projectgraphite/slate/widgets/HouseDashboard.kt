@@ -1,5 +1,6 @@
 package com.projectgraphite.slate.widgets
 
+import androidx.compose.runtime.LaunchedEffect
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.pm.PackageManager
@@ -84,15 +85,20 @@ private fun fingerprint(certificate: SslCertificate): String? = SslCertificate.s
 
 @Composable
 fun DashboardWidget(tile: Tile) {
+    val shown = onScreen()
+    var seen by remember { mutableStateOf(false) }
+    if (shown) seen = true
     Card(title = "Dashboard", detail = DashboardSheet(tile.id), padding = 8.dp) {
-        if (onScreen()) Dashboard(tile) else Hint("Dashboard paused")
+        if (seen) Dashboard(tile, shown) else Hint("Dashboard paused")
     }
 }
 
 @SuppressLint("SetJavaScriptEnabled", "WebViewClientOnReceivedSslError")
 @Composable
-private fun Dashboard(tile: Tile) {
+private fun Dashboard(tile: Tile, shown: Boolean) {
     val slate = LocalSlate.current
+    var page by remember { mutableStateOf<WebView?>(null) }
+    LaunchedEffect(page, shown) { page?.run { if (shown) onResume() else onPause() } }
     var attempt by remember { mutableStateOf(0) }
     var failure by remember { mutableStateOf<String?>(null) }
     val known by produceState<HaDashboards?>(null, attempt) {
@@ -126,6 +132,7 @@ private fun Dashboard(tile: Tile) {
                         if (request.isForMainFrame) view.postDelayed({ view.loadUrl(request.url.toString()) }, 15_000)
                     }
                 }
+                page = this
             }
         },
         Modifier.fillMaxSize(),

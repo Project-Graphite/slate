@@ -1,5 +1,6 @@
 package com.projectgraphite.slate.widgets
 
+import androidx.compose.runtime.key
 import com.projectgraphite.slate.board.get
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -148,7 +149,7 @@ fun StackWidget(tile: Tile, preferences: Preferences, tablet: Power) {
         },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.weight(1f).fillMaxWidth()) { Widget(child.copy(x = tile.x, y = tile.y, w = tile.w, h = tile.h), preferences, tablet) }
+        Box(Modifier.weight(1f).fillMaxWidth()) { key(child.id) { Widget(child.copy(x = tile.x, y = tile.y, w = tile.w, h = tile.h), preferences, tablet) } }
         if (tile.shows(STACK_DOTS) && tile.stack.size > 1) Row(Modifier.padding(top = 4.dp), Arrangement.spacedBy(6.dp)) {
             repeat(tile.stack.size) { Box(Modifier.size(5.dp).background(if (it == index) palette.accent else palette.faint, CircleShape)) }
         }

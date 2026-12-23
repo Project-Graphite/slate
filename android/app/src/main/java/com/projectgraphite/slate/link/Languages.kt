@@ -54,14 +54,14 @@ fun pluralForm(language: String, count: Long): String {
 val placeholder = Regex("""\{(n|\d)\}""")
 
 class Words(private val language: String, private val entries: JsonObject) {
-    private class Pattern(val english: Regex, val names: List<String>, val translation: JsonElement)
+    private class Pattern(val start: String, val end: String, val english: Regex, val names: List<String>, val translation: JsonElement)
 
     private val patterns by lazy {
         entries.entries.filter { placeholder.containsMatchIn(it.key) }.sortedByDescending { placeholder.replace(it.key, "").length }.map { (english, translation) ->
             val names = placeholder.findAll(english).map { it.groupValues[1] }.toList()
-            val parts = english.split(placeholder).map(Regex::escape)
-            val regex = parts.drop(1).foldIndexed(parts.first()) { index, all, part -> all + (if (names[index] == "n") """(\d+)""" else "(.+?)") + part }
-            Pattern(Regex(regex, RegexOption.DOT_MATCHES_ALL), names, translation)
+            val parts = english.split(placeholder)
+            val regex = parts.drop(1).foldIndexed(Regex.escape(parts.first())) { index, all, part -> all + (if (names[index] == "n") """(\d+)""" else "(.+?)") + Regex.escape(part) }
+            Pattern(parts.first(), parts.last(), Regex(regex, RegexOption.DOT_MATCHES_ALL), names, translation)
         }
     }
     private val answered = ConcurrentHashMap<String, String>()
@@ -76,6 +76,7 @@ class Words(private val language: String, private val entries: JsonObject) {
 
     private fun matched(text: String): String {
         for (pattern in patterns) {
+            if (!text.startsWith(pattern.start) || !text.endsWith(pattern.end)) continue
             val found = pattern.english.matchEntire(text) ?: continue
             val values = pattern.names.zip(found.groupValues.drop(1)).toMap()
             val translation = when (val chosen = pattern.translation) {

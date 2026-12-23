@@ -2,9 +2,7 @@ package com.projectgraphite.slate.widgets
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.link.ActionFailed
 import com.projectgraphite.slate.link.Listing
 import com.projectgraphite.slate.link.volumeOf
@@ -42,15 +40,11 @@ val playerKeys = listOf(
 )
 
 @Composable
-fun playlistKeys(): List<Ready> {
-    val slate = LocalSlate.current
-    val keys by produceState(emptyList<Ready>()) {
-        value = try {
-            wire.decodeFromJsonElement<Listing>(slate.link.act("spotify.playlists")).items
-                .map { Ready("Play a playlist", it.title, "music", does("spotify.play", "uri" to JsonPrimitive(it.uri))) }
-        } catch (_: ActionFailed) {
-            emptyList()
-        }
+fun playlistKeys(every: Long): List<Ready> = kept("playlists", every) {
+    try {
+        wire.decodeFromJsonElement<Listing>(link.act("spotify.playlists")).items
+            .map { Ready("Play a playlist", it.title, "music", does("spotify.play", "uri" to JsonPrimitive(it.uri))) }
+    } catch (_: ActionFailed) {
+        emptyList()
     }
-    return keys
 }

@@ -1,5 +1,6 @@
 package com.projectgraphite.slate.widgets
 
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -175,7 +176,7 @@ fun GitHubWidget(tile: Tile, forge: Forge = githubForge) {
         if (known.state == "off") return@Card Hint("Add your ${forge.name} server in Slate on the PC, under Mods")
         if (known.login.isEmpty()) return@Card Hint(known.error ?: "Reading ${forge.name}. This takes a few seconds")
         val chosen = forge.lists.firstOrNull { it.name == tile[GITHUB_LIST] }
-        val rows = chosen?.let { known.entries(it, forge) } ?: known.everything(forge)
+        val rows = remember(known, chosen, forge) { chosen?.let { known.entries(it, forge) } ?: known.everything(forge) }
         Column(Modifier.fillMaxSize(), Arrangement.spacedBy(6.dp)) {
             if (tile.shows(GITHUB_COUNTS)) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
                 listOf(

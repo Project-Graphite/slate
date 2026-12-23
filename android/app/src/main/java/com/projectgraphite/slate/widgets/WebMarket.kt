@@ -2,7 +2,6 @@ package com.projectgraphite.slate.widgets
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as items
@@ -90,8 +89,9 @@ private const val SET_UP = "in Slate on the PC, under Mods"
 
 @Composable
 fun StocksWidget(tile: Tile) {
-    val stocks by LocalSlate.current.link.topics.web.stocks.value.collectAsStateWithLifecycle()
-    Card(title = "Stocks") {
+    val slate = LocalSlate.current
+    val stocks by slate.link.topics.web.stocks.value.collectAsStateWithLifecycle()
+    Card(title = "Stocks", corner = { GlyphButton("refresh", "Refresh the prices") { slate.act("stocks.refresh") } }) {
         val known = stocks ?: return@Card Hint("Waiting for the PC")
         if (!known.setup) return@Card Hint("Add your stock codes $SET_UP")
         if (known.quotes.isEmpty()) return@Card Hint(known.why ?: "Reading the prices")
@@ -105,22 +105,18 @@ fun StocksWidget(tile: Tile) {
 
 @Composable
 private fun PricedGrid(tile: Tile, rows: List<Priced>, across: Int) {
-    val slate = LocalSlate.current
     val sheets = LocalSheets.current
     val palette = LocalPalette.current
     val redOnRise = tile[RED_MARKS] == "up"
-    Box(Modifier.fillMaxSize()) {
-        LazyVerticalGrid(GridCells.Fixed(across), Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(rows, { it.id }) { row ->
-                val red = redFor(row.percent, redOnRise)
-                Column(Modifier.clip(ControlShape).clickable { sheets.open(row.sheet()) }) {
-                    Line(row.title, style = Type.small, color = palette.muted)
-                    Line(listOfNotNull(row.price, row.percent?.let(::percentText)).joinToString(" "), style = Type.strong, color = if (red) palette.danger else palette.ink)
-                    Sparkline(row.line, red, Modifier.fillMaxWidth().height(36.dp), row.base)
-                }
+    LazyVerticalGrid(GridCells.Fixed(across), Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        items(rows, { it.id }) { row ->
+            val red = redFor(row.percent, redOnRise)
+            Column(Modifier.clip(ControlShape).clickable { sheets.open(row.sheet()) }) {
+                Line(row.title, style = Type.small, color = palette.muted)
+                Line(listOfNotNull(row.price, row.percent?.let(::percentText)).joinToString(" "), style = Type.strong, color = if (red) palette.danger else palette.ink)
+                if (tile.shows(MARKET_LINE)) Sparkline(row.line, red, Modifier.fillMaxWidth().height(36.dp), row.base)
             }
         }
-        GlyphButton("refresh", "Refresh the prices", Modifier.align(Alignment.BottomEnd)) { slate.act("stocks.refresh") }
     }
 }
 

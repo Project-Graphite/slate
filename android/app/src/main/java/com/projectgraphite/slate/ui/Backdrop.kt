@@ -1,8 +1,5 @@
 package com.projectgraphite.slate.ui
 
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.util.Base64
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -22,8 +19,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import com.projectgraphite.slate.link.ActionFailed
+import com.projectgraphite.slate.link.LinkState
 import com.projectgraphite.slate.widgets.decoded
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -33,8 +32,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -51,6 +52,8 @@ import java.time.ZoneId
 
 private const val PHOTO_MILLIS = 300_000L
 private const val LAMP_MILLIS = 300_000L
+
+private fun shaded(shade: Color, dim: Float) = ColorFilter.tint(shade.copy(alpha = dim), BlendMode.SrcOver)
 
 private fun place(name: String) = when (name) {
     "top" -> 0f to -1f
@@ -85,8 +88,8 @@ fun Backdrop(preferences: Preferences) {
             },
             alignment = BiasAlignment(x, y),
             contentScale = ContentScale.Crop,
+            colorFilter = shaded(LocalPalette.current.background, preferences.wallpaperDim / 100f),
         )
-        Box(Modifier.fillMaxSize().background(LocalPalette.current.background.copy(alpha = preferences.wallpaperDim / 100f)))
     }
 }
 
@@ -101,6 +104,7 @@ fun PcPhoto(dim: Float, shade: Color) {
             var told = false
             var waiting = emptyList<String>()
             while (true) {
+                slate.link.state.first { it is LinkState.Connected }
                 try {
                     if (waiting.isEmpty()) waiting = slate.link.act("photos.list").jsonObject["ids"]?.jsonArray.orEmpty().map { it.jsonPrimitive.content }.shuffled()
                     waiting.firstOrNull()?.let { id ->
@@ -122,20 +126,14 @@ fun PcPhoto(dim: Float, shade: Color) {
                 }
             }
         }
-        picture?.let {
-            Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            Box(Modifier.fillMaxSize().background(shade.copy(alpha = dim)))
-        }
+        picture?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, colorFilter = shaded(shade, dim)) }
     }
 }
 
 @Composable
 private fun CoverTint() {
-    val art by LocalSlate.current.link.topics.art.value.collectAsStateWithLifecycle()
-    val colour = remember(art?.image) {
-        art?.image?.let { Base64.decode(it, Base64.DEFAULT) }?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
-            ?.let { Color(Bitmap.createScaledBitmap(it, 1, 1, true).getPixel(0, 0)) }
-    } ?: return
+    val cover by LocalSlate.current.cover.collectAsStateWithLifecycle()
+    val colour = cover?.colour ?: return
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(colour.copy(alpha = 0.38f), colour.copy(alpha = 0.08f)))))
 }
 

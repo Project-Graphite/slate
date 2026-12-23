@@ -17,6 +17,7 @@ import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.link.LinkState
 import com.projectgraphite.slate.link.Topic
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun <T : Any> pcData(topic: Topic<T>): T? = topic.value.collectAsStateWithLifecycle().value
@@ -34,6 +35,21 @@ fun rememberPcNow(step: Long): Long {
 }
 
 @Composable
+fun <T : Any> expecting(real: T, of: Any? = null): Pair<T, (T, suspend () -> Boolean) -> Unit> {
+    val scope = LocalSlate.current.scope
+    var wanted by remember(of) { mutableStateOf<T?>(null) }
+    LaunchedEffect(real, wanted) {
+        if (wanted == null) return@LaunchedEffect
+        if (wanted != real) delay(3_000)
+        wanted = null
+    }
+    return (wanted ?: real) to { next: T, send: suspend () -> Boolean ->
+        wanted = next
+        scope.launch { if (!send() && wanted == next) wanted = null }
+    }
+}
+
+@Composable
 fun PcAway() {
     val state by LocalSlate.current.link.state.collectAsStateWithLifecycle()
     if (state !is LinkState.Connected) Line(CHANGES_NEED_THE_PC, style = Type.small, color = LocalPalette.current.muted)
@@ -42,7 +58,7 @@ fun PcAway() {
 @Composable
 fun SavedText(value: String, label: String, modifier: Modifier = Modifier.fillMaxWidth(), lines: Int = 1, keyboard: KeyboardType = KeyboardType.Text, save: (String) -> Unit) {
     var typed by remember { mutableStateOf<String?>(null) }
-    TextBox(typed ?: value, label, modifier, lines = lines, keyboard = keyboard) { typed = it }
+    TextBox(typed ?: value, label, modifier, lines = lines, keyboard = keyboard, draft = false) { typed = it }
     val saving by rememberUpdatedState(save)
     var sent by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(typed) {

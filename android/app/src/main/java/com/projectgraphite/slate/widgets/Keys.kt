@@ -1,8 +1,10 @@
 package com.projectgraphite.slate.widgets
 
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.LaunchedEffect
+import android.os.SystemClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.Slate
@@ -76,7 +78,10 @@ private fun windowsMute(label: String, icon: String, side: String) = Ready("Soun
 private fun sonarSwap(label: String, icon: String, side: String) = Ready("Sound", label, icon, KeyAction.SonarSwap(side), topics = { listOf(sonar) }) {
     val sonar by link.topics.sonar.value.collectAsStateWithLifecycle()
     val device = sonar?.routes?.get(if (side == "mic") "mic" else "game")
-    sonar?.run { outputs + inputs }?.firstOrNull { it.id == device }?.let { Face(note = it.name) }
+    val devices = sonar?.let { if (side == "mic") it.inputs else it.outputs }.orEmpty()
+    devices.firstOrNull { it.id == device }?.let { current ->
+        Face(note = if (devices.any { !it.excluded && it.id != current.id }) current.name else "No other allowed in Sonar")
+    }
 }
 
 private val soundKeys = listOf(
@@ -149,15 +154,26 @@ suspend inline fun <reified T> Slate.offered(action: String): List<T> = try {
     emptyList()
 }
 
+private val listed = mutableStateMapOf<String, Pair<Long, List<Any>>>()
+
 @Composable
-fun offeredKeys(): List<Ready> {
+fun <T : Any> kept(name: String, every: Long, ask: suspend Slate.() -> List<T>): List<T> {
     val slate = LocalSlate.current
-    val topics = slate.link.topics
+    LaunchedEffect(name) {
+        if (listed[name]?.let { it.second.isNotEmpty() && SystemClock.elapsedRealtime() - it.first < every } != true) listed[name] = SystemClock.elapsedRealtime() to slate.ask()
+    }
+    @Suppress("UNCHECKED_CAST")
+    return listed[name]?.second.orEmpty() as List<T>
+}
+
+@Composable
+fun offeredKeys(every: Long = 0): List<Ready> {
+    val topics = LocalSlate.current.link.topics
     Watching(3_000) { listOf(stagehand, agents, lattice) }
     val off by topics.off.value.collectAsStateWithLifecycle()
     val stagehand by topics.stagehand.value.collectAsStateWithLifecycle()
-    val asked by produceState(emptyList<Ready>()) { value = slate.discordChoices() + slate.houseChoices() }
-    val ready = (if (stagehand == null) catalogue - stagehandKeys else catalogue) + routineChoices() + soundChoices() + studioChoices() + playlistKeys() + workflowKeys() + asked
+    val asked = kept("discord", every) { discordChoices() } + kept("house", every) { houseChoices() }
+    val ready = (if (stagehand == null) catalogue - stagehandKeys else catalogue) + routineChoices(every) + soundChoices(every) + studioChoices(every) + playlistKeys(every) + workflowKeys(every) + asked
     val pc by topics.pc.value.collectAsStateWithLifecycle()
     val agents by topics.agents.value.collectAsStateWithLifecycle()
     val lattice by topics.lattice.value.collectAsStateWithLifecycle()

@@ -3,6 +3,7 @@ package com.projectgraphite.slate.widgets
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -23,8 +24,8 @@ import com.projectgraphite.slate.ui.LocalTile
 
 @Composable
 fun Widget(tile: Tile, preferences: Preferences, tablet: Power) {
-    val own = WIDGET_LOOKS.associate { it.key to tile[it] }.filterValues(String::isNotEmpty)
-    val shown = if (own.isEmpty()) preferences else preferences.over(own)
+    val own = remember(tile.options) { WIDGET_LOOKS.associate { it.key to tile[it] }.filterValues(String::isNotEmpty) }
+    val shown = remember(preferences, own) { preferences.over(own) }
     val body = @Composable {
         val density = LocalDensity.current
         CompositionLocalProvider(LocalTile provides tile, LocalDensity provides Density(density.density, density.fontScale * tile[TEXT_SIZE].toInt() / 100)) {

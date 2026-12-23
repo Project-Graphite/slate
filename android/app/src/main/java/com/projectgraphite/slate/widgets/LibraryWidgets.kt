@@ -1,5 +1,8 @@
 package com.projectgraphite.slate.widgets
 
+import kotlinx.coroutines.launch
+import com.projectgraphite.slate.ui.TextButton
+import com.projectgraphite.slate.ui.onScreen
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -33,10 +36,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.repeatOnLifecycle
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.board.CAMERA_NAME
 import com.projectgraphite.slate.board.CAMERA_RATE
@@ -152,7 +152,6 @@ private class Shot(val picture: ImageBitmap, val name: String, val id: String)
 @Composable
 private fun PhotosWidget(tile: Tile, colour: Boolean) {
     val slate = LocalSlate.current
-    val owner = LocalLifecycleOwner.current
     val shuffled = tile[PHOTO_ORDER] == "shuffle"
     val fill = tile[PHOTO_FIT] == "fill"
     var shot by remember { mutableStateOf<Shot?>(null) }
@@ -163,43 +162,41 @@ private fun PhotosWidget(tile: Tile, colour: Boolean) {
     var controls by remember { mutableStateOf(false) }
     var box by remember { mutableStateOf(0 to 0) }
     val pause by rememberUpdatedState(paused)
+    val active = onScreen()
+    var armed by remember(shot?.id, controls) { mutableStateOf(false) }
 
-    LaunchedEffect(shuffled, owner) {
-        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            while (true) {
-                try {
-                    val found = slate.link.act("photos.list").jsonObject["ids"]?.jsonArray.orEmpty().map { it.jsonPrimitive.content }
-                    if (found.toSet() != ids.toSet()) ids = if (shuffled) found.shuffled() else found
-                    trouble = if (found.isEmpty()) "No pictures were found" else null
-                    delay(300_000)
-                } catch (error: ActionFailed) {
-                    trouble = error.message
-                    delay(10_000)
-                }
+    LaunchedEffect(shuffled, active) {
+        while (active) {
+            try {
+                val found = slate.link.act("photos.list").jsonObject["ids"]?.jsonArray.orEmpty().map { it.jsonPrimitive.content }
+                if (found.toSet() != ids.toSet()) ids = if (shuffled) found.shuffled() else found
+                trouble = if (found.isEmpty()) "No pictures were found" else null
+                delay(300_000)
+            } catch (error: ActionFailed) {
+                trouble = error.message
+                delay(10_000)
             }
         }
     }
     val current = ids.getOrNull(at.mod(ids.size.coerceAtLeast(1)))
-    LaunchedEffect(current, box, fill, owner) {
-        if (current == null || box.first == 0) return@LaunchedEffect
-        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            if (shot?.id != current) try {
-                val answer = slate.link.act("photos.picture") {
-                    put("id", current)
-                    put("width", box.first)
-                    put("height", box.second)
-                    put("fill", fill)
-                }.jsonObject
-                decoded(answer)?.let { shot = Shot(it, answer["name"]?.jsonPrimitive?.contentOrNull.orEmpty(), current) }
-            } catch (error: ActionFailed) {
-                slate.notify(error.message.orEmpty(), false)
-            }
-            delay(tile[PHOTO_INTERVAL].toLong() * 1_000)
-            while (pause) delay(1_000)
-            at++
+    LaunchedEffect(current, box, fill, active) {
+        if (!active || current == null || box.first == 0) return@LaunchedEffect
+        if (shot?.id != current) try {
+            val answer = slate.link.act("photos.picture") {
+                put("id", current)
+                put("width", box.first)
+                put("height", box.second)
+                put("fill", fill)
+            }.jsonObject
+            decoded(answer)?.let { shot = Shot(it, answer["name"]?.jsonPrimitive?.contentOrNull.orEmpty(), current) }
+        } catch (error: ActionFailed) {
+            slate.notify(error.message.orEmpty(), false)
         }
+        delay(tile[PHOTO_INTERVAL].toLong() * 1_000)
+        while (pause) delay(1_000)
+        at++
     }
-    LaunchedEffect(controls, at, paused) {
+    LaunchedEffect(controls, at, paused, armed) {
         if (controls) {
             delay(5_000)
             controls = false
@@ -218,15 +215,16 @@ private fun PhotosWidget(tile: Tile, colour: Boolean) {
                 Modifier.align(Alignment.BottomCenter).padding(8.dp).clip(ControlShape).background(LocalPalette.current.surface),
                 Arrangement.spacedBy(4.dp),
             ) {
-                GlyphButton("previous", "Previous picture") { at-- }
-                GlyphButton(if (paused) "play" else "pause", if (paused) "Resume" else "Pause") { paused = !paused }
-                GlyphButton("next", "Next picture") { at++ }
-                GlyphButton("close", "Do not show this picture again") {
-                    slate.tell {
-                        val said = slate.link.act("photos.hide") { put("id", shown.id) }.jsonPrimitive.content
-                        ids = ids - shown.id
-                        said
-                    }
+                if (armed) TextButton("Never show again", icon = "close", strong = true) {
+                    val hidden = shown.id
+                    ids = ids - hidden
+                    controls = false
+                    slate.scope.launch { if (!slate.perform("photos.hide") { put("id", hidden) }) ids = ids + hidden }
+                } else {
+                    GlyphButton("previous", "Previous picture") { at-- }
+                    GlyphButton(if (paused) "play" else "pause", if (paused) "Resume" else "Pause") { paused = !paused }
+                    GlyphButton("next", "Next picture") { at++ }
+                    GlyphButton("close", "Do not show this picture again") { armed = true }
                 }
             }
         }
@@ -245,7 +243,7 @@ private fun CameraWidget(tile: Tile, colour: Boolean) {
     val every = tile[CAMERA_RATE].toLong()
     Card(padding = 0.dp, detail = camera?.let { CameraSheet(it, colour) }) {
         when {
-            camera != null -> CameraView(camera.id, colour, every, Modifier.fillMaxSize())
+            camera != null -> if (onScreen()) CameraView(camera.id, colour, every, Modifier.fillMaxSize()) else Hint("Camera paused")
             cameras == null -> Hint("Waiting for the PC")
             wanted.isEmpty() -> Hint("Add a camera in Slate on the PC, under Mods", Modifier.padding(16.dp))
             else -> Hint("No camera is called $wanted", Modifier.padding(16.dp))

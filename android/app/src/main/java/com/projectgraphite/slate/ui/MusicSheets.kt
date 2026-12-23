@@ -138,7 +138,7 @@ class ListSheet(title: String, private val what: String, private val colour: Boo
         LaunchedEffect(changes, if (what == "queue") spotify?.queue else null) {
             if (listing == null || what == "queue" || what == "devices") listing = load(0) ?: listing ?: Listing()
         }
-        val shown = listing ?: return Line("Asking Spotify", color = LocalPalette.current.muted)
+        val shown = listing ?: return Line("Waiting for the PC", color = LocalPalette.current.muted)
         shown.play?.let { context ->
             TextButton("Play all", Modifier.fillMaxWidth(), "play", strong = true) { slate.act("spotify.play") { put("uri", context) } }
         }
@@ -210,7 +210,7 @@ class SearchSheet(private val colour: Boolean) : Sheet("Search Spotify", scrolls
                 searched = text
             }
         }
-        TextBox(query, "Song, artist, album or playlist") { query = it }
+        TextBox(query, "Song, artist, album or playlist", draft = false) { query = it }
         Entries(found?.items.orEmpty(), colour, Modifier.weight(1f), null, false, {}, null)
     }
 }
@@ -261,7 +261,7 @@ class SavedSheet(private val uri: String, private val song: String, private val 
             Unit
         }
         Line(song, color = palette.muted)
-        TextBox(query, "Find a playlist") { query = it }
+        TextBox(query, "Find a playlist", draft = false) { query = it }
         val name = naming
         if (name == null) TextButton("New playlist", Modifier.fillMaxWidth(), "plus") { naming = "" }
         else Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
@@ -280,7 +280,7 @@ class SavedSheet(private val uri: String, private val song: String, private val 
             }
             GlyphButton("close", "Keep it as it was") { naming = null }
         }
-        val shown = listing ?: return Line("Asking Spotify", color = palette.muted)
+        val shown = listing ?: return Line("Waiting for the PC", color = palette.muted)
         if (shown.items.isEmpty()) return Line("No playlist found", color = palette.muted)
         val (saved, others) = shown.items.partition { it.active }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {

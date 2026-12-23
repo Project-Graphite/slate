@@ -1,5 +1,6 @@
 package com.projectgraphite.slate.widgets
 
+import com.projectgraphite.slate.ui.expecting
 import com.projectgraphite.slate.board.get
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -112,16 +113,22 @@ fun WaterWidget(tile: Tile) {
     val slate = LocalSlate.current
     val units = LocalUnits.current
     val water = habitsKept()?.water
-    val add = { amount: Int -> slate.pad("water.drink") { put("amount", amount) } }
     Card(title = "Water", detail = WaterSheet(tile.id)) {
         if (water == null) return@Card Hint("Waiting for the PC")
+        val (today, expect) = expecting(water.today)
+        val add = { amount: Int ->
+            expect((today + amount).coerceAtLeast(0)) {
+                slate.pad("water.drink") { put("amount", amount) }
+                true
+            }
+        }
         Column(Modifier.fillMaxSize(), Arrangement.spacedBy(6.dp)) {
-            Figure(units.volume(water.today).substringBefore(' '), Modifier.weight(1f).fillMaxWidth(), "of ${units.volume(water.goal)}")
-            Bar(water.today.toFloat() / water.goal, Modifier.fillMaxWidth().height(4.dp))
+            Figure(units.volume(today).substringBefore(' '), Modifier.weight(1f).fillMaxWidth(), "of ${units.volume(water.goal)}")
+            Bar(today.toFloat() / water.goal, Modifier.fillMaxWidth().height(4.dp))
             PcAway()
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                GlyphButton("close", "Take a glass back", enabled = water.today > 0) { add(-water.glass) }
-                GlyphButton("plus", "Add ${units.volume(water.glass)}", active = water.today < water.goal) { add(water.glass) }
+                GlyphButton("minus", "Take a glass back", enabled = today > 0) { add(-water.glass) }
+                GlyphButton("plus", "Add ${units.volume(water.glass)}", active = today < water.goal) { add(water.glass) }
             }
         }
     }
@@ -131,13 +138,16 @@ fun WaterWidget(tile: Tile) {
 fun CounterWidget(tile: Tile) {
     val slate = LocalSlate.current
     val palette = LocalPalette.current
-    val count = habitsKept()?.counts?.get(tile.id)?.n ?: 0
+    val (count, expect) = expecting(habitsKept()?.counts?.get(tile.id)?.n ?: 0)
     val step = tile[COUNTER_STEP].toInt()
     val target = tile[COUNTER_TARGET].trim().toIntOrNull()?.takeIf { it > 0 }
     val add = { by: Int ->
-        slate.pad("count") {
-            put("id", tile.id)
-            put("by", by)
+        expect(count + by) {
+            slate.pad("count") {
+                put("id", tile.id)
+                put("by", by)
+            }
+            true
         }
     }
     Card(title = "Counter", detail = CounterSheet(tile.id), padding = 10.dp) {
@@ -153,7 +163,7 @@ fun CounterWidget(tile: Tile) {
                 PcAway()
                 if (target != null) Bar(count.toFloat() / target, Modifier.fillMaxWidth().height(4.dp))
                 if (buttons) Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                    GlyphButton("close", "Take $step away") { add(-step) }
+                    GlyphButton("minus", "Take $step away") { add(-step) }
                     GlyphButton("plus", "Add $step") { add(step) }
                 }
             }
@@ -173,9 +183,16 @@ fun HabitsWidget() {
             PcAway()
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                 kept.habits.forEach { habit ->
-                    Row(Modifier.fillMaxWidth().height(48.dp).clickable { slate.checkHabit(habit) }, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                        Glyph(if (habit.done) "check" else "record", tint = if (habit.done) palette.muted else palette.ink, size = 20.dp)
-                        Line(habit.name, Modifier.weight(1f), color = if (habit.done) palette.muted else palette.ink)
+                    val (done, expect) = expecting(habit.done, habit.id)
+                    val check = rememberPress {
+                        expect(!done) {
+                            slate.checkHabit(habit.copy(done = done))
+                            true
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth().height(48.dp).clickable(onClick = check), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                        Glyph(if (done) "check" else "record", tint = if (done) palette.muted else palette.ink, size = 20.dp)
+                        Line(habit.name, Modifier.weight(1f), color = if (done) palette.muted else palette.ink)
                         Line("${habit.thisWeek}/${habit.perWeek}", style = Type.small, color = palette.muted)
                     }
                 }

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -62,6 +63,7 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import kotlin.math.roundToInt
 
 @Composable
 private fun MoreSettings(tile: String, kind: Kind) {
@@ -89,7 +91,7 @@ class PrayerSheet(private val id: String) : Sheet("Prayer times") {
                     }
                 }
             }
-            if (prayers.estimated) Line("Estimated, the sun does not go low enough here", style = Type.small, color = palette.muted)
+            if (prayers.estimated) Text("Estimated, the sun does not go low enough here", style = Type.small, color = palette.muted)
             Line(
                 if (prayers.typed.isNotBlank()) "For the typed place ${prayers.place.orEmpty()}" else "For the PC's weather place ${prayers.place.orEmpty()}",
                 style = Type.small,
@@ -134,9 +136,9 @@ class WaterSheet(private val id: String) : Sheet("Water") {
         }
         var own by remember { mutableStateOf("") }
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            TextBox(own, "Another amount in ml", Modifier.weight(1f), keyboard = KeyboardType.Number) { own = it.filter(Char::isDigit).take(4) }
+            TextBox(own, if (units.inInches()) "Another amount in fl oz" else "Another amount in ml", Modifier.weight(1f), keyboard = KeyboardType.Number) { own = it.filter(Char::isDigit).take(4) }
             GlyphButton("plus", "Add this amount", enabled = own.isNotEmpty()) {
-                drink(own.toInt())
+                drink(if (units.inInches()) (own.toInt() * 29.5735).roundToInt() else own.toInt())
                 own = ""
             }
         }
@@ -247,7 +249,6 @@ class HabitsSheet : Sheet("Habits") {
                         }
                     }
                     Line("${habit.thisWeek}/${habit.perWeek}", style = Type.small, color = palette.muted)
-                    GlyphButton("trash", "Delete ${habit.name}") { slate.pad("habit.remove") { put("id", habit.id) } }
                 }
                 Options((1..7).toList(), habit.perWeek, { "$it" }) { days ->
                     slate.pad("habit.save") {
@@ -255,6 +256,7 @@ class HabitsSheet : Sheet("Habits") {
                         put("perWeek", days)
                     }
                 }
+                HoldButton("Hold to delete ${habit.name}", Modifier.fillMaxWidth(), "trash") { slate.pad("habit.remove") { put("id", habit.id) } }
             }
         }
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
@@ -297,13 +299,13 @@ class AppsSheet(private val tile: String?, private val colour: Boolean) : Sheet(
         val favourites = tile?.let(board::tileOf)?.favourites().orEmpty()
         var query by remember { mutableStateOf("") }
         if (board.preferences.kiosk) Text("This device is locked to Slate. Other apps open after you turn off Lock to Slate in Settings.", color = LocalPalette.current.muted)
-        TextBox(query, "Search apps") { query = it }
-        if (tile != null && favourites.isEmpty()) Line("Star apps to show only those on the widget", style = Type.small, color = LocalPalette.current.muted)
+        TextBox(query, "Search apps", draft = false) { query = it }
+        if (tile != null && favourites.isEmpty()) Text("Star apps to show only those on the widget", style = Type.small, color = LocalPalette.current.muted)
         apps.filter { it.name.contains(query.trim(), ignoreCase = true) }.sortedBy { it.id !in favourites }.forEach { app ->
             val starred = app.id in favourites
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(ControlShape).clickable(onClickLabel = "Open ${app.name}", onClick = rememberPress { slate.openApp(context, app) }), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 TabletAppIcon(app, colour, Modifier.size(32.dp))
-                Line(app.name, Modifier.weight(1f).clip(ControlShape).clickable(onClickLabel = "Open ${app.name}", onClick = rememberPress { slate.openApp(context, app) }))
+                Line(app.name, Modifier.weight(1f))
                 if (tile != null) GlyphButton("star", if (starred) "Remove ${app.name} from favourites" else "Add ${app.name} to favourites", active = starred) {
                     slate.store.changeTile(tile) { it.copy(options = it.options + (FAVOURITES to (if (starred) favourites - app.id else favourites + app.id).joinToString(","))) }
                 }
@@ -376,6 +378,7 @@ fun ColumnScope.StackContent(tile: Tile) {
     val store = LocalSlate.current.store
     val sheets = LocalSheets.current
     var adding by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
     val set = { children: List<Tile> -> store.changeTile(tile.id) { it.copy(stack = children) } }
     Heading("Widgets in this stack")
     if (tile.stack.isEmpty()) Line("Nothing yet", color = LocalPalette.current.muted)
@@ -384,13 +387,14 @@ fun ColumnScope.StackContent(tile: Tile) {
             TextButton(child.name.ifEmpty { child.kind.title }, Modifier.weight(1f), child.kind.icon) { sheets.open(TileSheet(child.id, child.kind)) }
             GlyphButton("arrowUp", "Move ${child.kind.title} up", enabled = index > 0) { set(tile.stack.moved(index, -1)) }
             GlyphButton("arrowDown", "Move ${child.kind.title} down", enabled = index < tile.stack.lastIndex) { set(tile.stack.moved(index, 1)) }
-            GlyphButton("trash", "Remove ${child.kind.title}") { set(tile.stack - child) }
+            GlyphButton("trash", "Delete ${child.kind.title}") { store.takeAway { board -> board.changeTile(tile.id) { it.copy(stack = it.stack - child) } } }
         }
     }
     TextButton(if (adding) "Stop adding" else "Add a widget", Modifier.fillMaxWidth(), "plus", enabled = tile.stack.size < STACK_LIMIT) { adding = !adding }
     if (adding && tile.stack.size < STACK_LIMIT) Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-        Kind.entries.filter { it != Kind.STACK }.forEach { kind ->
-            Choice(kind.title, false, Modifier.fillMaxWidth(), kind.about) {
+        TextBox(query, "Search widgets", draft = false) { query = it }
+        Kind.entries.filter { it != Kind.STACK && matches(query, it.title, it.about) }.forEach { kind ->
+            Choice(kind.title, null, Modifier.fillMaxWidth(), kind.about) {
                 set(tile.stack + Tile(kind = kind, x = 0, y = 0))
                 adding = false
             }

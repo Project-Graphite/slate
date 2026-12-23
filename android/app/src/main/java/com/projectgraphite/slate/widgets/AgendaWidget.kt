@@ -78,7 +78,7 @@ fun AgendaWidget(tile: Tile) {
     val ahead = tile[agendaDays].toLong()
     val tasks = tile[agendaTasks] == "shown"
     val days = remember(events, now, ahead, tasks) {
-        (0L..ahead).map(today::plusDays).associateWith { day -> events.filter { it.covers(day) && it.ends >= now && (tasks || !it.task) } }.filterValues { it.isNotEmpty() }
+        (0L..ahead).map(today::plusDays).associateWith { day -> events.filter { (tasks || !it.task) && if (it.task && it.ends < now) day == today else it.covers(day) && it.ends >= now } }.filterValues { it.isNotEmpty() }
     }
     val problem = strata?.problems?.firstOrNull()
     Card(title = "Agenda", detail = MonthSheet()) {
@@ -91,6 +91,7 @@ fun AgendaWidget(tile: Tile) {
                 }
             }
             strata.unconnected -> Hint(CONNECT)
+            strata == null -> Hint("Waiting for the PC")
             else -> Hint(problem ?: "Nothing is planned")
         }
     }
@@ -117,8 +118,10 @@ private fun RowScope.Entry(event: Event, day: LocalDate, now: ZonedDateTime) {
     val clock = clockFormat()
     val whole = event.allDay || event.starts.toLocalDate() < day && event.ends.toLocalDate() > day
     val running = !event.allDay && event.starts <= now
+    val overdue = event.task && event.ends < now
     Line(
         when {
+            overdue -> "Overdue"
             whole -> "All day"
             event.starts.toLocalDate() < day -> "Until ${clock.format(event.ends)}"
             else -> clock.format(event.starts)
@@ -135,7 +138,7 @@ private fun RowScope.Entry(event: Event, day: LocalDate, now: ZonedDateTime) {
             event.detail,
         ).takeIf { it.isNotEmpty() }?.let { Line(it.joinToString(", "), style = Type.small, color = palette.muted) }
     }
-    if (!event.allDay && event.starts.toLocalDate() == day) nearness(event.starts, now)?.let { Line(it, Modifier.alignByBaseline(), Type.small, palette.ink) }
+    if (!overdue && !event.allDay && event.starts.toLocalDate() == day) nearness(event.starts, now)?.let { Line(it, Modifier.alignByBaseline(), Type.small, palette.ink) }
 }
 
 private fun nearness(starts: ZonedDateTime, now: ZonedDateTime): String? {

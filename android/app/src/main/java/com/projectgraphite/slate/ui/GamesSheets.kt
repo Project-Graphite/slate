@@ -67,7 +67,7 @@ class GamesSheet(private val firstOrder: String, private val firstSource: String
             val playing = running.since?.let { " for ${playedFor(slate.link.pcNow() - it)}" }.orEmpty()
             Choice("Playing ${running.name}$playing", true, Modifier.fillMaxWidth()) { running.id?.let { sheets.open(GameSheet(it, running.name)) } }
         }
-        TextBox(query, "Search your games") { query = it }
+        TextBox(query, "Search your games", draft = false) { query = it }
         Options(GAME_ORDER.choices.toList(), GAME_ORDER.choices.firstOrNull { it.first == order }, { it?.second.orEmpty() }) { order = it?.first ?: order }
         val sources = GAME_SOURCE.choices.filter { (id, _) -> id == "all" || known.games.any { it.source == id } }
         val chosen = source.takeIf { wanted -> sources.any { it.first == wanted } } ?: "all"

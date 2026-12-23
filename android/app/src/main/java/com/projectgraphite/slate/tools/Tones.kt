@@ -58,11 +58,12 @@ private fun wave(notes: Notes?, volume: Int): ShortArray {
     return samples
 }
 
-suspend fun play(tone: Tone, volume: Int, usage: Int = AudioAttributes.USAGE_NOTIFICATION) = sound(wave(tone, volume), usage)
+suspend fun play(tone: Tone, volume: Int, usage: Int = AudioAttributes.USAGE_NOTIFICATION) = sound(notes(tone), volume, usage)
 
-suspend fun chirp(mood: Mood, volume: Int) = sound(wave(chirps(mood), volume), AudioAttributes.USAGE_NOTIFICATION)
+suspend fun chirp(mood: Mood, volume: Int) = sound(chirps(mood), volume, AudioAttributes.USAGE_NOTIFICATION)
 
-private suspend fun sound(samples: ShortArray, usage: Int) = withContext(Dispatchers.IO) {
+private suspend fun sound(notes: Notes?, volume: Int, usage: Int) = withContext(Dispatchers.IO) {
+    val samples = wave(notes, volume)
     if (samples.isEmpty()) return@withContext
     val track = AudioTrack.Builder()
         .setAudioAttributes(AudioAttributes.Builder().setUsage(usage).build())

@@ -1,5 +1,8 @@
 package com.projectgraphite.slate.widgets
 
+import java.time.ZoneId
+import java.time.Instant
+import java.time.format.DateTimeFormatter
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -78,12 +81,12 @@ fun LimitWindow.runsOut(readAt: Long): Long? {
     return (readAt + ((100 - used).coerceAtLeast(0.0) * elapsed / used).toLong()).takeIf { it < resets }
 }
 
-fun LimitWindow.forecast(readAt: Long, now: Long): String? {
+fun LimitWindow.forecast(readAt: Long, now: Long, clock: DateTimeFormatter): String? {
     val resets = resetsAt()?.takeIf { it > now } ?: return null
     if (used >= 100) return "Limit reached"
     if (spanMinutes() == null) return null
     val out = runsOut(readAt) ?: return "At this pace it lasts until the reset"
-    return if (out <= now) "At this pace it may be used up already" else "At this pace it runs out at ${clockTime(out)}, ${span(resets - out)} before the reset"
+    return if (out <= now) "At this pace it may be used up already" else "At this pace it runs out at ${clock.format(Instant.ofEpochMilli(out).atZone(ZoneId.systemDefault()))}, ${span(resets - out)} before the reset"
 }
 
 private fun Plan.isOf(provider: String) = if (id.isEmpty()) name.startsWith(provider, ignoreCase = true) else id.substringBefore('@').equals(provider, ignoreCase = true)
@@ -124,7 +127,9 @@ fun LimitsWidget() {
     val tile = checkNotNull(LocalTile.current)
     val own by topics.plans.value.collectAsStateWithLifecycle()
     val lattice by topics.lattice.value.collectAsStateWithLifecycle()
-    val plans = allPlans(own, lattice, tile[LIMIT_PROVIDER], tile[LIMIT_ONLY])
+    val provider = tile[LIMIT_PROVIDER]
+    val only = tile[LIMIT_ONLY]
+    val plans = remember(own, lattice, provider, only) { allPlans(own, lattice, provider, only) }
     val now = rememberTick(60_000)
     val size = tile[LIMIT_CARDS].toInt()
     val every = tile[LIMIT_ROTATE].toLong()
@@ -198,7 +203,7 @@ fun PlanBlock(plan: Plan, forecast: Boolean, now: Long, rings: Boolean = false, 
                     )
                 }
                 resets?.let { Line(it, style = Type.small, color = palette.muted) }
-                if (forecast) window.forecast(readAt, now)?.let {
+                if (forecast) window.forecast(readAt, now, clockFormat())?.let {
                     Line(it, style = Type.small, color = if (window.runsOut(readAt) != null || used >= 100) palette.danger else palette.muted)
                 }
             }

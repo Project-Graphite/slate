@@ -95,7 +95,7 @@ class NewsItemSheet(private val id: String) : Sheet("Reading", wide = true) {
                 null
             }
         }
-        val read = article ?: return Text(why ?: "Reading", color = palette.muted)
+        val read = article ?: return Text(why ?: "Waiting for the PC", color = palette.muted)
         Text(read.title, color = palette.ink, style = Type.title)
         Line("${read.source}, ${age(read.at)}${if (read.meta.isEmpty()) "" else ", ${read.meta}"}", style = Type.small, color = palette.muted)
         if (item?.link == true) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
@@ -200,7 +200,7 @@ class PushedSheet(private val tileId: String) : Sheet("Pushed value") {
         if (entry != null) {
             PushedFace(entry, pushedLook(entry, "auto"), Modifier.fillMaxWidth().height(200.dp))
             Line("Sent ${age(entry.at)}", style = Type.small, color = palette.muted)
-            HoldButton("Hold to remove $key", Modifier.fillMaxWidth(), "trash") { slate.act("pushed.remove") { put("key", key) } }
+            HoldButton("Hold to delete $key", Modifier.fillMaxWidth(), "trash") { slate.act("pushed.remove") { put("key", key) } }
         }
         Heading("Keys sent by your scripts")
         val keys = pushed?.keys.orEmpty()
@@ -231,7 +231,7 @@ class InboxSheet : Sheet("Messages") {
                     if (message.text.isNotEmpty()) Text(message.text, color = palette.ink, style = Type.small)
                     Line(age(message.at), style = Type.label, color = palette.faint)
                 }
-                GlyphButton("close", "Remove") { slate.act("inbox.remove") { put("id", message.id) } }
+                GlyphButton("trash", "Delete") { slate.act("inbox.remove") { put("id", message.id) } }
             }
         }
     }

@@ -97,6 +97,44 @@ class Topics {
     val pad = PadTopics()
     val families = listOf(house, studio, library, web, people, assistants, routines, bridge, sensors, pad)
 
+    val byKind: Map<Kind, List<Topic<*>>> by lazy {
+        val own = mapOf(
+            Kind.CALENDAR to listOf(calendar),
+            Kind.AGENDA to listOf(calendar),
+            Kind.NEXT_UP to listOf(calendar),
+            Kind.WEATHER to listOf(weather),
+            Kind.MEDIA to listOf(media, art, sound, spotify),
+            Kind.LYRICS to listOf(lyrics, media),
+            Kind.STAT to listOf(stats),
+            Kind.GRAPH to listOf(stats),
+            Kind.PROCESSES to listOf(processes),
+            Kind.DRIVES to listOf(drives, stats),
+            Kind.MIXER to listOf(sound, peaks),
+            Kind.SONAR to listOf(sonar),
+            Kind.ROUTING to listOf(sonar),
+            Kind.AGENTS to listOf(agents, lattice, approvals),
+            Kind.LIMITS to listOf(plans, lattice),
+            Kind.TOKENS to listOf(lattice),
+            Kind.WINDOWS to listOf(openWindows),
+            Kind.DOCKER to listOf(docker),
+            Kind.GITHUB to listOf(github),
+            Kind.MONITORS to listOf(monitors),
+            Kind.NETWORK to listOf(network),
+            Kind.PRIVACY to listOf(privacy),
+            Kind.CLIPBOARD to listOf(clipboard),
+            Kind.GAMES to listOf(games),
+            Kind.DISCORD to listOf(discord, discordLists),
+            Kind.STARTUP to listOf(startup),
+            Kind.BATTERIES to listOf(batteries),
+            Kind.MACHINE to listOf(machine),
+            Kind.POWER to listOf(power),
+            Kind.APP_KEYS to listOf(front),
+        )
+        Kind.entries.associateWith { kind -> own[kind].orEmpty() + families.flatMap { it.shownBy[kind].orEmpty() } }
+    }
+
+    val paces: Map<String, Int> by lazy { families.flatMap { it.pace.entries }.associate { it.key.key to it.value } }
+
     private val all = (listOf(cores, graphics, memory, adapters, health, startup, machine, pc, off, stagehand, stats, drives, processes, media, art, sound, peaks, sonar, batteries, agents, lattice, approvals, plans, weather, calendar, capture, discord, discordLists, spotify, lyrics, power, front, openWindows, docker, dockerStats, github, monitors, network, privacy, clipboard, games) + families.flatMap { it.all }).groupBy { it.key }
 
     val latest = ConcurrentHashMap<String, JsonElement>()

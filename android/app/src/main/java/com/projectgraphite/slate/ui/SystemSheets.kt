@@ -39,6 +39,7 @@ import com.projectgraphite.slate.link.ProcessInfo
 import com.projectgraphite.slate.link.Watching
 import com.projectgraphite.slate.link.wire
 import com.projectgraphite.slate.widgets.graphFloor
+import com.projectgraphite.slate.widgets.linkSpeed
 import com.projectgraphite.slate.widgets.shown
 import com.projectgraphite.slate.widgets.span
 import com.projectgraphite.slate.widgets.speed
@@ -282,7 +283,7 @@ class ReadingSheet(private val reading: Reading, private val start: String = "3"
         known.adapters.forEach { adapter ->
             Heading(adapter.name)
             Line(adapter.device, style = Type.small, color = LocalPalette.current.muted)
-            Fact("Link", if (adapter.up) "${adapter.link} Mbps" else "Not connected")
+            Fact("Link", if (adapter.up) linkSpeed(adapter.link) else "Not connected")
             if (adapter.down != null) Fact("Now", "Down ${speed(adapter.down, network = units.network).text}, up ${speed(adapter.sent ?: 0, network = units.network).text}")
             if (adapter.todayDown != null) Fact("Today", "Down ${bytes(adapter.todayDown)}, up ${bytes(adapter.todayUp ?: 0)}")
         }
@@ -370,7 +371,7 @@ class ProcessSheet(private val name: String) : Sheet(name.removeSuffix(".exe")) 
         Options(listOf(false, true), about.efficiency == true, { if (it) "On" else "Off" }) { send("process.efficiency", null, it) }
         Heading("End")
         HoldButton("Hold to restart", Modifier.fillMaxWidth(), "refresh") { send("process.restart", null, null) }
-        HoldButton("Hold to end", Modifier.fillMaxWidth(), "close") { send("end", null, null) }
+        HoldButton("Hold to end", Modifier.fillMaxWidth(), "close") { send("process.end", null, null) }
         HoldButton("Hold to end everything it started", Modifier.fillMaxWidth(), "close") { send("process.tree", null, null) }
     }
 }

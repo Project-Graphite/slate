@@ -225,7 +225,7 @@ private fun Dates(dates: List<Until>) {
                 Line(date.name)
                 Line("${daysLeft(date.day)}, ${DateTimeFormatter.ofPattern("d MMMM yyyy").format(LocalDate.ofEpochDay(date.day))}", style = Type.small, color = LocalPalette.current.muted)
             }
-            GlyphButton("trash", "Remove ${date.name}") { slate.on(date.id, "date.remove") }
+            HoldButton("Hold to delete", icon = "trash") { slate.on(date.id, "date.remove") }
         }
     }
     Heading("Add a date")

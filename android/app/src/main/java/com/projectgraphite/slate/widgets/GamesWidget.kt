@@ -1,5 +1,6 @@
 package com.projectgraphite.slate.widgets
 
+import androidx.compose.runtime.remember
 import android.graphics.BitmapFactory
 import android.util.Base64
 import android.util.LruCache
@@ -145,7 +146,7 @@ fun GamesWidget(tile: Tile) {
     val source = tile[GAME_SOURCE]
     Card(title = "Games", detail = GamesSheet(order, source)) {
         val known = games ?: return@Card Hint("Waiting for the PC")
-        val shown = known.games.arranged(order = order, source = source)
+        val shown = remember(known.games, order, source) { known.games.arranged(order = order, source = source) }
         if (shown.isEmpty()) return@Card Hint(if (known.scanning) "Looking for games" else "No games found")
         Column(Modifier.fillMaxSize(), Arrangement.spacedBy(6.dp)) {
             known.running?.let { running ->

@@ -1,5 +1,6 @@
 package com.projectgraphite.slate.widgets
 
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -74,7 +75,10 @@ fun NewsWidget(tile: Tile) {
     val sheets = LocalSheets.current
     val palette = LocalPalette.current
     val news by LocalSlate.current.link.topics.web.news.value.collectAsStateWithLifecycle()
-    val items = news?.let { newsShown(it.items, tile[NEWS_KIND], tile[NEWS_ONLY], tile[NEWS_UNREAD] == "unread") }
+    val kind = tile[NEWS_KIND]
+    val only = tile[NEWS_ONLY]
+    val unread = tile[NEWS_UNREAD] == "unread"
+    val items = remember(news, kind, only, unread) { news?.let { newsShown(it.items, kind, only, unread) } }
     Card(title = "News", detail = NewsSheet(), corner = items?.count { !it.read }?.takeIf { it > 0 }?.let { { Line("$it new", style = Type.small, color = palette.muted) } }) {
         val known = news ?: return@Card Hint("Waiting for the PC")
         if (!known.setup) return@Card Hint("Add a feed in Slate on the PC, under Mods")
@@ -166,7 +170,7 @@ fun PushedFace(pushed: Pushed, look: String, modifier: Modifier = Modifier) {
     val color = if (bad) palette.danger else palette.ink
     Column(modifier, Arrangement.spacedBy(8.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
         when (look) {
-            "list" -> LazyColumn(Modifier.fillMaxSize()) {
+            "list" -> LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
                 items(pushed.items) { row ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), Arrangement.spacedBy(10.dp)) {
                         Line(row.label.orEmpty(), Modifier.weight(1f), Type.small, palette.muted)

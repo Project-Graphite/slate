@@ -1,5 +1,7 @@
 package com.projectgraphite.slate.widgets
 
+import androidx.compose.runtime.remember
+import com.projectgraphite.slate.ui.expecting
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -70,7 +72,8 @@ fun WindowsWidget(tile: Tile) {
     val slate = LocalSlate.current
     val sheets = LocalSheets.current
     val open by slate.link.topics.openWindows.value.collectAsStateWithLifecycle()
-    val windows = open?.windows.orEmpty().filter { tile.shows(MINIMISED_WINDOWS) || !it.minimised }
+    val hidden = !tile.shows(MINIMISED_WINDOWS)
+    val windows = remember(open, hidden) { open?.windows.orEmpty().filter { !hidden || !it.minimised } }
     Card(title = "Open windows", detail = WindowsSheet(), corner = { if (open != null) Line("${windows.size}", style = Type.label) }) {
         val state = open ?: return@Card Hint("Waiting for the PC")
         if (windows.isEmpty()) return@Card Hint("No windows are open")
@@ -78,13 +81,14 @@ fun WindowsWidget(tile: Tile) {
             val roomy = maxWidth >= 340.dp
             LazyColumn(Modifier.fillMaxSize()) {
                 items(windows, { it.id }) { window ->
-                    WindowRow(window, window.about(if (tile.shows(WINDOW_SCREEN)) state.monitors else 1), {
+                    val (minimised, expect) = expecting(window.minimised)
+                    WindowRow(window.copy(minimised = minimised), window.copy(minimised = minimised).about(if (tile.shows(WINDOW_SCREEN)) state.monitors else 1), {
                         if (tile[WINDOW_TAP] == "front") slate.act("window.front") { put("window", window.id) }
                         else sheets.open(WindowSheet(window.id, window.app))
                     }) {
                         if (roomy) {
-                            GlyphButton(if (window.minimised) "maximise" else "arrowDown", if (window.minimised) "Restore" else "Minimise") {
-                                slate.act(if (window.minimised) "window.restore" else "window.minimise") { put("window", window.id) }
+                            GlyphButton(if (minimised) "maximise" else "arrowDown", if (minimised) "Restore" else "Minimise") {
+                                expect(!minimised) { slate.perform(if (minimised) "window.restore" else "window.minimise") { put("window", window.id) } }
                             }
                             GlyphButton("more", "What it can do") { sheets.open(WindowSheet(window.id, window.app)) }
                         }

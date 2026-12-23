@@ -80,8 +80,8 @@ fun Slate.liveFace(key: DeckKey): Face? = when (val action = key.action) {
         Face(on = on, note = if (on) "On" else "Off")
     }
     is KeyAction.Hold -> Face(note = "Hold to talk").takeIf { key.icon == "mic" }
-    is KeyAction.Folder -> Face(note = "${action.keys.size} keys")
-    is KeyAction.Steps -> Face(note = "${action.steps.size} steps")
+    is KeyAction.Folder -> Face(note = if (action.keys.size == 1) "1 key" else "${action.keys.size} keys")
+    is KeyAction.Steps -> Face(note = if (action.steps.size == 1) "1 step" else "${action.steps.size} steps")
     else -> null
 }
 

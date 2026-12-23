@@ -13,7 +13,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,7 +26,6 @@ import com.projectgraphite.slate.link.Endpoint
 import com.projectgraphite.slate.widgets.ObsParts
 import com.projectgraphite.slate.widgets.runningTime
 import com.projectgraphite.slate.widgets.switched
-import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -69,16 +67,17 @@ class SoundDevicesSheet : Sheet("Sound devices") {
         val known by slate.link.topics.studio.devices.value.collectAsStateWithLifecycle()
         val devices = known ?: return Text("Waiting for the PC", color = LocalPalette.current.muted)
         var name by remember { mutableStateOf("") }
-        val apps by produceState(emptyList<String>()) { value = slate.ask("audio.apps") }
         TextButton("Mute everything", Modifier.fillMaxWidth(), "volumeMute", strong = true) { slate.act("device.panic") }
         TextButton("Microphones and camera off", Modifier.fillMaxWidth(), "micOff") { slate.act("device.dark") }
         if (devices.silenced > 0) TextButton("Unmute what Slate muted (${devices.silenced})", Modifier.fillMaxWidth(), "volumeUp") { slate.act("device.restore") }
         Heading("Audio profiles")
         devices.profiles.forEach { profile ->
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                Choice(profile, false, Modifier.weight(1f)) { slate.act("device.profile") { put("name", profile) } }
-                GlyphButton("refresh", "Save the present sound as $profile") { slate.act("device.profile-save") { put("name", profile) } }
-                GlyphButton("trash", "Delete $profile") { slate.act("device.profile-delete") { put("name", profile) } }
+                Choice(profile, null, Modifier.weight(1f)) { slate.act("device.profile") { put("name", profile) } }
+            }
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                HoldButton("Hold to save over it", Modifier.weight(1f), "refresh") { slate.act("device.profile-save") { put("name", profile) } }
+                HoldButton("Hold to delete", Modifier.weight(1f), "trash") { slate.act("device.profile-delete") { put("name", profile) } }
             }
         }
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
@@ -92,7 +91,8 @@ class SoundDevicesSheet : Sheet("Sound devices") {
         Options(listOf(false, true), devices.duck.on, { if (it) "On" else "Off" }) { slate.act("device.duck") { put("on", it) } }
         Options((listOf(0, 10, 20, 30, 50, 70) + devices.duck.percent).distinct().sorted(), devices.duck.percent, { "To $it%" }) { slate.act("device.duck") { put("percent", it) } }
         Choice("Every other app", devices.duck.apps.isEmpty(), Modifier.fillMaxWidth()) { slate.act("device.duck") { put("every", true) } }
-        (apps + devices.duck.apps).distinct().forEach { app ->
+        val apps = asked("No app is playing sound") { slate.listed<String>("audio.apps") }
+        (apps.orEmpty() + devices.duck.apps).distinct().forEach { app ->
             Choice(app, app in devices.duck.apps, Modifier.fillMaxWidth()) { slate.act("device.duck") { put("app", app) } }
         }
     }
@@ -138,15 +138,16 @@ class SoundDeviceSheet(private val id: String, name: String) : Sheet(name) {
 @Composable
 fun LevelRow(device: Endpoint) {
     val slate = LocalSlate.current
+    val (muted, expect) = expecting(device.muted, device.id)
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-        Slide(device.volume, device.muted, device.name, Modifier.weight(1f)) { value ->
+        Slide(device.volume, muted, device.name, Modifier.weight(1f)) { value ->
             slate.link.send("device.volume") {
                 put("id", device.id)
                 put("value", value)
             }
         }
         Line("${device.volume}", Modifier.width(36.dp), Type.strong)
-        GlyphButton("volumeMute", if (device.muted) "Unmute ${device.name}" else "Mute ${device.name}", active = device.muted) { slate.act("device.mute") { put("id", device.id) } }
+        GlyphButton("volumeMute", if (muted) "Unmute ${device.name}" else "Mute ${device.name}", active = muted) { expect(!muted) { slate.perform("device.mute") { put("id", device.id) } } }
     }
 }
 
@@ -186,10 +187,9 @@ class RadioSheet : Sheet("Radio") {
     @Composable
     override fun ColumnScope.Content() {
         val slate = LocalSlate.current
-        val scope = rememberCoroutineScope()
         val players by slate.link.topics.studio.players.value.collectAsStateWithLifecycle()
         var query by remember { mutableStateOf("") }
-        var found by remember { mutableStateOf<List<Station>?>(null) }
+        var sought by remember { mutableStateOf("") }
         players?.radios.orEmpty().forEach { station ->
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 StationPicture(station)
@@ -211,13 +211,12 @@ class RadioSheet : Sheet("Radio") {
         }
         Heading("Find a station")
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            TextBox(query, "Station name", Modifier.weight(1f)) { query = it }
-            GlyphButton("search", "Search", enabled = query.isNotBlank()) { scope.launch { found = slate.ask("radio.search") { put("query", query) } } }
+            TextBox(query, "Station name", Modifier.weight(1f), draft = false) { query = it }
+            GlyphButton("search", "Search", enabled = query.isNotBlank()) { sought = query }
         }
         Text("The search goes from the PC to the public Radio Browser directory.", color = LocalPalette.current.muted, style = Type.small)
-        if (found?.isEmpty() == true) Text("No station was found.", color = LocalPalette.current.muted)
-        found?.forEach { station ->
-            Choice(station.name, false, Modifier.fillMaxWidth(), listOf(station.country, station.codec, "${station.bitrate} kbps").filter(String::isNotBlank).joinToString(", ")) {
+        if (sought.isNotEmpty()) asked("No station was found.", sought) { slate.listed<Station>("radio.search") { put("query", sought) } }?.forEach { station ->
+            Choice(station.name, null, Modifier.fillMaxWidth(), listOf(station.country, station.codec, "${station.bitrate} kbps").filter(String::isNotBlank).joinToString(", ") { tr(it) }) {
                 slate.act("radio.add") {
                     put("id", station.id)
                     put("name", station.name)

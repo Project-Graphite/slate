@@ -2,9 +2,7 @@ package com.projectgraphite.slate.widgets
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.board.KeyAction
 import com.projectgraphite.slate.link.Sonar
 import com.projectgraphite.slate.link.SonarPreset
@@ -85,9 +83,8 @@ fun soundReady(action: KeyAction.Do): Ready? {
 }
 
 @Composable
-fun soundChoices(): List<Ready> {
-    val slate = LocalSlate.current
-    val apps by produceState(emptyList<String>()) { value = slate.ask("audio.apps") }
-    val presets by produceState(emptyList<SonarPreset>()) { value = slate.ask("sonar.favorites") }
+fun soundChoices(every: Long): List<Ready> {
+    val apps = kept("apps", every) { ask<String>("audio.apps") }
+    val presets = kept("presets", every) { ask<SonarPreset>("sonar.favorites") }
     return apps.flatMap { listOf(appMute(it), appSolo(it)) } + presets.map { presetKey(it.name, it.id) }
 }

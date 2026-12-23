@@ -43,12 +43,17 @@ import com.projectgraphite.slate.link.Link
 import com.projectgraphite.slate.link.Stats
 import com.projectgraphite.slate.link.trend
 import com.projectgraphite.slate.ui.AppIcons
+import com.projectgraphite.slate.ui.CoverArt
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.map
@@ -105,6 +110,7 @@ class Slate(context: Context, val scope: CoroutineScope) {
     private val samples = MutableStateFlow<List<Sample>>(emptyList())
     val history: StateFlow<List<Sample>> = samples
     val trend = link.topics.stats.value.trend(scope)
+    val cover = link.topics.art.value.map { it?.let(::CoverArt) }.flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Lazily, null)
     private val said = MutableStateFlow<List<Notice>>(emptyList())
     val notices: StateFlow<List<Notice>> = said
 

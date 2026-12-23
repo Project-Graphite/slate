@@ -1,5 +1,10 @@
 package com.projectgraphite.slate.widgets
 
+import com.projectgraphite.slate.ui.rememberPress
+import com.projectgraphite.slate.ui.expecting
+import com.projectgraphite.slate.link.LinkState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.DisposableEffect
 import java.time.ZoneId
 import java.time.Instant
 import com.projectgraphite.slate.ui.TextButton
@@ -88,19 +93,19 @@ fun TimerWidget(tile: Tile) {
         "pomodoro" -> timed("Pomodoro", TimeSheet(TimeTool.POMODORO)) {
             val session = it.pomodoro
             val now = rememberPcNow(if (session.running) 250 else 60_000)
-            Counter(span(session.remaining(now) + 999), session.remaining(now).toFloat() / session.length, session.title, session.running, !session.idle, { slate.pad("pomodoro.toggle") }) { slate.pad("pomodoro.reset") }
+            Counter(span(session.remaining(now) + 999), session.remaining(now).toFloat() / session.length, session.title, session.running, !session.idle, { _ -> slate.pad("pomodoro.toggle") }) { slate.pad("pomodoro.reset") }
         }
         "stopwatch" -> timed("Stopwatch", TimeSheet(TimeTool.STOPWATCH)) {
             val watch = it.stopwatch
             val now = rememberPcNow(if (watch.running) 250 else 60_000)
-            Counter(span(watch.total(now)), null, watch.laps.takeIf { laps -> laps.isNotEmpty() }?.let { laps -> "Lap ${laps.size + 1}" }, watch.running, !watch.running && watch.before > 0, { slate.pad("stopwatch.toggle") }) { slate.pad("stopwatch.reset") }
+            Counter(span(watch.total(now)), null, watch.laps.takeIf { laps -> laps.isNotEmpty() }?.let { laps -> "Lap ${laps.size + 1}" }, watch.running, !watch.running && watch.before > 0, { _ -> slate.pad("stopwatch.toggle") }) { slate.pad("stopwatch.reset") }
         }
         "date" -> timed("Days until", TimeSheet(TimeTool.DATES)) {
             val today = LocalDate.now().toEpochDay()
             val next = it.dates.filter { date -> date.day >= today }.minByOrNull { date -> date.day }
             if (next == null) Hint("Tap to add a date")
             else Column(Modifier.fillMaxSize()) {
-                Figure("${next.day - today}", Modifier.weight(1f).fillMaxWidth(), "days")
+                Figure(if (next.day == today) "Today" else "${next.day - today}", Modifier.weight(1f).fillMaxWidth(), if (next.day == today) "" else if (next.day - today == 1L) "day" else "days")
                 Line(next.name)
                 Line(daysLeft(next.day), style = Type.small, color = palette.muted)
             }
@@ -117,7 +122,7 @@ fun TimerWidget(tile: Tile) {
                 if (left >= 0) null else "Over time",
                 watch.running,
                 watch.total(now) > 0,
-                { slate.meeting("toggle", tile, watch.minutes) },
+                { _ -> slate.meeting("toggle", tile, watch.minutes) },
                 if (left >= 0) palette.ink else palette.danger,
             ) { on(tile.id, "meeting.reset") }
         }
@@ -132,13 +137,21 @@ fun TimerWidget(tile: Tile) {
                     millis?.let { length -> put("millis", length) }
                 }
             }
+            val (going, expect) = expecting(timer.running)
             Column(Modifier.fillMaxSize(), Arrangement.spacedBy(6.dp)) {
-                if (timer.idle && presets.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) {
-                    presets.forEach { minutes -> TextButton("$minutes") { start(minutes * 60_000L) } }
+                if (timer.idle && !going && presets.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) {
+                    presets.forEach { minutes ->
+                        TextButton("$minutes") {
+                            expect(true) {
+                                start(minutes * 60_000L)
+                                true
+                            }
+                        }
+                    }
                 }
                 Box(Modifier.weight(1f)) {
-                    Counter(span(timer.remaining(now) + 999), timer.remaining(now).toFloat() / timer.millis, null, timer.running, !timer.idle, {
-                        if (timer.running) on(tile.id, "timer.pause") else start(timer.millis.takeIf { found == null })
+                    Counter(span(timer.remaining(now) + 999), timer.remaining(now).toFloat() / timer.millis, null, going, !timer.idle, { counting ->
+                        if (counting) on(tile.id, "timer.pause") else start(timer.millis.takeIf { found == null })
                     }) { on(tile.id, "timer.reset") }
                 }
             }
@@ -153,16 +166,29 @@ fun Slate.meeting(action: String, tile: Tile, minutes: Int) = pad("meeting.$acti
 }
 
 @Composable
-private fun Counter(text: String, share: Float?, note: String?, running: Boolean, resettable: Boolean, onRun: () -> Unit, color: Color = LocalPalette.current.ink, onReset: () -> Unit) =
+private fun Counter(text: String, share: Float?, note: String?, running: Boolean, resettable: Boolean, onRun: (Boolean) -> Unit, color: Color = LocalPalette.current.ink, onReset: () -> Unit) {
+    val (going, toggle) = expecting(running)
+    val (live, reset) = expecting(resettable)
     Column(Modifier.fillMaxSize(), Arrangement.spacedBy(8.dp)) {
         Figure(text, Modifier.weight(1f).fillMaxWidth(), color = color)
         if (note != null) Line(note, style = Type.small, color = LocalPalette.current.muted)
         if (share != null) Bar(share, Modifier.fillMaxWidth().height(4.dp))
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-            GlyphButton(if (running) "pause" else "play", if (running) "Pause" else "Start", onClick = onRun)
-            GlyphButton("refresh", "Reset", enabled = resettable, onClick = onReset)
+            GlyphButton(if (going) "pause" else "play", if (going) "Pause" else "Start") {
+                toggle(!going) {
+                    onRun(going)
+                    true
+                }
+            }
+            GlyphButton("refresh", "Reset", enabled = live) {
+                reset(false) {
+                    onReset()
+                    true
+                }
+            }
         }
     }
+}
 
 @Composable
 private fun NextAlarm(alarms: List<Alarm>) {
@@ -187,18 +213,25 @@ fun NoteWidget(tile: Tile) {
         else -> TextAlign.Start
     })
     var typed by remember(note?.id) { mutableStateOf<String?>(null) }
-    LaunchedEffect(typed) {
-        val text = typed ?: return@LaunchedEffect
-        delay(600)
+    var sent by remember(note?.id) { mutableStateOf<String?>(null) }
+    val linked by slate.link.state.collectAsStateWithLifecycle()
+    val save = { text: String ->
         note?.let {
             slate.pad("note.save") {
                 put("id", it.id)
                 put("text", text)
             }
         }
+    }
+    LaunchedEffect(typed) {
+        val text = typed ?: return@LaunchedEffect
+        delay(600)
+        sent = text
+        save(text)
         delay(1_500)
         typed = null
     }
+    DisposableEffect(note?.id) { onDispose { typed?.takeIf { it != sent }?.let(save) } }
     Card(
         title = note?.name ?: "Note",
         detail = NotesSheet(tile.id),
@@ -210,22 +243,27 @@ fun NoteWidget(tile: Tile) {
                 if (note.items.isEmpty()) Hint("Tap to add items")
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                     note.items.forEach { item ->
-                        Row(
-                            Modifier.fillMaxWidth().height(48.dp).clickable {
+                        val (done, expect) = expecting(item.done, item.id)
+                        val tick = rememberPress {
+                            expect(!done) {
                                 slate.pad("note.item.set") {
                                     put("id", note.id)
                                     put("item", item.id)
-                                    put("done", !item.done)
+                                    put("done", !done)
                                 }
-                            },
+                                true
+                            }
+                        }
+                        Row(
+                            Modifier.fillMaxWidth().height(48.dp).clickable(onClick = tick),
                             Arrangement.spacedBy(10.dp),
                             Alignment.CenterVertically,
                         ) {
-                            Glyph(if (item.done) "check" else "record", tint = if (item.done) palette.muted else palette.ink, size = 20.dp)
+                            Glyph(if (done) "check" else "record", tint = if (done) palette.muted else palette.ink, size = 20.dp)
                             Text(
                                 item.text,
-                                color = if (item.done) palette.muted else palette.ink,
-                                style = style.copy(textDecoration = if (item.done) TextDecoration.LineThrough else TextDecoration.None),
+                                color = if (done) palette.muted else palette.ink,
+                                style = style.copy(textDecoration = if (done) TextDecoration.LineThrough else TextDecoration.None),
                                 modifier = Modifier.weight(1f),
                                 maxLines = 1,
                             )
@@ -241,6 +279,7 @@ fun NoteWidget(tile: Tile) {
                         else typed = entered
                     },
                     Modifier.fillMaxWidth().fillMaxHeight(),
+                    readOnly = note != null && linked !is LinkState.Connected,
                     textStyle = style.copy(color = palette.ink),
                     cursorBrush = SolidColor(palette.ink),
                     decorationBox = { field ->

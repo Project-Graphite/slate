@@ -1,5 +1,6 @@
 package com.projectgraphite.slate.widgets
 
+import androidx.compose.runtime.remember
 import com.projectgraphite.slate.board.get
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -69,9 +70,11 @@ fun BatteryRow(battery: Battery, usual: Int, modifier: Modifier = Modifier) {
 fun BatteriesWidget(tile: Tile, tablet: Power, usual: Int) {
     val sheets = LocalSheets.current
     val batteries by LocalSlate.current.link.topics.batteries.value.collectAsStateWithLifecycle()
+    val pinnedFirst = tile[batteryOrder] == "pinned"
+    val all = remember(batteries, tablet, pinnedFirst) { allBatteries(batteries, tablet, pinnedFirst) }
     Card(title = "Batteries", detail = BatteriesSheet()) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-            allBatteries(batteries, tablet, tile[batteryOrder] == "pinned").forEach { battery ->
+            all.forEach { battery ->
                 BatteryRow(
                     battery, usual,
                     Modifier.clip(ControlShape).clickable(enabled = battery.kind != "tablet") { sheets.open(BatterySheet(battery.name)) }.heightIn(min = 48.dp),

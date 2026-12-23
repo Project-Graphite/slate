@@ -6,14 +6,19 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
@@ -144,7 +149,7 @@ private fun Slate.favourite(channel: String, on: Boolean) = act("discord.favouri
 private fun RoomRow(name: String, detail: String?, id: String, favourite: Boolean) {
     val slate = LocalSlate.current
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        Choice(name, false, Modifier.weight(1f), detail) { slate.join(id) }
+        Choice(name, null, Modifier.weight(1f), detail) { slate.join(id) }
         GlyphButton("message", "Open its chat on the PC") { slate.openChat(id) }
         GlyphButton("pin", if (favourite) "Remove from favourites" else "Add to favourites", active = favourite) { slate.favourite(id, !favourite) }
     }
@@ -244,7 +249,7 @@ private fun ServerRow(server: DiscordServer, colour: Boolean, onClick: () -> Uni
             image?.let { Image(it, null, Modifier.size(36.dp), contentScale = ContentScale.Crop, colorFilter = pictureFilter(colour)) }
                 ?: Text(server.name.take(1).uppercase(), style = Type.label)
         }
-        Choice(server.name, false, Modifier.weight(1f), onClick = onClick)
+        Choice(server.name, null, Modifier.weight(1f), onClick = onClick)
     }
 }
 
@@ -273,11 +278,11 @@ class ServerSheet(private val id: String, name: String) : Sheet(name) {
         }
         if (found.text.isNotEmpty()) Heading(if (state?.canChat == true) "Text channels" else "Open on the PC")
         val sheets = LocalSheets.current
-        found.text.forEach { room -> Choice("# ${room.name}", false, Modifier.fillMaxWidth()) { if (state?.canChat == true) sheets.open(ChatSheet(room.id, room.name)) else slate.openChat(room.id) } }
+        found.text.forEach { room -> Choice("# ${room.name}", null, Modifier.fillMaxWidth()) { if (state?.canChat == true) sheets.open(ChatSheet(room.id, room.name)) else slate.openChat(room.id) } }
     }
 }
 
-class ChatSheet(private val channel: String, name: String) : Sheet(name, wide = true) {
+class ChatSheet(private val channel: String, name: String) : Sheet(name, wide = true, scrolls = false) {
     @Composable
     override fun ColumnScope.Content() {
         val slate = LocalSlate.current
@@ -297,10 +302,16 @@ class ChatSheet(private val channel: String, name: String) : Sheet(name, wide = 
         chat.second?.let { Text(it, color = palette.danger) }
         val messages = chat.first?.messages
         if (messages?.isEmpty() == true) Text("Nothing here yet.", color = palette.muted)
-        messages?.forEach { message ->
-            Heading(listOfNotNull(if (message.mine) "You" else message.author, message.at?.let { OffsetDateTime.parse(it).atZoneSameInstant(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("d MMM HH:mm")) }).joinToString(", "))
-            if (message.text.isNotEmpty()) Text(message.text, style = Type.body)
-            if (message.files > 0) Text(if (message.files == 1) "One file" else "${message.files} files", color = palette.muted, style = Type.small)
+        val list = rememberLazyListState()
+        LaunchedEffect(messages?.lastOrNull()) { list.scrollToItem(maxOf(messages.orEmpty().lastIndex, 0)) }
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), list, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(messages.orEmpty()) { message ->
+                Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp)) {
+                    Heading(listOfNotNull(if (message.mine) "You" else message.author, message.at?.let { OffsetDateTime.parse(it).atZoneSameInstant(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("d MMM HH:mm")) }).joinToString(", "))
+                    if (message.text.isNotEmpty()) Text(message.text, style = Type.body)
+                    if (message.files > 0) Text(if (message.files == 1) "One file" else "${message.files} files", color = palette.muted, style = Type.small)
+                }
+            }
         }
         TextButton("Open on the PC", Modifier.fillMaxWidth(), "monitor") { slate.openChat(channel) }
     }
@@ -326,9 +337,9 @@ class ShareSheet : Sheet("Share a screen") {
             sheets.back()
         }
         Heading("A whole screen")
-        screens?.forEach { Choice(it.name, false, Modifier.fillMaxWidth(), it.detail) { share { put("screen", it.screen) } } }
+        screens?.forEach { Choice(it.name, null, Modifier.fillMaxWidth(), it.detail) { share { put("screen", it.screen) } } }
         Heading("An open app")
-        windows?.forEach { Choice(it.name, false, Modifier.fillMaxWidth(), it.app.takeIf { app -> app != it.name }) { share { put("pid", it.pid) } } }
+        windows?.forEach { Choice(it.name, null, Modifier.fillMaxWidth(), it.app.takeIf { app -> app != it.name }) { share { put("pid", it.pid) } } }
         TextButton("Choose on the PC", Modifier.fillMaxWidth(), "monitor") { share {} }
     }
 }
@@ -346,7 +357,7 @@ class SoundboardSheet : Sheet("Soundboard", wide = true) {
             sounds.chunked(3).forEach { row ->
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
                     row.forEach { sound ->
-                        Choice(listOfNotNull(sound.emoji, sound.name).joinToString(" "), false, Modifier.weight(1f)) {
+                        Choice(listOfNotNull(sound.emoji, sound.name).joinToString(" "), null, Modifier.weight(1f)) {
                             slate.act("discord.sound") {
                                 put("sound", sound.id)
                                 put("server", sound.server)
@@ -418,7 +429,7 @@ class NoticesSheet : Sheet("Notifications") {
         val notices = discordState()?.notifications.orEmpty()
         if (notices.isNotEmpty()) TextButton("Clear", Modifier.fillMaxWidth(), "close") { slate.act("discord.clear") }
         if (notices.isEmpty()) Text("Nothing yet. New Discord notifications show here while Slate is open.", color = LocalPalette.current.muted, style = Type.body)
-        notices.forEach { notice -> Choice(notice.title, false, Modifier.fillMaxWidth(), notice.body.ifEmpty { null }) { slate.openChat(notice.channel) } }
+        notices.forEach { notice -> Choice(notice.title, null, Modifier.fillMaxWidth(), notice.body.ifEmpty { null }) { slate.openChat(notice.channel) } }
     }
 }
 

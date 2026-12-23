@@ -1,5 +1,9 @@
 package com.projectgraphite.slate.widgets
 
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.channels.Channel
+import com.projectgraphite.slate.ui.expecting
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -8,9 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -73,21 +75,25 @@ val monitorsKeys = listOf(
 @Composable
 fun MonitorLevel(label: String, what: String, value: Int, monitor: String? = null) {
     val slate = LocalSlate.current
-    var shown by remember(value) { mutableIntStateOf(value) }
-    val send = { level: Int, drag: Boolean ->
-        shown = level
-        slate.act("monitor.$what") {
-            monitor?.let { put("monitor", it) }
-            put("value", level)
-            if (drag) put("drag", true)
+    val (shown, expect) = expecting(value, "$monitor $what")
+    val queue = remember(what, monitor) { Channel<Pair<Int, Boolean>>(Channel.CONFLATED) }
+    DisposableEffect(queue) {
+        slate.scope.launch {
+            for ((level, drag) in queue) slate.perform("monitor.$what") {
+                monitor?.let { put("monitor", it) }
+                put("value", level)
+                if (drag) put("drag", true)
+            }
         }
+        onDispose { queue.close() }
     }
+    val send = { level: Int, drag: Boolean -> expect(level) { queue.trySend(level to drag).isSuccess } }
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Line(label, Modifier.weight(1f), Type.small, LocalPalette.current.muted)
             Line("$shown%", style = Type.strong)
         }
-        Slide(value, false, "$label $what", onRelease = { send(it, false) }) { send(it, true) }
+        Slide(shown, false, "$label $what", onRelease = { send(it, false) }) { send(it, true) }
     }
 }
 
