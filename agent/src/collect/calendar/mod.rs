@@ -5,9 +5,9 @@ use crate::collect::people::when::{date, day_of, epoch};
 use crate::config::{self, Config};
 use crate::credentials;
 use crate::hub::Hub;
+use crate::overlay::{self, Tone};
 use crate::registry::Registry;
 use crate::services::{Ask, Entry, Field, Service};
-use crate::tray;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -296,7 +296,7 @@ impl Book {
             let sound = self.prefs().sound;
             for (text, mut message) in rings {
                 message["sound"] = sound.into();
-                tray::tell(&text);
+                overlay::tell(Tone::News, &text);
                 hub.broadcast(format!("{message}\n").into());
             }
         }

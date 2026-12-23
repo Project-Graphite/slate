@@ -464,6 +464,22 @@ fn attached() -> Vec<(HMONITOR, MONITORINFOEXW)> {
         .collect()
 }
 
+fn id(source: &str, targets: &[(String, String, String)]) -> String {
+    targets
+        .iter()
+        .find(|target| target.0 == source)
+        .map_or(source, |target| &target.2)
+        .to_owned()
+}
+
+pub fn matching(wanted: impl Fn(HMONITOR, &str) -> bool) -> Option<(HMONITOR, String)> {
+    let targets = targets();
+    attached()
+        .into_iter()
+        .map(|(monitor, about)| (monitor, id(&wide(&about.szDevice), &targets)))
+        .find(|(monitor, id)| wanted(*monitor, id))
+}
+
 pub fn choices() -> Vec<Value> {
     unsafe { SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
     let targets = targets();
@@ -482,6 +498,7 @@ pub fn choices() -> Vec<Value> {
             let main = about.monitorInfo.dwFlags & MONITORINFOF_PRIMARY != 0;
             json!({
                 "screen": place,
+                "id": id(&source, &targets),
                 "name": targets
                     .iter()
                     .find(|target| target.0 == source && !target.1.is_empty())

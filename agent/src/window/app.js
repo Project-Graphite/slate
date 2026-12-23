@@ -114,7 +114,7 @@ const sections = [
   ["tablet", "Device settings", "M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4", tabletSettings],
   ["tablets", "Devices", "M5 3h14a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2", tablets],
   ["mods", "Mods", "M8 6h8a4 4 0 0 1 0 8H8a4 4 0 0 1 0-8zM8 8.5v3M10 18h4", mods],
-  ["actions", "Action results", "M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 20.5a2 2 0 0 0 4 0", actions],
+  ["actions", "Messages", "M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 20.5a2 2 0 0 0 4 0", actions],
   ["commands", "Commands", "M4 6h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zM7 10l3 2-3 2M12.5 15h4", commands],
   ["routines", "Routines", "M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7", routines],
   ["time", "Time and notes", "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4l3 2", pad],

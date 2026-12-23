@@ -7,8 +7,8 @@ use crate::collect::house;
 use crate::config::{self, Config};
 use crate::hub::Hub;
 use crate::input::Held;
+use crate::overlay::{self, Tone};
 use crate::server::now_ms;
-use crate::tray;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
@@ -82,7 +82,7 @@ fn perform(steps: &[Step], detail: &str) -> Result<(), String> {
     for step in steps {
         let done = match step.kind.as_str() {
             "notify" => {
-                tray::tell(&step.text.replace("{detail}", detail));
+                overlay::tell(Tone::News, &step.text.replace("{detail}", detail));
                 Ok(())
             }
             "sound" if step.device == "pc" => chime(),
@@ -149,7 +149,7 @@ fn report(event: &Event) {
     let (Event::Started(rule) | Event::Ended(rule)) = event;
     if let Err(why) = follow(event) {
         crate::log::write(&format!("rule {}: {why}", rule.name));
-        tray::tell(&format!("{}: {why}", rule.name));
+        overlay::tell(Tone::Problem, &format!("{}: {why}", rule.name));
     }
 }
 

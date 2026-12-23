@@ -25,6 +25,7 @@ use crate::hub::Hub;
 use crate::input::{self, Held};
 use crate::local::BEACON;
 use crate::mods::Mods;
+use crate::overlay::{self, Tone};
 use crate::registry::{Family, Registry, Stream};
 use crate::services::Services;
 use crate::wait::until;
@@ -198,7 +199,7 @@ impl Actions {
             "power" => self.power.act(message),
             "front" => Ok(front::open()),
             "notice" => {
-                tray::tell(text("text")?);
+                overlay::tell(Tone::News, text("text")?);
                 Ok("Shown on the PC".into())
             }
             "open" => apps::open(text("app")?).map(Value::from),

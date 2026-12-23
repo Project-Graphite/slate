@@ -25,6 +25,59 @@ pub struct Usb {
     pub open: bool,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Corner {
+    TopStart,
+    Top,
+    TopEnd,
+    BottomStart,
+    Bottom,
+    #[default]
+    BottomEnd,
+}
+
+impl Corner {
+    pub fn above(self) -> bool {
+        matches!(self, Self::TopStart | Self::Top | Self::TopEnd)
+    }
+
+    pub fn nearest(above: bool, across: f32) -> Self {
+        match (above, across) {
+            (true, ..0.33) => Self::TopStart,
+            (true, ..=0.67) => Self::Top,
+            (true, _) => Self::TopEnd,
+            (false, ..0.33) => Self::BottomStart,
+            (false, ..=0.67) => Self::Bottom,
+            (false, _) => Self::BottomEnd,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Overlay {
+    pub place: Corner,
+    pub across: f32,
+    pub down: f32,
+    pub screen: String,
+    pub seconds: u64,
+    pub games: bool,
+}
+
+impl Default for Overlay {
+    fn default() -> Self {
+        Self {
+            place: Corner::default(),
+            across: 16.0,
+            down: 16.0,
+            screen: String::new(),
+            seconds: 4,
+            games: true,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Device {
     pub id: String,
@@ -87,6 +140,7 @@ pub struct Settings {
     pub places: Vec<Place>,
     pub commands: BTreeMap<String, Command>,
     pub quiet: bool,
+    pub overlay: Overlay,
     pub targets: Option<Vec<String>>,
     pub wake: Vec<Wake>,
     pub snippets: Vec<Snippet>,

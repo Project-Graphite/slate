@@ -5,8 +5,9 @@ mod rpc;
 use crate::collect::{monitors, openwindows};
 use crate::config::{Config, Room};
 use crate::hub::Hub;
+use crate::overlay::{self, Tone};
 use crate::wait::until;
-use crate::{apps, credentials, tray};
+use crate::{apps, credentials};
 use login::{Saved, Step};
 use picker::Picker;
 use rpc::{Failure, Rpc};
@@ -354,7 +355,7 @@ impl Discord {
                     let problem = failure.to_string();
                     crate::log::write(&format!("discord: {problem}"));
                     if asked {
-                        tray::tell(&problem);
+                        overlay::tell(Tone::Problem, &problem);
                     }
                     self.update(|live| {
                         live.status = match after {
@@ -470,7 +471,7 @@ impl Discord {
             live.problem = None;
         });
         if asked {
-            tray::tell("Discord is connected");
+            overlay::tell(Tone::Done, "Discord is connected");
         }
         let mut followed: Option<String> = None;
         let mut used = Instant::now();

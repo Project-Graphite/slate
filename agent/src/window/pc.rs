@@ -1,20 +1,22 @@
 use crate::collect::assistants::approvals;
 use crate::collect::bridge::{updates, usb};
 use crate::collect::sensors::helper;
-use crate::collect::{discord, looks, pad, routines, weather};
-use crate::config::Command;
+use crate::collect::{discord, looks, monitors, pad, routines, weather};
+use crate::config::{Command, Overlay};
+use crate::overlay::{self, Tone};
 use crate::server::{Server, computer_name};
 use crate::{actions, apps, tray};
 use serde_json::{Value, json};
 
 pub fn state(server: &Server) -> Value {
     let connected = server.hub.devices();
-    let (devices, weather, commands, quiet) = server.config.read(|settings| {
+    let (devices, weather, commands, quiet, overlay) = server.config.read(|settings| {
         (
             settings.devices.clone(),
             settings.weather.clone(),
             settings.commands.clone(),
             settings.quiet,
+            settings.overlay.clone(),
         )
     });
     let asking = server.window.state.lock().unwrap().pairing.clone();
@@ -23,6 +25,8 @@ pub fn state(server: &Server) -> Value {
         "computer": computer_name(),
         "startup": tray::starts_with_windows(),
         "notify": !quiet,
+        "overlay": overlay,
+        "screens": monitors::choices(),
         "weather": weather,
         "commands": commands,
         "services": server.actions.services.state(&server.config),
@@ -137,6 +141,16 @@ pub fn act(server: &Server, body: &Value) -> Result<Value, String> {
         "notify" => {
             let quiet = body["on"] != true;
             save(&|settings| settings.quiet = quiet)?;
+            String::new()
+        }
+        "overlay" => {
+            let overlay = serde_json::from_value::<Overlay>(body["overlay"].clone())
+                .map_err(|_| "Choose how messages look".to_owned())?;
+            save(&|settings| settings.overlay = overlay.clone())?;
+            overlay::tell(
+                Tone::Example,
+                "Messages show here\nDrag this one to move them",
+            );
             String::new()
         }
         "mod" => {

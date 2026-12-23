@@ -3,11 +3,12 @@ use super::{fetch, store::Store, time};
 use crate::apps;
 use crate::config::Config;
 use crate::hub::Hub;
+use crate::log;
+use crate::overlay::{self, Tone};
 use crate::registry::Registry;
 use crate::server::now_ms;
 use crate::services::{Account, Ask, Field, Service};
 use crate::tls::{self, Secure, Trust};
-use crate::{log, tray};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::io::{self, Read, Write};
@@ -550,7 +551,7 @@ impl Sites {
             );
         }
         if !self.config.read(|settings| settings.quiet) {
-            tray::tell(&said);
+            overlay::tell(if up { Tone::Done } else { Tone::Problem }, &said);
         }
         let message = json!({"title": said, "text": why, "level": if up { "ok" } else { "error" }, "sound": !up});
         if let Err(why) = self.store.notify(&message) {

@@ -1,8 +1,8 @@
 use crate::actions::{hibernate, shutdown, sleep};
 use crate::collect::sensors::abilities;
 use crate::hub::Hub;
+use crate::overlay::{self, Tone};
 use crate::server::now_ms;
-use crate::tray;
 use serde_json::{Value, json};
 use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex};
@@ -107,7 +107,7 @@ impl Power {
                     hub.publish("power", &json!({"what": null}));
                     if let Err(error) = doing.perform() {
                         crate::log::write(&format!("power: {error}"));
-                        tray::tell(&error);
+                        overlay::tell(Tone::Problem, &error);
                     }
                 });
                 Ok(format!("{} {}", doing.says(), when(after)).into())

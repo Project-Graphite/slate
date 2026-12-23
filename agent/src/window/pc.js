@@ -343,6 +343,19 @@ export function approvalsPanel(draw) {
   return content;
 }
 
+const places = [
+  ["top-start", "Top left"],
+  ["top", "Top"],
+  ["top-end", "Top right"],
+  ["bottom-start", "Bottom left"],
+  ["bottom", "Bottom"],
+  ["bottom-end", "Bottom right"],
+];
+
+const home = (place) => ({ place, across: place.includes("-") ? 16 : 0, down: 16 });
+
+const lengths = [2, 4, 8, 15].map((seconds) => [String(seconds), `${seconds} seconds`]);
+
 const actionNames = {
   keys: "Key press",
   link: "Open link",
@@ -360,11 +373,33 @@ const actionName = (act) => {
 };
 
 export function actions() {
-  return sheet("Action results", () => {
-    const { notify, done } = store.pc;
+  return sheet("Messages", () => {
+    const { notify, overlay, screens, done } = store.pc;
+    const known = [["", "The one in use"], ["main", "The main one"], ...screens.map((screen) => [screen.id, `${screen.name} (${screen.detail})`])];
+    if (!known.some(([id]) => id === overlay.screen)) known.push([overlay.screen, "One that is not connected, so the main one"]);
+    const start = home(overlay.place);
+    const moved = overlay.across !== start.across || overlay.down !== start.down;
+    const change = (part) => pc({ do: "overlay", overlay: { ...overlay, ...part } });
+    const choice = (key, title, detail, choices, value, set) =>
+      row(
+        words(title, detail),
+        h("select", { "data-key": key, "aria-label": title, value, onchange: (event) => change(set(event.target.value)) }, choices.map(([id, label]) => h("option", { value: id }, label))),
+      );
     const clock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
     return [
-      group(null, row(words("Windows notification", "Shows here whether what you did on the device really worked. The device setting “Say so” chooses which results."), toggle("notify", "Windows notification", notify, (on) => pc({ do: "notify", on })))),
+      group(
+        "On this PC's screen",
+        row(words("Results", "Shows here whether what you did on the device really worked. The device setting “Say so” chooses which results."), toggle("notify", "Results", notify, (on) => pc({ do: "notify", on }))),
+        choice("overlay place", "Place", null, places, overlay.place, home),
+        choice("overlay screen", "Screen", null, known, overlay.screen, (screen) => ({ screen })),
+        choice("overlay seconds", "Stays for", "A click closes it sooner.", lengths, String(overlay.seconds), (seconds) => ({ seconds: Number(seconds) })),
+        row(words("Over full-screen games and videos"), toggle("overlay games", "Over full-screen games and videos", overlay.games, (games) => change({ games }))),
+        row(
+          words("Anywhere else", "Show a message and drag it to where you want them, also to another screen."),
+          moved ? button("overlay back", "Back to its corner", () => change(start)) : null,
+          button("overlay try", "Show one", () => change({})),
+        ),
+      ),
       group(
         "Since Slate started",
         done.length

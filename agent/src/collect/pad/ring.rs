@@ -4,8 +4,8 @@ use super::due::{Kind, News};
 use super::state::{Ring, Run};
 use crate::actions::Actions;
 use crate::hub::Hub;
+use crate::overlay::{self, Tone};
 use crate::server::now_ms;
-use crate::tray;
 use serde_json::{Value, json};
 use std::sync::Arc;
 use std::thread;
@@ -100,7 +100,7 @@ fn run_then(hub: Arc<Hub>, actions: Arc<Actions>, title: String, steps: Vec<Run>
             message.insert("act".to_owned(), step.act.into());
             if let Err(error) = actions.run(&Value::Object(message), &mut Default::default()) {
                 let text = format!("{title}: {error}");
-                tray::tell(&text);
+                overlay::tell(Tone::Problem, &text);
                 say(&hub, &title, &error, false);
                 break;
             }
@@ -122,7 +122,8 @@ fn announce(hub: &Arc<Hub>, actions: &Arc<Actions>, news: Vec<News>, loops: bool
     if news.is_empty() {
         return;
     }
-    tray::tell(
+    overlay::tell(
+        Tone::News,
         &news
             .iter()
             .map(|news| format!("{}: {}", news.ring.title, news.ring.text))

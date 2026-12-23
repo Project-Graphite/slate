@@ -1,3 +1,4 @@
+use crate::overlay::{self, Tone};
 use crate::registry::Registry;
 use crate::server::hex;
 use crate::services::{Account, Ask, Field, Service};
@@ -250,7 +251,7 @@ pub fn register(registry: &mut Registry) {
                     let found = FOUND.lock().unwrap().clone();
                     if let Some(release) = found.filter(|release| release.version != told) {
                         told = release.version;
-                        tray::tell(&format!("{said}. Open Slate to install it"));
+                        overlay::tell(Tone::News, &format!("{said}. Open Slate to install it"));
                     }
                 }
                 Err(why) => crate::log::write(&format!("updates: {why}")),

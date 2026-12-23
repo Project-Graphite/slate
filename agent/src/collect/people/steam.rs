@@ -3,8 +3,8 @@ use super::when;
 use crate::apps;
 use crate::config::Config;
 use crate::hub::Hub;
+use crate::overlay::{self, Tone};
 use crate::services::{Account, Ask, Field, Service};
-use crate::tray;
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex};
@@ -403,7 +403,7 @@ impl Steam {
                 Ok(players) => {
                     for name in arrived(&mut before, &players) {
                         let text = format!("{name} is online on Steam");
-                        tray::tell(&text);
+                        overlay::tell(Tone::News, &text);
                         hub.broadcast(format!("{}\n", json!({"t": "banner", "text": text})).into());
                     }
                 }

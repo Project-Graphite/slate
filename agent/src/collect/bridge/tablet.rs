@@ -4,9 +4,9 @@ use crate::collect::clipboard;
 use crate::config::Config;
 use crate::icons;
 use crate::mods::{DEVICES, Mod};
+use crate::overlay::{self, Tone};
 use crate::registry::Registry;
 use crate::services::{Account, Ask, Field, Service};
-use crate::tray;
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -229,7 +229,7 @@ fn notice(message: &Value) -> Result<Value, String> {
             .take(NOTICE)
             .collect();
     }
-    tray::tell(&said);
+    overlay::tell(Tone::News, &said);
     Ok(if copied {
         "The code is on the PC's clipboard".into()
     } else {

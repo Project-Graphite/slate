@@ -1,11 +1,12 @@
 use crate::clipboard;
 use crate::collect::{discord, pad};
+use crate::overlay;
 use crate::server::Server;
 use crate::window;
 use serde_json::json;
 use std::ffi::OsStr;
 use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, OnceLock};
 use windows::Win32::Foundation::{
     ERROR_ALREADY_EXISTS, GetLastError, HANDLE, HWND, LPARAM, LRESULT, POINT, WPARAM,
 };
@@ -19,8 +20,8 @@ use windows::Win32::System::RemoteDesktop::{
 };
 use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::UI::Shell::{
-    NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_TIP, NIIF_NOSOUND, NIM_ADD, NIM_DELETE, NIM_MODIFY,
-    NOTIFY_ICON_MESSAGE, NOTIFYICONDATAW, Shell_NotifyIconW, ShellExecuteW,
+    NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFY_ICON_MESSAGE,
+    NOTIFYICONDATAW, Shell_NotifyIconW, ShellExecuteW,
 };
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{GUID, HSTRING, PCWSTR, w};
@@ -37,7 +38,6 @@ const DISCORD: usize = 6;
 const DISCORD_DISCONNECT: usize = 8;
 const RING: usize = 40;
 const FORGET: usize = 100;
-const TELL: u32 = WM_APP + 3;
 const OPEN: u32 = WM_APP + 4;
 const PAIRING: PCWSTR = w!("Pair a device with Slate");
 const DISPLAY_STATE: GUID = GUID::from_u128(0x6fe69556_704a_47a0_8f24_c28d936fda47);
@@ -46,7 +46,6 @@ const RUN_KEY: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Run");
 static WINDOW: AtomicIsize = AtomicIsize::new(0);
 static SERVER: OnceLock<Arc<Server>> = OnceLock::new();
 static DISPLAYS_OFF: AtomicBool = AtomicBool::new(false);
-static SAID: Mutex<String> = Mutex::new(String::new());
 
 pub fn claim_single_instance() -> windows::core::Result<Option<HANDLE>> {
     unsafe {
@@ -108,11 +107,6 @@ pub fn displays_off() -> bool {
     DISPLAYS_OFF.load(Ordering::Relaxed)
 }
 
-pub fn tell(text: &str) {
-    text.clone_into(&mut SAID.lock().unwrap());
-    post(TELL);
-}
-
 pub fn quit() {
     post(WM_CLOSE);
 }
@@ -163,7 +157,7 @@ pub fn run(server: Arc<Server>) -> windows::core::Result<()> {
             &DISPLAY_STATE,
             DEVICE_NOTIFY_WINDOW_HANDLE,
         );
-        notify_icon(window, NIM_ADD, "");
+        notify_icon(window, NIM_ADD);
         if first_run {
             crate::log::write("no device is paired yet, so pairing is open");
         }
@@ -172,12 +166,12 @@ pub fn run(server: Arc<Server>) -> windows::core::Result<()> {
             let _ = TranslateMessage(&message);
             DispatchMessageW(&message);
         }
-        notify_icon(window, NIM_DELETE, "");
+        notify_icon(window, NIM_DELETE);
     }
     Ok(())
 }
 
-unsafe fn notify_icon(window: HWND, action: NOTIFY_ICON_MESSAGE, said: &str) {
+unsafe fn notify_icon(window: HWND, action: NOTIFY_ICON_MESSAGE) {
     unsafe {
         let module = GetModuleHandleW(None).unwrap_or_default();
         let mut data = NOTIFYICONDATAW {
@@ -199,12 +193,6 @@ unsafe fn notify_icon(window: HWND, action: NOTIFY_ICON_MESSAGE, said: &str) {
             ..Default::default()
         };
         copy(&format!("Slate: {}", status()), &mut data.szTip);
-        if !said.is_empty() {
-            data.uFlags |= NIF_INFO;
-            data.dwInfoFlags = NIIF_NOSOUND;
-            copy("Slate", &mut data.szInfoTitle);
-            copy(said, &mut data.szInfo);
-        }
         let _ = Shell_NotifyIconW(action, &data);
     }
 }
@@ -239,8 +227,7 @@ unsafe extern "system" fn procedure(
             ICON_EVENT if lparam.0 as u32 == WM_RBUTTONUP => show_menu(window),
             ICON_EVENT if lparam.0 as u32 == WM_LBUTTONUP => open_window(),
             OPEN => open_window(),
-            REFRESH => notify_icon(window, NIM_MODIFY, ""),
-            TELL => notify_icon(window, NIM_MODIFY, &SAID.lock().unwrap()),
+            REFRESH => notify_icon(window, NIM_MODIFY),
             WM_POWERBROADCAST if wparam.0 as u32 == PBT_POWERSETTINGCHANGE => {
                 let setting = &*(lparam.0 as *const POWERBROADCAST_SETTING);
                 if setting.PowerSetting == DISPLAY_STATE {
@@ -263,6 +250,12 @@ unsafe extern "system" fn procedure(
                 }
                 return LRESULT(1);
             }
+            WM_ENDSESSION if wparam.0 != 0 => {
+                if let Some(server) = SERVER.get() {
+                    server.actions.set_asleep(true);
+                    std::thread::sleep(std::time::Duration::from_millis(300));
+                }
+            }
             WM_WTSSESSION_CHANGE => {
                 if let Some(server) = SERVER.get() {
                     match wparam.0 as u32 {
@@ -274,7 +267,7 @@ unsafe extern "system" fn procedure(
             }
             WM_COMMAND => choose(window, wparam.0 & 0xffff),
             WM_DESTROY => PostQuitMessage(0),
-            _ if message == taskbar_created() => notify_icon(window, NIM_ADD, ""),
+            _ if message == taskbar_created() => notify_icon(window, NIM_ADD),
             _ => return DefWindowProcW(window, message, wparam, lparam),
         }
         LRESULT(0)
@@ -443,7 +436,7 @@ pub fn open(target: &OsStr) {
 
 fn report(done: Result<String, String>) {
     match done {
-        Ok(said) => tell(&said),
+        Ok(said) => overlay::tell(overlay::Tone::Done, &said),
         Err(problem) => alert(&problem),
     }
 }

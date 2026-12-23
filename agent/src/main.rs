@@ -16,6 +16,7 @@ mod keys;
 mod local;
 mod log;
 mod mods;
+mod overlay;
 mod registry;
 mod server;
 mod services;
@@ -70,7 +71,9 @@ fn run() -> Result<(), Box<dyn Error>> {
     let always = std::mem::take(&mut registry.always);
     let actions = Arc::new(actions::Actions::new(registry));
     collect::start(&hub, &config, &actions, watched, always);
-    let server = Arc::new(server::Server::new(hub, config, actions, identity)?);
+    let server = Arc::new(server::Server::new(hub, config.clone(), actions, identity)?);
+    let moving = server.clone();
+    overlay::start(config, move || moving.window.tablets_changed());
     collect::web::serve(server.clone());
     let listener = server::bind(address)?;
     let accepting = server.clone();

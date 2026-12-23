@@ -1,6 +1,6 @@
 use crate::config::Config;
+use crate::overlay::{self, Tone};
 use crate::server::{hex, now_ms, unhex};
-use crate::tray;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::sync::Mutex;
@@ -358,7 +358,7 @@ fn try_out(saved: Screens) -> Result<String, String> {
         TRIAL.lock().unwrap().take();
         if !kept && let Err(why) = apply(&before) {
             crate::log::write(&format!("screens: {why}"));
-            tray::tell(&why);
+            overlay::tell(Tone::Problem, &why);
         }
     });
     Ok(format!(

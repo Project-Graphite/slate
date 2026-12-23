@@ -4,6 +4,7 @@ use crate::config::{Access, Config, Device};
 use crate::hub::Hub;
 use crate::identity::{Identity, pairing_code, sha256, tls_config};
 use crate::input::{self, Held};
+use crate::overlay::{self, Tone};
 use crate::registry::Pipe;
 use crate::tray;
 use crate::window::{self, Window};
@@ -394,7 +395,14 @@ impl Server {
                         .as_ref()
                         .map_or_else(|error| Some(error.as_str()), Value::as_str)
                 {
-                    tray::tell(text);
+                    overlay::tell(
+                        if done.is_ok() {
+                            Tone::Done
+                        } else {
+                            Tone::Problem
+                        },
+                        text,
+                    );
                 }
                 let mut reply = match done {
                     Ok(value) => json!({"t": "done", "ok": true, "v": value}),
