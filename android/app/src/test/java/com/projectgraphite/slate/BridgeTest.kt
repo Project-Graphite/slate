@@ -75,8 +75,8 @@ class BridgeTest {
     fun theChargerIsRemindedOnlyPastALevel() {
         assertNull(reminder(60, true, 40, 80))
         assertNull(reminder(60, false, 40, 80))
-        assertEquals("Unplug the tablet, it is at 80%", reminder(80, true, 40, 80))
-        assertEquals("Plug the tablet in, it is at 40%", reminder(40, false, 40, 80))
+        assertEquals("Unplug the device, it is at 80%", reminder(80, true, 40, 80))
+        assertEquals("Plug the device in, it is at 40%", reminder(40, false, 40, 80))
     }
 
     @Test

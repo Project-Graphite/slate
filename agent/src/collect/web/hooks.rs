@@ -330,7 +330,7 @@ impl Door<'_> {
             return Err("Name a page, give its number, or say next or prev".to_owned());
         }
         if self.hub.devices().is_empty() {
-            return Err("No tablet is connected".to_owned());
+            return Err("No device is connected".to_owned());
         }
         self.hub
             .broadcast(format!("{}\n", json!({"t": "page", "page": page})).into());
@@ -689,7 +689,7 @@ mod tests {
         );
         assert_eq!(
             ask("POST /page", key, "{\"page\":2}").1["error"],
-            "No tablet is connected"
+            "No device is connected"
         );
         let big = "x".repeat(BODY + 1);
         assert_eq!(ask("POST /notify", key, &big).0, "413 Content Too Large");

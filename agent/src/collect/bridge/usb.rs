@@ -239,7 +239,7 @@ fn ready(adb: &Adb, serial: &str) -> Result<(), String> {
         .ok_or("The chosen device is not connected")?;
     match found.state.as_str() {
         "device" => Ok(()),
-        "unauthorized" => Err("Allow USB debugging on the tablet".to_owned()),
+        "unauthorized" => Err("Allow USB debugging on the device".to_owned()),
         state => Err(format!("The device is {state}")),
     }
 }
@@ -584,7 +584,7 @@ mod tests {
         assert!(link(&adb, "GONE").is_err());
         assert_eq!(
             link(&adb, "PHONE").unwrap_err(),
-            "Allow USB debugging on the tablet"
+            "Allow USB debugging on the device"
         );
         assert!(install(&adb, "TAB1", Path::new("no such file")).is_err());
         assert!(fake.asked.borrow().iter().all(|line| line == "devices -l"));

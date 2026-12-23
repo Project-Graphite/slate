@@ -182,7 +182,7 @@ impl Rule {
                     "page" => "turn to a page".to_owned(),
                     "message" => format!("show “{}”", step.text),
                     "notify" => format!("tell the PC “{}”", step.text),
-                    "dim" => "dim the tablet".to_owned(),
+                    "dim" => "dim the device".to_owned(),
                     "sound" => "play a sound".to_owned(),
                     _ => step.label.clone(),
                 })
@@ -629,7 +629,7 @@ mod tests {
     #[test]
     fn a_rule_says_what_it_does_and_refuses_half_of_one() {
         let good = rule(when("cpu", ">", 90.0));
-        assert_eq!(good.says(), "When CPU load is above 90 %: dim the tablet");
+        assert_eq!(good.says(), "When CPU load is above 90 %: dim the device");
         assert!(good.check().is_ok());
         assert!(rule(when("cpu", "", 90.0)).check().is_err());
         assert!(rule(when("nonsense", "", 1.0)).check().is_err());

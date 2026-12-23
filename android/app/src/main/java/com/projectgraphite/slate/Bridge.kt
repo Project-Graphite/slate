@@ -39,8 +39,8 @@ fun forwards(notice: TabletNotice, own: String, all: Boolean, chosen: List<Strin
     !notice.passing && notice.packageName != own && (all || notice.packageName in chosen) && (notice.title.isNotBlank() || notice.text.isNotBlank())
 
 fun reminder(level: Int, plugged: Boolean, low: Int, high: Int): String? = when {
-    plugged && level >= high -> "Unplug the tablet, it is at $level%"
-    !plugged && level <= low -> "Plug the tablet in, it is at $level%"
+    plugged && level >= high -> "Unplug the device, it is at $level%"
+    !plugged && level <= low -> "Plug the device in, it is at $level%"
     else -> null
 }
 

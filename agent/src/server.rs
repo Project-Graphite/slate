@@ -575,7 +575,7 @@ fn tidy(name: &str) -> String {
         .take(40)
         .collect::<String>();
     if name.trim().is_empty() {
-        "Tablet".to_owned()
+        "Device".to_owned()
     } else {
         name.trim().to_owned()
     }
@@ -633,6 +633,6 @@ mod tests {
     #[test]
     fn device_names_cannot_carry_control_characters() {
         assert_eq!(tidy(" Tab\r\nS9 "), "TabS9");
-        assert_eq!(tidy("\n"), "Tablet");
+        assert_eq!(tidy("\n"), "Device");
     }
 }

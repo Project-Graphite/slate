@@ -161,7 +161,7 @@ fn definition(user: &str, program: &str) -> String {
     format!(
         r#"<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.4" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
-  <RegistrationInfo><Description>Reads the CPU temperature for Slate while a tablet shows it</Description></RegistrationInfo>
+  <RegistrationInfo><Description>Reads the CPU temperature for Slate while a device shows it</Description></RegistrationInfo>
   <Principals><Principal id="user"><UserId>{user}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>HighestAvailable</RunLevel></Principal></Principals>
   <Settings>
     <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
