@@ -114,7 +114,7 @@ fn has(server: &Server) -> HashSet<String> {
             })
         })
         .unwrap_or_else(|| {
-            abilities::list(server.config.allows("stagehand"))
+            abilities::list(&server.config)
                 .into_iter()
                 .map(str::to_owned)
                 .collect()

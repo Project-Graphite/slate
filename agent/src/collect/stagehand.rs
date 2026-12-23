@@ -1,8 +1,11 @@
 use crate::actions::Actions;
+use crate::collect::sensors::abilities;
 use crate::icons;
-use crate::mods::{CONTROL, Health, Mod};
+use crate::mods::{CONTROL, Health, Mod, standing};
 use crate::registry::Registry;
 use serde_json::Value;
+use std::io;
+use std::net::{TcpStream, ToSocketAddrs};
 use std::sync::Arc;
 use std::time::Duration;
 use ureq::Agent;
@@ -16,14 +19,34 @@ static SHORTCUTS: Mod = Mod::new(
     &["stagehand"],
     &["stagehand"],
 )
-.checked(health);
+.checked(health)
+.from("https://github.com/Project-Graphite/stagehand/releases/latest")
+.off_at_first();
 
 fn health(_: &Actions) -> Health {
-    if Stagehand::default().get("shortcuts").is_some() {
-        Health::Ready("Connected".to_owned())
+    let reached = if Stagehand::default().get("shortcuts").is_some() {
+        Ok(())
+    } else if answers() {
+        return Health::Trouble(
+            "Stagehand is running without its shortcuts. Update it on this PC".to_owned(),
+        );
     } else {
-        Health::Setup("Stagehand is not running on this PC".to_owned())
-    }
+        Err(io::ErrorKind::NotFound.into())
+    };
+    standing(
+        "Stagehand",
+        reached,
+        abilities::under("LOCALAPPDATA", r"Programs\Stagehand\Stagehand.exe"),
+    )
+}
+
+fn answers() -> bool {
+    ADDRESS
+        .trim_start_matches("http://")
+        .to_socket_addrs()
+        .into_iter()
+        .flatten()
+        .any(|address| TcpStream::connect_timeout(&address, Duration::from_millis(200)).is_ok())
 }
 
 pub const ADDRESS: &str = "http://localhost:47820";

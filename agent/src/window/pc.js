@@ -546,7 +546,7 @@ function calendarSection(known, change) {
       ),
     ),
     known.problems.map((why) => row(words("Not read", why, true))),
-    known.calendars.length ? null : h("p", { class: "empty" }, "Add Strata or a calendar link below."),
+    known.calendars.length ? null : h("p", { class: "empty" }, "Add a calendar link below."),
   );
 }
 

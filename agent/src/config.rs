@@ -148,6 +148,7 @@ pub struct Settings {
     pub discord_recent: Vec<Room>,
     pub services: BTreeMap<String, Vec<Entry>>,
     pub off: BTreeSet<String>,
+    pub introduced: BTreeSet<String>,
     pub routines: crate::collect::routines::Kept,
     pub calendar: crate::collect::calendar::Prefs,
 }
@@ -157,6 +158,28 @@ impl Settings {
         match id {
             "usb" => self.usb.on,
             _ => !self.off.contains(id),
+        }
+    }
+
+    pub fn introduce(&mut self, fresh: bool, off_at_first: &[&str]) {
+        if !fresh && self.introduced.is_empty() {
+            for (old, new) in [
+                ("agents", "lattice"),
+                ("agents", "beacon"),
+                ("calendar", "strata"),
+            ] {
+                if self.off.contains(old) {
+                    self.switch(new, false);
+                }
+            }
+            self.introduced.extend(
+                ["approvals", "lattice", "beacon", "strata", "stagehand"].map(str::to_owned),
+            );
+        }
+        for id in off_at_first {
+            if self.introduced.insert((*id).to_owned()) {
+                self.switch(id, false);
+            }
         }
     }
 

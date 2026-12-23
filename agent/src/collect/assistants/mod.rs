@@ -6,6 +6,7 @@ mod sessions;
 use crate::icons;
 use crate::mods::{Mod, WORK, approvals_health};
 use crate::registry::Registry;
+pub use sessions::found;
 
 static MODS: [Mod; 3] = [
     Mod::new(

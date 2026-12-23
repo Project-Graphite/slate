@@ -7,7 +7,7 @@ use crate::credentials;
 use crate::hub::Hub;
 use crate::overlay::{self, Tone};
 use crate::registry::Registry;
-use crate::services::{Ask, Entry, Field, Service};
+use crate::services::{Account, Ask, Entry, Field, Service};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -63,6 +63,7 @@ pub static SERVICE: Service = Service {
 pub fn connection(config: &Config) -> Option<Strata> {
     config
         .account(SERVICE.id)
+        .filter(|_| config.allows("strata"))
         .and_then(|account| Strata::of(&account))
 }
 
@@ -154,12 +155,27 @@ impl Book {
         self.changes.fetch_add(1, Ordering::Relaxed);
     }
 
+    fn links(&self) -> Vec<Account> {
+        if self.config.allows("calendar") {
+            self.config.accounts(feeds::SERVICE.id)
+        } else {
+            Vec::new()
+        }
+    }
+
+    fn feeds(&self, from: &str, to: &str) -> (Vec<Value>, Vec<String>) {
+        if self.config.allows("calendar") {
+            feeds::events(from, to)
+        } else {
+            Default::default()
+        }
+    }
+
     fn value(&self, age: Duration) -> Value {
         let known = self.known(age);
-        let (feeds, problems) = feeds::events(&day_from_today(-37), &day_from_today(45));
+        let (feeds, problems) = self.feeds(&day_from_today(-37), &day_from_today(45));
         let links = self
-            .config
-            .accounts(feeds::SERVICE.id)
+            .links()
             .iter()
             .map(|account| (account.id.clone(), account.text("name").to_owned()))
             .collect::<Vec<_>>();
@@ -180,7 +196,7 @@ impl Book {
             known.events = strata.agenda(from, to)?;
             (known.from, known.to) = (from.to_owned(), to.to_owned());
         }
-        let (feeds, problems) = feeds::events(from, to);
+        let (feeds, problems) = self.feeds(from, to);
         Ok(compose(&self.prefs(), known, feeds, problems, &[]))
     }
 
@@ -268,11 +284,10 @@ impl Book {
         let mut fired = load(&kept);
         let mut read: Option<(Instant, u64, Value)> = None;
         loop {
-            self.config.pause("calendar", Duration::from_secs(15));
+            std::thread::sleep(Duration::from_secs(15));
             let lead = self.prefs().lead;
-            let connected =
-                self.strata().is_some() || self.config.account(feeds::SERVICE.id).is_some();
-            if lead < 0 || !connected || !self.config.allows("calendar") {
+            let connected = self.strata().is_some() || !self.links().is_empty();
+            if lead < 0 || !connected {
                 continue;
             }
             let changes = self.changes.load(Ordering::Relaxed);
@@ -509,7 +524,7 @@ fn day_from_today(days: i64) -> String {
 }
 
 fn keep_connected(config: &Config) {
-    if !config.allows("calendar")
+    if !config.allows("strata")
         || config.account(SERVICE.id).is_some()
         || credentials::read_named(credentials::STRATA).is_none()
     {
@@ -540,6 +555,10 @@ pub fn register(registry: &mut Registry) {
     registry.family("agenda", &[], move |message| held.look(message));
     let held = book.clone();
     registry.family("calendar", &["calendar"], move |message| held.set(message));
+    for id in ["calendar", "strata"] {
+        let held = book.clone();
+        registry.switched(id, move |_| held.stale());
+    }
     registry.always("reminders", move |hub| book.remind(&hub));
 }
 

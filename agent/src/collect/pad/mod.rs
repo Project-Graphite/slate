@@ -148,7 +148,8 @@ impl Book {
     }
 
     fn kept_in_strata_allowed(&self) -> bool {
-        self.config.allows("notes") || self.config.allows("habits")
+        self.config.allows("strata")
+            && (self.config.allows("notes") || self.config.allows("habits"))
     }
 
     fn views(&self, pad: &Pad) -> [(&'static str, Value); 5] {
@@ -160,12 +161,16 @@ impl Book {
                 now: now_ms() as i64,
                 place: place.as_ref(),
                 wake_problem: pad.wake.then(ring::wake_problem).flatten(),
-                strata: json!({
-                    "on": pad.strata,
-                    "connected": self.kept_in_strata_allowed()
-                        && calendar::connection(&self.config).is_some(),
-                    "problem": *self.problem.lock().unwrap(),
-                }),
+                strata: if self.config.allows("strata") {
+                    json!({
+                        "on": pad.strata,
+                        "connected": self.kept_in_strata_allowed()
+                            && calendar::connection(&self.config).is_some(),
+                        "problem": *self.problem.lock().unwrap(),
+                    })
+                } else {
+                    Value::Null
+                },
             },
         )
     }
@@ -235,6 +240,9 @@ impl Book {
             return Err(format!("{name} is switched off in Slate on the PC"));
         }
         let said = if part == "strata" {
+            if !self.config.allows("strata") {
+                return Err("Strata is switched off in Slate on the PC".to_owned());
+            }
             let on = message["on"].as_bool().ok_or("Say on or off")?;
             if on && calendar::connection(&self.config).is_none() {
                 return Err(unconnected());

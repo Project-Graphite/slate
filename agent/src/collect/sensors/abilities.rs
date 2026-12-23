@@ -1,13 +1,13 @@
 use super::region;
-use crate::collect::{monitors, network, stagehand};
+use crate::collect::assistants;
+use crate::collect::{monitors, network};
+use crate::config::Config;
 use crate::hub::Hub;
 use crate::local::{BEACON, LATTICE};
 use crate::server::computer_name;
 use serde_json::json;
-use std::net::{TcpStream, ToSocketAddrs};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
-use std::time::Duration;
 use windows::Win32::Devices::DeviceAndDriverInstallation::{
     DIGCF_PRESENT, SP_DEVINFO_DATA, SetupDiDestroyDeviceInfoList, SetupDiEnumDeviceInfo,
     SetupDiGetClassDevsW,
@@ -36,12 +36,8 @@ pub fn now() -> Pc {
     *NOW.lock().unwrap()
 }
 
-pub fn publish(hub: &Hub, change: impl FnOnce(&mut Pc)) {
-    let abilities = list(hub.last("off").is_none_or(|off| {
-        off["actions"]
-            .as_array()
-            .is_none_or(|actions| actions.iter().all(|action| action != "stagehand"))
-    }));
+pub fn publish(hub: &Hub, config: &Config, change: impl FnOnce(&mut Pc)) {
+    let abilities = list(config);
     let macs = network::macs();
     let mut now = NOW.lock().unwrap();
     change(&mut now);
@@ -59,7 +55,7 @@ pub fn publish(hub: &Hub, change: impl FnOnce(&mut Pc)) {
     );
 }
 
-pub fn list(stagehand: bool) -> Vec<&'static str> {
+pub fn list(config: &Config) -> Vec<&'static str> {
     static DIMS: OnceLock<bool> = OnceLock::new();
     [
         ("sonar", under("ProgramData", r"SteelSeries\GG\apps\sonar")),
@@ -67,7 +63,10 @@ pub fn list(stagehand: bool) -> Vec<&'static str> {
             "nvidia",
             under("ProgramFiles", r"NVIDIA Corporation\NVIDIA app"),
         ),
-        ("spotify", stagehand && spotify()),
+        (
+            "spotify",
+            spotify(&folder("APPDATA"), &folder("LOCALAPPDATA")),
+        ),
         (
             "discord",
             ["discord", "discordptb", "discordcanary"]
@@ -81,8 +80,12 @@ pub fn list(stagehand: bool) -> Vec<&'static str> {
         ("battery", on_battery_power()),
         ("hibernate", hibernates()),
         ("brightness", *DIMS.get_or_init(monitors::any_dims)),
-        ("lattice", LATTICE.running()),
-        ("beacon", BEACON.running()),
+        ("lattice", LATTICE.running(config)),
+        ("beacon", BEACON.running(config)),
+        (
+            "agents",
+            (config.allows("agents") || config.allows("quotas")) && assistants::found(),
+        ),
         ("webcam", present(&CAMERAS)),
     ]
     .into_iter()
@@ -90,17 +93,21 @@ pub fn list(stagehand: bool) -> Vec<&'static str> {
     .collect()
 }
 
-fn under(folder: &str, path: &str) -> bool {
+pub fn under(folder: &str, path: &str) -> bool {
     std::env::var_os(folder).is_some_and(|folder| PathBuf::from(folder).join(path).exists())
 }
 
-fn spotify() -> bool {
-    stagehand::ADDRESS
-        .trim_start_matches("http://")
-        .to_socket_addrs()
-        .into_iter()
-        .flatten()
-        .any(|address| TcpStream::connect_timeout(&address, Duration::from_millis(200)).is_ok())
+fn folder(name: &str) -> PathBuf {
+    std::env::var_os(name)
+        .map(PathBuf::from)
+        .unwrap_or_default()
+}
+
+fn spotify(roaming: &Path, local: &Path) -> bool {
+    roaming.join(r"Spotify\Spotify.exe").is_file()
+        || local
+            .join(r"Packages\SpotifyAB.SpotifyMusic_zpdnekdrzrea0")
+            .is_dir()
 }
 
 pub fn hibernates() -> bool {
@@ -124,5 +131,25 @@ fn present(class: &GUID) -> bool {
         let found = SetupDiEnumDeviceInfo(set, 0, &mut device).is_ok();
         let _ = SetupDiDestroyDeviceInfoList(set);
         found
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn spotify_is_found_where_its_installer_or_the_store_puts_it() {
+        let home = std::env::temp_dir().join(format!("slate-spotify-{}", std::process::id()));
+        let (roaming, local) = (home.join("roaming"), home.join("local"));
+        std::fs::create_dir_all(roaming.join("Spotify")).unwrap();
+        assert!(!spotify(&roaming, &local));
+        std::fs::write(roaming.join(r"Spotify\Spotify.exe"), "").unwrap();
+        assert!(spotify(&roaming, &local));
+        std::fs::remove_dir_all(&roaming).unwrap();
+        std::fs::create_dir_all(local.join(r"Packages\SpotifyAB.SpotifyMusic_zpdnekdrzrea0"))
+            .unwrap();
+        assert!(spotify(&roaming, &local));
+        std::fs::remove_dir_all(home).unwrap();
     }
 }

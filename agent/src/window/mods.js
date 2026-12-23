@@ -90,6 +90,9 @@ export function mods() {
         ? h("div", { class: "actions" }, h("button", { type: "button", "data-key": `check ${one.id}`, disabled: checking === one.id, onclick: () => check(one.id) }, checking === one.id ? "Checking" : "Check"))
         : h("p", { class: "hint" }, "Switched off. Nothing of it runs on the PC or on your devices. What you set here is kept."),
       one.on && panel ? panel() : null,
+      one.link && one.state !== "ready"
+        ? h("div", { class: "actions" }, h("button", { type: "button", "data-key": `get ${one.id}`, onclick: () => pc({ do: "mods.get", id: one.id }) }, `Get ${one.name}`))
+        : null,
       services ? services(draw) : null,
       provided(one),
     );

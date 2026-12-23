@@ -5,11 +5,13 @@ use crate::config::{Config, Device};
 use crate::hub::Hub;
 use crate::identity::Identity;
 use crate::input::Held;
+use crate::local::fake;
+use crate::mods::{Health, Mod, Mods, standing};
 use crate::registry::Registry;
 use crate::server::Server;
 use serde_json::{Value, json};
 use std::fs;
-use std::io::{Read, Write};
+use std::io::{self, Read, Write};
 use std::net::TcpStream;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -414,6 +416,9 @@ fn an_edit_from_the_page_reaches_the_device() {
 fn a_feature_that_is_off_is_quiet_and_refuses() {
     let bench = Bench::new("features");
     let server = &bench.server;
+    for id in ["lattice", "beacon", "strata"] {
+        server.actions.turn(id, true).unwrap();
+    }
     let lines = bench.connect();
     server.hub.watch(1, &json!({"off": 1000, "spotify": 1000}));
     assert!(
@@ -595,4 +600,265 @@ fn every_service_belongs_to_one_mod_and_a_mod_that_is_off_offers_nothing() {
         crate::actions::permit(crate::config::Access::Media, &json!({"act": "mods.turn"})).is_err()
     );
     fs::remove_dir_all(folder).unwrap();
+}
+
+fn started(name: &str, kept: Option<Value>) -> (std::path::PathBuf, Actions, Arc<Hub>) {
+    let folder = std::env::temp_dir().join(format!("slate-apps-{name}-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&folder);
+    fs::create_dir_all(&folder).unwrap();
+    if let Some(kept) = kept {
+        fs::write(folder.join("config.json"), kept.to_string()).unwrap();
+    }
+    let (actions, hub) = restarted(&folder);
+    (folder, actions, hub)
+}
+
+fn restarted(folder: &std::path::Path) -> (Actions, Arc<Hub>) {
+    let config = Arc::new(Config::at(folder.to_owned()).unwrap());
+    let hub = Arc::new(Hub::default());
+    let mut registry = Registry::new(hub.clone(), config);
+    crate::collect::register(&mut registry);
+    (Actions::new(registry), hub)
+}
+
+fn on(actions: &Actions) -> Vec<&'static str> {
+    [
+        "agents",
+        "lattice",
+        "beacon",
+        "calendar",
+        "strata",
+        "stagehand",
+    ]
+    .into_iter()
+    .filter(|id| actions.config().allows(id))
+    .collect()
+}
+
+#[test]
+fn the_other_graphite_apps_are_off_on_a_new_install() {
+    let (folder, actions, _) = started("fresh", None);
+    assert_eq!(on(&actions), ["agents", "calendar"]);
+    drop(actions);
+    assert_eq!(on(&restarted(&folder).0), ["agents", "calendar"]);
+    fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn an_update_keeps_the_choices_already_made_for_the_other_apps() {
+    let everything = [
+        "agents",
+        "lattice",
+        "beacon",
+        "calendar",
+        "strata",
+        "stagehand",
+    ];
+    let cases: [(&str, &[&str], &[&str]); 3] = [
+        ("nothing-off", &[], &everything),
+        (
+            "agents-off",
+            &["agents"],
+            &["calendar", "strata", "stagehand"],
+        ),
+        (
+            "calendar-off",
+            &["calendar"],
+            &["agents", "lattice", "beacon", "stagehand"],
+        ),
+    ];
+    for (name, off, expected) in cases {
+        let (folder, actions, _) = started(name, Some(json!({"off": off})));
+        assert_eq!(on(&actions), expected, "{name}");
+        drop(actions);
+        assert_eq!(on(&restarted(&folder).0), expected, "{name}");
+        fs::remove_dir_all(folder).unwrap();
+    }
+}
+
+#[test]
+fn the_old_choices_are_carried_over_only_once() {
+    let (folder, actions, _) = started("once", Some(json!({"off": ["agents", "calendar"]})));
+    for id in ["lattice", "strata"] {
+        actions.turn(id, true).unwrap();
+    }
+    drop(actions);
+    assert_eq!(
+        on(&restarted(&folder).0),
+        ["lattice", "strata", "stagehand"]
+    );
+    fs::remove_dir_all(folder).unwrap();
+}
+
+static LATER: Mod = Mod::new("Test", "later-mod", "Later mod", "", "", &[], &[]).off_at_first();
+
+#[test]
+fn a_mod_added_later_is_off_until_it_is_switched_on() {
+    let installs = [
+        ("later-fresh", None),
+        ("later-old", Some(json!({"off": []}))),
+        ("later-updated", Some(json!({"introduced": ["lattice"]}))),
+    ];
+    for (name, kept) in installs {
+        let (folder, actions, _) = started(name, kept);
+        drop(actions);
+        let with_it = || {
+            let config = Arc::new(Config::at(folder.clone()).unwrap());
+            let mods = Mods::new(Arc::default(), config.clone(), vec![&LATER], Vec::new());
+            (mods, config)
+        };
+        let (mods, config) = with_it();
+        assert!(!config.allows("later-mod"), "{name}");
+        mods.turn("later-mod", true).unwrap();
+        assert!(with_it().1.allows("later-mod"), "{name}");
+        fs::remove_dir_all(folder).unwrap();
+    }
+}
+
+fn works(actions: &Actions, hub: &Hub, topic: &'static str, action: &str) -> (bool, bool) {
+    hub.watch(1, &json!({ topic: 1000 }));
+    (hub.watched(topic), actions.mods.refuses(action).is_none())
+}
+
+#[test]
+fn each_app_is_switched_without_taking_its_neighbours_with_it() {
+    let (folder, actions, hub) = started("apart", Some(json!({})));
+    hub.join("a".into(), "Tablet".into(), channel().0);
+    let turn = |id: &str, to: bool| actions.turn(id, to).unwrap();
+    turn("lattice", false);
+    turn("beacon", false);
+    assert_eq!(
+        works(&actions, &hub, "sessions", "sessions.messages"),
+        (true, true)
+    );
+    assert_eq!(
+        works(&actions, &hub, "agents", "agents.snooze"),
+        (true, false)
+    );
+    assert_eq!(
+        works(&actions, &hub, "lattice", "lattice.start"),
+        (false, false)
+    );
+    turn("beacon", true);
+    turn("agents", false);
+    assert_eq!(
+        works(&actions, &hub, "agents", "agents.snooze"),
+        (true, true)
+    );
+    assert_eq!(
+        works(&actions, &hub, "sessions", "sessions.messages"),
+        (false, false)
+    );
+    turn("beacon", false);
+    assert!(!works(&actions, &hub, "agents", "agents.snooze").0);
+    turn("calendar", false);
+    assert_eq!(
+        works(&actions, &hub, "calendar", "strata.done"),
+        (true, true)
+    );
+    assert!(actions.mods.refuses("calendar.sound").is_none());
+    turn("calendar", true);
+    turn("strata", false);
+    assert_eq!(
+        works(&actions, &hub, "calendar", "strata.done"),
+        (true, false)
+    );
+    assert!(actions.mods.refuses("agenda.range").is_none());
+    assert_eq!(
+        actions.mods.refuses("strata.done").unwrap(),
+        "Strata is switched off in Slate on the PC"
+    );
+    fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn an_app_says_where_it_stands_and_where_to_get_it() {
+    let (folder, actions, _) = started("stands", None);
+    let listed = |id: &str| {
+        actions
+            .mods
+            .state(&actions.services)
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|one| one["id"] == id)
+            .cloned()
+            .unwrap()
+    };
+    for id in ["lattice", "beacon", "strata", "stagehand"] {
+        assert_eq!(listed(id)["state"], "off", "{id}");
+        assert_eq!(listed(id)["link"], true, "{id}");
+        assert!(
+            actions.mods.link(id).unwrap().starts_with("https://"),
+            "{id}"
+        );
+    }
+    assert!(actions.mods.link("weather").is_err());
+    actions.turn("strata", true).unwrap();
+    if actions.config().account("strata").is_none() {
+        assert_eq!(listed("strata")["state"], "setup");
+        assert_eq!(
+            listed("strata")["words"],
+            "Needs setting up. Add your Strata access token below"
+        );
+    }
+    let said = |health: Health| match health {
+        Health::Ready(words) => ("ready", words),
+        Health::Setup(words) => ("setup", words),
+        Health::Trouble(words) => ("trouble", words),
+    };
+    let away = || Err(io::Error::from(io::ErrorKind::NotFound));
+    assert_eq!(
+        said(standing("Lattice", away(), false)),
+        ("setup", "Lattice is not installed on this PC".to_owned())
+    );
+    assert_eq!(
+        said(standing("Lattice", away(), true)),
+        (
+            "setup",
+            "Lattice is installed but not running. Open it on this PC".to_owned()
+        )
+    );
+    assert_eq!(
+        said(standing("Lattice", Ok(()), false)),
+        ("ready", "Lattice is running".to_owned())
+    );
+    assert_eq!(
+        said(standing("Lattice", Err(io::Error::other("busy")), true)),
+        ("trouble", "Lattice did not answer: busy".to_owned())
+    );
+    fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn an_app_whose_mod_is_off_is_not_connected_to() {
+    let folder = std::env::temp_dir().join(format!("slate-apps-quiet-{}", std::process::id()));
+    let config = Arc::new(Config::at(folder.clone()).unwrap());
+    config
+        .update(|settings| settings.switch("lattice", false))
+        .unwrap();
+    let requests = fake::serve(&fake::LATTICE, |_| json!({"ok": true, "snapshot": {}}));
+    let hub = Arc::new(Hub::default());
+    let (out, lines) = channel();
+    let id = hub.join("a".into(), "Tablet".into(), out);
+    hub.watch(id, &json!({"agents": 1000}));
+    let (watched, settings) = (hub.clone(), config.clone());
+    thread::spawn(move || {
+        fake::LATTICE.run(&watched, &settings, "agents", |_| json!({"running": true}))
+    });
+    assert!(
+        lines
+            .recv_timeout(Duration::from_secs(5))
+            .unwrap()
+            .contains("false")
+    );
+    assert!(!fake::LATTICE.running(&config));
+    assert!(requests.recv_timeout(Duration::from_millis(500)).is_err());
+    config
+        .update(|settings| settings.switch("lattice", true))
+        .unwrap();
+    assert_eq!(
+        requests.recv_timeout(Duration::from_secs(5)).unwrap()["op"],
+        "subscribe"
+    );
 }

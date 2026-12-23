@@ -129,9 +129,11 @@ impl Quotas {
     }
 
     fn claude(&self, home: &Path, wsl: bool, now: u64) -> Value {
-        let beacon = BEACON
-            .ask(&json!({"op": "snapshot"}))
-            .ok()
+        let beacon = self
+            .config
+            .allows("beacon")
+            .then(|| BEACON.ask(&json!({"op": "snapshot"})).ok())
+            .flatten()
             .and_then(|reply| beacon_limits(&reply["snapshot"]["account_usage"]));
         let trusted = beacon
             .as_ref()
@@ -448,7 +450,7 @@ impl Quotas {
         let quotas = self.clone();
         let (done, result) = channel();
         std::thread::spawn(move || {
-            let beacon = if BEACON.running() {
+            let beacon = if BEACON.running(&quotas.config) {
                 BEACON.ask(&json!({"op": "refresh_usage"})).map(drop)
             } else {
                 Ok(())
