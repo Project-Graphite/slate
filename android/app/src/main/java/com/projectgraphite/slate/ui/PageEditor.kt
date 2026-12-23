@@ -142,7 +142,7 @@ fun PageEditor(page: Page) {
         val scrolls = cellHeight * shown.rows > maxHeight + gap
         val save = { changed: Page -> slate.store.changeUndoably { board -> board.update(board.pages.first { it.id == page.id }.keep(changed)) } }
         val drop by rememberUpdatedState {
-            if (next == null) slate.notify("It does not fit there") else save(next)
+            if (next == null) slate.notify("It does not fit there") else if (!shown.tiles.containsAll(next.tiles)) save(next)
             grab = null
         }
 

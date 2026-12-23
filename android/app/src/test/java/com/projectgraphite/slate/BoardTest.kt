@@ -12,6 +12,7 @@ import com.projectgraphite.slate.board.arrange
 import com.projectgraphite.slate.board.decodeBoard
 import com.projectgraphite.slate.board.defaultBoard
 import com.projectgraphite.slate.board.encodeBoard
+import com.projectgraphite.slate.board.fitted
 import com.projectgraphite.slate.board.glance
 import com.projectgraphite.slate.board.nearestTo
 import com.projectgraphite.slate.board.plan
@@ -87,6 +88,11 @@ class BoardTest {
         assertNull(free.dropped(11, 0, 4, 3))
         val full = Page(name = "Full", tiles = listOf(Tile(id = "a", kind = Kind.CLOCK, x = 8, y = 0, w = 4, h = 8), Tile(id = "b", kind = Kind.WEATHER, x = 0, y = 0, w = 8, h = 8)))
         assertEquals(listOf(listOf(0, 0, 8, 8), listOf(8, 0, 4, 8)), full.dropped(2, 0, 4, 8))
+    }
+
+    @Test
+    fun aWidgetPutBackInItsPlaceChangesNothing() = defaultBoard().pages.flatMap { listOf(it, it.fitted(it.columns / 2)) }.forEach { page ->
+        page.tiles.forEach { assertTrue("${page.name}: ${it.kind}", page.tiles.containsAll(page.makeRoom(it)!!.tiles)) }
     }
 
     @Test
