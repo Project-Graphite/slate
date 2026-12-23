@@ -8,6 +8,7 @@ import com.projectgraphite.slate.board.PAGE_LOOKS
 import com.projectgraphite.slate.board.Preferences
 import com.projectgraphite.slate.board.READING
 import com.projectgraphite.slate.board.Reading
+import com.projectgraphite.slate.board.Setting
 import com.projectgraphite.slate.board.neededActions
 import com.projectgraphite.slate.board.defaultBoard
 import com.projectgraphite.slate.board.defaultKeySet
@@ -90,7 +91,7 @@ private fun ready(ready: Ready, topics: Topics) = buildJsonObject {
 
 fun readyKeys(keys: List<Ready>, topics: Topics = Topics()) = JsonArray(keys.map { ready(it, topics) })
 
-fun catalogue(zoneIds: List<String>): JsonObject = buildJsonObject {
+fun catalogue(zoneIds: List<String>, settings: List<Setting> = deskSettings): JsonObject = buildJsonObject {
     val zones = zoneIds.map { it to cityName(it) }
     val topics = Topics()
     putJsonArray("kinds") {
@@ -116,7 +117,7 @@ fun catalogue(zoneIds: List<String>): JsonObject = buildJsonObject {
         }
     }
     putJsonArray("settings") {
-        deskSettings.forEach { setting ->
+        settings.forEach { setting ->
             addJsonObject {
                 put("group", setting.group)
                 put("key", setting.key)
