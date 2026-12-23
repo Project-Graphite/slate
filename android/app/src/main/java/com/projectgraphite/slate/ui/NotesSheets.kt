@@ -76,8 +76,7 @@ class NoteSheet(private val id: String) : Sheet("Note", wide = true) {
         val slate = LocalSlate.current
         val sheets = LocalSheets.current
         PcAway()
-        val book = pcData(slate.link.topics.pad.notes) ?: return
-        val note = book.notes.firstOrNull { it.id == id } ?: return
+        val note = pcData(slate.link.topics.pad.notes)?.notes?.firstOrNull { it.id == id } ?: return
         SavedText(note.name, "Name") { name -> slate.note(id, "save") { put("name", name) } }
         if (note.checklist) {
             var added by remember { mutableStateOf("") }
@@ -130,7 +129,6 @@ class NoteSheet(private val id: String) : Sheet("Note", wide = true) {
             TextButton("Untick everything", Modifier.fillMaxWidth(), "refresh") { slate.note(id, "untick") }
         } else {
             SavedText(note.text, "Write a note", lines = 16) { text -> slate.note(id, "save") { put("text", text) } }
-            if (book.strata?.on == true) Text("Editing a Strata note here saves it as plain text, without its formatting.", color = LocalPalette.current.muted, style = Type.small)
         }
         HoldButton("Hold to delete", Modifier.fillMaxWidth(), "trash") {
             slate.note(id, "remove")

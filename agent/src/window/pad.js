@@ -233,7 +233,7 @@ export function pad() {
     );
   }
 
-  function note(one, synced) {
+  function note(one) {
     const save = (fields) => send("pad.note.save", { id: one.id, ...fields });
     const item = (act, known, fields) => send(`pad.note.item.${act}`, { id: one.id, item: known, ...fields });
     return h(
@@ -265,7 +265,6 @@ export function pad() {
             adder(`note ${one.id}`, [["text", tr("New item")]], ({ text }) => item("add", crypto.randomUUID(), { text })),
           )
         : h("textarea", { "data-key": `note ${one.id} text`, "aria-label": tr("Text"), value: one.text, onchange: (event) => save({ text: event.target.value }) }),
-      !one.checklist && synced ? h("p", null, tr("Editing a Strata note here saves it as plain text, without its formatting.")) : null,
     );
   }
 
@@ -289,7 +288,7 @@ export function pad() {
           toggle("strata", tr("Keep notes and habits in Strata too"), strata.on, (on) => send("pad.strata", { on })),
         ),
       ),
-      notes.map((one) => note(one, strata?.on)),
+      notes.map(note),
       h(
         "div",
         { class: "actions" },
