@@ -331,7 +331,14 @@ impl Sonar {
                     .filter_map(|device| device["name"].as_str())
                     .collect::<Vec<_>>();
                 if others.is_empty() {
-                    "Every other device is excluded in Sonar".to_owned()
+                    format!(
+                        "There is no other {}",
+                        if flow == "capture" {
+                            "microphone"
+                        } else {
+                            "output"
+                        }
+                    )
                 } else {
                     format!(
                         "Sonar excludes {}. Allow one in SteelSeries GG",
@@ -1197,7 +1204,7 @@ mod tests {
         assert_eq!(sonar.swap("output").unwrap(), "Output is one");
         assert_eq!(
             sonar.swap("mic").unwrap_err(),
-            "Every other device is excluded in Sonar"
+            "There is no other microphone"
         );
     }
 
