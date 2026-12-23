@@ -1,0 +1,162 @@
+import { tr } from "/lang.js";
+import { store, h, redraw, pc } from "/app.js";
+
+const run = (message) => pc({ do: "routine", message });
+const EVERY = 2000;
+const personal = ["camera", "mic", "voice"];
+const filters = [
+  ["all", tr("All"), () => true],
+  ["on", tr("On"), (one) => one.on],
+  ["plain", tr("No camera or microphone"), (one) => !one.needs.some((sensor) => personal.includes(sensor))],
+  ["ran", tr("Has run"), (one) => one.ran],
+  ["stuck", tr("Has a problem"), (one) => one.blocked || one.ran?.failed],
+];
+const levels = [tr("Least sensitive"), tr("Less sensitive"), tr("Normal"), tr("More sensitive"), tr("Most sensitive")];
+
+const span = (seconds) => {
+  const minutes = Math.floor(seconds / 60);
+  return minutes < 60 ? tr("{minutes} min", { minutes }) : tr("{hours} h {minutes} min", { hours: Math.floor(minutes / 60), minutes: minutes % 60 });
+};
+const clock = (at) => new Date(at).toLocaleTimeString();
+const date = (day) => new Date(Math.floor(day / 10000), (Math.floor(day / 100) % 100) - 1, day % 100).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
+
+export function senses() {
+  let state = null;
+  let query = "";
+  let filter = "all";
+  const drawn = new Map();
+  const [top, live, looks, list, more] = [0, 1, 2, 3, 4].map(() => h("div", { class: "part" }));
+  const element = h("div", { class: "sheet" }, top, live, looks, list, more);
+
+  const mod = () => store.pc?.mods.find((one) => one.id === "senses");
+  const button = (key, label, act, kind) => h("button", { type: "button", "data-key": key, class: kind, onclick: act }, label);
+  const words = (title, ...lines) => h("div", { class: "words" }, h("strong", null, title), lines);
+  const group = (title, ...rows) => (rows.flat().some(Boolean) ? h("section", { class: "group" }, h("h3", null, title), h("div", { class: "list" }, rows)) : null);
+  const titled = (id) => tr(state.sensors.find((sensor) => sensor.id === id)?.title ?? id);
+
+  function part(where, known, make) {
+    const now = JSON.stringify(known);
+    if (drawn.get(where) === now) return;
+    drawn.set(where, now);
+    redraw(where, [make()]);
+  }
+
+  async function refresh() {
+    if (!mod()?.on) return;
+    const reply = await run({ act: "senses.state" });
+    if (reply.ok) state = reply.v;
+    draw();
+  }
+
+  async function send(message) {
+    await run(message);
+    await refresh();
+  }
+
+  function now() {
+    const { here, gone, seated, lux, noise, states } = state.now;
+    const place = here === null ? tr("Nobody has touched the PC for a while, and no camera is looking") : here ? tr("You are at the desk, seated for {time}", { time: span(seated) }) : tr("Nobody is at the desk, for {time}", { time: span(gone) });
+    const measured = [lux === null ? null : `${Math.round(lux)} lux`, noise === null ? null : `${Math.round(noise)} dB`, ...states.map((one) => tr(one))].filter((one) => one !== null);
+    const watching = (device) => {
+      const missing = Object.entries(device.missing).map(([sensor, why]) => `${titled(sensor)}: ${tr(why)}`);
+      return h("div", { class: "row" }, h("span", { class: missing.length ? "dot warn" : device.watching.length ? "dot on" : "dot" }), words(device.name, h("p", null, device.watching.length ? tr("Watching: {sensors}", { sensors: device.watching.map(titled).join(", ") }) : tr("No sensor is in use")), missing.map((why) => h("p", { class: "bad" }, why))));
+    };
+    return group(tr("Right now"), h("div", { class: "row" }, words(place, measured.length ? h("p", null, measured.join(", ")) : null)), state.devices.length ? state.devices.map(watching) : h("p", { class: "empty" }, tr("No device is connected. Open Slate on one.")));
+  }
+
+  function look() {
+    return group(
+      tr("Look without doing anything"),
+      h("div", { class: "row" }, words(tr("Watch what the sensors notice for five minutes"), h("p", null, tr("Choose sensors, then clap, knock or wave. What is noticed is listed below. No automation needs to be on.")))),
+      h(
+        "div",
+        { class: "entry chips", role: "group", "aria-label": tr("Sensors to watch") },
+        state.sensors.map((sensor) => {
+          const on = state.looking.includes(sensor.id);
+          return h("button", { type: "button", "data-key": `look ${sensor.id}`, "aria-pressed": String(on), onclick: () => send({ act: "senses.look", sensors: on ? state.looking.filter((id) => id !== sensor.id) : [...state.looking, sensor.id] }) }, tr(sensor.title));
+        }),
+      ),
+      state.heard.slice(0, 12).map((one) => h("div", { class: "row" }, words(tr(one.title), one.detail ? h("p", null, tr(one.detail)) : null), h("span", { class: "hint" }, clock(one.at)))),
+    );
+  }
+
+  function row(one) {
+    const last = one.ran && `${tr("Last ran {when}", { when: new Date(one.ran.at).toLocaleString() })}${one.ran.why ? `: ${tr(one.ran.why)}` : ""}`;
+    return h(
+      "div",
+      { class: "row" },
+      words(
+        one.held ? tr("{name}, on now", { name: tr(one.name) }) : tr(one.name),
+        h("p", null, tr(one.about)),
+        h("p", null, [one.needs.length ? tr("Uses: {sensors}", { sensors: one.needs.map(titled).join(", ") }) : tr("Uses no sensor"), last].filter(Boolean).join(". ")),
+        [one.blocked, one.ran?.failed].filter(Boolean).map((why) => h("p", { class: "bad" }, tr(why))),
+      ),
+      h("button", { type: "button", "data-key": `try ${one.id}`, "aria-label": tr("Try {name}", { name: tr(one.name) }), onclick: () => send({ act: "senses.try", id: one.id }) }, tr("Try")),
+      h("input", { type: "checkbox", class: "switch", role: "switch", "data-key": `on ${one.id}`, "aria-label": tr(one.name), checked: one.on, onchange: (event) => send({ act: "senses.enable", id: one.id, on: event.target.checked }) }),
+    );
+  }
+
+  function automations() {
+    const text = query.trim().toLowerCase();
+    const matches = filters.find(([id]) => id === filter)[2];
+    const shown = state.automations.filter((one) => matches(one) && [tr(one.name), tr(one.about), tr(one.group), ...one.needs.map(titled)].some((word) => word.toLowerCase().includes(text)));
+    return [
+      h(
+        "div",
+        { class: "find" },
+        h("input", { type: "search", "data-key": "find sense", "aria-label": tr("Search automations"), placeholder: tr("Search automations"), value: query, oninput: (event) => ((query = event.target.value), draw()) }),
+        h(
+          "div",
+          { class: "chips", role: "group", "aria-label": tr("Which automations to show") },
+          filters.map(([id, title, test]) => h("button", { type: "button", "data-key": `filter ${id}`, "aria-pressed": String(filter === id), onclick: () => ((filter = id), draw()) }, `${title} ${state.automations.filter(test).length}`)),
+        ),
+      ),
+      [...new Set(shown.map((one) => one.group))].map((name) => group(tr(name), shown.filter((one) => one.group === name).map(row))),
+      shown.length ? null : h("p", { class: "hint" }, tr("No automation matches.")),
+      state.automations.some((one) => one.on) ? h("div", { class: "actions" }, button("none", tr("Switch every automation off"), () => send({ act: "senses.none" }), "danger")) : null,
+    ];
+  }
+
+  function rest() {
+    return [
+      group(
+        tr("How easily a sensor reacts"),
+        state.sensors
+          .filter((sensor) => !["voice", "touch"].includes(sensor.id))
+          .map((sensor) =>
+            h(
+              "div",
+              { class: "row" },
+              words(tr(sensor.title)),
+              h("select", { "data-key": `tune ${sensor.id}`, "aria-label": tr(sensor.title), value: String(sensor.tuned), onchange: (event) => send({ act: "senses.tune", sensor: sensor.id, value: Number(event.target.value) }) }, levels.map((level, at) => h("option", { value: String(at + 1) }, level))),
+            ),
+          ),
+      ),
+      group(tr("Time at the desk"), state.desk.map((day) => h("div", { class: "row" }, words(date(day.day), h("p", null, tr("{time}, breaks: {count}", { time: span(day.seconds), count: day.stands })))))),
+      group(tr("What you can say after “Slate”"), h("div", { class: "row" }, h("div", { class: "words" }, h("p", null, state.commands.join(", "))))),
+    ];
+  }
+
+  function draw() {
+    const one = mod();
+    if (!one) return;
+    part(top, one.on, () => [
+      h("header", null, h("h1", null, tr("Senses")), h("input", { type: "checkbox", class: "switch", role: "switch", "data-key": "senses on", "aria-label": tr("Senses"), checked: one.on, onchange: (event) => pc({ do: "mod", id: "senses", on: event.target.checked }).then(refresh) })),
+      h(
+        "p",
+        { class: "hint" },
+        one.on
+          ? tr("What a device sees, hears and feels starts things on the PC, while Slate is on its screen. Every automation starts switched off. “Try” does the real thing at once, so trying “Lock the PC” locks it.")
+          : tr("Senses is switched off: no sensor, camera or microphone is used. Switch it on to choose automations."),
+      ),
+    ]);
+    const known = one.on ? state : null;
+    part(live, known && [known.now, known.devices], () => (known ? now() : []));
+    part(looks, known && [known.looking, known.heard], () => (known ? look() : []));
+    part(list, known && [known.automations, query, filter], () => (known ? automations() : []));
+    part(more, known && [known.sensors, known.desk, known.commands], () => (known ? rest() : []));
+  }
+
+  const timer = setInterval(() => (element.isConnected ? refresh() : clearInterval(timer)), EVERY);
+  return { element, draw, enter: refresh };
+}

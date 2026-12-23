@@ -48,7 +48,7 @@ pub fn act(message: &Value) -> std::result::Result<Value, String> {
     }
 }
 
-fn pictures() -> std::result::Result<PathBuf, String> {
+pub fn pictures() -> std::result::Result<PathBuf, String> {
     unsafe {
         let found = SHGetKnownFolderPath(&FOLDERID_Pictures, KF_FLAG_DEFAULT, None)
             .map_err(|error| format!("The Pictures folder was not found: {}", error.message()))?;

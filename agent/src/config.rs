@@ -152,6 +152,7 @@ pub struct Settings {
     pub introduced: BTreeSet<String>,
     pub routines: crate::collect::routines::Kept,
     pub calendar: crate::collect::calendar::Prefs,
+    pub senses: crate::collect::senses::Kept,
 }
 
 impl Settings {

@@ -443,6 +443,61 @@ pub const KINDS: &[Kind] = &[
         topics: &["calendar"],
         ..PLAIN
     },
+    named(
+        "sense",
+        "A device senses something",
+        "a device senses {name}",
+        "double clap|wave",
+        &["senses"],
+    ),
+    named(
+        "state",
+        "A device is in some state",
+        "a device senses {name}",
+        "face down|held",
+        &["senses"],
+    ),
+    named(
+        "here",
+        "You are at the desk",
+        "you are at the desk",
+        "",
+        &["senses"],
+    ),
+    Kind {
+        id: "gone",
+        title: "You are away from the desk",
+        says: "you have been away for {value} min",
+        unit: "min",
+        value: Some(5.0),
+        topics: &["senses"],
+        ..PLAIN
+    },
+    Kind {
+        id: "seated",
+        title: "You sit for a while",
+        says: "you have sat for {value} min",
+        unit: "min",
+        value: Some(50.0),
+        topics: &["senses"],
+        ..PLAIN
+    },
+    level(
+        "light",
+        "Light in the room",
+        "the light in the room is {op} {value} lux",
+        "lux",
+        50.0,
+        &["senses"],
+    ),
+    level(
+        "noise",
+        "Noise in the room",
+        "the noise in the room is {op} {value} dB",
+        "dB",
+        70.0,
+        &["senses"],
+    ),
 ];
 
 pub fn kind(id: &str) -> Option<&'static Kind> {

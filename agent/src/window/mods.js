@@ -26,6 +26,7 @@ const extras = {
   pages: widgetsPanel,
   commands: elsewhere(tr("Commands"), tr("The programs and scripts a key can run."), "commands"),
   rules: elsewhere(tr("Routines"), tr("Rules, what starts them and what they do."), "routines"),
+  senses: elsewhere(tr("Senses"), tr("Every automation, with a switch and a try button."), "senses"),
   profiles: elsewhere(tr("Routines"), tr("Save and apply window layouts and screen profiles."), "routines"),
   timers: elsewhere(tr("Time and notes"), tr("Timers, alarms and what is ringing."), "time"),
   notes: elsewhere(tr("Time and notes"), tr("Notes and checklists, and where they are kept."), "time"),

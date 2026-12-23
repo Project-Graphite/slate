@@ -155,6 +155,16 @@ impl Actions {
 
     pub fn run(&self, message: &Value, held: &mut Held) -> Result<Value, String> {
         let action = message["act"].as_str().unwrap_or_default();
+        if action != "talk.gone"
+            && let Some(why) = self.mods.refuses(action)
+        {
+            return Err(why);
+        }
+        self.carry_out(message, held)
+    }
+
+    pub fn carry_out(&self, message: &Value, held: &mut Held) -> Result<Value, String> {
+        let action = message["act"].as_str().unwrap_or_default();
         let text = |key: &str| {
             message[key]
                 .as_str()
@@ -166,11 +176,6 @@ impl Actions {
             }
             done
         };
-        if action != "talk.gone"
-            && let Some(why) = self.mods.refuses(action)
-        {
-            return Err(why);
-        }
         match family(message) {
             "mods" => self.mod_request(message),
             "batteries" => then_poke("batteries", self.batteries.act(message)),
@@ -421,6 +426,7 @@ fn looks(action: &str) -> bool {
             | "radio.keys"
             | "radio.picture"
             | "routine.choices"
+            | "senses.state"
             | "rules.kinds"
             | "rules.actions"
             | "rules.power"

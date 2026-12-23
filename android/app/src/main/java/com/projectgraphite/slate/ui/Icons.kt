@@ -13,6 +13,7 @@ object Icons {
     private val drawn = ConcurrentHashMap<String, ImageVector>()
     private val paths = mapOf(
         "minus" to "M5 12h14",
+        "eye" to "M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
         "undo" to "M9 5 4 10l5 5M4 10h10a5.5 5.5 0 0 1 0 11h-3",
         "pull" to "M6 3.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM6 15.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM18 15.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM6 8.5v7M18 15.5V9a3 3 0 0 0-3-3h-3M14 3.5 11.5 6 14 8.5",
         "bulb" to "M9 17h6M10 20.5h4M12 3.5a6 6 0 0 0-3.5 10.9c.4.3.5.8.5 1.3V17h6v-1.3c0-.5.2-1 .5-1.3A6 6 0 0 0 12 3.5z",

@@ -1,8 +1,9 @@
 use super::rules::Condition;
 use crate::collect::audio::process_path;
 use crate::collect::people::when;
+use crate::collect::senses::{self, sign};
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::collections::HashMap;
 use windows::Networking::Connectivity::{NetworkConnectivityLevel, NetworkInformation};
 use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
@@ -40,6 +41,7 @@ pub struct World {
     pub home: HashMap<String, String>,
     pub mqtt: HashMap<String, String>,
     pub devices: Vec<Device>,
+    pub senses: senses::Now,
 }
 
 pub fn window(text: &str) -> Option<(u32, u32)> {
@@ -157,6 +159,26 @@ impl World {
                 contains(title, &condition.name) && self.now < *start && start - self.now <= ahead
             })
             .map(|(start, _, title)| (format!("{}@{start}", title.to_lowercase()), title))
+    }
+
+    pub fn again(&self, condition: &Condition) -> Vec<String> {
+        match condition.kind.as_str() {
+            "soon" => self.upcoming(condition).map(|(key, _)| key).collect(),
+            "sense" => self
+                .senses
+                .heard(&condition.name)
+                .map(|signal| format!("{}@{}", signal.name, signal.at))
+                .collect(),
+            "seated" => {
+                let every = condition.value.unwrap_or_default() * 60.0;
+                vec![format!(
+                    "seated {}",
+                    (self.senses.found.seated as f64 / every) as u64
+                )]
+            }
+            "light" => vec![format!("light@{}", self.senses.shifted)],
+            _ => Vec::new(),
+        }
     }
 
     fn agent(&self, name: &str, waiting: bool) -> Option<String> {
@@ -474,6 +496,28 @@ impl World {
                     .collect::<Vec<_>>();
                 said(!titles.is_empty(), || titles.join(" · "))
             }
+            "sense" => self
+                .senses
+                .heard(name)
+                .next()
+                .map(|signal| signal.detail.clone()),
+            "state" => senses::names(name)
+                .find(|name| self.senses.states.contains(*name))
+                .and_then(sign)
+                .map(|sign| sign.title.to_owned()),
+            "here" => quiet(self.senses.found.here == Some(true)),
+            "gone" => {
+                let found = self.senses.found;
+                quiet(found.here == Some(false) && found.gone as f64 >= condition.value? * 60.0)
+            }
+            "seated" => {
+                let seated = self.senses.found.seated;
+                said(seated as f64 >= condition.value? * 60.0, || {
+                    format!("You have sat for {} min", seated / 60)
+                })
+            }
+            "light" => load(&json!(self.senses.lux), "Light", "lux"),
+            "noise" => load(&json!(self.senses.noise), "Noise", "dB"),
             _ => None,
         }
     }
@@ -540,7 +584,6 @@ pub fn programs() -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     fn asked(kind: &str, name: &str, op: &str, value: Option<f64>, arg: &str) -> Condition {
         Condition {

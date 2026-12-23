@@ -229,6 +229,7 @@ private fun BoardScreen(board: Board, state: LinkState, power: Power, dimmed: Bo
     val round = if (preferences.theme == Theme.EINK || preferences.longText == LongText.CUT) 0 else rounds
     CompositionLocalProvider(LocalSheets provides sheets, LocalGoTo provides goTo) {
         RuleDriver(board, board.pages[current].id, editing, goTo)
+        SenseDriver(editing, goTo)
         if (night) NightClock(preferences, shift)
         else if (aod) Looked(preferences.copy(theme = Theme.DARK, black = true)) { AlwaysOnDisplay(preferences, state is LinkState.Connected, power, shift) }
         else {

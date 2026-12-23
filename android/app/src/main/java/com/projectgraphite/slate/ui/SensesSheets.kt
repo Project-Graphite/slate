@@ -1,0 +1,246 @@
+package com.projectgraphite.slate.ui
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.text.format.DateUtils
+import android.view.Surface
+import android.view.SurfaceHolder
+import android.view.SurfaceView
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.projectgraphite.slate.LocalSlate
+import com.projectgraphite.slate.Slate
+import com.projectgraphite.slate.link.ActionFailed
+import com.projectgraphite.slate.link.Automation
+import com.projectgraphite.slate.sense.backCamera
+import com.projectgraphite.slate.sense.upright
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import java.util.Base64
+
+private enum class Which(val title: String, val fits: (Automation) -> Boolean) {
+    ALL("All", { true }),
+    ON("On", { it.on }),
+    PLAIN("No camera or microphone", { one -> one.needs.none { it in setOf("camera", "mic", "voice") } }),
+    RAN("Has run", { it.ran != null }),
+    STUCK("Has a problem", { it.blocked != null || it.ran?.failed != null }),
+}
+
+@Composable
+private fun allowed(permission: String, asking: String): Boolean {
+    val slate = LocalSlate.current
+    val context = LocalContext.current
+    var granted by remember { mutableStateOf(context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        granted = it
+        if (it) slate.senses.allowed() else slate.notify("Not allowed. You can still allow it in Android's settings, under Apps, Slate, Permissions", false)
+    }
+    if (!granted) TextButton(asking, Modifier.fillMaxWidth()) { ask.launch(permission) }
+    return granted
+}
+
+class SensesSheet : Sheet("Senses", wide = true) {
+    override val topics = listOf("senses")
+    private var which by mutableStateOf(Which.ALL)
+
+    @OptIn(ExperimentalLayoutApi::class)
+    @Composable
+    override fun ColumnScope.Content() {
+        val slate = LocalSlate.current
+        val sheets = LocalSheets.current
+        val context = LocalContext.current
+        val palette = LocalPalette.current
+        val state by slate.link.topics.senses.state.value.collectAsStateWithLifecycle()
+        val off by slate.link.topics.off.value.collectAsStateWithLifecycle()
+        if (off?.topics?.contains("senses") == true) {
+            Text("Senses is switched off: no sensor, camera or microphone is used.", color = palette.muted)
+            return TextButton("Switch Senses on", Modifier.fillMaxWidth(), strong = true) {
+                slate.act("mods.turn") {
+                    put("id", "senses")
+                    put("on", true)
+                }
+            }
+        }
+        val known = state ?: return Text("Waiting for the PC", color = palette.muted)
+        Text("Switch on what you like. The play button does the real thing at once, so trying “Lock the PC” locks it.", color = palette.muted)
+        Text((listOf(known.now.words) + known.now.states).joinToString(", "))
+        allowed(Manifest.permission.CAMERA, "Allow the camera")
+        allowed(Manifest.permission.RECORD_AUDIO, "Allow the microphone")
+        if (context.backCamera() != null) TextButton("Scan text, a receipt or a cover", Modifier.fillMaxWidth(), "camera") { sheets.open(ScanSheet()) }
+        Heading("Watch what the sensors notice for five minutes, without doing anything")
+        FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
+            known.sensors.forEach { sensor ->
+                Choice(sensor.title, sensor.id in known.looking) {
+                    slate.act("senses.look") {
+                        putJsonArray("sensors") { (if (sensor.id in known.looking) known.looking - sensor.id else known.looking + sensor.id).forEach { add(it) } }
+                    }
+                }
+            }
+        }
+        known.heard.take(8).forEach { one ->
+            Line(listOf(DateUtils.formatDateTime(context, one.at, DateUtils.FORMAT_SHOW_TIME), one.title, one.detail).filter { it.isNotEmpty() }.joinToString("  "), color = palette.muted, style = Type.small)
+        }
+        Heading("Automations")
+        Options(Which.entries, which, { "${it.title} ${known.automations.count(it.fits)}" }) { which = it }
+        known.automations.filter(which.fits).groupBy { it.group }.forEach { (group, all) ->
+            Heading(group)
+            all.forEach { one ->
+                val trouble = one.blocked ?: one.ran?.failed
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                    SwitchRow(if (one.held) "${one.name}, on now" else one.name, trouble ?: one.about, one.on, Modifier.weight(1f), trouble != null) { on ->
+                        slate.act("senses.enable") {
+                            put("id", one.id)
+                            put("on", on)
+                        }
+                    }
+                    GlyphButton("play", "Try ${one.name}") { slate.act("senses.try") { put("id", one.id) } }
+                }
+            }
+        }
+        if (known.automations.any { it.on }) HoldButton("Hold to switch every automation off", Modifier.fillMaxWidth()) { slate.act("senses.none") }
+        Heading("How easily a sensor reacts, 5 is the most")
+        known.sensors.filter { it.id !in setOf("voice", "touch") }.forEach { sensor ->
+            Line(sensor.title)
+            Options((1..5).toList(), sensor.tuned, { "$it" }) { value ->
+                slate.act("senses.tune") {
+                    put("sensor", sensor.id)
+                    put("value", value)
+                }
+            }
+        }
+    }
+}
+
+private enum class Scan(val id: String, val title: String) {
+    CLIPBOARD("clipboard", "Text to the clipboard"),
+    NOTE("note", "Text as a note"),
+    RECEIPT("receipt", "Receipt with its total"),
+    TITLE("title", "Look up a book or film"),
+    PICTURE("", "Keep the picture"),
+}
+
+class ScanSheet : Sheet("Scan with the camera", wide = true) {
+    private var into by mutableStateOf(Scan.CLIPBOARD)
+    private var language by mutableStateOf("")
+    private var every by mutableIntStateOf(0)
+    private var taken by mutableIntStateOf(0)
+    private var surface by mutableStateOf<Surface?>(null)
+    private val shots = Channel<CompletableDeferred<ByteArray>>()
+
+    private suspend fun shoot(): String {
+        val picture = CompletableDeferred<ByteArray>()
+        val bytes = withTimeoutOrNull(8_000) {
+            shots.send(picture)
+            picture.await()
+        } ?: throw ActionFailed("The camera gave no picture")
+        return Base64.getEncoder().encodeToString(bytes)
+    }
+
+    private suspend fun Slate.keep(series: String): JsonElement {
+        val jpeg = shoot()
+        return link.act("senses.frame") {
+            put("jpeg", jpeg)
+            put("series", series)
+        }
+    }
+
+    @Composable
+    override fun ColumnScope.Content() {
+        val slate = LocalSlate.current
+        val context = LocalContext.current
+        val palette = LocalPalette.current
+        if (!allowed(Manifest.permission.CAMERA, "Allow the camera")) return Text("The picture goes only to your PC, which reads the text itself.", color = palette.muted)
+        val (size, sensor) = remember { context.backCamera() } ?: return Text("This device has no camera on its back", color = palette.muted)
+        LocalConfiguration.current
+        val tall = upright(sensor, ContextCompat.getDisplayOrDefault(context).rotation, front = false) % 180 != 0
+        AndroidView(
+            {
+                SurfaceView(it).apply {
+                    holder.setFixedSize(size.width, size.height)
+                    holder.addCallback(object : SurfaceHolder.Callback {
+                        override fun surfaceCreated(holder: SurfaceHolder) = Unit
+
+                        override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+                            surface = holder.surface
+                        }
+
+                        override fun surfaceDestroyed(holder: SurfaceHolder) {
+                            surface = null
+                        }
+                    })
+                }
+            },
+            Modifier.align(Alignment.CenterHorizontally).heightIn(max = 420.dp).aspectRatio(if (tall) size.height / size.width.toFloat() else size.width / size.height.toFloat()),
+        )
+        LaunchedEffect(surface) {
+            try {
+                surface?.let { slate.senses.scan(it, shots) }
+            } catch (error: ActionFailed) {
+                slate.notify(error.message.orEmpty(), false)
+            }
+        }
+        Options(Scan.entries, into, { it.title }) { into = it }
+        if (into != Scan.PICTURE) {
+            Heading("Language of the text")
+            Options(listOf("", "en-us", "ar-sa"), language, { if (it.isEmpty()) "As on the PC" else if (it == "ar-sa") "Arabic" else "English" }) { language = it }
+        }
+        TextButton(if (into == Scan.PICTURE) "Take the picture" else "Scan", Modifier.fillMaxWidth(), "camera", strong = true, enabled = surface != null) {
+            slate.tell {
+                if (into == Scan.PICTURE) return@tell slate.keep("").jsonPrimitive.content
+                val jpeg = shoot()
+                slate.link.act("senses.scan") {
+                    put("jpeg", jpeg)
+                    put("into", into.id)
+                    put("language", language)
+                }.jsonPrimitive.content
+            }
+        }
+        Heading(if (every == 0) "Time-lapse, while this page is open" else "Time-lapse, $taken taken")
+        Options(listOf(0, 5, 15, 60, 300), every, { if (it == 0) "Off" else if (it < 60) "Every $it s" else "Every ${it / 60} min" }) { every = it }
+        LaunchedEffect(every, surface != null) {
+            taken = 0
+            if (every == 0 || surface == null) return@LaunchedEffect
+            val series = "${slate.link.pcNow() / 1_000}"
+            while (true) {
+                try {
+                    slate.keep(series)
+                    taken++
+                } catch (error: ActionFailed) {
+                    every = 0
+                    slate.notify("The time-lapse stopped. ${error.message}", false)
+                }
+                delay(every * 1_000L)
+            }
+        }
+    }
+}
