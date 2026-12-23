@@ -24,18 +24,19 @@ static SHORTCUTS: Mod = Mod::new(
 .off_at_first();
 
 fn health(_: &Actions) -> Health {
-    let reached = if Stagehand::default().get("shortcuts").is_some() {
-        Ok(())
-    } else if answers() {
+    let running = answers();
+    if running && Stagehand::default().get("shortcuts").is_none() {
         return Health::Trouble(
             "Stagehand is running without its shortcuts. Update it on this PC".to_owned(),
         );
-    } else {
-        Err(io::ErrorKind::NotFound.into())
-    };
+    }
     standing(
         "Stagehand",
-        reached,
+        if running {
+            Ok(())
+        } else {
+            Err(io::ErrorKind::NotFound.into())
+        },
         abilities::under("LOCALAPPDATA", r"Programs\Stagehand\Stagehand.exe"),
     )
 }
