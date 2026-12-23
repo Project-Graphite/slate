@@ -1,6 +1,7 @@
 use super::sonar::encode;
 use crate::config::{Config, Place, Settings};
 use serde_json::{Value, json};
+use std::thread;
 use std::time::Duration;
 use ureq::Agent;
 
@@ -44,12 +45,16 @@ pub fn read(config: &Config) -> Option<Value> {
         "latitude={}&longitude={}&timezone=auto",
         place.latitude, place.longitude
     );
-    let forecast = logged(get(&format!(
+    let url = format!(
         "{FORECAST}?{at}&forecast_days=10\
          &current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,wind_direction_10m,precipitation,uv_index,is_day,pressure_msl\
          &hourly=temperature_2m,weather_code,is_day,precipitation_probability,precipitation,wind_speed_10m,relative_humidity_2m,uv_index&forecast_hours=48\
          &daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_sum,precipitation_probability_max,wind_speed_10m_max"
-    )))?;
+    );
+    let forecast = logged(get(&url).or_else(|_| {
+        thread::sleep(Duration::from_secs(15));
+        get(&url)
+    }))?;
     let mut shaped = shape(&place.name, &forecast);
     if let Some(air) = logged(get(&format!(
         "https://air-quality-api.open-meteo.com/v1/air-quality?{at}&current=european_aqi,pm2_5,pm10,nitrogen_dioxide,ozone,sulphur_dioxide,carbon_monoxide"

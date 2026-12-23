@@ -1,17 +1,21 @@
 package com.projectgraphite.slate.ui
 
 import com.projectgraphite.slate.widgets.is24Hour
+import android.app.TimePickerDialog
+import android.app.DatePickerDialog
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -100,13 +104,18 @@ fun rememberDetails(event: Event?): EventDetails? {
 }
 
 @Composable
-private fun rememberChange(): (String, Int, JsonObjectBuilder.() -> Unit) -> Unit {
+private fun rememberChange(): Pair<Boolean, (String, Int, JsonObjectBuilder.() -> Unit) -> Unit> {
     val slate = LocalSlate.current
     val sheets = LocalSheets.current
     val scope = rememberCoroutineScope()
-    return { action, leave, build ->
-        scope.launch {
-            if (slate.perform(action, build)) repeat(leave) { sheets.back() }
+    var busy by remember { mutableStateOf(false) }
+    return busy to { action, leave, build ->
+        if (!busy) {
+            busy = true
+            scope.launch {
+                if (slate.perform(action, build)) repeat(leave) { sheets.back() }
+                busy = false
+            }
         }
     }
 }
@@ -115,9 +124,9 @@ private fun rememberChange(): (String, Int, JsonObjectBuilder.() -> Unit) -> Uni
 private fun Dot(colour: Int?) = Box(Modifier.size(8.dp).background(colour?.let(::Color) ?: LocalPalette.current.muted, CircleShape))
 
 @Composable
-private fun Stepper(text: String, name: String, onStep: (Long) -> Unit) = Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+private fun Stepper(text: String, name: String, onPick: (() -> Unit)? = null, onStep: (Long) -> Unit) = Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
     GlyphButton("back", "Earlier $name") { onStep(-1) }
-    Box(Modifier.weight(1f), Alignment.Center) { Line(text, style = Type.strong) }
+    Box(Modifier.weight(1f).then(if (onPick == null) Modifier else Modifier.heightIn(min = 48.dp).clip(ControlShape).clickable(onClick = onPick)), Alignment.Center) { Line(text, style = Type.strong) }
     GlyphButton("forward", "Later $name") { onStep(1) }
 }
 
@@ -139,8 +148,8 @@ class MonthSheet(private val start: LocalDate? = null, private val numbered: Boo
         var picked by remember { mutableStateOf(start ?: today) }
         val selected = if (YearMonth.from(picked) == month) picked else if (month == YearMonth.from(today)) today else month.atDay(1)
         val loaded = remember { mutableStateMapOf<YearMonth, List<Event>>() }
-        Row(Modifier.weight(1f).fillMaxWidth(), Arrangement.spacedBy(20.dp)) {
-            Column(Modifier.weight(1.4f).fillMaxHeight()) {
+        val grid: @Composable (Modifier) -> Unit = { place ->
+            Column(place) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     GlyphButton("back", "Month before") { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } }
                     Box(Modifier.weight(1f), Alignment.Center) { Line(DateTimeFormatter.ofPattern("MMMM yyyy").format(month), style = Type.headline) }
@@ -206,7 +215,9 @@ class MonthSheet(private val start: LocalDate? = null, private val numbered: Boo
                     }
                 }
             }
-            Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.spacedBy(8.dp)) {
+        }
+        val dayList: @Composable (Modifier) -> Unit = { place ->
+            Column(place, Arrangement.spacedBy(8.dp)) {
                 Line(longDay.format(selected), style = Type.headline)
                 val planned = loaded[month].orEmpty().filter { it.covers(selected) }
                 LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -215,7 +226,7 @@ class MonthSheet(private val start: LocalDate? = null, private val numbered: Boo
                         val clock = clockFormat()
                         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                             Dot(event.colour)
-                            Choice(event.title, false, Modifier.weight(1f), if (event.allDay) "All day" else "${clock.format(event.starts)} to ${clock.format(event.ends)}") { sheets.open(EventSheet(event)) }
+                            Choice(event.title, null, Modifier.weight(1f), if (event.allDay) "All day" else "${clock.format(event.starts)} to ${clock.format(event.ends)}") { sheets.open(EventSheet(event)) }
                         }
                     }
                 }
@@ -224,6 +235,15 @@ class MonthSheet(private val start: LocalDate? = null, private val numbered: Boo
                     if (strata.canWrite) TextButton("New task", Modifier.weight(1f), "check") { sheets.open(TaskEditor(null, selected)) }
                 }
                 TextButton("Calendars and reminders", Modifier.fillMaxWidth(), "settings") { sheets.open(CalendarSettingsSheet()) }
+            }
+        }
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            if (maxWidth < 600.dp) Column(Modifier.fillMaxSize(), Arrangement.spacedBy(12.dp)) {
+                grid(Modifier.weight(1.2f).fillMaxWidth())
+                dayList(Modifier.weight(1f).fillMaxWidth())
+            } else Row(Modifier.fillMaxSize(), Arrangement.spacedBy(20.dp)) {
+                grid(Modifier.weight(1.4f).fillMaxHeight())
+                dayList(Modifier.weight(1f).fillMaxHeight())
             }
         }
     }
@@ -290,7 +310,7 @@ class EventSheet(private val event: Event) : Sheet(if (event.task) "Task" else "
     @Composable
     private fun Change(id: String, details: EventDetails) {
         val sheets = LocalSheets.current
-        val change = rememberChange()
+        val (_, change) = rememberChange()
         val series = details.repeatRule != null
         val shift = { days: Int, minutes: Int ->
             change("strata.shift", 1) {
@@ -319,15 +339,14 @@ class EventSheet(private val event: Event) : Sheet(if (event.task) "Task" else "
     private fun Task(id: String) {
         val slate = LocalSlate.current
         val sheets = LocalSheets.current
-        val change = rememberChange()
+        val scope = rememberCoroutineScope()
+        val (_, change) = rememberChange()
         var done by remember { mutableStateOf(false) }
         if (done) TextButton("Open it again", Modifier.fillMaxWidth(), "refresh") {
-            slate.act("strata.reopen") { put("id", id) }
-            done = false
+            scope.launch { if (slate.perform("strata.reopen") { put("id", id) }) done = false }
         }
         else TextButton("Mark done", Modifier.fillMaxWidth(), "check", strong = true) {
-            slate.act("strata.done") { put("id", id) }
-            done = true
+            scope.launch { if (slate.perform("strata.done") { put("id", id) }) done = true }
         }
         Heading("Move to")
         val time = event.starts.takeIf { !event.allDay }?.let { DateTimeFormatter.ofPattern("HH:mm").format(it) }
@@ -399,11 +418,22 @@ private class GuestSheet(private val id: String) : Sheet("Guests") {
 private fun TimeSteppers(minute: Int, onChange: (Int) -> Unit) {
     val text = clockFormat().format(LocalDate.now().atStartOfDay().plusMinutes(minute.toLong()))
     val suffix = DateTimeFormatter.ofPattern("a").format(LocalDate.now().atStartOfDay().plusMinutes(minute.toLong()))
-    val shown = if (LocalUnits.current.is24Hour(LocalContext.current)) text else "$text $suffix"
+    val context = LocalContext.current
+    val full = LocalUnits.current.is24Hour(context)
+    val shown = if (full) text else "$text $suffix"
+    val pick = { TimePickerDialog(context, { _, hour, past -> onChange(hour * 60 + past) }, minute / 60, minute % 60, full).show() }
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-        Box(Modifier.weight(1f)) { Stepper(shown, "hour") { onChange(Math.floorMod(minute + it.toInt() * 60, 1_440)) } }
-        Box(Modifier.weight(1f)) { Stepper("${minute % 60} min past", "quarter hour") { onChange(Math.floorMod(minute + it.toInt() * 15, 1_440)) } }
+        Box(Modifier.weight(1f)) { Stepper(shown, "hour", pick) { onChange(Math.floorMod(minute + it.toInt() * 60, 1_440)) } }
+        Box(Modifier.weight(1f)) { Stepper("${minute % 60} min past", "quarter hour", pick) { onChange(Math.floorMod(minute + it.toInt() * 15, 1_440)) } }
     }
+}
+
+@Composable
+private fun DaySteppers(date: LocalDate, onChange: (LocalDate) -> Unit) {
+    val context = LocalContext.current
+    val pick = { DatePickerDialog(context, { _, year, month, day -> onChange(LocalDate.of(year, month + 1, day)) }, date.year, date.monthValue - 1, date.dayOfMonth).show() }
+    Stepper(longDay.format(date), "day", pick) { onChange(date.plusDays(it)) }
+    Stepper(DateTimeFormatter.ofPattern("MMMM yyyy").format(date), "month", pick) { onChange(date.plusMonths(it)) }
 }
 
 private fun clockText(minute: Int) = "%02d:%02d".format(Locale.ROOT, minute / 60, minute % 60)
@@ -416,13 +446,13 @@ class EventEditor(private val id: String?, private val details: EventDetails, pr
     @Composable
     override fun ColumnScope.Content() {
         val slate = LocalSlate.current
-        val change = rememberChange()
+        val (busy, change) = rememberChange()
         val strata by slate.link.topics.calendar.value.collectAsStateWithLifecycle()
         val started = details.startsOn?.let(LocalDate::parse) ?: day
         val extraDays = details.endsOn?.let { ChronoUnit.DAYS.between(started, LocalDate.parse(it)).toInt() } ?: 0
         val startMinute = details.startTime?.let(::minuteOf)
         var title by remember { mutableStateOf(details.title) }
-        var date by remember { mutableStateOf(started) }
+        var date by remember { mutableStateOf(if (id == null && started == LocalDate.now() && LocalDateTime.now().hour == 23) started.plusDays(1) else started) }
         var allDay by remember { mutableStateOf(id != null && startMinute == null) }
         var minute by remember { mutableIntStateOf(startMinute ?: ((LocalDateTime.now().hour + 1) % 24) * 60) }
         var length by remember { mutableIntStateOf(if (id == null) 60 else details.endTime?.let { extraDays * 1_440 + minuteOf(it) - (startMinute ?: 0) } ?: 0) }
@@ -432,8 +462,7 @@ class EventEditor(private val id: String?, private val details: EventDetails, pr
         var meeting by remember { mutableStateOf(details.meetingUrl.orEmpty()) }
         var repeat by remember { mutableStateOf(details.repeatRule.orEmpty()) }
         TextBox(title, "Title") { title = it }
-        Stepper(longDay.format(date), "day") { date = date.plusDays(it) }
-        Stepper(DateTimeFormatter.ofPattern("MMMM yyyy").format(date), "month") { date = date.plusMonths(it) }
+        DaySteppers(date) { date = it }
         Options(listOf(false, true), allDay, { if (it) "All day" else "At a time" }) {
             allDay = it
             if (!it && length == 0) length = 60
@@ -455,7 +484,7 @@ class EventEditor(private val id: String?, private val details: EventDetails, pr
             Heading("New events go to")
             targets.forEach { target -> Choice(target.name, target.default, Modifier.fillMaxWidth()) { slate.act("strata.default") { put("id", target.id) } } }
         }
-        TextButton("Save", Modifier.fillMaxWidth(), "check", strong = true, enabled = title.isNotBlank()) {
+        TextButton("Save", Modifier.fillMaxWidth(), "check", strong = true, enabled = title.isNotBlank() && !busy) {
             change("strata.event", if (id == null) 1 else 2) {
                 id?.let { put("id", it) }
                 put("title", title.trim())
@@ -486,12 +515,13 @@ class TaskEditor(private val task: Event?, private val day: LocalDate) : Sheet(i
         var title by remember { mutableStateOf(task?.title.orEmpty()) }
         var date by remember { mutableStateOf(day) }
         var minute by remember { mutableStateOf(was) }
+        var busy by remember { mutableStateOf(false) }
         TextBox(title, "Title") { title = it }
-        Stepper(longDay.format(date), "day") { date = date.plusDays(it) }
-        Stepper(DateTimeFormatter.ofPattern("MMMM yyyy").format(date), "month") { date = date.plusMonths(it) }
+        DaySteppers(date) { date = it }
         Options(listOf(false, true), minute != null, { if (it) "At a time" else "Any time" }) { minute = if (it) 9 * 60 else null }
         minute?.let { TimeSteppers(it) { picked -> minute = picked } }
-        TextButton("Save", Modifier.fillMaxWidth(), "check", strong = true, enabled = title.isNotBlank()) {
+        TextButton("Save", Modifier.fillMaxWidth(), "check", strong = true, enabled = title.isNotBlank() && !busy) {
+            busy = true
             val id = task?.strata?.itemId
             val due: JsonObjectBuilder.() -> Unit = {
                 put("date", "$date")
@@ -512,6 +542,7 @@ class TaskEditor(private val task: Event?, private val day: LocalDate) : Sheet(i
                     })
                 }
                 if (saved) repeat(if (task == null) 1 else 2) { sheets.back() }
+                busy = false
             }
         }
     }
@@ -530,7 +561,7 @@ fun ReminderBanner() {
     val palette = LocalPalette.current
     val clock = clockFormat()
     val ringing by slate.reminders.ringing.collectAsStateWithLifecycle()
-    val event = ringing ?: return
+    val event = ringing.firstOrNull() ?: return
     val now = Instant.ofEpochMilli(rememberTick(15_000)).atZone(ZoneId.systemDefault())
     val call = event.callLink(rememberDetails(event))
     LaunchedEffect(event) {

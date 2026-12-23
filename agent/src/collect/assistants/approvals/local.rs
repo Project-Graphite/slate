@@ -29,6 +29,9 @@ impl Local {
     pub fn read(&mut self, gate: &Arc<Gate>) {
         let now = now_ms();
         gate.withdraw(|key, card| !key.is_empty() && card["expires"].as_u64() < Some(now));
+        for key in gate.take_failed() {
+            self.offered.remove(&key);
+        }
         for (agent, read) in [
             ("opencode", opencode as fn() -> Option<Vec<Offer>>),
             ("vibe", vibe),

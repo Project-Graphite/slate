@@ -3,7 +3,7 @@ use super::when;
 use crate::collect::github::repo_of;
 use crate::config::Config;
 use crate::services::{Account, Ask, Field, Service};
-use crate::wait::until;
+use crate::wait::{BETWEEN_ASKS, until_every};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -196,7 +196,7 @@ impl Client {
             }
             let path = format!("notifications/threads/{id}");
             self.send("PATCH", &format!("{path}?to-status=read"), None)?;
-            return until(PATIENCE, || {
+            return until_every(PATIENCE, BETWEEN_ASKS, || {
                 self.get(&path).is_ok_and(|now| now["unread"] == false)
             })
             .then(|| "Notification marked read".to_owned())
@@ -233,7 +233,7 @@ impl Client {
                     &format!("{path}/merge"),
                     Some(&json!({"Do": live["method"], "head_commit_id": head})),
                 )?;
-                until(PATIENCE, || {
+                until_every(PATIENCE, BETWEEN_ASKS, || {
                     self.send("GET", &format!("{path}/merge"), None)
                         .is_ok_and(|(status, _)| status == 204)
                 })

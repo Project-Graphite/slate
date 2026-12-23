@@ -63,7 +63,7 @@ class ClipboardSheet : Sheet("Clipboard") {
         Heading("Copied on the PC")
         when {
             clipboard.hidden -> Text("The app that copied this marked it private, so Slate does not read it.", color = palette.muted)
-            clipboard.text != null -> Choice(clipboard.summary, false, Modifier.fillMaxWidth(), "${clipboard.length} letters") { sheets.open(CopiedTextSheet()) }
+            clipboard.text != null -> Choice(clipboard.summary, null, Modifier.fillMaxWidth(), "${clipboard.length} letters") { sheets.open(CopiedTextSheet()) }
             clipboard.picture != null -> ClipPicture(clipboard.picture, Modifier.fillMaxWidth().height(180.dp).clickable(onClickLabel = "Show the picture") { sheets.open(CopiedPictureSheet()) })
             else -> Text(clipboard.summary, color = palette.muted)
         }
@@ -79,7 +79,7 @@ class ClipboardSheet : Sheet("Clipboard") {
         if (clipboard.snippets.isEmpty()) Text("Saved snippets stay on the PC. Tap one to paste it into the window in front.", color = palette.muted)
         clipboard.snippets.forEach { snippet ->
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                Choice(snippet.name, false, Modifier.weight(1f), firstLine(snippet.text)) { slate.act("clip.paste") { put("name", snippet.name) } }
+                Choice(snippet.name, null, Modifier.weight(1f), firstLine(snippet.text)) { slate.act("clip.paste") { put("name", snippet.name) } }
                 GlyphButton("edit", "Edit ${snippet.name}") { sheets.open(SnippetSheet(snippet)) }
             }
         }
@@ -171,7 +171,7 @@ class SnippetSheet(private val snippet: Snippet?) : Sheet(snippet?.name ?: "New 
                 if (saved) sheets.back()
             }
         }
-        if (snippet != null) HoldButton("Hold to remove", Modifier.fillMaxWidth(), "trash") {
+        if (snippet != null) HoldButton("Hold to delete", Modifier.fillMaxWidth(), "trash") {
             scope.launch { if (slate.perform("clip.forget") { put("name", snippet.name) }) sheets.back() }
         }
     }

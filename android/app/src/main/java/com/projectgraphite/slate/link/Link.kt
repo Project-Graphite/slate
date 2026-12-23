@@ -48,11 +48,16 @@ import java.io.Closeable
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.net.ConnectException
 import java.net.InetSocketAddress
+import java.net.NoRouteToHostException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import java.security.cert.CertificateException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.atomic.AtomicLong
-import javax.net.ssl.SSLHandshakeException
+import javax.net.ssl.SSLException
 import javax.net.ssl.SSLSocket
 
 private const val CABLE = "127.0.0.1"
@@ -61,6 +66,17 @@ enum class Route(val title: String, val how: String, val icon: String) {
     WIFI("Wi-Fi", "over Wi-Fi", "wifi"),
     USB("USB cable", "by USB cable", "usb"),
     ADB("adb", "through adb", "link"),
+}
+
+fun unreached(error: IOException, online: Boolean): String = when {
+    error.javaClass == IOException::class.java -> error.message.orEmpty()
+    error.cause is CertificateException -> "Another PC answered at that address"
+    error is SSLException -> "What answered there is not Slate"
+    !online -> "This device has no network"
+    error is UnknownHostException -> "There is no such address"
+    error is SocketTimeoutException || error is NoRouteToHostException -> "The PC did not answer. It may be off, asleep or on another network"
+    error is ConnectException -> "Slate is not running on the PC"
+    else -> "The connection was lost"
 }
 
 sealed interface LinkState {
@@ -103,7 +119,7 @@ class Link(context: Context, private val scope: CoroutineScope) {
     private val networks = context.getSystemService(ConnectivityManager::class.java)
     private val plugged = context.power().map { it.plugged }.distinctUntilChanged()
 
-    private val currentState = MutableStateFlow<LinkState>(trust.load()?.let { LinkState.Connecting(it.name) } ?: LinkState.Unpaired)
+    private val currentState = MutableStateFlow(unlinked())
     val state: StateFlow<LinkState> = currentState
     private val currentPairing = MutableStateFlow<PairState>(PairState.Idle)
     val pairing: StateFlow<PairState> = currentPairing
@@ -124,10 +140,22 @@ class Link(context: Context, private val scope: CoroutineScope) {
     private val held = mutableMapOf<Any, Map<String, Int>>()
 
     private val networkBack = object : ConnectivityManager.NetworkCallback() {
+        private var last: Network? = null
+
         override fun onAvailable(network: Network) {
+            if (last != null && networks.getNetworkCapabilities(last) == null) lost()
+            last = network
             wake.trySend(Unit)
         }
+
+        override fun onLost(network: Network) = lost()
     }
+
+    private fun lost() {
+        session?.takeIf { !it.wired }?.close()
+    }
+
+    private fun unlinked(): LinkState = trust.name?.let(LinkState::Connecting) ?: LinkState.Unpaired
 
     fun start() {
         users++
@@ -143,6 +171,7 @@ class Link(context: Context, private val scope: CoroutineScope) {
         networks.unregisterNetworkCallback(networkBack)
         job.cancel()
         session?.close()
+        currentState.value = unlinked()
     }
 
     fun send(message: JsonObject) {
@@ -175,6 +204,11 @@ class Link(context: Context, private val scope: CoroutineScope) {
 
     fun retry() {
         wake.trySend(Unit)
+    }
+
+    fun why(error: IOException): String {
+        Log.i("Slate", "no connection: $error")
+        return unreached(error, networks.activeNetwork != null)
     }
 
     suspend fun act(action: String, build: JsonObjectBuilder.() -> Unit = {}): JsonElement {
@@ -255,7 +289,7 @@ class Link(context: Context, private val scope: CoroutineScope) {
 
     private fun dropped() {
         topics.reset()
-        currentState.value = trust.load()?.let { LinkState.Connecting(it.name) } ?: LinkState.Unpaired
+        currentState.value = unlinked()
         session?.close()
         wake.trySend(Unit)
     }
@@ -272,7 +306,7 @@ class Link(context: Context, private val scope: CoroutineScope) {
                 dropped()
                 PairState.Idle
             } catch (error: IOException) {
-                PairState.Failed(error.message ?: "The PC could not be reached")
+                PairState.Failed(why(error))
             } catch (error: ActionFailed) {
                 PairState.Failed(error.message.orEmpty())
             } catch (_: SerializationException) {
@@ -345,10 +379,8 @@ class Link(context: Context, private val scope: CoroutineScope) {
                 trust.forget()
                 topics.reset()
                 continue
-            } catch (_: SSLHandshakeException) {
-                "Another PC answered at ${pc.host}"
             } catch (error: IOException) {
-                error.message ?: "The PC could not be reached"
+                why(error)
             } catch (_: SerializationException) {
                 "The PC sent something Slate does not understand"
             } catch (error: ActionFailed) {
@@ -481,6 +513,7 @@ class Link(context: Context, private val scope: CoroutineScope) {
 
     private class Session(private val socket: SSLSocket) {
         private val reader: BufferedReader = socket.inputStream.bufferedReader()
+        val wired = socket.inetAddress.isLoopbackAddress
 
         @Volatile
         var asked: Map<String, Int> = emptyMap()

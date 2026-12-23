@@ -1,5 +1,6 @@
 package com.projectgraphite.slate.ui
 
+import androidx.compose.runtime.key
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
@@ -20,7 +21,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -235,9 +235,8 @@ private class PresetSheet : Sheet("Ready rules") {
     override fun ColumnScope.Content() {
         val slate = LocalSlate.current
         val sheets = LocalSheets.current
-        val presets by produceState(emptyList<PcRule>()) { value = slate.ask("rules.presets") }
-        presets.forEach { preset ->
-            Choice(preset.name, false, Modifier.fillMaxWidth()) {
+        asked("The PC has no ready rules") { slate.listed<PcRule>("rules.presets") }?.forEach { preset ->
+            Choice(preset.name, null, Modifier.fillMaxWidth()) {
                 sheets.back()
                 sheets.open(RuleSheet(preset))
             }
@@ -245,14 +244,14 @@ private class PresetSheet : Sheet("Ready rules") {
     }
 }
 
-class RuleSheet(start: PcRule) : Sheet(if (start.id.isEmpty()) "New rule" else start.name, wide = true) {
+class RuleSheet(private val start: PcRule) : Sheet(if (start.id.isEmpty()) "New rule" else start.name, wide = true) {
     private var rule by mutableStateOf(start)
+    override val unsaved get() = rule != start
 
     @Composable
     override fun ColumnScope.Content() {
         val slate = LocalSlate.current
         val sheets = LocalSheets.current
-        val kinds by produceState(emptyList<ConditionKind>()) { value = slate.ask("rules.kinds") }
         val state by slate.link.topics.routines.rules.value.collectAsStateWithLifecycle()
         val devices = state?.devices.orEmpty()
         val send = { act: String -> slate.act(act) { put("id", rule.id) } }
@@ -260,7 +259,9 @@ class RuleSheet(start: PcRule) : Sheet(if (start.id.isEmpty()) "New rule" else s
         val condition = rule.`when`
         if (condition != null) {
             Heading("When")
-            ConditionEditor(condition, kinds, 0) { rule = rule.copy(`when` = it) }
+            asked("The PC listed no conditions") { slate.listed<ConditionKind>("rules.kinds") }?.let { kinds ->
+                ConditionEditor(condition, kinds, 0) { rule = rule.copy(`when` = it) }
+            }
         }
         Heading(if (condition == null) "When switched on" else "Do")
         StepList(rule.then, devices) { rule = rule.copy(then = it) }
@@ -284,7 +285,11 @@ class RuleSheet(start: PcRule) : Sheet(if (start.id.isEmpty()) "New rule" else s
             }
         }
         if (rule.id.isNotEmpty()) {
-            TextButton("Test now", Modifier.fillMaxWidth(), "play") { send("rules.test") }
+            TextButton(if (rule == start) "Test now" else "Save and test", Modifier.fillMaxWidth(), "play") {
+                slate.scope.launch {
+                    if (rule == start || slate.perform("rules.save") { put("rule", wire.encodeToJsonElement(PcRule.serializer(), rule)) }) send("rules.test")
+                }
+            }
             TextButton("Move up, so it wins over others", Modifier.fillMaxWidth(), "arrowUp") {
                 slate.act("rules.move") {
                     put("id", rule.id)
@@ -313,9 +318,11 @@ private fun ConditionEditor(condition: PcCondition, kinds: List<ConditionKind>, 
         Options(listOf("all", "any"), condition.kind, { if (it == "all") "All of these" else "Any of these" }) { onChange(condition.copy(kind = it)) }
         Column(Modifier.padding(start = 16.dp), Arrangement.spacedBy(8.dp)) {
             condition.of.forEachIndexed { index, child ->
-                ConditionEditor(child, kinds, depth + 1) { changed ->
-                    val of = if (changed == null) condition.of.filterIndexed { at, _ -> at != index } else condition.of.mapIndexed { at, old -> if (at == index) changed else old }
-                    onChange(if (of.size == 1) of.first() else condition.copy(of = of))
+                key(condition.of.size, index) {
+                    ConditionEditor(child, kinds, depth + 1) { changed ->
+                        val of = if (changed == null) condition.of.filterIndexed { at, _ -> at != index } else condition.of.mapIndexed { at, old -> if (at == index) changed else old }
+                        onChange(if (of.size == 1) of.first() else condition.copy(of = of))
+                    }
                 }
             }
             TextButton("Add a condition", Modifier.fillMaxWidth(), "plus") { onChange(condition.copy(of = condition.of + PcCondition("app"))) }
@@ -353,7 +360,7 @@ private fun ConditionEditor(condition: PcCondition, kinds: List<ConditionKind>, 
     }
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
         Choice("Turn it around (not)", condition.not, Modifier.weight(1f)) { onChange(condition.copy(not = !condition.not)) }
-        if (depth == 0) Choice("Add another", false, Modifier.weight(1f)) { onChange(PcCondition("all", of = listOf(condition, PcCondition("app")))) }
+        if (depth == 0) Choice("Add another", null, Modifier.weight(1f)) { onChange(PcCondition("all", of = listOf(condition, PcCondition("app")))) }
         else GlyphButton("trash", "Remove this condition") { onChange(null) }
     }
 }
@@ -374,7 +381,7 @@ private class KindSheet(private val kinds: List<ConditionKind>, private val onPi
     override fun ColumnScope.Content() {
         val sheets = LocalSheets.current
         kinds.forEach { kind ->
-            Choice(kind.title, false, Modifier.fillMaxWidth()) {
+            Choice(kind.title, null, Modifier.fillMaxWidth()) {
                 onPick(kind)
                 sheets.back()
             }

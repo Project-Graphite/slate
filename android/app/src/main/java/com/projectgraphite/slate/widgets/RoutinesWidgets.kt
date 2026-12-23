@@ -1,5 +1,6 @@
 package com.projectgraphite.slate.widgets
 
+import com.projectgraphite.slate.ui.expecting
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,7 +19,6 @@ import androidx.compose.foundation.shape.CircleShape
 import com.projectgraphite.slate.ui.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -138,9 +138,8 @@ fun routineReady(action: KeyAction.Do, label: String = "", group: String = "Rout
 }
 
 @Composable
-fun routineChoices(): List<Ready> {
-    val slate = LocalSlate.current
-    val found by produceState(emptyList<PcChoice>()) { value = slate.ask("routine.choices") }
+fun routineChoices(every: Long): List<Ready> {
+    val found = kept("routine", every) { ask<PcChoice>("routine.choices") }
     return found.mapNotNull { routineReady(KeyAction.Do(it.act, it.with), it.label, it.group, it.icon) } +
         (1..4).mapNotNull { routineReady(KeyAction.Do("desktop.go", buildJsonObject { put("number", it) }), "Desktop $it", "Desktops", "windows") }
 }
@@ -183,14 +182,15 @@ private fun RulesWidget() {
         Column(Modifier.fillMaxSize(), Arrangement.spacedBy(8.dp)) {
             LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
                 if (known.held.isEmpty()) item { Text(if (known.paused != null) "Paused" else "No rule holds now", color = palette.muted, style = Type.small) }
-                items(known.held) { rule ->
+                items(known.held, { it.id }) { rule ->
                     Column(Modifier.fillMaxWidth().heightIn(min = 40.dp)) {
                         Line(rule.name, style = Type.strong)
                         Line(rule.says, style = Type.small, color = palette.muted)
                     }
                 }
             }
-            TextButton(if (known.paused == null) "Pause for an hour" else "Resume", Modifier.fillMaxWidth(), if (known.paused == null) "pause" else "play") { slate.act("rules.pause") }
+            val (paused, expect) = expecting(known.paused != null)
+            TextButton(if (paused) "Resume" else "Pause for an hour", Modifier.fillMaxWidth(), if (paused) "play" else "pause") { expect(!paused) { slate.perform("rules.pause") } }
         }
     }
 }
@@ -215,12 +215,11 @@ private fun OutputWidget(tile: Tile) {
             } else {
                 Hint("Turn on Show output for it, then run it", Modifier.weight(1f))
             }
-            val run = {
-                slate.act("command") { put("name", command.name) }
-            }
+            val (running, expect) = expecting(command.running, command.name)
+            val run = { expect(true) { slate.perform("command") { put("name", command.name) } } }
             if (command.range != null) Unit
-            else if (command.confirm) HoldButton("Hold to run", Modifier.fillMaxWidth(), "play", run)
-            else TextButton(if (command.running) "Running" else "Run", Modifier.fillMaxWidth(), "play", enabled = !command.running) { run() }
+            else if (command.confirm) HoldButton(if (running) "Running" else "Hold to run", Modifier.fillMaxWidth(), "play", run)
+            else TextButton(if (running) "Running" else "Run", Modifier.fillMaxWidth(), "play", enabled = !running, onClick = run)
         }
     }
 }
@@ -239,7 +238,7 @@ private fun ScreenTimeWidget(tile: Tile) {
         Column(Modifier.fillMaxSize(), Arrangement.spacedBy(8.dp)) {
             Line(lasted(apps.sumOf { it.seconds }), style = Type.title)
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(apps) { app ->
+                items(apps, { it.app }) { app ->
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
                             Line(app.app, Modifier.weight(1f), Type.small)

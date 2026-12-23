@@ -90,7 +90,7 @@ private fun ContainerRow(container: Container, use: ContainerUse?) {
         StateDot(container)
         Column(Modifier.weight(1f)) {
             Line(container.service ?: container.name)
-            val ports = container.ports.joinToString(", ") { "${it.host} to ${it.container}" }
+            val ports = container.ports.joinToString(", ") { tr("${it.host} to ${it.container}") }
             Line(if (ports.isEmpty()) container.status else "${container.status}, $ports", style = Type.small, color = if (container.troubled) palette.danger else palette.muted)
         }
         if (use != null) Line(usageText(use), style = Type.label)
@@ -156,7 +156,7 @@ class LogsSheet(private val id: String, name: String) : Sheet("$name log", wide 
         }
         TextButton("Read again", Modifier.fillMaxWidth(), "refresh") { asked++ }
         failed?.let { Text(it, color = palette.danger) }
-        val shown = lines ?: return if (failed == null) Text("Reading", color = palette.muted) else Unit
+        val shown = lines ?: return if (failed == null) Text("Waiting for the PC", color = palette.muted) else Unit
         if (shown.isEmpty()) Text("The log is empty", color = palette.muted)
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), list) {
             items(shown) { Text(it, style = Type.small.copy(fontFamily = FontFamily.Monospace)) }

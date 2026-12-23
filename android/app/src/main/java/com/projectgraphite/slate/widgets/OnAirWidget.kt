@@ -1,5 +1,6 @@
 package com.projectgraphite.slate.widgets
 
+import com.projectgraphite.slate.ui.Hint
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,27 +50,27 @@ fun lights(privacy: Privacy?, quiet: List<String>, capture: Capture?, obs: Obs?,
 }
 
 @Composable
-private fun known(name: String, quiet: List<String>): List<Light> {
+private fun known(name: String, quiet: List<String>): List<Light>? {
     val topics = LocalSlate.current.link.topics
     val privacy by topics.privacy.value.collectAsStateWithLifecycle()
     val capture by topics.capture.value.collectAsStateWithLifecycle()
     val obs by topics.studio.obs.value.collectAsStateWithLifecycle()
     val pushed by topics.studio.pushed.value.collectAsStateWithLifecycle()
-    return lights(privacy, quiet, capture, obs, pushed, name)
+    return if (privacy == null && capture == null && obs == null && pushed == null) null else lights(privacy, quiet, capture, obs, pushed, name)
 }
 
 val onAirKey = Ready("Studio", "On air", "camera", does("device.dark", "from" to JsonPrimitive("onair")), careful = true, topics = { listOf(studio.obs, studio.pushed, privacy, capture) }) {
     val board by store.board.collectAsStateWithLifecycle()
-    val on = known("", board.preferences.quietApps).filter(Light::on)
+    val on = (known("", board.preferences.quietApps) ?: return@Ready null).filter(Light::on)
     Face(on = on.isNotEmpty(), note = on.joinToString(", ") { it.name }.ifEmpty { "Off" })
 }
 
 @Composable
 fun OnAirWidget(tile: Tile, quiet: List<String>) {
     val palette = LocalPalette.current
-    val all = known(tile[AIR_PUSHED], quiet)
-    val on = all.filter(Light::on)
     Card(padding = 8.dp) {
+        val all = known(tile[AIR_PUSHED], quiet) ?: return@Card Hint("Waiting for the PC")
+        val on = all.filter(Light::on)
         if (tile[AIR_LOOK] == "lights") {
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val named = maxHeight > 72.dp

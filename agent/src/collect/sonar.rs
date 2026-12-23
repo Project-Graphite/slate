@@ -5,7 +5,7 @@ use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use ureq::Agent;
 use ureq::tls::TlsConfig;
 
@@ -19,8 +19,12 @@ const CHANNELS: [(&str, &str, &str); 6] = [
     ("mic", "chatCapture", "Mic"),
 ];
 const OUTPUTS: [&str; 4] = ["game", "chat", "media", "aux"];
+const EVERY_LIST: [&str; 2] = ["game", "chatCapture"];
 const MIXES: [&str; 2] = ["streaming", "monitoring"];
-const PRESET_AGE: u32 = 30;
+const PRESET_AGE: Duration = Duration::from_secs(300);
+const LISTS_AGE: Duration = Duration::from_secs(30);
+const SELECTED_AGE: Duration = Duration::from_secs(5);
+const MODE_AGE: Duration = Duration::from_secs(5);
 const MOST_FOUND: usize = 80;
 const MOST_FAVORITES: usize = 9;
 
@@ -29,29 +33,42 @@ struct Solo {
     before: Vec<(&'static str, bool)>,
 }
 
+type Kept = Mutex<Option<(Instant, Value)>>;
+
 pub struct Sonar {
     agent: Mutex<Agent>,
+    writer: Mutex<Agent>,
     address: Mutex<Option<String>>,
     routes: Mutex<HashMap<u64, String>>,
     reads: AtomicU32,
-    presets: Mutex<(u32, Vec<Value>)>,
+    presets: Mutex<(Option<Instant>, Vec<Value>)>,
+    last_mode: Kept,
+    lists: Kept,
+    chosen: Kept,
     solo: Mutex<Option<Solo>>,
 }
 
 impl Sonar {
     pub fn new() -> Self {
-        Self {
-            agent: Mutex::new(
+        let agent = || {
+            Mutex::new(
                 Agent::config_builder()
                     .timeout_global(Some(Duration::from_secs(2)))
                     .tls_config(TlsConfig::builder().disable_verification(true).build())
                     .build()
                     .into(),
-            ),
+            )
+        };
+        Self {
+            agent: agent(),
+            writer: agent(),
             address: Mutex::new(None),
             routes: Mutex::default(),
             reads: AtomicU32::new(0),
             presets: Mutex::default(),
+            last_mode: Mutex::default(),
+            lists: Mutex::default(),
+            chosen: Mutex::default(),
             solo: Mutex::default(),
         }
     }
@@ -110,19 +127,20 @@ impl Sonar {
 
     fn put(&self, path: &str) -> Result<(), String> {
         let url = format!("{}/{path}", self.address()?);
-        let sent = self.agent.lock().unwrap().put(&url).send_empty();
+        let sent = self.writer.lock().unwrap().put(&url).send_empty();
         self.sent(sent)
     }
 
     fn post(&self, path: &str) -> Result<(), String> {
         let url = format!("{}/{path}", self.address()?);
-        let sent = self.agent.lock().unwrap().post(&url).send_empty();
+        let sent = self.writer.lock().unwrap().post(&url).send_empty();
         self.sent(sent)
     }
 
     fn save(&self, config: &Value) -> Result<(), String> {
         let url = format!("{}/configs", self.address()?);
-        let sent = self.agent.lock().unwrap().put(&url).send_json(config);
+        let sent = self.writer.lock().unwrap().put(&url).send_json(config);
+        *self.chosen.lock().unwrap() = None;
         self.sent(sent)
     }
 
@@ -140,11 +158,20 @@ impl Sonar {
         self.read().unwrap_or_else(|_| json!({"running": false}))
     }
 
+    fn recent(&self, kept: &Kept, age: Duration, path: &str) -> Result<Value, String> {
+        let mut kept = kept.lock().unwrap();
+        if let Some((at, value)) = &*kept
+            && at.elapsed() < age
+        {
+            return Ok(value.clone());
+        }
+        Ok(kept.insert((Instant::now(), self.ask(path)?)).1.clone())
+    }
+
     fn mode(&self) -> Result<String, String> {
-        self.ask("mode")?
-            .as_str()
-            .map(str::to_owned)
-            .ok_or_else(|| "Sonar did not say its mode".to_owned())
+        let mode = self.ask("mode")?;
+        *self.last_mode.lock().unwrap() = Some((Instant::now(), mode.clone()));
+        named_mode(&mode)
     }
 
     fn levels(&self, mode: &str) -> Result<Value, String> {
@@ -155,10 +182,10 @@ impl Sonar {
         })
     }
 
-    fn devices(&self, flow: &str) -> Result<Vec<Value>, String> {
+    fn devices(&self, flow: &str, lists: &[&str]) -> Result<Vec<Value>, String> {
         Ok(physical(
             &self.ask("audioDevices")?,
-            &excluded(&self.ask("fallbackSettings/lists")?),
+            &excluded(&self.ask("fallbackSettings/lists")?, lists),
             flow,
         ))
     }
@@ -175,7 +202,7 @@ impl Sonar {
                 .iter()
                 .any(|preset| preset["id"] == chosen["id"] && preset["name"] == chosen["name"])
         });
-        if cache.0 == 0 || !known {
+        if cache.0.is_none_or(|at| at.elapsed() >= PRESET_AGE) || !known {
             cache.1 = list(&self.ask("configs")?)
                 .map(|preset| {
                     json!({
@@ -188,21 +215,20 @@ impl Sonar {
                 })
                 .collect();
             cache.1.sort_by_key(|preset| preset["position"].as_i64());
-            cache.0 = PRESET_AGE;
+            cache.0 = Some(Instant::now());
         }
-        cache.0 -= 1;
         Ok(cache.1.clone())
     }
 
     fn read(&self) -> Result<Value, String> {
         let mode = self.mode()?;
         let levels = self.levels(&mode)?;
-        let selected = self.ask("configs/selected")?;
+        let selected = self.recent(&self.chosen, SELECTED_AGE, "configs/selected")?;
         let presets = self.presets(&selected)?;
         let routes = self.ask("classicRedirections")?;
         let devices = self.ask("audioDevices")?;
-        let known = self.ask("fallbackSettings/lists")?;
-        let excluded = excluded(&known);
+        let known = self.recent(&self.lists, LISTS_AGE, "fallbackSettings/lists")?;
+        let excluded = excluded(&known, &EVERY_LIST);
         let routing = self.routing()?;
         let mix = self.ask("v1/chatMix")?;
         let linked = self.ask("linkAll/isRenderLinkAllEnabled")?;
@@ -286,7 +312,7 @@ impl Sonar {
             "output" => ("render", OUTPUTS[0]),
             one => ("render", one),
         };
-        let devices = self.devices(flow)?;
+        let devices = self.devices(flow, &[found(leader)?.1])?;
         let routes = by_channel(&self.ask("classicRedirections")?);
         let after = devices
             .iter()
@@ -298,12 +324,26 @@ impl Sonar {
             .skip(after)
             .take(devices.len())
             .find(|device| device["excluded"] == false && Some(&device["id"]) != routes.get(leader))
-            .ok_or("Every other device is excluded in Sonar")?;
+            .ok_or_else(|| {
+                let others = devices
+                    .iter()
+                    .filter(|device| Some(&device["id"]) != routes.get(leader))
+                    .filter_map(|device| device["name"].as_str())
+                    .collect::<Vec<_>>();
+                if others.is_empty() {
+                    "Every other device is excluded in Sonar".to_owned()
+                } else {
+                    format!(
+                        "Sonar excludes {}. Allow one in SteelSeries GG",
+                        others.join(", ")
+                    )
+                }
+            })?;
         self.route(channel, next["id"].as_str().unwrap_or_default())
     }
 
     fn device(&self, flow: &str, id: &str) -> Result<String, String> {
-        self.devices(flow)?
+        self.devices(flow, &EVERY_LIST)?
             .iter()
             .find(|known| known["id"] == id)
             .and_then(|known| known["name"].as_str())
@@ -428,19 +468,17 @@ impl Sonar {
     }
 
     fn chat_mix(&self, message: &Value) -> Result<Value, String> {
+        let balance_to =
+            |balance: f64| self.put(&format!("v1/chatMix?balance={:.2}", balance.clamp(-1., 1.)));
+        let Some(by) = message["by"].as_f64() else {
+            balance_to(message["value"].as_f64().ok_or("chat mix needs a value")? / 100.)?;
+            return Ok(Value::Null);
+        };
         let now = self.ask("v1/chatMix")?;
         if now["state"] != "enabled" {
             return Err("Chat mix is off in SteelSeries GG".to_owned());
         }
-        let wanted = match message["by"].as_f64() {
-            Some(by) => now["balance"].as_f64().unwrap_or_default() + by / 100.,
-            None => message["value"].as_f64().ok_or("chat mix needs a value")? / 100.,
-        }
-        .clamp(-1., 1.);
-        self.put(&format!("v1/chatMix?balance={wanted:.2}"))?;
-        if message["by"].is_null() {
-            return Ok(Value::Null);
-        }
+        balance_to(now["balance"].as_f64().unwrap_or_default() + by / 100.)?;
         let balance = self.ask("v1/chatMix")?["balance"]
             .as_f64()
             .unwrap_or_default();
@@ -488,7 +526,7 @@ impl Sonar {
     }
 
     fn favorites(&self) -> Result<Value, String> {
-        self.presets.lock().unwrap().0 = 0;
+        self.presets.lock().unwrap().0 = None;
         let presets = self.presets(&Value::Null)?;
         Ok(CHANNELS
             .iter()
@@ -503,7 +541,6 @@ impl Sonar {
 
     fn search(&self, channel: &str, query: &str) -> Result<Value, String> {
         let (_, api, _) = found(channel)?;
-        self.presets.lock().unwrap().0 = 0;
         let query = query.to_lowercase();
         let mut matching = self
             .presets(&Value::Null)?
@@ -530,7 +567,7 @@ impl Sonar {
 
     fn favorite(&self, id: &str) -> Result<Value, String> {
         let find = || {
-            self.presets.lock().unwrap().0 = 0;
+            self.presets.lock().unwrap().0 = None;
             let presets = self.presets(&Value::Null)?;
             let preset = presets
                 .iter()
@@ -718,7 +755,11 @@ impl Sonar {
         match message["act"].as_str().unwrap_or_default() {
             "sonar.volume" => {
                 let wanted = message["value"].as_f64().ok_or("volume needs a value")?;
-                let mode = self.mode()?;
+                let last = self.last_mode.lock().unwrap().clone();
+                let mode = match last.filter(|(at, _)| at.elapsed() < MODE_AGE) {
+                    Some((_, mode)) => named_mode(&mode)?,
+                    None => self.mode()?,
+                };
                 self.set_volume(found(side)?.1, &mode, mix()?, wanted)
                     .map(|()| Value::Null)
             }
@@ -753,6 +794,7 @@ impl Sonar {
             "sonar.preset" => {
                 let id = preset()?;
                 self.put(&format!("configs/{id}/select"))?;
+                *self.chosen.lock().unwrap() = None;
                 list(&self.ask("configs/selected")?)
                     .find(|preset| preset["id"] == id)
                     .map(|preset| preset["name"].clone())
@@ -785,6 +827,12 @@ fn found(channel: &str) -> Result<&'static (&'static str, &'static str, &'static
         .iter()
         .find(|(id, _, _)| *id == channel)
         .ok_or_else(|| "unknown Sonar channel".to_owned())
+}
+
+fn named_mode(mode: &Value) -> Result<String, String> {
+    mode.as_str()
+        .map(str::to_owned)
+        .ok_or_else(|| "Sonar did not say its mode".to_owned())
 }
 
 fn named_mix(mix: &str) -> Result<&'static str, String> {
@@ -973,8 +1021,8 @@ fn percent(level: &Value) -> f64 {
     (level["volume"].as_f64().unwrap_or_default() * 100.).round()
 }
 
-fn excluded(lists: &Value) -> BTreeSet<&str> {
-    ["game", "chatCapture"]
+fn excluded<'a>(lists: &'a Value, roles: &[&str]) -> BTreeSet<&'a str> {
+    roles
         .iter()
         .flat_map(|role| list(&lists[role]))
         .filter(|device| device["isExcluded"] == true)
@@ -1017,7 +1065,9 @@ mod tests {
     use super::*;
     use std::io::{Read, Write};
     use std::net::TcpListener;
+    use std::sync::Arc;
     use std::sync::atomic::AtomicUsize;
+    use std::sync::mpsc::channel;
     use std::thread;
 
     #[test]
@@ -1148,6 +1198,77 @@ mod tests {
         assert_eq!(
             sonar.swap("mic").unwrap_err(),
             "Every other device is excluded in Sonar"
+        );
+    }
+
+    #[test]
+    fn a_fader_costs_one_request_once_the_mode_is_known() {
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let heard = asked.clone();
+        let sonar = fake(move |line, _| {
+            heard.lock().unwrap().push(line.to_owned());
+            r#""classic""#.to_owned()
+        });
+        let turn = |value: u32| {
+            sonar
+                .act(&json!({"act": "sonar.volume", "channel": "game", "value": value}))
+                .unwrap()
+        };
+        turn(10);
+        asked.lock().unwrap().clear();
+        turn(20);
+        assert_eq!(
+            *asked.lock().unwrap(),
+            ["PUT /volumeSettings/classic/game/Volume/0.20"]
+        );
+    }
+
+    #[test]
+    fn a_change_does_not_wait_for_a_read() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let sonar = Sonar::new();
+        *sonar.address.lock().unwrap() = Some(format!("http://{}", listener.local_addr().unwrap()));
+        let (reading, began) = channel();
+        thread::spawn(move || {
+            let mut unanswered = Vec::new();
+            for mut socket in listener.incoming().flatten() {
+                let mut request = [0; 1024];
+                let _ = socket.read(&mut request);
+                if request.starts_with(b"GET") {
+                    unanswered.push(socket);
+                    let _ = reading.send(());
+                } else {
+                    let _ = socket.write_all(
+                        b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}",
+                    );
+                }
+            }
+        });
+        thread::scope(|scope| {
+            scope.spawn(|| sonar.ask("anything"));
+            began.recv().unwrap();
+            let asked = Instant::now();
+            sonar.put("anything").unwrap();
+            assert!(asked.elapsed() < Duration::from_secs(1));
+        });
+    }
+
+    #[test]
+    fn a_swap_with_nowhere_to_go_names_what_sonar_excludes() {
+        let sonar = fake(|line, _| {
+            let mic = |id: &str| json!({"id": id, "friendlyName": id, "role": "none", "dataFlow": "capture"});
+            match line {
+                "GET /audioDevices" => json!([mic("Desk"), mic("Camera")]),
+                "GET /fallbackSettings/lists" => {
+                    json!({"chatCapture": [{"id": "Camera", "isExcluded": true}]})
+                }
+                _ => json!([{"id": "mic", "deviceId": "Desk"}]),
+            }
+            .to_string()
+        });
+        assert_eq!(
+            sonar.swap("mic").unwrap_err(),
+            "Sonar excludes Camera. Allow one in SteelSeries GG"
         );
     }
 

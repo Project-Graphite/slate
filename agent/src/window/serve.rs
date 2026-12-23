@@ -2,9 +2,11 @@ use super::{LINGER, SHARE, State, UNSHARE, http, pc};
 use crate::server::{Server, hex, random};
 use crate::tray;
 use serde_json::{Value, json};
+use std::collections::HashMap;
 use std::io::{self, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::sync::Arc;
+use std::sync::mpsc::{Receiver, channel};
 use std::thread;
 use std::time::{Duration, Instant};
 use windows::Win32::UI::Shell::ShellExecuteW;
@@ -27,7 +29,12 @@ const WORDS: [(&str, &str); 24] = words!(
     "ar", "cs", "de", "el", "es", "fa", "fr", "hi", "id", "it", "ja", "ko", "nl", "pl", "pt",
     "pt-BR", "ro", "ru", "th", "tr", "uk", "vi", "zh", "zh-Hant"
 );
-const PAGES: [(&str, &str, &str); 9] = [
+const PAGES: [(&str, &str, &str); 10] = [
+    (
+        "/lang.js",
+        "text/javascript; charset=utf-8",
+        include_str!("lang.js"),
+    ),
     (
         "/pad.js",
         "text/javascript; charset=utf-8",
@@ -148,6 +155,13 @@ pub(super) fn start(server: &Arc<Server>) -> io::Result<(String, bool)> {
     });
     drop(state);
     server.hub.broadcast(SHARE.into());
+    let (out, lines) = channel();
+    let client = server.hub.join(String::new(), String::new(), out);
+    server
+        .hub
+        .watch(client, &json!({"rules": 1000, "off": 1000}));
+    let heard = server.clone();
+    thread::spawn(move || follow_topics(&heard, lines));
     let serving = server.clone();
     thread::spawn(move || {
         for socket in listener.incoming() {
@@ -160,8 +174,25 @@ pub(super) fn start(server: &Arc<Server>) -> io::Result<(String, bool)> {
         }
     });
     let watching = server.clone();
-    thread::spawn(move || watch(&watching, number, port));
+    thread::spawn(move || {
+        watch(&watching, number, port);
+        watching.hub.leave(client);
+    });
     Ok((url(port), false))
+}
+
+fn follow_topics(server: &Server, lines: Receiver<Arc<str>>) {
+    for line in lines {
+        match serde_json::from_str::<Value>(&line)
+            .ok()
+            .and_then(|line| line["k"].as_str().map(str::to_owned))
+            .as_deref()
+        {
+            Some("rules") => server.window.change(|state| state.pc += 1),
+            Some("off") => server.window.tablets_changed(),
+            _ => {}
+        }
+    }
 }
 
 fn live(state: &State, number: u64) -> bool {
@@ -183,7 +214,8 @@ fn watch(server: &Server, number: u64, port: u16) {
         if gone {
             state.session = None;
             state.closed = Some(Instant::now());
-            state.picture = None;
+            state.unwatched = false;
+            state.pictures.clear();
             break;
         }
         if !live(&state, number) {
@@ -309,23 +341,26 @@ fn follow(server: &Server, number: u64, mut socket: TcpStream) -> io::Result<()>
 fn send_changes(server: &Server, number: u64, socket: &mut TcpStream) -> io::Result<()> {
     let window = &server.window;
     http::stream(socket)?;
-    let mut seen = [None; 3];
+    let mut seen = [None; 4];
+    let mut common = String::new();
+    let mut sent = Vec::new();
+    let mut pictured = HashMap::<String, Arc<str>>::new();
     loop {
-        let (now, picture) = {
+        let (now, pictures) = {
             let state = window.state.lock().unwrap();
             let (state, _) = window
                 .changed
                 .wait_timeout_while(state, Duration::from_secs(1), |state| {
                     live(state, number)
-                        && seen == [Some(state.pc), Some(state.desk), Some(state.pictured)]
+                        && seen == [state.pc, state.desk, state.turned, state.pictured].map(Some)
                 })
                 .unwrap();
             if !live(&state, number) {
                 return Ok(());
             }
             (
-                [state.pc, state.desk, state.pictured],
-                state.picture.clone(),
+                [state.pc, state.desk, state.turned, state.pictured],
+                state.pictures.clone(),
             )
         };
         let mut out = String::new();
@@ -336,12 +371,26 @@ fn send_changes(server: &Server, number: u64, socket: &mut TcpStream) -> io::Res
             event("pc", &pc::state(server).to_string());
         }
         if seen[1] != Some(now[1]) {
-            event("desk", &desks(server).to_string());
+            let next = server.boards.common(server).to_string();
+            if next != common {
+                event("catalogue", &next);
+                common = next;
+            }
+            if let Some(changed) = unsent(desks(server), &mut sent) {
+                event("desk", &changed);
+            }
         }
-        if seen[2] != Some(now[2])
-            && let Some(picture) = picture
-        {
-            event("picture", &picture);
+        if seen[2].is_some() && seen[2] != Some(now[2]) {
+            event("shown", &server.boards.shown().to_string());
+        }
+        for (device, picture) in pictures {
+            if pictured
+                .get(&device)
+                .is_none_or(|known| !Arc::ptr_eq(known, &picture))
+            {
+                event("picture", &picture);
+                pictured.insert(device, picture);
+            }
         }
         seen = now.map(Some);
         if out.is_empty() {
@@ -351,14 +400,35 @@ fn send_changes(server: &Server, number: u64, socket: &mut TcpStream) -> io::Res
     }
 }
 
-fn desks(server: &Server) -> Value {
+pub(super) fn unsent(
+    desks: Vec<(String, String)>,
+    sent: &mut Vec<(String, String)>,
+) -> Option<String> {
+    if desks == *sent {
+        return None;
+    }
+    let list: Vec<String> = desks
+        .iter()
+        .map(|desk| {
+            if sent.contains(desk) {
+                json!({"id": desk.0}).to_string()
+            } else {
+                desk.1.clone()
+            }
+        })
+        .collect();
+    *sent = desks;
+    Some(format!("[{}]", list.join(",")))
+}
+
+fn desks(server: &Server) -> Vec<(String, String)> {
     let connected = server.hub.devices();
     let devices = server.config.read(|settings| settings.devices.clone());
     let layouts = server.boards.layouts();
     devices
         .iter()
         .map(|device| {
-            json!({
+            let desk = json!({
                 "id": device.id,
                 "name": device.name,
                 "live": connected.contains(&device.id),
@@ -372,7 +442,8 @@ fn desks(server: &Server) -> Value {
                         json!([id, name])
                     })
                     .collect::<Vec<_>>(),
-            })
+            });
+            (device.id.clone(), desk.to_string())
         })
         .collect()
 }

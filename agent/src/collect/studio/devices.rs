@@ -20,6 +20,7 @@ use windows::core::{Interface, Result as Windows};
 
 const HEARD: f32 = 0.035;
 const QUIET: Duration = Duration::from_millis(1_500);
+const CLOSED_PACE: Duration = Duration::from_secs(2);
 const LEASE: Duration = Duration::from_secs(3);
 const LONGEST_HOLD: Duration = Duration::from_secs(60);
 
@@ -622,6 +623,8 @@ impl Devices {
     pub fn run_ducking(&self, config: &Config) -> ! {
         audio::prepare();
         let mut heard = None::<Instant>;
+        let mut closed_only = false;
+        let mut looked = Instant::now();
         loop {
             if self.store.read(|kept| kept.lowered.is_empty()) {
                 config.wait_allowed("outputs");
@@ -638,19 +641,27 @@ impl Devices {
                 heard = Some(Instant::now());
             }
             let talking = on && heard.is_some_and(|heard| heard.elapsed() < QUIET);
-            if let Err(why) = self.follow(talking) {
-                crate::log::write(&format!("ducking: {why}"));
+            if talking || !closed_only || looked.elapsed() >= CLOSED_PACE {
+                looked = Instant::now();
+                match self.follow(talking) {
+                    Ok(waiting) => closed_only = waiting,
+                    Err(why) => crate::log::write(&format!("ducking: {why}")),
+                }
             }
-            std::thread::sleep(Duration::from_millis(200));
+            std::thread::sleep(if on {
+                Duration::from_millis(200)
+            } else {
+                CLOSED_PACE
+            });
         }
     }
 
-    fn follow(&self, talking: bool) -> Result<(), String> {
+    fn follow(&self, talking: bool) -> Result<bool, String> {
         let (duck, before) = self
             .store
             .read(|kept| (kept.duck.clone(), kept.lowered.clone()));
         if !talking && before.is_empty() {
-            return Ok(());
+            return Ok(false);
         }
         let sessions = audio::all_sessions().map_err(failed)?;
         let now = sessions
@@ -672,7 +683,12 @@ impl Devices {
         let (after, changes) = if talking {
             lower(&before, &now, &duck, &talkers)
         } else {
-            (Vec::new(), raise(&before, &now))
+            let closed = before
+                .iter()
+                .filter(|one| now.iter().all(|(_, name, _)| *name != one.name))
+                .cloned()
+                .collect();
+            (closed, raise(&before, &now))
         };
         for (instance, volume) in changes {
             for session in sessions
@@ -687,10 +703,11 @@ impl Devices {
                 .map_err(failed)?;
             }
         }
+        let closed_only = !talking && !after.is_empty();
         if after != before {
             self.store.update(|kept| kept.lowered = after)?;
         }
-        Ok(())
+        Ok(closed_only)
     }
 }
 
@@ -739,6 +756,13 @@ fn lower(
     let mut after = before.to_vec();
     let mut changes = Changes::new();
     for (instance, name, volume) in now {
+        if let Some(back) = after
+            .iter_mut()
+            .find(|one| returned(one, name, *volume, now))
+        {
+            back.instance = instance.clone();
+            continue;
+        }
         let wanted = duck.apps.is_empty() || duck.apps.contains(name);
         if !wanted || talkers.contains(name) || after.iter().any(|one| one.instance == *instance) {
             continue;
@@ -747,6 +771,7 @@ fn lower(
         if lowered < *volume {
             after.push(Lowered {
                 instance: instance.clone(),
+                name: name.clone(),
                 before: *volume,
                 after: lowered,
             });
@@ -756,12 +781,21 @@ fn lower(
     (after, changes)
 }
 
+fn returned(one: &Lowered, name: &str, volume: u32, now: &[(String, String, u32)]) -> bool {
+    one.name == name
+        && one.after.abs_diff(volume) <= 1
+        && now.iter().all(|(live, ..)| *live != one.instance)
+}
+
 fn raise(lowered: &[Lowered], now: &[(String, String, u32)]) -> Changes {
     now.iter()
-        .filter_map(|(instance, _, volume)| {
+        .filter_map(|(instance, name, volume)| {
             lowered
                 .iter()
-                .find(|one| one.instance == *instance && one.after.abs_diff(*volume) <= 1)
+                .find(|one| {
+                    one.instance == *instance && one.after.abs_diff(*volume) <= 1
+                        || returned(one, name, *volume, now)
+                })
                 .map(|one| (instance.clone(), one.before))
         })
         .collect()
@@ -794,6 +828,22 @@ mod tests {
         let now = [session("Player", 15), session("Game", 70)];
         assert!(lower(&lowered, &now, &duck, &talkers).1.is_empty());
         assert_eq!(raise(&lowered, &now), [("id-Player".into(), 50)]);
+    }
+
+    #[test]
+    fn an_app_that_closed_while_lowered_gets_its_volume_when_it_is_back() {
+        let duck = Duck {
+            on: true,
+            percent: 30,
+            apps: Vec::new(),
+        };
+        let talkers = BTreeSet::new();
+        let (lowered, _) = lower(&[], &[session("Game", 100)], &duck, &talkers);
+        let back = [("new".to_owned(), "Game".to_owned(), 30)];
+        assert_eq!(raise(&lowered, &back), [("new".into(), 100)]);
+        let (still, changes) = lower(&lowered, &back, &duck, &talkers);
+        assert!(changes.is_empty());
+        assert_eq!(raise(&still, &back), [("new".into(), 100)]);
     }
 
     #[test]

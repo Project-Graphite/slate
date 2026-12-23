@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,16 +34,16 @@ class ModsSheet : Sheet("Mods") {
         val slate = LocalSlate.current
         val palette = LocalPalette.current
         val scope = rememberCoroutineScope()
-        var mods by remember { mutableStateOf(emptyList<ModListed>()) }
-        LaunchedEffect(Unit) { mods = slate.ask("mods.list") }
-        Line("Accounts are set up in Slate on the PC, under Mods", style = Type.small, color = palette.muted)
-        if (mods.isEmpty()) Text("Waiting for the PC.", color = palette.muted)
+        var turned by remember { mutableStateOf<List<ModListed>?>(null) }
+        Text("Accounts are set up in Slate on the PC, under Mods", color = palette.muted, style = Type.small)
+        val listed = asked("The PC listed no mods") { slate.listed<ModListed>("mods.list") }
+        val mods = turned ?: listed ?: return
         mods.groupBy { it.group }.forEach { (group, all) ->
             Heading(group)
             all.forEach { one ->
                 ModRow(one) { on ->
                     scope.launch {
-                        mods = slate.ask<ModListed>("mods.turn") {
+                        turned = slate.ask<ModListed>("mods.turn") {
                             put("id", one.id)
                             put("on", on)
                         }.ifEmpty { mods }

@@ -1,5 +1,6 @@
 use crate::config::Config;
 use crate::hub::Hub;
+use crate::wait::until;
 use serde_json::{Value, json};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufRead, BufReader, Write};
@@ -9,6 +10,8 @@ use std::thread;
 use std::time::Duration;
 use windows::Win32::Foundation::HANDLE;
 use windows::Win32::System::Pipes::PeekNamedPipe;
+
+const PATIENCE: Duration = Duration::from_secs(5);
 
 pub struct App {
     pub name: &'static str,
@@ -62,10 +65,17 @@ impl App {
     }
 
     pub fn ask(&self, request: &Value) -> Result<Value, String> {
+        self.ask_within(PATIENCE, request)
+    }
+
+    pub fn ask_within(&self, patience: Duration, request: &Value) -> Result<Value, String> {
         let reply = self
             .connect()
             .and_then(|mut pipe| {
                 send(&mut pipe, request)?;
+                if !until(patience, || arrived(&pipe).unwrap_or(true)) {
+                    return Err(io::ErrorKind::TimedOut.into());
+                }
                 receive(&mut pipe)
             })
             .map_err(|error| format!("{} did not answer: {error}", self.name))?;
@@ -216,5 +226,28 @@ pub mod fake {
             }
         });
         requests
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_silent_app_is_given_up_on() {
+        let app = App {
+            name: "Silent",
+            id: "silent",
+            home: "SLATE_FAKE_SILENT",
+            hello: "BCC1",
+        };
+        fake::serve(&app, |_| {
+            thread::sleep(Duration::from_secs(2));
+            json!({"ok": true})
+        });
+        let told = app
+            .ask_within(Duration::from_millis(200), &json!({"op": "snapshot"}))
+            .unwrap_err();
+        assert!(told.starts_with("Silent did not answer"));
     }
 }

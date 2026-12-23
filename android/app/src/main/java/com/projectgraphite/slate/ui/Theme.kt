@@ -140,7 +140,7 @@ object Type {
 
 @Composable
 fun Looked(preferences: Preferences, content: @Composable () -> Unit) {
-    val palette = paletteFor(preferences)
+    val palette = remember(preferences) { paletteFor(preferences) }
     val system = LocalSystemDensity.current ?: LocalDensity.current
     val faces = LocalSlate.current.pictures
     CompositionLocalProvider(
@@ -167,10 +167,9 @@ fun Looked(preferences: Preferences, content: @Composable () -> Unit) {
 
 @Composable
 fun SlateTheme(preferences: Preferences, content: @Composable () -> Unit) {
-    val palette = paletteFor(preferences)
-    val scheme = if (preferences.theme == Theme.LIGHT || preferences.theme == Theme.EINK) lightColorScheme() else darkColorScheme()
-    MaterialTheme(
-        colorScheme = scheme.copy(
+    val palette = remember(preferences) { paletteFor(preferences) }
+    val scheme = remember(palette, preferences.theme) {
+        (if (preferences.theme == Theme.LIGHT || preferences.theme == Theme.EINK) lightColorScheme() else darkColorScheme()).copy(
             primary = palette.ink,
             onPrimary = palette.onInk,
             primaryContainer = palette.raised,
@@ -192,8 +191,9 @@ fun SlateTheme(preferences: Preferences, content: @Composable () -> Unit) {
             outlineVariant = palette.outline,
             error = palette.danger,
             onError = palette.onInk,
-        ),
-    ) {
+        )
+    }
+    MaterialTheme(scheme) {
         CompositionLocalProvider(
             LocalUnits provides preferences.units,
             LocalIndication provides ripple(color = palette.ink),

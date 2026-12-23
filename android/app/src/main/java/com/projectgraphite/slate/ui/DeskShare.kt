@@ -60,7 +60,7 @@ fun DeskShare(desk: Desk, board: Board, page: String) {
     val density = LocalDensity.current
     val gap = LocalGap.current
     val margin = board.preferences.margin
-    val ready = offeredKeys()
+    val ready = offeredKeys(600_000)
 
     LaunchedEffect(page, desk.grid, margin, ready.map(Ready::label)) {
         delay(100)

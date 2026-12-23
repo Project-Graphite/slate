@@ -1,5 +1,6 @@
 package com.projectgraphite.slate.widgets
 
+import androidx.compose.runtime.remember
 import com.projectgraphite.slate.board.get
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -33,9 +34,11 @@ fun StartupWidget(tile: Tile) {
     val palette = LocalPalette.current
     Card(title = "Startup apps", detail = StartupSheet()) {
         val all = apps ?: return@Card Hint("Waiting for the PC")
+        val every = tile[startupShown] == "all"
+        val listed = remember(all, every) { all.filter { it.on || every }.sortedByDescending { it.on } }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
             Line("${all.count { it.on }} of ${all.size} start with Windows", style = Type.small, color = palette.muted)
-            all.filter { it.on || tile[startupShown] == "all" }.sortedByDescending { it.on }.forEach { app ->
+            listed.forEach { app ->
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
                     Line(app.name, Modifier.weight(1f), color = if (app.on) palette.ink else palette.muted)
                     Line(if (app.on) "On" else "Off", style = Type.label, color = if (app.on) palette.ink else palette.faint)

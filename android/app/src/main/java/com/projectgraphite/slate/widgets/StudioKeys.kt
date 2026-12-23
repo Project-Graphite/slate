@@ -2,9 +2,7 @@ package com.projectgraphite.slate.widgets
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.Slate
 import com.projectgraphite.slate.board.KeyAction
 import com.projectgraphite.slate.link.ConsoleChannel
@@ -122,10 +120,7 @@ fun studioReady(action: KeyAction.Do): Ready? {
 data class Offered(val act: String, val with: JsonObject = JsonObject(emptyMap()))
 
 @Composable
-fun studioChoices(): List<Ready> {
-    val slate = LocalSlate.current
-    val offered by produceState(emptyList<Offered>()) {
-        value = listOf("obs", "device", "sound", "radio", "console", "midi", "osc").flatMap { slate.offered<Offered>("$it.keys") }
-    }
+fun studioChoices(every: Long): List<Ready> {
+    val offered = kept("studio", every) { listOf("obs", "device", "sound", "radio", "console", "midi", "osc").flatMap { offered<Offered>("$it.keys") } }
     return offered.mapNotNull { studioReady(KeyAction.Do(it.act, it.with)) }
 }

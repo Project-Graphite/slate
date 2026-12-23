@@ -1,5 +1,6 @@
 package com.projectgraphite.slate.widgets
 
+import com.projectgraphite.slate.ui.expecting
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -55,14 +56,15 @@ fun ConsoleWidget(tile: Tile) {
                         Modifier.fillMaxWidth().clip(ControlShape).clickable(onClickLabel = "Open ${channel.name}") { sheets.open(ConsoleChannelSheet(channel.id, channel.name)) }.padding(vertical = 8.dp),
                         Type.label,
                     )
-                    Fader(channel.volume, channel.muted, channel.name, Modifier.weight(1f), { levels.value?.get(channel.id) ?: 0 }) { value ->
+                    val (muted, expect) = expecting(channel.muted)
+                    Fader(channel.volume, muted, channel.name, Modifier.weight(1f), { levels.value?.get(channel.id) ?: 0 }) { value ->
                         slate.link.send("console.volume") {
                             put("id", channel.id)
                             put("value", value)
                         }
                     }
-                    GlyphButton("volumeMute", if (channel.muted) "Unmute ${channel.name}" else "Mute ${channel.name}", active = channel.muted) {
-                        slate.act("console.toggle") { put("id", channel.id) }
+                    GlyphButton("volumeMute", if (muted) "Unmute ${channel.name}" else "Mute ${channel.name}", active = muted) {
+                        expect(!muted) { slate.perform("console.toggle") { put("id", channel.id) } }
                     }
                 }
             }

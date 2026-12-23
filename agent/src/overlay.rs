@@ -5,6 +5,7 @@ use std::mem::take;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
+use windows::UI::Notifications::{ToastNotificationManager, ToastNotificationMode};
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
 use windows::Win32::Graphics::Dwm::DwmFlush;
 use windows::Win32::Graphics::Gdi::{
@@ -23,12 +24,14 @@ use windows::Win32::UI::HiDpi::{
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture};
 use windows::Win32::UI::Shell::{
-    QUNS_BUSY, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN, SHQueryUserNotificationState,
+    QUERY_USER_NOTIFICATION_STATE, QUNS_BUSY, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN,
+    SHQueryUserNotificationState,
 };
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, PCWSTR, w};
 
 const MOST: usize = 4;
+const KEPT: usize = 20;
 const GAP: f32 = 8.0;
 const PADDING: f32 = 14.0;
 const ICON: f32 = 28.0;
@@ -87,7 +90,7 @@ pub fn tell(tone: Tone, text: &str) {
     let Some(home) = HOME.get() else { return };
     let mut waiting = WAITING.lock().unwrap();
     waiting.said.push((tone, text.to_owned()));
-    if waiting.said.len() > MOST {
+    if waiting.said.len() > KEPT {
         waiting.said.remove(0);
     }
     if !waiting.showing {
@@ -114,22 +117,35 @@ fn show(home: &Home) {
     let mut cards = Vec::<Card>::new();
     let mut before = Instant::now();
     loop {
-        while cards.is_empty() && nobody_looks() {
-            thread::sleep(Duration::from_secs(1));
+        if nobody_looks() {
+            WAITING.lock().unwrap().said.splice(
+                0..0,
+                cards
+                    .drain(..)
+                    .filter(|card| !card.leaving)
+                    .map(|card| card.said.clone()),
+            );
+            while nobody_looks() {
+                thread::sleep(Duration::from_secs(1));
+            }
         }
+        let look = home.config.read(|settings| settings.overlay.clone());
         let said = {
             let mut waiting = WAITING.lock().unwrap();
             if waiting.said.is_empty() && cards.is_empty() {
                 waiting.showing = false;
                 return;
             }
-            take(&mut waiting.said)
+            let quiet = !waiting.said.is_empty() && quiet(look.games);
+            let free = MOST - cards.iter().filter(|card| !card.leaving).count();
+            next(&mut waiting.said, free, quiet)
         };
-        let look = home.config.read(|settings| settings.overlay.clone());
         for (tone, text) in said {
-            if look.games || !full_screen() {
-                add(&mut cards, &look, tone, text);
-            }
+            add(&mut cards, &look, tone, text);
+        }
+        if cards.is_empty() {
+            thread::sleep(Duration::from_secs(1));
+            continue;
         }
         let mut message = MSG::default();
         while unsafe { PeekMessageW(&mut message, None, 0, 0, PM_REMOVE) }.as_bool() {
@@ -154,15 +170,49 @@ fn nobody_looks() -> bool {
     pc.locked || pc.dark
 }
 
-fn full_screen() -> bool {
-    unsafe { SHQueryUserNotificationState() }.is_ok_and(|state| {
-        [
-            QUNS_BUSY,
-            QUNS_RUNNING_D3D_FULL_SCREEN,
-            QUNS_PRESENTATION_MODE,
-        ]
-        .contains(&state)
-    })
+fn quiet(games: bool) -> bool {
+    let state = unsafe { SHQueryUserNotificationState() }.ok();
+    held(
+        state,
+        unsafe { FindWindowW(w!("screenClass"), None) }.is_ok(),
+        games,
+        do_not_disturb(),
+    )
+}
+
+fn held(
+    state: Option<QUERY_USER_NOTIFICATION_STATE>,
+    slide_show: bool,
+    games: bool,
+    undisturbed: bool,
+) -> bool {
+    match state {
+        _ if slide_show => true,
+        Some(QUNS_PRESENTATION_MODE) => true,
+        Some(QUNS_BUSY | QUNS_RUNNING_D3D_FULL_SCREEN) => !games,
+        _ => undisturbed,
+    }
+}
+
+fn do_not_disturb() -> bool {
+    ToastNotificationManager::GetDefault()
+        .and_then(|toasts| toasts.NotificationMode())
+        .is_ok_and(|mode| mode != ToastNotificationMode::Unrestricted)
+}
+
+fn next(said: &mut Vec<(Tone, String)>, free: usize, quiet: bool) -> Vec<(Tone, String)> {
+    if quiet {
+        said.retain(|(tone, _)| *tone != Tone::Done);
+    }
+    let mut taken = Vec::new();
+    said.retain(|one| {
+        let now = taken.len() < free && (!quiet || one.0 == Tone::Example);
+        if now {
+            taken.push(one.clone());
+        }
+        !now
+    });
+    taken
 }
 
 unsafe extern "system" fn procedure(
@@ -189,6 +239,7 @@ fn touched(cards: &mut [Card], home: &Home, message: &MSG) {
             unsafe { SetCapture(card.window) };
         }
         WM_MOUSEMOVE => {
+            card.until = card.until.max(Instant::now() + Duration::from_secs(2));
             if let Some(at) = card.grab.map(to)
                 && (card.dragged
                     || (at.x - card.at.x).abs().max((at.y - card.at.y).abs()) as f32
@@ -355,11 +406,6 @@ fn add(cards: &mut Vec<Card>, look: &Overlay, tone: Tone, text: String) {
     }
     for card in cards.iter_mut().filter(|card| card.spot != spot) {
         card.leaving = true;
-    }
-    if cards.iter().filter(|card| !card.leaving).count() == MOST
-        && let Some(oldest) = cards.iter_mut().find(|card| !card.leaving)
-    {
-        oldest.leaving = true;
     }
     let shown = Picture::of(tone, &said.1, scale).and_then(|picture| {
         let window = unsafe {
@@ -883,6 +929,36 @@ mod tests {
         mouse(&mut cards, WM_LBUTTONUP, dropped);
         assert!(cards[1].leaving);
         std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn cards_wait_for_a_presentation_and_do_not_disturb_but_not_for_a_game_that_may_show_them() {
+        let normal = QUERY_USER_NOTIFICATION_STATE::default();
+        assert!(held(Some(QUNS_PRESENTATION_MODE), false, true, false));
+        assert!(held(Some(QUNS_BUSY), true, true, false));
+        assert!(!held(Some(QUNS_BUSY), false, true, true));
+        assert!(!held(Some(QUNS_RUNNING_D3D_FULL_SCREEN), false, true, true));
+        assert!(held(Some(QUNS_BUSY), false, false, false));
+        assert!(held(Some(normal), false, true, true));
+        assert!(!held(Some(normal), false, false, false));
+    }
+
+    #[test]
+    fn what_is_held_is_shown_later_and_answers_to_a_tap_are_dropped() {
+        let card = |tone, text: &str| (tone, text.to_owned());
+        let mut said = vec![
+            card(Tone::Done, "Saved"),
+            card(Tone::News, "Alarm"),
+            card(Tone::Example, "Here"),
+            card(Tone::Problem, "Failed"),
+        ];
+        assert_eq!(next(&mut said, 4, true), [card(Tone::Example, "Here")]);
+        assert_eq!(
+            said,
+            [card(Tone::News, "Alarm"), card(Tone::Problem, "Failed")]
+        );
+        assert_eq!(next(&mut said, 1, false), [card(Tone::News, "Alarm")]);
+        assert_eq!(said, [card(Tone::Problem, "Failed")]);
     }
 
     #[test]

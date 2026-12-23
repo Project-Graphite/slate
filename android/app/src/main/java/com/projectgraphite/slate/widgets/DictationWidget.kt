@@ -1,5 +1,6 @@
 package com.projectgraphite.slate.widgets
 
+import com.projectgraphite.slate.ui.expecting
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -27,11 +28,11 @@ fun DictationWidget() = Card(padding = 12.dp) {
     val slate = LocalSlate.current
     val palette = LocalPalette.current
     val dictation by slate.link.topics.bridge.dictation.value.collectAsStateWithLifecycle()
-    val running = dictation?.running == true
+    val (running, expect) = expecting(dictation?.running == true)
     val words = if (running) "Speak into the PC's microphone" else "Voice typing on the PC, into the window in front"
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val toggle = @Composable { size: Int ->
-            GlyphButton(if (running) "micOff" else "mic", if (running) "Stop voice typing" else "Start voice typing", size = size.dp, glyph = (size / 2).dp, active = running) { slate.act("dictation.toggle") }
+            GlyphButton(if (running) "micOff" else "mic", if (running) "Stop voice typing" else "Start voice typing", size = size.dp, glyph = (size / 2).dp, active = running) { expect(!running) { slate.perform("dictation.toggle") } }
         }
         if (maxHeight < 150.dp) Row(Modifier.fillMaxSize(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             toggle(56)
@@ -40,7 +41,7 @@ fun DictationWidget() = Card(padding = 12.dp) {
         else Column(Modifier.fillMaxSize(), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
             Text(words, Modifier.weight(1f).fillMaxWidth(), color = palette.muted, style = Type.body, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                GlyphButton("back", "Undo") { slate.act("input.press") { put("keys", "ctrl+z") } }
+                GlyphButton("undo", "Undo") { slate.act("input.press") { put("keys", "ctrl+z") } }
                 toggle(72)
                 GlyphButton("check", "Press Enter") { slate.act("input.press") { put("keys", "enter") } }
             }

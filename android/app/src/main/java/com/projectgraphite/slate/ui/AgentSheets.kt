@@ -55,18 +55,42 @@ import java.util.Locale
 private fun AgentRequest.action(name: String) = "${if (own) "approvals" else "agents"}.$name"
 
 @Composable
-fun rememberRequests(): List<AgentRequest> {
-    val topics = LocalSlate.current.link.topics
+fun rememberRequests(slate: Slate = LocalSlate.current): List<AgentRequest> {
+    val topics = slate.link.topics
     val agents by topics.agents.value.collectAsStateWithLifecycle()
     val approvals by topics.approvals.value.collectAsStateWithLifecycle()
     return agents?.requests.orEmpty() + approvals?.requests.orEmpty().map { it.copy(own = true) }
 }
 
-fun Slate.decide(request: AgentRequest, decision: String, extra: JsonObjectBuilder.() -> Unit = {}) = act(request.action("decide")) {
-    put("id", request.id)
-    put("session", request.session)
-    put("decision", decision)
-    extra()
+@Composable
+fun sessionName(request: AgentRequest): String? {
+    val topics = LocalSlate.current.link.topics
+    val agents by topics.agents.value.collectAsStateWithLifecycle()
+    val own by topics.assistants.sessions.value.collectAsStateWithLifecycle()
+    return agents?.sessions?.firstOrNull { it.id == request.session }?.title
+        ?: own?.sessions?.firstOrNull { it.id == request.session }?.title
+        ?: request.folder?.let(::folderName)
+}
+
+@Composable
+fun Expiry(request: AgentRequest) {
+    val left = request.expires - rememberTick(1_000)
+    if (left > 0) Line("Expires in ${if (left < 60_000) "${left / 1_000} s" else span(left)}", style = Type.small, color = LocalPalette.current.muted)
+}
+
+private val deciding = mutableSetOf<Long>()
+
+fun Slate.decide(request: AgentRequest, decision: String, extra: JsonObjectBuilder.() -> Unit = {}) {
+    if (!deciding.add(request.id)) return
+    scope.launch {
+        perform(request.action("decide")) {
+            put("id", request.id)
+            put("session", request.session)
+            put("decision", decision)
+            extra()
+        }
+        deciding.remove(request.id)
+    }
 }
 
 private fun Slate.onSession(action: String, id: String, extra: JsonObjectBuilder.() -> Unit = {}) = act(action) {
@@ -121,8 +145,9 @@ class RequestSheet(private val id: Long) : Sheet("Approval", wide = true) {
             }
         }
         val words: JsonObjectBuilder.() -> Unit = { message.trim().takeIf { it.isNotEmpty() }?.let { put("message", it) } }
-        Line(session?.title ?: "Session", style = Type.small, color = palette.muted)
+        Line(sessionName(request) ?: "Session", style = Type.small, color = palette.muted)
         Text(wants(request), style = Type.headline)
+        Expiry(request)
         if (body == null) Text(request.preview ?: "Reading the request", color = palette.muted)
         body?.exceptionOrNull()?.let { Text(it.message.orEmpty(), color = palette.danger) }
         body?.getOrNull()?.blocks?.forEach { Block(it) }
@@ -133,7 +158,7 @@ class RequestSheet(private val id: Long) : Sheet("Approval", wide = true) {
         } else if (request.kind == "question") {
             Questions(request) { chosen -> answer("answer") { putJsonObject("answers") { chosen.forEach { (question, picked) -> put(question, picked) } } } }
             Heading("Or turn it down")
-            TextBox(message, "Say what to do instead", lines = 3) { message = it }
+            if (!request.own || request.provider == "codex" || request.tool == "AskUserQuestion") TextBox(message, "Say what to do instead", lines = 3) { message = it }
             TextButton("Dismiss the question", Modifier.fillMaxWidth()) { answer("deny", words) }
         } else {
             val plan = request.kind == "plan"
@@ -185,7 +210,7 @@ private fun Questions(request: AgentRequest, onSend: (Map<String, String>) -> Un
                 if (!question.multi) typed.remove(question.text)
             }
         }
-        TextBox(typed[question.text].orEmpty(), "Or type your own answer", lines = 3) {
+        if (request.provider != "vibe") TextBox(typed[question.text].orEmpty(), "Or type your own answer", lines = 3) {
             typed[question.text] = it
             if (!question.multi && it.isNotBlank()) chosen.remove(question.text)
         }
@@ -380,7 +405,7 @@ class AgentsSheet : Sheet("Agents", wide = true) {
         val groupsShown = agentRows(known, lattice, "all", 87_600, now, own).values.flatten().mapNotNull { it.agent }.distinct()
         Options(listOf("all") + groupsShown, filter, { if (it == "all") "All" else agentName(it) }) { filter = it }
         rememberRequests().forEach { request ->
-            TextButton("${known.sessions.firstOrNull { it.id == request.session }?.title ?: request.folder?.let(::folderName) ?: "Session"}: ${wants(request)}", Modifier.fillMaxWidth(), "bell", strong = true) { sheets.open(RequestSheet(request.id)) }
+            TextButton("${sessionName(request) ?: "Session"}: ${wants(request)}", Modifier.fillMaxWidth(), "bell", strong = true) { sheets.open(RequestSheet(request.id)) }
         }
         val groups = agentRows(known, lattice, filter, 87_600, now, own)
         if (groups.isEmpty()) Text("No session to show.", color = palette.muted)
@@ -441,14 +466,14 @@ class NewSessionSheet : Sheet("New session") {
             slate.act("lattice.start") { put("agent", agent); put("folder", folder) }
             sheets.close()
         }
-        Line("Type the first prompt in Lattice once it opens", style = Type.small, color = palette.muted)
-        val keys = board.pages.firstNotNullOfOrNull { page -> page.tiles.firstOrNull { it.kind == Kind.KEYS } }
+        Text("Type the first prompt in Lattice once it opens", color = palette.muted, style = Type.small)
+        val home = board.pages.firstOrNull { page -> page.tiles.any { it.kind == Kind.KEYS } }
         val chosenAgent = agent
         val chosenFolder = folder
-        if (keys != null && chosenAgent != null && chosenFolder != null) TextButton("Add a key that starts this", Modifier.fillMaxWidth(), "plus") {
+        if (home != null && chosenAgent != null && chosenFolder != null) TextButton("Add a key that starts this", Modifier.fillMaxWidth(), "plus") {
             val start = does("lattice.start", "agent" to JsonPrimitive(chosenAgent), "folder" to JsonPrimitive(chosenFolder))
-            slate.store.changeTile(keys.id) { it.copy(keys = it.keys + DeckKey(label = folderName(chosenFolder), icon = "sparkle", action = start)) }
-            slate.notify("Key added for ${folderName(chosenFolder)}")
+            slate.store.changeTile(home.tiles.first { it.kind == Kind.KEYS }.id) { it.copy(keys = it.keys + DeckKey(label = folderName(chosenFolder), icon = "sparkle", action = start)) }
+            slate.notify("Key added for ${folderName(chosenFolder)} on ${home.name}")
         }
         Heading("Folder")
         known.folders.forEach { Choice(folderName(it), it == folder, Modifier.fillMaxWidth(), it) { folder = it } }

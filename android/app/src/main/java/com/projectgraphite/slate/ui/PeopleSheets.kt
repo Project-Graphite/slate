@@ -36,6 +36,7 @@ import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import java.time.LocalDate
+import java.time.ZoneId
 
 private class Read<T>(val value: T? = null, val error: String? = null)
 
@@ -76,7 +77,7 @@ class MailSheet : Sheet("Mail", wide = true) {
             if (!account.previews && account.error == null) Quiet("Only counts are read. Switch previews on in Slate on the PC to see messages here.")
             account.newest.forEach { line ->
                 val detail = listOfNotNull(line.from, line.at?.let { since(it, now) }).joinToString(", ")
-                Choice(line.subject.ifEmpty { "No subject" }, false, Modifier.fillMaxWidth(), detail) { sheets.open(MailMessageSheet(account.id, line)) }
+                Choice(line.subject.ifEmpty { "No subject" }, null, Modifier.fillMaxWidth(), detail) { sheets.open(MailMessageSheet(account.id, line)) }
             }
         }
     }
@@ -108,7 +109,7 @@ class MailMessageSheet(private val account: String, private val line: MailLine) 
             TextButton("Mark read", Modifier.weight(1f), "check") { then("mail.read") }
             TextButton("Archive", Modifier.weight(1f), "folder") { then("mail.archive") }
         }
-        HoldButton("Hold to delete", Modifier.fillMaxWidth(), "close") { then("mail.delete") }
+        HoldButton("Hold to delete", Modifier.fillMaxWidth(), "trash") { then("mail.delete") }
     }
 }
 
@@ -227,7 +228,7 @@ class TrelloSheet : Sheet("Trello", wide = true) {
                     val added = slate.perform("trello.add") {
                         put("list", list?.id)
                         put("name", name.trim())
-                        days?.let { put("due", LocalDate.now().plusDays(it).toString()) }
+                        days?.let { put("due", LocalDate.now().plusDays(it).atTime(23, 59).atZone(ZoneId.systemDefault()).toInstant().toString()) }
                     }
                     if (added) name = ""
                 }
@@ -360,7 +361,7 @@ class WorkflowsSheet : Sheet("Workflows", wide = true) {
         if (known.list.isEmpty()) return Quiet("Add a workflow in Slate on the PC, under Mods.")
         known.list.forEach { workflow ->
             val state = workflow.error ?: workflow.run?.let { "${it.status.replaceFirstChar(Char::uppercase)}, started ${since(it.at, now)}" } ?: "Not run yet"
-            Choice(workflow.name, false, Modifier.fillMaxWidth(), "${workflow.repo}, $state") { sheets.open(WorkflowSheet(workflow)) }
+            Choice(workflow.name, null, Modifier.fillMaxWidth(), "${workflow.repo}, $state") { sheets.open(WorkflowSheet(workflow)) }
         }
     }
 }

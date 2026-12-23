@@ -37,12 +37,15 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.projectgraphite.slate.board.Awake
 import com.projectgraphite.slate.link.LinkState
+import com.projectgraphite.slate.ui.RingSheet
 import com.projectgraphite.slate.ui.Root
 import com.projectgraphite.slate.ui.SlateTheme
+import com.projectgraphite.slate.ui.rememberRequests
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
+import kotlin.math.roundToInt
 
 private const val WOKEN_FOR = 30_000L
 
@@ -62,6 +65,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.setBackgroundDrawable(null)
         enableEdgeToEdge()
         WindowCompat.getInsetsController(window, window.decorView).apply {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -82,13 +86,14 @@ class MainActivity : ComponentActivity() {
 
             val away = state is LinkState.Away
             LaunchedEffect(touched, preferences.dimAfter, pcResting, resting) {
-                dimmed = resting
+                if (resting || !pcResting) dimmed = resting
                 if (!resting && preferences.dimAfter > 0) {
                     delay(if (pcResting) 20_000 else preferences.dimAfter * 60_000L)
                     dimmed = true
                 }
             }
-            val ringing = slate.sheets.stack.isNotEmpty()
+            val ringing = slate.sheets.stack.lastOrNull() is RingSheet
+            LaunchedEffect(ringing) { if (ringing) wake(SystemClock.uptimeMillis()) }
             val awaySince = remember(away) { if (away) SystemClock.elapsedRealtime() else null }
             LaunchedEffect(preferences, lux, awaySince, woke, ringing) {
                 val wanted = { preferences.nightNow(LocalTime.now().let { it.hour * 60 + it.minute }, lux, awaySince?.let { SystemClock.elapsedRealtime() - it } ?: 0) }
@@ -103,20 +108,20 @@ class MainActivity : ComponentActivity() {
             }
             LaunchedEffect(preferences.nightDark, preferences.autoBrightness) {
                 if (!preferences.nightDark && !preferences.autoBrightness) lux = null
-                else repeatOnLifecycle(Lifecycle.State.RESUMED) { watchLight { lux = it } }
+                else repeatOnLifecycle(Lifecycle.State.RESUMED) { watchLight { lux = it.roundToInt().toFloat() } }
             }
             LaunchedEffect(night, preferences.nightNear) {
                 if (night && preferences.nightNear) repeatOnLifecycle(Lifecycle.State.RESUMED) { watchHand { wake(SystemClock.uptimeMillis()) } }
             }
-            val asking by slate.link.topics.agents.value.collectAsStateWithLifecycle()
-            LaunchedEffect(asking?.requests?.size) {
-                if (night && !asking?.requests.isNullOrEmpty()) wake(SystemClock.uptimeMillis())
+            val asking = rememberRequests(slate).map { it.id }
+            LaunchedEffect(asking) {
+                if (night && asking.isNotEmpty()) wake(SystemClock.uptimeMillis())
             }
             val brightness = when {
                 night && slate.lamp -> 1f
                 night -> preferences.nightBrightness / 100f
                 dimmed -> preferences.dimTo / 100f
-                preferences.autoBrightness -> lux?.let(::roomBrightness)
+                preferences.autoBrightness -> lux?.let { (roomBrightness(it) * 50).roundToInt() / 50f }
                 else -> null
             }
             LaunchedEffect(brightness) {
@@ -214,8 +219,10 @@ class MainActivity : ComponentActivity() {
         }
         if (!slate.store.board.value.preferences.volumeTurns) return super.dispatchKeyEvent(event)
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            val lit = !dimmed && !night
+            wake(event.eventTime)
             slate.touchedAt = event.eventTime
-            slate.turns.tryEmit(step)
+            if (lit) slate.turns.tryEmit(step)
         }
         return true
     }
@@ -224,6 +231,7 @@ class MainActivity : ComponentActivity() {
         woke = at
         night = false
         resting = false
+        dimmed = false
         touched = at
     }
 }

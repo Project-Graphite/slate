@@ -51,18 +51,20 @@ impl Clipboard {
     }
 
     pub fn run(&self, hub: &Hub) -> ! {
-        let mut seen = None::<(u32, Held)>;
+        let mut seen = None::<(u32, Vec<Snippet>)>;
         hub.collect("clipboard", Duration::from_millis(700), move || {
             let sequence = unsafe { GetClipboardSequenceNumber() };
-            if seen.as_ref().is_none_or(|(before, _)| *before != sequence) {
-                seen = Some((sequence, held()?));
+            let snippets = self.config.read(|settings| settings.snippets.clone());
+            let same = seen.as_ref().is_some_and(|(before, kept)| {
+                let named = |one: &Snippet| (one.name.clone(), one.text.clone());
+                *before == sequence && kept.iter().map(named).eq(snippets.iter().map(named))
+            });
+            if same {
+                return None;
             }
-            let (sequence, held) = seen.as_ref()?;
-            Some(state(
-                *sequence,
-                held,
-                &self.config.read(|settings| settings.snippets.clone()),
-            ))
+            let shown = state(sequence, &held()?, &snippets);
+            seen = Some((sequence, snippets));
+            Some(shown)
         })
     }
 

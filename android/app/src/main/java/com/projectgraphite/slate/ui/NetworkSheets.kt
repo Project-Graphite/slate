@@ -149,7 +149,7 @@ class WakeDeviceSheet(private val mac: String? = null) : Sheet(if (mac == null) 
         }
         TextButton("Wake it", Modifier.fillMaxWidth(), "power", enabled = isMac(address)) { slate.act("network.wake") { put("mac", address.trim()) } }
         Text("The device must have wake-on-LAN switched on and be on the same network as the PC.", color = palette.muted, style = Type.small)
-        if (mac != null) HoldButton("Hold to remove", Modifier.fillMaxWidth(), "trash") {
+        if (mac != null) HoldButton("Hold to delete", Modifier.fillMaxWidth(), "trash") {
             scope.launch { if (slate.perform("network.forget") { put("mac", mac) }) sheets.back() }
         }
     }

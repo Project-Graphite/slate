@@ -191,6 +191,7 @@ fn read_account(imap: &mut Imap, folders: &[&str], previews: bool) -> Result<Val
 pub struct Mail {
     config: Arc<Config>,
     refused: Mutex<HashMap<String, (String, String)>>,
+    last: Mutex<HashMap<String, Value>>,
 }
 
 impl Mail {
@@ -198,6 +199,7 @@ impl Mail {
         Self {
             config,
             refused: Mutex::default(),
+            last: Mutex::default(),
         }
     }
 
@@ -209,9 +211,18 @@ impl Mail {
         let found = accounts
             .iter()
             .map(|account| {
-                let mut shown = match self.look(account) {
-                    Ok(found) => found,
-                    Err(error) => json!({"error": error}),
+                let found = self.look(account);
+                let mut last = self.last.lock().unwrap();
+                let mut shown = match found {
+                    Ok(found) => {
+                        last.insert(account.id.clone(), found.clone());
+                        found
+                    }
+                    Err(error) => {
+                        let mut shown = last.get(&account.id).cloned().unwrap_or(json!({}));
+                        shown["error"] = error.into();
+                        shown
+                    }
                 };
                 shown["id"] = account.id.clone().into();
                 shown["name"] = account.text("name").into();

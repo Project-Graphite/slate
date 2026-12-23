@@ -87,6 +87,7 @@ impl Api {
             .body_mut()
             .with_config()
             .limit(8 * 1024 * 1024)
+            .lossy_utf8(true)
             .read_to_string()
             .map_err(unanswered)?;
         let reply = Reply {

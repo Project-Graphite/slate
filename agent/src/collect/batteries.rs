@@ -38,6 +38,8 @@ const RAZER_REPORT: usize = 91;
 const HEADSET_REPORT: usize = 64;
 const HEADSET_QUESTION: [u8; 10] = [0x51, 0x08, 0x00, 0x03, 0x1a, 0x00, 0x03, 0x00, 0x04, 0x0a];
 const POINTS: usize = 500;
+const DAY: u64 = 86_400;
+const GONE_AFTER: u64 = 14 * DAY;
 const ICONS: [&str; 7] = [
     "headphones",
     "mouse",
@@ -86,6 +88,18 @@ struct Kept {
     warn: Option<u8>,
     hidden: bool,
     pinned: bool,
+    seen: Option<u64>,
+}
+
+impl Kept {
+    fn last_seen(&self) -> Option<u64> {
+        self.seen
+            .or_else(|| self.points.last().map(|point| point.at))
+    }
+
+    fn gone(&self, seen: Option<u64>, now: u64) -> bool {
+        !self.pinned && seen.is_some_and(|seen| now.saturating_sub(seen) > GONE_AFTER)
+    }
 }
 
 #[derive(Default)]
@@ -121,7 +135,15 @@ impl Store {
         let mut kept = self.kept.lock().unwrap();
         let mut changed = false;
         for battery in found.iter().filter(|battery| !battery.away) {
-            let points = &mut kept.entry(battery.name.clone()).or_default().points;
+            let device = kept.entry(battery.name.clone()).or_default();
+            if device
+                .seen
+                .is_none_or(|seen| now.saturating_sub(seen) >= DAY)
+            {
+                device.seen = Some(now);
+                changed = true;
+            }
+            let points = &mut device.points;
             let point = Point {
                 at: now,
                 level: battery.level,
@@ -144,7 +166,10 @@ impl Store {
     pub fn act(&self, message: &Value) -> Result<Value, String> {
         let action = message["act"].as_str().unwrap_or_default();
         if action == "batteries.report" {
-            return Ok(Value::from(report(&self.kept.lock().unwrap())));
+            return Ok(Value::from(report(
+                &self.kept.lock().unwrap(),
+                crate::server::now_ms() / 1_000,
+            )));
         }
         let name = message["name"].as_str().ok_or("a device is needed")?;
         let mut kept = self.kept.lock().unwrap();
@@ -220,9 +245,9 @@ fn said(name: &str, device: &Kept, message: &Value) -> String {
     }
 }
 
-fn report(kept: &BTreeMap<String, Kept>) -> String {
+fn report(kept: &BTreeMap<String, Kept>, now: u64) -> String {
     kept.iter()
-        .filter(|(_, device)| !device.hidden)
+        .filter(|(_, device)| !device.hidden && !device.gone(device.last_seen(), now))
         .filter_map(|(name, device)| {
             Some((
                 device.points.last()?.level,
@@ -309,7 +334,7 @@ impl Shelf {
                 let last = device.points.last()?;
                 let mut battery = Battery::new(name.clone(), last.level, kind_of(name), None);
                 battery.away = true;
-                battery.seen = Some(last.at);
+                battery.seen = device.last_seen();
                 Some((name.clone(), battery))
             })
             .collect();
@@ -362,6 +387,12 @@ impl Shelf {
         let mut list = self.found.values().collect::<Vec<_>>();
         list.sort_by_key(|battery| (battery.charging == Some(true), battery.level));
         list.into_iter()
+            .filter(|battery| {
+                !(battery.away
+                    && kept
+                        .get(&battery.name)
+                        .is_some_and(|device| device.gone(battery.seen, now)))
+            })
             .map(|battery| {
                 let device = kept.get(&battery.name).cloned().unwrap_or_default();
                 json!({
@@ -702,6 +733,37 @@ mod tests {
         assert_eq!(list.as_array().unwrap().len(), 1);
         assert_eq!(list[0]["level"], 72);
         assert_eq!(list[0]["away"], false);
+    }
+
+    #[test]
+    fn a_device_not_seen_for_weeks_is_left_out_until_it_returns() {
+        let store = std::sync::Arc::new(Store::default());
+        for (name, level, pinned) in [("Old Mouse", 3, false), ("Pinned Mouse", 5, true)] {
+            store.kept.lock().unwrap().insert(
+                name.to_owned(),
+                Kept {
+                    points: vec![point(100, level, false)],
+                    pinned,
+                    ..Default::default()
+                },
+            );
+        }
+        let mut shelf = Shelf::new(store.clone());
+        let later = 101 + GONE_AFTER;
+        let list = shelf.update(Vec::new(), later);
+        assert_eq!(list.as_array().unwrap().len(), 1);
+        assert_eq!(list[0]["name"], "Pinned Mouse");
+        assert_eq!(
+            report(&store.kept.lock().unwrap(), later),
+            "Pinned Mouse is at 5%"
+        );
+        let back = Battery::new("Old Mouse".to_owned(), 3, "mouse", Some(false));
+        let list = shelf.update(vec![back], later);
+        assert_eq!(list.as_array().unwrap().len(), 2);
+        assert_eq!(
+            report(&store.kept.lock().unwrap(), later),
+            "Old Mouse is at 3%"
+        );
     }
 
     fn point(at: u64, level: u8, charging: bool) -> Point {

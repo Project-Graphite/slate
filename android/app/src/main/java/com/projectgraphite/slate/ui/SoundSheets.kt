@@ -13,7 +13,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -87,7 +86,7 @@ class SonarSheet : Sheet("Sonar") {
         sonar.solo?.let { solo -> TextButton("Bring the other channels back", Modifier.fillMaxWidth(), "volumeUp") { slate.act("sonar.solo") { put("channel", solo) } } }
         Heading("Channels")
         sonar.channels.forEach { channel ->
-            Choice(channel.name, false, Modifier.fillMaxWidth(), listOfNotNull("${channel.volume.roundToInt()}%", "Muted".takeIf { channel.muted }, channel.preset).joinToString(", ")) {
+            Choice(channel.name, null, Modifier.fillMaxWidth(), listOfNotNull("${channel.volume.roundToInt()}%", "Muted".takeIf { channel.muted }, channel.preset).joinToString(", ") { tr(it) }) {
                 sheets.open(ChannelSheet(channel.id, channel.name))
             }
         }
@@ -181,13 +180,11 @@ class PresetsSheet(private val id: String, name: String) : Sheet("$name presets"
         val current = sonar?.channels?.firstOrNull { it.id == id }?.presetId
         var query by remember { mutableStateOf("") }
         var starred by remember { mutableIntStateOf(0) }
-        val found by produceState<List<SonarPreset>?>(null, query, starred) {
+        TextBox(query, "Search presets", draft = false) { query = it }
+        val shown = asked("No preset has that name", query to starred) {
             delay(250)
-            value = slate.ask("sonar.presets") { put("channel", id); put("query", query.trim()) }
-        }
-        TextBox(query, "Search presets") { query = it }
-        val shown = found ?: return Line("Reading the presets", color = LocalPalette.current.muted)
-        if (shown.isEmpty()) Line("No preset has that name", color = LocalPalette.current.muted)
+            slate.listed<SonarPreset>("sonar.presets") { put("channel", id); put("query", query.trim()) }
+        } ?: return
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(shown, SonarPreset::id) { preset ->
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
@@ -272,7 +269,7 @@ class MixerSheet(private val tile: String) : Sheet("Windows sound") {
         val hidden = board.tileOf(tile)?.hiddenApps.orEmpty()
         val known = sound ?: return Line("Waiting for the PC", color = LocalPalette.current.muted)
         listOfNotNull(known.output?.let { "output" to it }, known.input?.let { "input" to it }).forEach { (side, level) ->
-            Choice(if (side == "output") "Output" else "Microphone", false, Modifier.fillMaxWidth(), level.devices.firstOrNull { it.id == level.id }?.name) {
+            Choice(if (side == "output") "Output" else "Microphone", null, Modifier.fillMaxWidth(), level.devices.firstOrNull { it.id == level.id }?.name) {
                 sheets.open(DeviceSheet(side))
             }
         }

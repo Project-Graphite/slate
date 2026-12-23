@@ -12,7 +12,6 @@ use windows::Media::Control::{
     GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status,
 };
 use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
-use windows::Win32::Media::Audio::eRender;
 use windows::Win32::System::Com::CLSCTX_ALL;
 
 const FADE: Duration = Duration::from_secs(30);
@@ -90,8 +89,10 @@ fn act(timer: &Arc<Timer>, hub: &Arc<Hub>, message: &Value) -> Result<Value, Str
             return;
         }
         audio::prepare();
-        if let Err(why) = wind_down(&mut Speakers, FADE.min(length) / STEPS, |pause| {
-            timer.wait(turn, Instant::now() + pause)
+        if let Err(why) = Speakers::playing().and_then(|mut speakers| {
+            wind_down(&mut speakers, FADE.min(length) / STEPS, |pause| {
+                timer.wait(turn, Instant::now() + pause)
+            })
         }) {
             crate::log::write(&format!("sleep timer: {why}"));
         }
@@ -134,27 +135,64 @@ fn wind_down(
     paused
 }
 
-struct Speakers;
+struct Speakers {
+    faded: Vec<(IAudioEndpointVolume, f32)>,
+    fraction: f32,
+}
 
 impl Speakers {
-    fn endpoint() -> windows::core::Result<IAudioEndpointVolume> {
-        unsafe { audio::default_device(eRender)?.Activate(CLSCTX_ALL, None) }
+    fn playing() -> Result<Self, String> {
+        let faded = audio::sounding().and_then(|devices| {
+            devices
+                .iter()
+                .map(|device| unsafe {
+                    let endpoint: IAudioEndpointVolume = device.Activate(CLSCTX_ALL, None)?;
+                    let level = endpoint.GetMasterVolumeLevelScalar()?;
+                    Ok((endpoint, level))
+                })
+                .collect::<windows::core::Result<Vec<_>>>()
+        });
+        Ok(Self {
+            faded: faded.map_err(|error| error.message())?,
+            fraction: 1.,
+        })
+    }
+}
+
+impl Drop for Speakers {
+    fn drop(&mut self) {
+        for (endpoint, level) in &self.faded {
+            let restored = unsafe { endpoint.GetMasterVolumeLevelScalar() }.and_then(|now| {
+                if (now - level * self.fraction).abs() > TOUCHED {
+                    return Ok(());
+                }
+                unsafe { endpoint.SetMasterVolumeLevelScalar(*level, std::ptr::null()) }
+            });
+            if let Err(error) = restored {
+                crate::log::write(&format!("sleep timer: {}", error.message()));
+            }
+        }
     }
 }
 
 impl Sound for Speakers {
     fn volume(&mut self) -> Result<f32, String> {
-        Self::endpoint()
-            .and_then(|endpoint| unsafe { endpoint.GetMasterVolumeLevelScalar() })
-            .map_err(|error| error.message())
+        let mut off = 0f32;
+        for (endpoint, level) in &self.faded {
+            let now = unsafe { endpoint.GetMasterVolumeLevelScalar() }
+                .map_err(|error| error.message())?;
+            off = off.max((now - level * self.fraction).abs());
+        }
+        Ok(self.fraction + off)
     }
 
-    fn set(&mut self, level: f32) -> Result<(), String> {
-        Self::endpoint()
-            .and_then(|endpoint| unsafe {
-                endpoint.SetMasterVolumeLevelScalar(level, std::ptr::null())
-            })
-            .map_err(|error| error.message())
+    fn set(&mut self, fraction: f32) -> Result<(), String> {
+        for (endpoint, level) in &self.faded {
+            unsafe { endpoint.SetMasterVolumeLevelScalar(level * fraction, std::ptr::null()) }
+                .map_err(|error| error.message())?;
+        }
+        self.fraction = fraction;
+        Ok(())
     }
 
     fn pause(&mut self) -> Result<(), String> {

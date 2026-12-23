@@ -36,6 +36,10 @@ impl Files {
         fs::read(self.path(device, id)?).ok()
     }
 
+    pub fn has(&self, device: &str, id: &str) -> bool {
+        self.path(device, id).is_some_and(|path| path.is_file())
+    }
+
     pub fn put(&self, device: &str, id: &str, bytes: &[u8]) -> io::Result<()> {
         let path = self
             .path(device, id)

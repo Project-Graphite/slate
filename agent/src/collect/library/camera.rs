@@ -30,8 +30,10 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::BOOL;
 
-const KEEP: Duration = Duration::from_secs(10);
+const KEEP: Duration = Duration::from_secs(20);
 const RETRY: Duration = Duration::from_secs(5);
+const LONGEST_PAUSE: Duration = Duration::from_secs(60);
+const STALLED: Duration = Duration::from_secs(15);
 const LONGEST_STREAM: Duration = Duration::from_secs(120);
 const SNAPSHOT_EVERY: Duration = Duration::from_millis(400);
 const LARGEST_FRAME: usize = 8 * 1024 * 1024;
@@ -393,13 +395,14 @@ impl Feed {
             .is_some_and(|kind| kind.as_bytes().starts_with(b"image/"));
         let mut reader = reply.body_mut().as_reader();
         let mut buffer = Vec::new();
-        while self.wanted() {
-            self.show(next_picture(&mut reader, &mut buffer)?);
-            if still {
-                thread::sleep(SNAPSHOT_EVERY);
+        self.show(next_picture(&mut reader, &mut buffer)?);
+        while !still && self.wanted() {
+            let Ok(picture) = next_picture(&mut reader, &mut buffer) else {
                 break;
-            }
+            };
+            self.show(picture);
         }
+        thread::sleep(SNAPSHOT_EVERY);
         Ok(())
     }
 
@@ -423,10 +426,15 @@ impl Feed {
                 feed.show(picture);
             }
         });
-        while self.wanted() && !reader.is_finished() {
+        let mut fresh = (0, Instant::now());
+        while self.wanted() && !reader.is_finished() && fresh.1.elapsed() < STALLED {
             thread::sleep(Duration::from_millis(300));
+            let number = self.latest.lock().unwrap().number;
+            if number != fresh.0 {
+                fresh = (number, Instant::now());
+            }
         }
-        let ended = reader.is_finished();
+        let ended = reader.is_finished() || fresh.1.elapsed() >= STALLED;
         let _ = child.kill();
         let _ = child.wait();
         let _ = reader.join();
@@ -563,7 +571,9 @@ impl Cameras {
         feeds.insert(account.id.clone(), feed.clone());
         let (running, login) = (feed.clone(), Login::of(account));
         in_background("camera", move || {
+            let mut pause = RETRY;
             while running.wanted() {
+                let shown = running.latest.lock().unwrap().number;
                 let done = match (&view, &program) {
                     (View::Web(address), _) => running.web(address, &login),
                     (View::Stream(address), Some(program)) => {
@@ -572,8 +582,12 @@ impl Cameras {
                     _ => return,
                 };
                 if let Err(why) = done {
+                    if running.latest.lock().unwrap().number != shown {
+                        pause = RETRY;
+                    }
                     running.fail(why);
-                    thread::sleep(RETRY);
+                    thread::sleep(pause);
+                    pause = (pause * 2).min(LONGEST_PAUSE);
                 }
             }
         });
@@ -597,17 +611,20 @@ impl Cameras {
             view => {
                 let program = ffmpeg(&account);
                 let feed = self.feed(&account, view, program);
-                let latest = feed.latest.lock().unwrap();
-                if let Some(why) = &latest.trouble {
-                    return Err(why.clone());
-                }
-                match &latest.picture {
-                    Some(bytes) if message["after"].as_u64() != Some(latest.number) => {
-                        let shrunk = picture::from_bytes(bytes, frame)
-                            .map_err(|_| "The camera sent a broken picture".to_owned())?;
-                        Ok(json!({"image": base64(&shrunk), "number": latest.number}))
+                let (number, shown) = {
+                    let latest = feed.latest.lock().unwrap();
+                    if let Some(why) = &latest.trouble {
+                        return Err(why.clone());
                     }
-                    Some(_) => Ok(json!({"number": latest.number})),
+                    (latest.number, latest.picture.clone())
+                };
+                match shown {
+                    Some(bytes) if message["after"].as_u64() != Some(number) => {
+                        let shrunk = picture::from_bytes(&bytes, frame)
+                            .map_err(|_| "The camera sent a broken picture".to_owned())?;
+                        Ok(json!({"image": base64(&shrunk), "number": number}))
+                    }
+                    Some(_) => Ok(json!({"number": number})),
                     None => Ok(json!({})),
                 }
             }
@@ -695,6 +712,8 @@ mod tests {
     use super::super::fake;
     use super::*;
     use crate::services::Entry;
+    use std::io::Write;
+    use std::net::TcpListener;
 
     fn camera(values: &[(&str, &str)]) -> Account {
         let folder = env::temp_dir().join(format!(
@@ -783,6 +802,44 @@ mod tests {
         assert_eq!(
             fetch(&address, &nobody).map(drop),
             Err("The camera refused the name or password".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_feed_outlives_the_slowest_rate_a_device_asks_at() {
+        let feed = Feed {
+            settings: BTreeMap::new(),
+            latest: Mutex::default(),
+            wanted: Mutex::new(Instant::now() - Duration::from_secs(11)),
+        };
+        assert!(feed.wanted());
+    }
+
+    #[test]
+    fn a_camera_that_hangs_up_after_a_picture_keeps_it() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+        thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let _ = stream.read(&mut [0; 4096]).unwrap();
+            stream
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Type: multipart/x-mixed-replace; boundary=frame\r\nConnection: close\r\n\r\n--frame\r\n\r\n\xff\xd8one\xff\xd9")
+                .unwrap();
+        });
+        let feed = Feed {
+            settings: BTreeMap::new(),
+            latest: Mutex::default(),
+            wanted: Mutex::new(Instant::now()),
+        };
+        let nobody = Login {
+            user: String::new(),
+            password: String::new(),
+        };
+        assert_eq!(feed.web(&address, &nobody), Ok(()));
+        let latest = feed.latest.lock().unwrap();
+        assert_eq!(
+            latest.picture.as_deref().map(Vec::as_slice),
+            Some(&b"\xff\xd8one\xff\xd9"[..])
         );
     }
 

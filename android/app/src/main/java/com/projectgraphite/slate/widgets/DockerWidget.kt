@@ -1,5 +1,7 @@
 package com.projectgraphite.slate.widgets
 
+import androidx.compose.runtime.remember
+import com.projectgraphite.slate.ui.expecting
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -59,9 +61,13 @@ fun DockerWidget(tile: Tile) {
         if (known == null) return@Card Hint("Waiting for the PC")
         if (!known.running) return@Card Column(Modifier.fillMaxSize(), Arrangement.spacedBy(8.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
             Text(known.why, color = palette.muted, style = Type.small, textAlign = TextAlign.Center, maxLines = 2)
-            if (known.installed) TextButton("Start Docker", icon = "power") { slate.act("docker.launch") }
+            if (known.installed) {
+                val (starting, expect) = expecting(false)
+                TextButton(if (starting) "Starting Docker" else "Start Docker", icon = "power", enabled = !starting) { expect(true) { slate.perform("docker.launch") } }
+            }
         }
-        val projects = known.projects.map { it to it.containers.filter { container -> tile.shows(DOCKER_STOPPED) || container.up || container.paused } }.filter { it.second.isNotEmpty() }
+        val stopped = tile.shows(DOCKER_STOPPED)
+        val projects = remember(known.projects, stopped) { known.projects.map { it to it.containers.filter { container -> stopped || container.up || container.paused } }.filter { it.second.isNotEmpty() } }
         if (projects.isEmpty()) return@Card Hint(if (known.containers.isEmpty()) "No containers" else "Nothing is running")
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val wide = maxWidth > 300.dp

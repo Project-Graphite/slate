@@ -3,7 +3,7 @@ use super::presets::presets;
 use super::rules::{self, Condition, Engine, Event, Rule, Step};
 use super::world::{self, Device, Power, World};
 use crate::actions::{Actions, family};
-use crate::collect::house;
+use crate::collect::{house, pad};
 use crate::config::{self, Config};
 use crate::hub::Hub;
 use crate::input::Held;
@@ -71,6 +71,9 @@ fn request(step: &Step, detail: &str) -> Value {
 }
 
 fn chime() -> Result<(), String> {
+    if pad::sounding() {
+        return Ok(());
+    }
     unsafe { PlaySoundW(w!("SystemNotification"), None, SND_ALIAS | SND_ASYNC) }
         .as_bool()
         .then_some(())
@@ -282,8 +285,8 @@ fn gather(hub: &Hub, config: &Config, leaves: &[&Condition], probes: &mut Probes
     }
 }
 
-fn unready(hub: &Hub, config: &Config, topic: &str) -> Option<String> {
-    let state = hub.last(topic)?;
+fn unready(topics: &HashMap<&'static str, Value>, config: &Config, topic: &str) -> Option<String> {
+    let state = topics.get(topic)?;
     let add = |what: &str| Some(format!("Add {what} in Slate on the PC, under Mods"));
     let why = || state["why"].as_str().filter(|why| !why.is_empty());
     match topic {
@@ -305,7 +308,12 @@ fn unready(hub: &Hub, config: &Config, topic: &str) -> Option<String> {
     }
 }
 
-fn blocked(hub: &Hub, config: &Config, actions: &Actions, rule: &Rule) -> Option<String> {
+fn blocked(
+    topics: &HashMap<&'static str, Value>,
+    config: &Config,
+    actions: &Actions,
+    rule: &Rule,
+) -> Option<String> {
     let mut leaves = Vec::new();
     if let Some(condition) = &rule.when {
         condition.each(&mut |one| leaves.push(one));
@@ -319,7 +327,7 @@ fn blocked(hub: &Hub, config: &Config, actions: &Actions, rule: &Rule) -> Option
         if !off.is_empty() && off.iter().all(Option::is_some) {
             off.into_iter().flatten().next()
         } else {
-            unready(hub, config, kind.topics.first()?)
+            unready(topics, config, kind.topics.first()?)
         }
     });
     waited.or_else(|| {
@@ -331,7 +339,12 @@ fn blocked(hub: &Hub, config: &Config, actions: &Actions, rule: &Rule) -> Option
     })
 }
 
-fn state(hub: &Hub, config: &Config, engine: &Engine, leaves: &[&Condition]) -> Value {
+fn state(
+    topics: &HashMap<&'static str, Value>,
+    config: &Config,
+    engine: &Engine,
+    leaves: &[&Condition],
+) -> Value {
     let (rules, devices) = config.read(|settings| {
         (
             settings.routines.rules.clone(),
@@ -368,7 +381,7 @@ fn state(hub: &Hub, config: &Config, engine: &Engine, leaves: &[&Condition]) -> 
                         .actions
                         .get()
                         .filter(|_| rule.on)
-                        .and_then(|actions| blocked(hub, config, actions, rule))
+                        .and_then(|actions| blocked(topics, config, actions, rule))
                 );
                 shown
             })
@@ -424,13 +437,10 @@ pub fn run(hub: &Arc<Hub>, config: &Arc<Config>, actions: Arc<Actions>) -> ! {
             keep_history(config, &saved);
         }
         let engine = SHARED.engine.lock().unwrap();
-        hub.publish("rules", &state(hub, config, &engine, &leaves));
+        hub.publish("rules", &state(&world.topics, config, &engine, &leaves));
         let timed = saved.iter().any(|rule| rule.on && rule.when.is_some()) || engine.busy();
-        if timed {
-            drop(SHARED.changed.wait_timeout(engine, Duration::from_secs(1)));
-        } else {
-            drop(SHARED.changed.wait(engine));
-        }
+        let rest = Duration::from_secs(if timed { 1 } else { 30 });
+        drop(SHARED.changed.wait_timeout(engine, rest));
     }
 }
 

@@ -70,6 +70,7 @@ class BridgeTest {
         assertEquals(listOf(false, false, false, false), follows(ScreenOff.NEVER))
         assertEquals(listOf(false, false, true, true), follows(ScreenOff.SLEEPS))
         assertEquals(listOf(false, true, true, true), follows(ScreenOff.LOCKS))
+        assertEquals(listOf(false, false, false), ScreenOff.entries.map { it.follows(false, PcState(dark = true)) })
     }
 
     @Test

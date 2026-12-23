@@ -98,10 +98,10 @@ private fun Search() {
     if (found.isEmpty() && cable == null) Line("Looking for a PC", color = palette.muted)
     cable?.let { pc ->
         val known = found[pc.fingerprint]
-        Choice(known?.name ?: pc.name, false, Modifier.fillMaxWidth(), if (known?.pairing != false) "USB cable" else CLOSED) { link.pair(pc.copy(name = known?.name ?: pc.name)) }
+        Choice(known?.name ?: pc.name, null, Modifier.fillMaxWidth(), if (known?.pairing != false) "USB cable" else CLOSED) { link.pair(pc.copy(name = known?.name ?: pc.name)) }
     }
     found.values.filter { it.fingerprint != cable?.fingerprint }.sortedBy { it.name }.forEach { pc ->
-        Choice(pc.name, false, Modifier.fillMaxWidth(), if (pc.pairing) "Wi-Fi, ${pc.host}" else CLOSED) { link.pair(pc) }
+        Choice(pc.name, null, Modifier.fillMaxWidth(), if (pc.pairing) "Wi-Fi, ${pc.host}" else CLOSED) { link.pair(pc) }
     }
     Heading("Or enter the PC's address")
     TextBox(address, "192.168.1.20", keyboard = KeyboardType.Uri) { address = it }

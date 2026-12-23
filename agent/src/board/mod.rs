@@ -48,6 +48,7 @@ struct State {
     devices: BTreeMap<String, Stored>,
     outside: HashMap<String, u64>,
     undo: HashMap<String, Vec<(Board, Board)>>,
+    redo: HashMap<String, Vec<(Board, Board)>>,
     shown: HashMap<String, String>,
 }
 
@@ -143,6 +144,17 @@ fn line(message: Value) -> Arc<str> {
     format!("{message}\n").into()
 }
 
+impl State {
+    fn remember(&mut self, device: &str, step: (Board, Board)) {
+        self.redo.remove(device);
+        let steps = self.undo.entry(device.to_owned()).or_default();
+        steps.push(step);
+        if steps.len() > UNDOS {
+            steps.remove(0);
+        }
+    }
+}
+
 impl Boards {
     pub fn new(folder: &Path) -> Self {
         let (catalog, print) = parsed::<Value>(&folder.join("catalogue.json"))
@@ -176,11 +188,8 @@ impl Boards {
         let current = folder.join(format!("{device}.json"));
         fs::create_dir_all(&folder)
             .and_then(|()| {
-                if parsed::<Stored>(&current).is_some() {
-                    config::write(
-                        &folder.join(format!("{device}.previous.json")),
-                        &fs::read(&current)?,
-                    )?;
+                if current.exists() {
+                    fs::rename(&current, folder.join(format!("{device}.previous.json")))?;
                 }
                 config::write(&current, &serde_json::to_vec(stored)?)
             })
@@ -196,8 +205,12 @@ impl Boards {
             .files()
             .into_iter()
             .filter_map(|id| {
-                let bytes = self.files.read(device, &id)?;
-                Some((id, files::print(&bytes)))
+                let print = if id.len() == 20 && id.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+                    self.files.has(device, &id).then(|| id.clone())?
+                } else {
+                    files::print(&self.files.read(device, &id)?)
+                };
+                Some((id, print))
             })
             .collect()
     }
@@ -213,7 +226,7 @@ impl Boards {
 
     fn need(&self, device: &str, board: &Board, out: &Sender<Arc<str>>) {
         for id in board.files() {
-            if self.files.read(device, &id).is_none() {
+            if !self.files.has(device, &id) {
                 let _ = out.send(line(json!({"t": "file.need", "id": id})));
             }
         }
@@ -254,10 +267,13 @@ impl Boards {
                     log::write(&format!("a picture from the device was not saved: {error}"));
                 }
             }
-            "desk" => self.seen(device, &mut message),
+            "desk" => {
+                self.seen(server, device, &mut message);
+                return;
+            }
             _ => return,
         }
-        server.window.tablets_changed();
+        server.window.boards_changed();
     }
 
     fn learn(&self, message: &Value) {
@@ -373,12 +389,13 @@ impl Boards {
             return;
         }
         if board != stored.board {
-            stored.board = board;
+            let before = std::mem::replace(&mut stored.board, board);
             stored.revision += 1;
             if self.keep(&device.id, &stored).is_err() {
                 let _ = out.send(self.board_line(&device.id, &state.devices[&device.id]));
                 return;
             }
+            state.remember(&device.id, (before, stored.board.clone()));
         }
         let _ = out.send(line(
             json!({"t": "board.kept", "revision": stored.revision}),
@@ -387,10 +404,17 @@ impl Boards {
         state.devices.insert(device.id.clone(), stored);
     }
 
-    fn seen(&self, device: &Device, message: &mut Value) {
+    fn seen(&self, server: &Server, device: &Device, message: &mut Value) {
         let mut state = self.state.lock().unwrap();
-        if let Some(shown) = message["shown"].as_str() {
-            state.shown.insert(device.id.clone(), shown.to_owned());
+        let turned = message["shown"].as_str().is_some_and(|shown| {
+            state
+                .shown
+                .insert(device.id.clone(), shown.to_owned())
+                .as_deref()
+                != Some(shown)
+        });
+        if turned {
+            server.window.turned();
         }
         let Some(stored) = state.devices.get_mut(&device.id) else {
             return;
@@ -410,12 +434,25 @@ impl Boards {
         if changed {
             let stored = stored.clone();
             let _ = self.keep(&device.id, &stored);
+            server.window.boards_changed();
         }
+    }
+
+    pub fn shown(&self) -> Value {
+        json!(self.state.lock().unwrap().shown)
+    }
+
+    pub fn common(&self, server: &Server) -> Value {
+        let off = server.hub.last("off").unwrap_or_default();
+        let state = self.state.lock().unwrap();
+        state
+            .catalog
+            .as_ref()
+            .map_or(Value::Null, |catalog| document::common(catalog, &off))
     }
 
     pub fn document(&self, server: &Server, device: &str) -> Value {
         let has = has(server);
-        let off = server.hub.last("off").unwrap_or_default();
         let state = self.state.lock().unwrap();
         let (Some(catalog), Some(stored)) = (&state.catalog, state.devices.get(device)) else {
             return Value::Null;
@@ -434,8 +471,12 @@ impl Boards {
                 .get(device)
                 .and_then(|steps| steps.last())
                 .is_some_and(|step| step.1 == stored.board),
+            redo: state
+                .redo
+                .get(device)
+                .and_then(|steps| steps.last())
+                .is_some_and(|step| step.0 == stored.board),
             ready: stored.ready.as_ref(),
-            off: &off,
         };
         document(&shown, &context)
     }
@@ -465,7 +506,7 @@ impl Boards {
             })
             .ok_or("That device is not paired")?;
         let done = self.edit(server, device, name, op)?;
-        server.window.tablets_changed();
+        server.window.boards_changed();
         Ok(done)
     }
 
@@ -499,6 +540,7 @@ impl Boards {
             return Ok(id.into());
         }
         let has = has(server);
+        let apps = (kind == "reset").then(installed).flatten();
         let mut state = self.state.lock().unwrap();
         if kind == "show" {
             let page = op["page"].as_str().unwrap_or_default().to_owned();
@@ -529,11 +571,24 @@ impl Boards {
                 return Ok(backup::text(&before, |id| self.files.read(device, id)).into());
             }
             "undo" => {
-                let steps = state.undo.entry(device.to_owned()).or_default();
-                let step = steps
-                    .pop_if(|step| step.1 == before)
+                let step = state
+                    .undo
+                    .get_mut(device)
+                    .and_then(|steps| steps.pop_if(|step| step.1 == before))
                     .ok_or("There is nothing to undo")?;
-                step.0
+                let back = step.0.clone();
+                state.redo.entry(device.to_owned()).or_default().push(step);
+                back
+            }
+            "redo" => {
+                let step = state
+                    .redo
+                    .get_mut(device)
+                    .and_then(|steps| steps.pop_if(|step| step.0 == before))
+                    .ok_or("There is nothing to redo")?;
+                let again = step.1.clone();
+                state.undo.entry(device.to_owned()).or_default().push(step);
+                again
             }
             "import" => {
                 if before.preferences.get("locked") == Some(&true.into()) {
@@ -575,7 +630,11 @@ impl Boards {
                     has: &has,
                     phone: stored.phone,
                 };
-                edit::apply(&before, op, &context)?
+                let mut next = edit::apply(&before, op, &context)?;
+                if kind == "reset" {
+                    next.pages = edit::default_pages(&context, apps.as_deref());
+                }
+                next
             }
         };
         if after == before {
@@ -594,12 +653,8 @@ impl Boards {
         stored.board = after;
         stored.revision += 1;
         self.keep(device, &stored)?;
-        if kind != "undo" && known.is_some() {
-            let steps = state.undo.entry(device.to_owned()).or_default();
-            steps.push((before, stored.board.clone()));
-            if steps.len() > UNDOS {
-                steps.remove(0);
-            }
+        if !matches!(kind, "undo" | "redo") && known.is_some() {
+            state.remember(device, (before, stored.board.clone()));
         }
         state.outside.insert(device.to_owned(), stored.revision);
         self.send_to(server, device, &stored);

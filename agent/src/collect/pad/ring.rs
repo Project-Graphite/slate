@@ -81,7 +81,7 @@ fn play(sound: Option<(PCWSTR, SND_FLAGS)>) {
     let _ = unsafe { PlaySoundW(name, None, flags) };
 }
 
-fn looping(ringing: &[Ring]) -> Option<PCWSTR> {
+pub(super) fn looping(ringing: &[Ring]) -> Option<PCWSTR> {
     let sounds = |from: &str| ringing.iter().any(|ring| ring.sound && ring.from == from);
     if sounds("alarm") {
         Some(w!("Notification.Looping.Alarm"))

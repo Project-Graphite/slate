@@ -13,7 +13,7 @@ use windows::Win32::System::Memory::{
 use windows::core::w;
 
 const PORT: &str = "8085";
-const AGAIN: Duration = Duration::from_secs(30);
+const AGAIN: Duration = Duration::from_secs(120);
 const PACKAGE: [&str; 5] = [
     "CPU Package",
     "Core (Tctl/Tdie)",

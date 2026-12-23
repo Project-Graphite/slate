@@ -1,4 +1,5 @@
-import { h, pc, toast } from "/app.js";
+import { tr } from "/lang.js";
+import { h, pc, toast, failure } from "/app.js";
 
 const group = (title, ...rows) => h("section", { class: "group" }, title ? h("h3", null, title) : null, h("div", { class: "list" }, rows));
 
@@ -8,9 +9,9 @@ const row = (title, detail, ...controls) =>
 const button = (key, label, act, kind) => h("button", { type: "button", "data-key": key, class: kind, onclick: act }, label);
 
 const copy = (key, text) =>
-  button(key, "Copy", async () => {
+  button(key, tr("Copy"), async () => {
     await navigator.clipboard.writeText(text);
-    toast("Copied");
+    toast(tr("Copied"));
   });
 
 function examples(address, token) {
@@ -30,9 +31,11 @@ function examples(address, token) {
 export function scriptsPanel(draw) {
   let shown = null;
   let hidden = true;
+  let trouble = null;
 
   async function load() {
     const reply = await pc({ do: "webhooks.show" });
+    trouble = reply.ok ? null : reply.error;
     if (reply.ok) shown = reply.v;
     draw();
   }
@@ -47,54 +50,56 @@ export function scriptsPanel(draw) {
     h("input", { type: "checkbox", class: "switch", role: "switch", "data-key": key, "aria-label": label, checked: on, onchange: (event) => set(key, event.target.checked) });
 
   function content() {
-    if (!shown) return h("p", { class: "hint" }, "Reading the settings.");
+    if (!shown) return trouble ? failure(trouble, load) : h("p", { class: "hint" }, tr("Reading the settings."));
     const address = shown.network && shown.far ? shown.far : shown.local;
     const token = shown.token ?? "";
     const pushed = Object.entries(shown.pushed ?? {});
     return [
-      h("p", { class: "hint" }, "Your scripts can send values and messages to the device. The port and the actions a script may run are set below, under Webhooks."),
-      shown.trouble ? h("div", { class: "notice" }, shown.trouble) : null,
+      h("p", { class: "hint" }, tr("Your scripts can send values and messages to the device. The port and the actions a script may run are set below, under Webhooks.")),
+      shown.trouble ? h("div", { class: "notice" }, tr(shown.trouble)) : null,
       group(
-        "Webhooks",
-        row("On this PC", shown.local, toggle("on", "Accept requests from this PC", shown.on)),
-        row("On the home network", "Over HTTPS with Slate's own certificate. Windows may ask to allow it", toggle("network", "Accept requests from the home network", shown.network)),
+        tr("Webhooks"),
+        row(tr("On this PC"), shown.local, toggle("on", tr("Accept requests from this PC"), shown.on)),
+        row(tr("On the home network"), tr("Over HTTPS with Slate's own certificate. Windows may ask to allow it"), toggle("network", tr("Accept requests from the home network"), shown.network)),
       ),
       shown.on
         ? [
             group(
-              "Access",
+              tr("Access"),
               row(
-                "Token",
-                hidden ? "Every request needs it" : token,
-                button("show token", hidden ? "Show" : "Hide", () => ((hidden = !hidden), draw())),
+                tr("Token"),
+                hidden ? tr("Every request needs it") : token,
+                button("show token", hidden ? tr("Show") : tr("Hide"), () => ((hidden = !hidden), draw())),
                 copy("copy token", token),
-                button("new token", "New token", async () => {
+                button("new token", tr("New token"), async () => {
+                  if (!confirm(tr("Make a new token? Scripts that use the old one stop working."))) return;
                   await pc({ do: "webhooks.token" });
                   load();
                 }, "danger"),
               ),
-              row("Address", address, copy("copy address", address)),
-              shown.network ? row("Certificate fingerprint", shown.fingerprint, copy("copy fingerprint", shown.fingerprint)) : null,
+              row(tr("Address"), address, copy("copy address", address)),
+              shown.network ? row(tr("Certificate fingerprint"), shown.fingerprint, copy("copy fingerprint", shown.fingerprint)) : null,
             ),
             group(
-              "Examples",
+              tr("Examples"),
               examples(address, hidden ? "YOUR_TOKEN" : token).map(([name, text], index) =>
                 row(name, text, copy(`copy example ${index}`, examples(address, token)[index][1])),
               ),
-              shown.network ? h("p", { class: "hint" }, "Slate's certificate is its own, so curl needs -k and Home Assistant needs verify_ssl: false. Compare the fingerprint first.") : null,
+              shown.network ? h("p", { class: "hint" }, tr("Slate's certificate is its own, so curl needs -k and Home Assistant needs verify_ssl: false. Compare the fingerprint first.")) : null,
             ),
           ]
         : null,
       group(
-        "Values on the device",
+        tr("Values on the device"),
         pushed.length
           ? pushed.map(([key, entry]) =>
-              row(key, `${entry.value ?? ""} ${entry.unit ?? ""}`.trim(), button(`remove ${key}`, "Remove", async () => {
+              row(key, `${entry.value ?? ""} ${entry.unit ?? ""}`.trim(), button(`remove ${key}`, tr("Remove"), async () => {
+                if (!confirm(tr('Remove "{name}"?', { name: key }))) return;
                 await pc({ do: "pushed.remove", key });
                 load();
               }, "danger")),
             )
-          : h("p", { class: "empty" }, "Nothing has been sent yet."),
+          : h("p", { class: "empty" }, tr("Nothing has been sent yet.")),
       ),
     ];
   }
@@ -107,6 +112,6 @@ export function widgetsPanel() {
   return () =>
     group(
       null,
-      row("Widgets folder", "One folder per widget, with index.html and slate.json. An example is made the first time", button("widgets folder", "Open the folder", () => pc({ do: "webhooks.folder" }))),
+      row(tr("Widgets folder"), tr("One folder per widget, with index.html and slate.json. An example is made the first time"), button("widgets folder", tr("Open the folder"), () => pc({ do: "webhooks.folder" }))),
     );
 }

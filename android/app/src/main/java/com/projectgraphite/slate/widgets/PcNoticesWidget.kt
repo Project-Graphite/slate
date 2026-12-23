@@ -1,5 +1,6 @@
 package com.projectgraphite.slate.widgets
 
+import com.projectgraphite.slate.ui.expecting
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -60,7 +61,8 @@ fun NoticeRow(notice: PcNotice, body: Boolean, lines: Int, onClick: (() -> Unit)
     val slate = LocalSlate.current
     val palette = LocalPalette.current
     rememberTick(30_000)
-    Row(
+    val (there, expect) = expecting(true, notice.id)
+    if (there) Row(
         Modifier.fillMaxWidth().then(if (onClick == null) Modifier else Modifier.clickable(onClick = onClick)),
         Arrangement.spacedBy(10.dp),
         Alignment.Top,
@@ -77,6 +79,6 @@ fun NoticeRow(notice: PcNotice, body: Boolean, lines: Int, onClick: (() -> Unit)
                 }
             }
         }
-        GlyphButton("close", "Dismiss ${notice.title.ifEmpty { notice.app }}") { slate.act("notices.dismiss") { put("id", notice.id) } }
+        GlyphButton("close", "Dismiss ${notice.title.ifEmpty { notice.app }}") { expect(false) { slate.perform("notices.dismiss") { put("id", notice.id) } } }
     }
 }

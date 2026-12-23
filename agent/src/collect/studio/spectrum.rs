@@ -2,10 +2,11 @@ use crate::collect::audio;
 use crate::hub::Hub;
 use serde_json::json;
 use std::time::{Duration, Instant};
+use windows::Win32::Media::Audio::Endpoints::IAudioMeterInformation;
 use windows::Win32::Media::Audio::{
     AUDCLNT_BUFFERFLAGS_SILENT, AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM,
     AUDCLNT_STREAMFLAGS_LOOPBACK, AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY, IAudioCaptureClient,
-    IAudioClient, WAVEFORMATEX, eConsole, eRender,
+    IAudioClient, IMMDevice, WAVEFORMATEX, eRender,
 };
 use windows::Win32::System::Com::CLSCTX_ALL;
 use windows::core::Result;
@@ -40,18 +41,28 @@ struct Loopback {
     device: String,
 }
 
-fn default_output() -> Result<String> {
-    Ok(audio::take(unsafe {
-        audio::enumerator()?
-            .GetDefaultAudioEndpoint(eRender, eConsole)?
-            .GetId()?
-    }))
+fn source(current: &str) -> Result<IMMDevice> {
+    let (mut loudest, mut most, mut own) = (audio::default_device(eRender)?, 0., None);
+    for device in audio::endpoints(eRender)? {
+        let meter: IAudioMeterInformation = unsafe { device.Activate(CLSCTX_ALL, None)? };
+        let peak = unsafe { meter.GetPeakValue()? };
+        if audio::take(unsafe { device.GetId()? }) == current {
+            own = Some((device.clone(), peak));
+        }
+        if peak > most {
+            (loudest, most) = (device, peak);
+        }
+    }
+    Ok(match own {
+        Some((device, peak)) if peak > 0. && peak * 2. >= most => device,
+        _ => loudest,
+    })
 }
 
 impl Loopback {
     fn open() -> Result<Self> {
         unsafe {
-            let device = audio::default_device(eRender)?;
+            let device = source("")?;
             let client: IAudioClient = device.Activate(CLSCTX_ALL, None)?;
             client.Initialize(
                 AUDCLNT_SHAREMODE_SHARED,
@@ -126,7 +137,7 @@ fn listen(hub: &Hub) -> Result<()> {
         hub.publish("spectrum", &json!({"b": shown.as_slice()}));
         if checked.elapsed() > Duration::from_secs(1) {
             checked = Instant::now();
-            if default_output()? != loopback.device {
+            if audio::take(unsafe { source(&loopback.device)?.GetId()? }) != loopback.device {
                 break;
             }
         }

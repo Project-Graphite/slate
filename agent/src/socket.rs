@@ -1,4 +1,4 @@
-use crate::tls::{self, Secure, Trust};
+use crate::tls::Secure;
 use ring::rand::{SecureRandom, SystemRandom};
 use std::io::{self, Read, Write};
 use std::net::TcpStream;
@@ -53,24 +53,6 @@ pub struct Socket {
 }
 
 impl Socket {
-    pub fn open(url: &str, headers: &[(&str, &str)], patience: Duration) -> io::Result<Self> {
-        let invalid = || io::Error::new(io::ErrorKind::InvalidInput, "That address is not valid");
-        let (scheme, rest) = url.split_once("://").ok_or_else(invalid)?;
-        let private = matches!(scheme, "wss" | "https");
-        let (place, path) = rest.split_once('/').unwrap_or((rest, ""));
-        let (host, port) = match place.rsplit_once(':') {
-            Some((host, port)) => (host, port.parse().map_err(|_| invalid())?),
-            None => (place, if private { 443 } else { 80 }),
-        };
-        let stream = tls::dial(host, port, patience)?;
-        let line = if private {
-            Line::Secure(Box::new(tls::secure(stream, host, Trust::Windows)?.0))
-        } else {
-            Line::Plain(stream)
-        };
-        Self::greet(line, place, path, headers)
-    }
-
     pub fn greet(
         mut line: Line,
         place: &str,
@@ -264,7 +246,13 @@ mod tests {
             );
         });
         let wait = Duration::from_secs(3);
-        let mut socket = Socket::open(&format!("ws://{address}/live"), &[], wait).unwrap();
+        let mut socket = Socket::greet(
+            Line::Plain(TcpStream::connect(address).unwrap()),
+            "",
+            "live",
+            &[],
+        )
+        .unwrap();
         assert_eq!(socket.receive(wait).unwrap().unwrap(), "one two");
         assert_eq!(socket.receive(wait).unwrap().unwrap().len(), 70_000);
         socket.send("hi").unwrap();

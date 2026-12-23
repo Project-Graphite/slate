@@ -37,8 +37,7 @@ pub fn remember_program(name: &str, path: &str) {
         programs()
             .lock()
             .unwrap()
-            .entry(name.to_owned())
-            .or_insert_with(|| path.to_owned());
+            .insert(name.to_owned(), path.to_owned());
     }
 }
 

@@ -42,6 +42,8 @@ class Trust(context: Context) {
 
     val deviceName: String = Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME) ?: Build.MODEL
 
+    val name: String? get() = store.getString("name", null)
+
     var macs: List<String>
         get() = store.getString("macs", null)?.split(' ').orEmpty()
         set(value) = store.edit { putString("macs", value.joinToString(" ")) }
@@ -69,7 +71,7 @@ class Trust(context: Context) {
             return load()
         }
         return Pc(
-            name = store.getString("name", null) ?: return null,
+            name = name ?: return null,
             host = store.getString("host", null) ?: return null,
             port = store.getInt("port", 0),
             fingerprint = store.getString("fingerprint", null) ?: return null,

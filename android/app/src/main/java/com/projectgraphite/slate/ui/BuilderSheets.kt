@@ -1,5 +1,8 @@
 package com.projectgraphite.slate.ui
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
@@ -31,6 +34,7 @@ private enum class Pick(val title: String) { ACTION("Action"), APP("App"), HOTKE
 class ActionSheet(private val onPick: (String, String, KeyAction) -> Unit) : Sheet("Choose an action", scrolls = false) {
     private var type by mutableStateOf(Pick.ACTION)
     private var written by mutableStateOf("")
+    override val unsaved get() = written.isNotEmpty()
 
     @Composable
     override fun ColumnScope.Content() {
@@ -52,7 +56,7 @@ class ActionSheet(private val onPick: (String, String, KeyAction) -> Unit) : She
                 HotkeyPicker(written) { written = it }
                 TextButton("Use it", Modifier.fillMaxWidth(), strong = true, enabled = written.isNotEmpty()) { choose(written, "keyboard", KeyAction.Hotkey(written)) }
             }
-            Pick.TEXT -> {
+            Pick.TEXT -> Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) {
                 TextBox(written, "Text to type", lines = 6) { written = it }
                 TextButton("Use it", Modifier.fillMaxWidth(), strong = true, enabled = written.isNotEmpty()) { choose(written.take(16), "edit", KeyAction.Text(written)) }
             }
@@ -60,7 +64,9 @@ class ActionSheet(private val onPick: (String, String, KeyAction) -> Unit) : She
                 TextBox(written, "https://") { written = it }
                 TextButton("Use it", Modifier.fillMaxWidth(), strong = true, enabled = written.isNotEmpty()) { choose(written, "link", KeyAction.Link(written)) }
             }
-            Pick.PAGE -> board.pages.forEach { page -> Choice(page.name, false, Modifier.fillMaxWidth()) { choose(page.name, page.glyph(), KeyAction.Page(page.id)) } }
+            Pick.PAGE -> Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) {
+                board.pages.forEach { page -> Choice(page.name, null, Modifier.fillMaxWidth()) { choose(page.name, page.glyph(), KeyAction.Page(page.id)) } }
+            }
         }
     }
 }

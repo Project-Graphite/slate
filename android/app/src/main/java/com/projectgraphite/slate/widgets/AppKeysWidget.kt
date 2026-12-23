@@ -39,7 +39,6 @@ import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.board.keySetOf
 import com.projectgraphite.slate.board.keysOf
 import com.projectgraphite.slate.board.shows
-import com.projectgraphite.slate.link.Watching
 import com.projectgraphite.slate.ui.Card
 import com.projectgraphite.slate.ui.GlyphButton
 import com.projectgraphite.slate.ui.Hint
@@ -67,7 +66,6 @@ fun aimed(key: DeckKey, program: String): DeckKey {
 
 @Composable
 fun AppKeysWidget(tile: Tile, colour: Boolean) {
-    Watching(1_000) { listOf(front) }
     val front by LocalSlate.current.link.topics.front.value.collectAsStateWithLifecycle()
     val program = front?.program.orEmpty().lowercase()
     val all = keysOf(keySetOf(program, tile.keys), tile.keys).map { aimed(it, program) }

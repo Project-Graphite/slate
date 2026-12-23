@@ -1,5 +1,7 @@
 package com.projectgraphite.slate.ui
 
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyColumn
 import android.util.LruCache
 import android.widget.VideoView
 import androidx.compose.foundation.Image
@@ -62,7 +64,7 @@ import kotlinx.serialization.json.put
 import java.util.Locale
 import kotlin.math.roundToInt
 
-private val artwork = LruCache<String, ImageBitmap>(60)
+private val artwork = LruCache<String, ImageBitmap>(200)
 
 @Composable
 private fun ServerArt(server: String, art: String, colour: Boolean, modifier: Modifier) {
@@ -161,7 +163,7 @@ fun ItemRow(server: String, item: ServerItem, colour: Boolean, onClick: (() -> U
 @Composable
 private fun Players(state: MediaServer, chosen: String, onChoose: (String) -> Unit) {
     val players = state.players.filter { it.control }
-    if (players.isEmpty()) return Line("No player that can be controlled is open", color = LocalPalette.current.muted)
+    if (players.isEmpty()) return Text("No player that can be controlled is open", color = LocalPalette.current.muted)
     Heading("Start on")
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
         players.forEach { player -> Choice(player.name.ifEmpty { player.product }, player.id == chosen) { onChoose(player.id) } }
@@ -175,31 +177,29 @@ private class Picking {
 }
 
 @Composable
-private fun Items(server: String, items: List<ServerItem>, player: String, colour: Boolean, onOpen: (ServerItem) -> Unit) {
+private fun ItemLine(server: String, item: ServerItem, player: String, colour: Boolean, onOpen: (ServerItem) -> Unit) {
     val slate = LocalSlate.current
-    items.forEach { item ->
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) {
-                ItemRow(server, item, colour) {
-                    if (item.open) onOpen(item)
-                    else if (player.isEmpty()) slate.notify("Open a player first", false)
-                    else slate.act("$server.start") {
-                        put("player", player)
-                        put("item", item.id)
-                    }
-                }
-            }
-            if (item.open && item.play && player.isNotEmpty()) GlyphButton("play", "Play ${item.title}") {
-                slate.act("$server.start") {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) {
+            ItemRow(server, item, colour) {
+                if (item.open) onOpen(item)
+                else if (player.isEmpty()) slate.notify("Open a player first", false)
+                else slate.act("$server.start") {
                     put("player", player)
                     put("item", item.id)
                 }
             }
         }
+        if (item.open && item.play && player.isNotEmpty()) GlyphButton("play", "Play ${item.title}") {
+            slate.act("$server.start") {
+                put("player", player)
+                put("item", item.id)
+            }
+        }
     }
 }
 
-class MediaServerSheet(private val server: String, name: String, private val topic: Topic<MediaServer>, private val colour: Boolean) : Sheet(name, wide = true) {
+class MediaServerSheet(private val server: String, name: String, private val topic: Topic<MediaServer>, private val colour: Boolean) : Sheet(name, wide = true, scrolls = false) {
     override val topics = listOf(topic.key)
     private val picking = Picking()
 
@@ -211,13 +211,18 @@ class MediaServerSheet(private val server: String, name: String, private val top
         val known = state ?: return Line("Waiting for the PC")
         if (!known.ready) return Line(known.why.ifEmpty { "Set this up in Slate on the PC, under Mods" })
         val open = { item: ServerItem -> sheets.open(BrowseSheet(server, topic, item.id, item.title, colour, picking.player)) }
-        known.playing.forEach { playing ->
-            ServerNow(server, playing, colour, compact = false)
-            Tracks(server, playing, "Audio", "audio", playing.audio)
-            Tracks(server, playing, "Subtitles", "subtitle", playing.subtitles)
-            if (playing.queue.isNotEmpty()) {
-                Heading("Queue")
-                playing.queue.forEach { queued ->
+        picking.player = known.startOn(picking.player)
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            known.playing.forEach { playing ->
+                item {
+                    Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
+                        ServerNow(server, playing, colour, compact = false)
+                        Tracks(server, playing, "Audio", "audio", playing.audio)
+                        Tracks(server, playing, "Subtitles", "subtitle", playing.subtitles)
+                        if (playing.queue.isNotEmpty()) Heading("Queue")
+                    }
+                }
+                items(playing.queue) { queued ->
                     ItemRow(server, ServerItem(queued.id, if (queued.on) "▶ ${queued.title}" else queued.title, queued.sub, queued.art), colour, if (!playing.control) null else ({
                         slate.act("$server.jump") {
                             put("player", playing.player)
@@ -226,16 +231,19 @@ class MediaServerSheet(private val server: String, name: String, private val top
                     }))
                 }
             }
-        }
-        picking.player = known.startOn(picking.player)
-        Players(known, picking.player) { picking.player = it }
-        TextButton("Browse the libraries", icon = "folder") { sheets.open(BrowseSheet(server, topic, "", "Libraries", colour, picking.player)) }
-        listOf("Continue watching" to known.continuing, "Next up" to known.next, "Latest" to known.latest)
-            .filter { it.second.isNotEmpty() }
-            .forEach { (heading, items) ->
-                Heading(heading)
-                Items(server, items, picking.player, colour, open)
+            item {
+                Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
+                    Players(known, picking.player) { picking.player = it }
+                    TextButton("Browse the libraries", icon = "folder") { sheets.open(BrowseSheet(server, topic, "", "Libraries", colour, picking.player)) }
+                }
             }
+            listOf("Continue watching" to known.continuing, "Next up" to known.next, "Latest" to known.latest)
+                .filter { it.second.isNotEmpty() }
+                .forEach { (heading, rows) ->
+                    item { Heading(heading) }
+                    items(rows) { ItemLine(server, it, picking.player, colour, open) }
+                }
+        }
     }
 }
 
@@ -263,7 +271,7 @@ private class BrowseSheet(
     title: String,
     private val colour: Boolean,
     player: String,
-) : Sheet(title, wide = true) {
+) : Sheet(title, wide = true, scrolls = false) {
     override val topics = listOf(topic.key)
     private val picking = Picking().also { it.player = player }
 
@@ -272,22 +280,16 @@ private class BrowseSheet(
         val slate = LocalSlate.current
         val sheets = LocalSheets.current
         val state by topic.value.collectAsStateWithLifecycle()
-        var trouble by remember { mutableStateOf<String?>(null) }
-        val items by produceState<List<ServerItem>?>(null, at) {
-            try {
-                val answer = slate.link.act("$server.browse") { put("at", at) }.jsonObject["items"]
-                value = answer?.let { wire.decodeFromJsonElement(ListSerializer(ServerItem.serializer()), it) }.orEmpty()
-            } catch (error: ActionFailed) {
-                trouble = error.message
-            }
-        }
         state?.let { known ->
             picking.player = known.startOn(picking.player)
             Players(known, picking.player) { picking.player = it }
         }
-        val found = items ?: return Line(trouble ?: "Loading")
-        if (found.isEmpty()) Line("Nothing here")
-        Items(server, found, picking.player, colour) { sheets.open(BrowseSheet(server, topic, it.id, it.title, colour, picking.player)) }
+        val found = asked("Nothing here", at) {
+            slate.link.act("$server.browse") { put("at", at) }.jsonObject["items"]?.let { wire.decodeFromJsonElement(ListSerializer(ServerItem.serializer()), it) }.orEmpty()
+        } ?: return
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(found) { item -> ItemLine(server, item, picking.player, colour) { sheets.open(BrowseSheet(server, topic, it.id, it.title, colour, picking.player)) } }
+        }
     }
 }
 

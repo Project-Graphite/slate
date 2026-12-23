@@ -222,6 +222,53 @@ fn a_hook_reaches_the_tablet_through_the_pipe_and_hands_back_when_nobody_watches
 }
 
 #[test]
+fn only_the_call_that_ran_takes_its_card_with_it() {
+    let folder = temp("passed");
+    let (gate, _, _) = gate(&folder, true);
+    let asked = |command: &str, agent: Value| {
+        let input = json!({"session_id": "s", "tool_name": "Bash", "tool_input": {"command": command}, "agent_id": agent});
+        let card = request("claude", &input).unwrap();
+        gate.offer(String::new(), card, 60, Box::new(|_| Ok(())));
+    };
+    asked("git push", Value::Null);
+    asked("ls", Value::Null);
+    asked("ls", json!("helper"));
+    let heard = |mut input: Value| {
+        input["session_id"] = "s".into();
+        gate.hook("claude", &input, &|| true, &mut |_| true);
+        gate.state()["requests"].as_array().unwrap().len()
+    };
+    let ran = json!({"hook_event_name": "PostToolUse", "tool_name": "Bash", "tool_input": {"command": "ls"}});
+    assert_eq!(heard(ran), 2);
+    assert_eq!(heard(json!({"hook_event_name": "Stop"})), 1);
+    assert_eq!(
+        heard(json!({"hook_event_name": "Stop", "agent_id": "helper"})),
+        0
+    );
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn an_answer_that_did_not_arrive_is_offered_again() {
+    let folder = temp("failed");
+    let (gate, _, _) = gate(&folder, true);
+    let card = request("claude", &json!({"tool_name": "Bash"})).unwrap();
+    let id = gate.offer(
+        "vibe:1:a".to_owned(),
+        card,
+        60,
+        Box::new(|_| Err("gone".to_owned())),
+    );
+    assert!(
+        gate.act(&json!({"act": "approvals.decide", "id": id, "decision": "allow"}))
+            .is_err()
+    );
+    assert_eq!(gate.take_failed(), ["vibe:1:a"]);
+    assert!(gate.take_failed().is_empty());
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
 fn the_question_tool_speaks_the_tool_server_protocol() {
     let ask = |input: &Value| Some(input["options"][1].clone());
     let call = json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "ask_on_tablet", "arguments": {"question": "Which?", "options": ["a", "b"]}}});

@@ -56,6 +56,7 @@ pub struct Session {
     model: Option<String>,
     state: State,
     tool: Option<String>,
+    waiting: Option<String>,
     words: Option<String>,
     at: u64,
     since: Option<u64>,
@@ -84,6 +85,13 @@ impl Session {
             .filter(|_| self.state != State::Idle)
             .and_then(|tool| clipped(tool, 60))
             .map(|tool| format!("Using {tool}"));
+        let using = self
+            .waiting
+            .as_deref()
+            .filter(|_| self.state == State::Waiting)
+            .and_then(|reason| clipped(reason, 60))
+            .map(|reason| format!("Waiting: {reason}"))
+            .or(using);
         json!({
             "id": format!("{}:{}", self.provider, self.id),
             "provider": self.provider,
@@ -380,7 +388,7 @@ pub fn register(registry: &mut Registry) {
     let found = latest.clone();
     registry.topic("sessions", move |hub| run(&hub, &config, &found));
     let config: Arc<Config> = registry.config.clone();
-    registry.family("sessions", &["sessions"], move |message| {
+    registry.family("sessions", &[], move |message| {
         messages(
             &latest.lock().unwrap(),
             message["session"].as_str().unwrap_or_default(),
@@ -412,6 +420,17 @@ mod tests {
         assert!(hidden["title"].is_null() && hidden["doing"].is_null());
         assert_eq!(session.shown(true)["title"], "Secret plan");
         assert_eq!(session.shown(true)["doing"], "the words");
+    }
+
+    #[test]
+    fn a_waiting_session_says_what_it_waits_for() {
+        let session = Session {
+            state: State::Waiting,
+            tool: Some("Bash".into()),
+            waiting: Some("permission prompt".into()),
+            ..Session::default()
+        };
+        assert_eq!(session.shown(false)["doing"], "Waiting: permission prompt");
     }
 
     #[test]

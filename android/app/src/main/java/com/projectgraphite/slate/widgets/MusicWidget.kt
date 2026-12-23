@@ -1,7 +1,7 @@
 package com.projectgraphite.slate.widgets
 
+import com.projectgraphite.slate.ui.expecting
 import android.graphics.BitmapFactory
-import android.util.Base64
 import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -91,7 +91,6 @@ import com.projectgraphite.slate.ui.NowPlayingSheet
 import com.projectgraphite.slate.ui.SavedSheet
 import com.projectgraphite.slate.ui.Slide
 import com.projectgraphite.slate.ui.Type
-import com.projectgraphite.slate.ui.decodeImage
 import com.projectgraphite.slate.ui.pictureFilter
 import com.projectgraphite.slate.ui.rememberTick
 import kotlinx.coroutines.Dispatchers
@@ -153,19 +152,25 @@ fun MediaWidget(tile: Tile, colour: Boolean) {
 @Composable
 fun Transport(playing: Media) {
     val slate = LocalSlate.current
+    val (shuffled, shuffling) = expecting(playing.shuffle == true)
+    val (going, toggling) = expecting(playing.playing)
+    val (repeat, repeating) = expecting(playing.repeat.orEmpty())
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-        GlyphButton("shuffle", "Shuffle", enabled = playing.shuffle != null, active = playing.shuffle == true) { slate.act("media.shuffle") }
+        GlyphButton("shuffle", "Shuffle", enabled = playing.shuffle != null, active = shuffled) { shuffling(!shuffled) { slate.perform("media.shuffle") } }
         GlyphButton("previous", "Previous", enabled = playing.canPrevious) { slate.act("media.previous") }
-        GlyphButton(if (playing.playing) "pause" else "play", if (playing.playing) "Pause" else "Play", size = 60.dp, glyph = 34.dp) { slate.act("media.toggle") }
+        GlyphButton(if (going) "pause" else "play", if (going) "Pause" else "Play", size = 60.dp, glyph = 34.dp) { toggling(!going) { slate.perform("media.toggle") } }
         GlyphButton("next", "Next", enabled = playing.canNext) { slate.act("media.next") }
-        GlyphButton(if (playing.repeat == "track") "repeatOne" else "repeat", "Repeat", enabled = playing.repeat != null, active = playing.repeat in listOf("track", "list")) { slate.act("media.repeat") }
+        GlyphButton(if (repeat == "track") "repeatOne" else "repeat", "Repeat", enabled = playing.repeat != null, active = repeat == "track" || repeat == "list") {
+            repeating(if (repeat == "none") "list" else if (repeat == "list") "track" else "none") { slate.perform("media.repeat") }
+        }
     }
 }
 
 @Composable
 fun LikeButton(liked: Boolean) {
     val slate = LocalSlate.current
-    GlyphButton("heart", if (liked) "Remove from Liked songs" else "Add to Liked songs", active = liked) { slate.act("spotify.like") { put("value", !liked) } }
+    val (shown, expect) = expecting(liked)
+    GlyphButton("heart", if (shown) "Remove from Liked songs" else "Add to Liked songs", active = shown) { expect(!shown) { slate.perform("spotify.like") { put("value", !shown) } } }
 }
 
 @Composable
@@ -193,7 +198,10 @@ fun PlayerVolume(app: String) {
     val own = sound?.playerOf(app)
     val volume = volumeOf(app, sound, spotify) ?: return
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        if (own != null) GlyphButton("volumeMute", if (own.muted) "Unmute $app" else "Mute $app", active = own.muted) { slate.act("audio.mute") { put("app", own.name) } }
+        if (own != null) {
+            val (muted, expect) = expecting(own.muted, own.name)
+            GlyphButton("volumeMute", if (muted) "Unmute $app" else "Mute $app", active = muted) { expect(!muted) { slate.perform("audio.mute") { put("app", own.name) } } }
+        }
         Slide(volume, own?.muted == true, "$app volume", Modifier.weight(1f)) {
             if (spotify?.full == true && app == "Spotify") slate.act("spotify.volume") { put("value", it) }
             else if (own != null) slate.act("audio.volume") { put("app", own.name); put("value", it) }
@@ -204,9 +212,10 @@ fun PlayerVolume(app: String) {
 @Composable
 private fun PlayerChips(playing: Media) {
     val slate = LocalSlate.current
+    val (app, expect) = expecting(playing.app)
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
         playing.players.forEach { player ->
-            Choice(player.app, player.app == playing.app) { slate.act("media.choose") { put("value", player.id) } }
+            Choice(player.app, player.app == app) { expect(player.app) { slate.perform("media.choose") { put("value", player.id) } } }
         }
     }
 }
@@ -281,11 +290,8 @@ private fun duration(millis: Long) = "%d:%02d".format(Locale.ROOT, millis / 60_0
 
 @Composable
 fun Cover(key: String, colour: Boolean, modifier: Modifier) {
-    val art by LocalSlate.current.link.topics.art.value.collectAsStateWithLifecycle()
-    val image by produceState<ImageBitmap?>(null, art) {
-        value = art?.image?.let { withContext(Dispatchers.Default) { decodeImage(Base64.decode(it, Base64.DEFAULT)) } }
-    }
-    Picture(image.takeIf { art?.key == key }, colour, modifier, 32.dp)
+    val cover by LocalSlate.current.cover.collectAsStateWithLifecycle()
+    Picture(cover?.takeIf { it.key == key }?.image, colour, modifier, 32.dp)
 }
 
 private val covers = LruCache<String, ImageBitmap>(80)

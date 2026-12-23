@@ -182,11 +182,20 @@ fn check(account: &Account) -> Result<String, String> {
     }
 }
 
-fn line(code: &str, lines: &mut HashMap<String, (Instant, Vec<f64>)>) -> Vec<f64> {
-    if let Some((at, points)) = lines.get(code)
+fn line(
+    code: &str,
+    lines: &mut HashMap<String, (Instant, Vec<f64>)>,
+    answering: &mut bool,
+) -> Vec<f64> {
+    let old = lines.get(code);
+    if let Some((at, points)) = old
         && at.elapsed() < LINE
     {
         return points.clone();
+    }
+    let mut points = old.map(|(_, points)| points.clone()).unwrap_or_default();
+    if !*answering {
+        return points;
     }
     let kind = if code.starts_with("us") {
         "UsMinute"
@@ -196,16 +205,11 @@ fn line(code: &str, lines: &mut HashMap<String, (Instant, Vec<f64>)>) -> Vec<f64
     match fetch::json(&format!(
         "https://proxy.finance.qq.com/ifzqgtimg/appstock/app/{kind}/query?code={code}"
     )) {
-        Ok(answer) => {
-            let points = thin(&minutes(&answer, code), 80);
-            lines.insert(code.to_owned(), (Instant::now(), points.clone()));
-            points
-        }
-        Err(_) => lines
-            .get(code)
-            .map(|(_, points)| points.clone())
-            .unwrap_or_default(),
+        Ok(answer) => points = thin(&minutes(&answer, code), 80),
+        Err(_) => *answering = false,
     }
+    lines.insert(code.to_owned(), (Instant::now(), points.clone()));
+    points
 }
 
 fn collect(
@@ -214,6 +218,7 @@ fn collect(
 ) -> Result<(Value, bool), String> {
     let (found, markets) = read(codes)?;
     let mut any_open = false;
+    let mut answering = true;
     let shown = codes
         .iter()
         .filter_map(|code| {
@@ -229,7 +234,7 @@ fn collect(
                 "percent": quote.percent,
                 "time": quote.time,
                 "open": open,
-                "line": line(code, lines),
+                "line": line(code, lines, &mut answering),
             }))
         })
         .collect::<Vec<_>>();
@@ -315,6 +320,14 @@ mod tests {
         for bad in ["AAPL", "sh1", "hk0070", "us", "us1&q=x", "中文"] {
             assert_eq!(code(bad), None, "{bad}");
         }
+    }
+
+    #[test]
+    fn once_the_day_lines_stop_answering_the_old_ones_are_shown() {
+        let old = Instant::now() - LINE - Duration::from_secs(1);
+        let mut lines = HashMap::from([("usAAPL".to_owned(), (old, vec![1.0, 2.0]))]);
+        assert_eq!(line("usAAPL", &mut lines, &mut false), [1.0, 2.0]);
+        assert!(line("usMSFT", &mut lines, &mut false).is_empty());
     }
 
     #[test]

@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -26,6 +27,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.Slate
@@ -206,15 +209,17 @@ class EqualiserSheet(private val id: String, name: String) : Sheet("$name equali
         val save = { key: String, value: JsonElement, field: String -> slate.effect(id, value, "parametricEQ", key, field) }
         Line(channel.preset.orEmpty(), color = LocalPalette.current.muted)
         Options(listOf(false, true), on, { if (it) "Equaliser on" else "Equaliser off" }) { slate.effect(id, JsonPrimitive(it), "parametricEQ", "enabled") }
-        Curve(bands, on, picked, { picked = it }, { frequency, gain -> change { copy(frequency = frequency, gain = if (tilts) gain else this.gain) } }) {
-            val band = bands.getOrNull(picked) ?: return@Curve
-            slate.act("sonar.effect") {
-                put("channel", id)
-                put("set", patch(listOf("parametricEQ", band.key), JsonObject(mapOf("frequency" to rounded(band.frequency), "gain" to rounded(band.gain)))))
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Curve(bands, on, picked, { picked = it }, { frequency, gain -> change { copy(frequency = frequency, gain = if (tilts) gain else this.gain) } }) {
+                val band = bands.getOrNull(picked) ?: return@Curve
+                slate.act("sonar.effect") {
+                    put("channel", id)
+                    put("set", patch(listOf("parametricEQ", band.key), JsonObject(mapOf("frequency" to rounded(band.frequency), "gain" to rounded(band.gain)))))
+                }
             }
-        }
-        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-            listOf("20 Hz", "100 Hz", "1 kHz", "10 kHz", "20 kHz").forEach { Line(it, style = Type.small, color = LocalPalette.current.muted) }
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                listOf("20 Hz", "100 Hz", "1 kHz", "10 kHz", "20 kHz").forEach { Line(it, style = Type.small, color = LocalPalette.current.muted) }
+            }
         }
         Heading("Band")
         Options(bands.indices.toList(), picked, { "${it + 1}" }) { picked = it }

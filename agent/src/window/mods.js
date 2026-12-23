@@ -1,18 +1,19 @@
+import { tr } from "/lang.js";
 import { store, h, glyph, redraw, pc, current } from "/app.js";
 import { serviceForms, approvalsPanel, calendarPanel, discordPanel, placePanel, sensorsPanel, usbPanel } from "/pc.js";
 import { scriptsPanel, widgetsPanel } from "/web.js";
 
 const filters = [
-  ["all", "All", () => true],
-  ["on", "On", (one) => one.on],
-  ["off", "Off", (one) => !one.on],
-  ["setup", "Needs setting up", (one) => one.state === "setup" || one.state === "trouble"],
+  ["all", tr("All"), () => true],
+  ["on", tr("On"), (one) => one.on],
+  ["off", tr("Off"), (one) => !one.on],
+  ["setup", tr("Needs setting up"), (one) => one.state === "setup" || one.state === "trouble"],
 ];
 
 const dots = { ready: "dot on", trouble: "dot bad", setup: "dot warn", off: "dot" };
 
 const elsewhere = (title, about, hash) => () => () =>
-  h("div", { class: "list" }, h("div", { class: "row" }, h("div", { class: "words" }, h("strong", null, title), h("p", null, about)), h("button", { type: "button", "data-key": `go ${hash}`, onclick: () => (location.hash = hash) }, "Open")));
+  h("div", { class: "list" }, h("div", { class: "row" }, h("div", { class: "words" }, h("strong", null, title), h("p", null, about)), h("button", { type: "button", "data-key": `go ${hash}`, onclick: () => (location.hash = hash) }, tr("Open"))));
 
 const extras = {
   weather: placePanel,
@@ -23,13 +24,14 @@ const extras = {
   approvals: approvalsPanel,
   webhooks: scriptsPanel,
   pages: widgetsPanel,
-  commands: elsewhere("Commands", "The programs and scripts a key can run.", "commands"),
-  rules: elsewhere("Routines", "Rules, what starts them and what they do.", "routines"),
-  timers: elsewhere("Time and notes", "Timers, alarms and what is ringing.", "time"),
-  notes: elsewhere("Time and notes", "Notes and checklists, and where they are kept.", "time"),
-  habits: elsewhere("Time and notes", "Habits, water and counters.", "time"),
-  prayer: elsewhere("Time and notes", "How prayer times are worked out.", "time"),
-  screentime: elsewhere("Routines", "Switch computer time on and choose what it leaves out.", "routines"),
+  commands: elsewhere(tr("Commands"), tr("The programs and scripts a key can run."), "commands"),
+  rules: elsewhere(tr("Routines"), tr("Rules, what starts them and what they do."), "routines"),
+  profiles: elsewhere(tr("Routines"), tr("Save and apply window layouts and screen profiles."), "routines"),
+  timers: elsewhere(tr("Time and notes"), tr("Timers, alarms and what is ringing."), "time"),
+  notes: elsewhere(tr("Time and notes"), tr("Notes and checklists, and where they are kept."), "time"),
+  habits: elsewhere(tr("Time and notes"), tr("Habits, water and counters."), "time"),
+  prayer: elsewhere(tr("Time and notes"), tr("How prayer times are worked out."), "time"),
+  screentime: elsewhere(tr("Routines"), tr("Switch computer time on and choose what it leaves out."), "routines"),
 };
 
 const addressed = () => location.hash.split("/")[1] ?? null;
@@ -39,13 +41,13 @@ function provided(one) {
   const mine = (uses) => uses?.some((used) => one.topics.includes(used) || one.actions.includes(used));
   const listed = (entries, label) => [...new Set(entries.filter((entry) => mine(entry.uses)).map(label))];
   const lines = [
-    ["Widgets", listed(desk?.kinds ?? [], (kind) => kind.title)],
-    ["Keys", listed(desk?.catalogue ?? [], (ready) => ready.label)],
-    ["Values for rules", one.rules],
+    [tr("Widgets"), listed(desk?.kinds ?? [], (kind) => tr(kind.title))],
+    [tr("Keys"), listed(desk?.catalogue ?? [], (ready) => tr(ready.label))],
+    [tr("Values for rules"), one.rules.map((name) => tr(name))],
   ].filter(([, names]) => names.length);
   return [
     lines.map(([title, names]) => h("div", { class: "field" }, h("span", null, title), h("p", null, names.join(", ")))),
-    !desk && (one.topics.length || one.actions.length) ? h("p", { class: "hint" }, "Connect a device to see the widgets and keys it adds.") : null,
+    !desk && (one.topics.length || one.actions.length) ? h("p", { class: "hint" }, tr("Connect a device to see the widgets and keys it adds.")) : null,
   ];
 }
 
@@ -87,11 +89,11 @@ export function mods() {
       "div",
       { class: "opened", id: `mod-${one.id}` },
       one.on
-        ? h("div", { class: "actions" }, h("button", { type: "button", "data-key": `check ${one.id}`, disabled: checking === one.id, onclick: () => check(one.id) }, checking === one.id ? "Checking" : "Check"))
-        : h("p", { class: "hint" }, "Switched off. Nothing of it runs on the PC or on your devices. What you set here is kept."),
+        ? h("div", { class: "actions" }, h("button", { type: "button", "data-key": `check ${one.id}`, disabled: checking === one.id, onclick: () => check(one.id) }, checking === one.id ? tr("Checking") : tr("Check")))
+        : h("p", { class: "hint" }, tr("Switched off. Nothing of it runs on the PC or on your devices. What you set here is kept.")),
       one.on && panel ? panel() : null,
       one.link && one.state !== "ready"
-        ? h("div", { class: "actions" }, h("button", { type: "button", "data-key": `get ${one.id}`, onclick: () => pc({ do: "mods.get", id: one.id }) }, `Get ${one.name}`))
+        ? h("div", { class: "actions" }, h("button", { type: "button", "data-key": `get ${one.id}`, onclick: () => pc({ do: "mods.get", id: one.id }) }, tr("Get {name}", { name: tr(one.name) })))
         : null,
       services ? services(draw) : null,
       provided(one),
@@ -110,10 +112,10 @@ export function mods() {
           "button",
           { type: "button", class: "name", "data-key": `open ${one.id}`, "aria-expanded": String(expanded), "aria-controls": expanded ? `mod-${one.id}` : null, onclick: () => choose(expanded ? null : one.id) },
           glyph(one.icon),
-          h("span", { class: "words" }, h("strong", null, one.name), h("span", null, one.about)),
-          h("span", { class: `state ${one.state}` }, h("span", { class: dots[one.state] }), h("span", null, one.words)),
+          h("span", { class: "words" }, h("strong", null, tr(one.name)), h("span", null, tr(one.about))),
+          h("span", { class: `state ${one.state}` }, h("span", { class: dots[one.state] }), h("span", null, tr(one.words))),
         ),
-        h("input", { type: "checkbox", class: "switch", role: "switch", "data-key": `mod ${one.id}`, "aria-label": one.name, checked: one.on, onchange: (event) => pc({ do: "mod", id: one.id, on: event.target.checked }) }),
+        h("input", { type: "checkbox", class: "switch", role: "switch", "data-key": `mod ${one.id}`, "aria-label": tr(one.name), checked: one.on, onchange: (event) => pc({ do: "mod", id: one.id, on: event.target.checked }) }),
       ),
       expanded ? details(one) : null,
     );
@@ -130,22 +132,22 @@ export function mods() {
     if (open && !panel && !services) show(open);
     const text = query.trim().toLowerCase();
     const matches = filters.find(([id]) => id === filter)[2];
-    const shown = all.filter((one) => one.id === open || (matches(one) && [one.name, one.about, one.group, one.words].some((words) => words.toLowerCase().includes(text))));
+    const shown = all.filter((one) => one.id === open || (matches(one) && [one.name, one.about, one.group, one.words].some((words) => tr(words).toLowerCase().includes(text))));
     redraw(
       element,
-      h("header", null, h("h1", null, "Mods")),
+      h("header", null, h("h1", null, tr("Mods"))),
       h(
         "div",
         { class: "find" },
-        h("input", { type: "search", "data-key": "find mod", "aria-label": "Search mods", placeholder: "Search mods", value: query, oninput: (event) => ((query = event.target.value), (open = null), draw()) }),
+        h("input", { type: "search", "data-key": "find mod", "aria-label": tr("Search mods"), placeholder: tr("Search mods"), value: query, oninput: (event) => ((query = event.target.value), draw()) }),
         h(
           "div",
-          { class: "chips", role: "group", "aria-label": "Which mods to show" },
-          filters.map(([id, title, test]) => h("button", { type: "button", "data-key": `filter ${id}`, "aria-pressed": String(filter === id), onclick: () => ((filter = id), (open = null), draw()) }, `${title} ${all.filter(test).length}`)),
+          { class: "chips", role: "group", "aria-label": tr("Which mods to show") },
+          filters.map(([id, title, test]) => h("button", { type: "button", "data-key": `filter ${id}`, "aria-pressed": String(filter === id), onclick: () => ((filter = id), draw()) }, `${title} ${all.filter(test).length}`)),
         ),
       ),
-      [...new Set(shown.map((one) => one.group))].map((name) => h("section", { class: "group" }, h("h3", null, name), h("div", { class: "list" }, shown.filter((one) => one.group === name).map(line)))),
-      shown.length ? null : h("p", { class: "hint" }, "No mod matches."),
+      [...new Set(shown.map((one) => one.group))].map((name) => h("section", { class: "group" }, h("h3", null, tr(name)), h("div", { class: "list" }, shown.filter((one) => one.group === name).map(line)))),
+      shown.length ? null : h("p", { class: "hint" }, tr("No mod matches.")),
     );
     if (jump) element.querySelector(`[data-key="open ${jump}"]`)?.scrollIntoView({ block: "start" });
   }

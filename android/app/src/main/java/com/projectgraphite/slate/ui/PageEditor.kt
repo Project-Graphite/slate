@@ -1,5 +1,6 @@
 package com.projectgraphite.slate.ui
 
+import com.projectgraphite.slate.board.BoardStore
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -49,6 +50,29 @@ import com.projectgraphite.slate.board.Page
 import com.projectgraphite.slate.board.Tile
 import kotlin.math.roundToInt
 
+private var taken by mutableStateOf(emptyList<Pair<Board, Board>>())
+
+fun BoardStore.takeAway(edit: (Board) -> Board): Boolean {
+    val before = board.value
+    val changed = change(edit)
+    val after = board.value
+    if (changed && (after.pages != before.pages || after.saved != before.saved)) taken = (taken + (before to after)).takeLast(20)
+    return changed
+}
+
+fun Board.undoable() = taken.lastOrNull()?.let { (before, after) -> before.takeIf { pages == after.pages && saved == after.saved } }
+
+fun BoardStore.undo() {
+    val before = board.value.undoable() ?: return
+    if (change { it.copy(pages = before.pages, saved = before.saved) }) taken = taken.dropLast(1)
+}
+
+@Composable
+fun UndoButton(board: Board) {
+    val store = LocalSlate.current.store
+    if (board.undoable() != null) TextButton("Undo", Modifier.fillMaxWidth(), "undo", onClick = store::undo)
+}
+
 fun Page.glyph(first: Boolean = false) = icon.ifEmpty { if (first) "home" else tiles.maxByOrNull { it.w * it.h }?.let { it.kind.icon } ?: "dashboard" }
 
 @Composable
@@ -70,7 +94,7 @@ fun PageEditor(page: Page) {
                 )
                 shown.tiles.forEach { tile ->
                     key(tile.id) {
-                        EditableTile(shown, tile, tile.id == selected, cellWidth, cellHeight, { selected = tile.id }) { changed ->
+                        EditableTile(shown, tile, tile.id == selected, cellWidth, cellHeight, { selected = tile.id }, { store.takeAway { board -> board.update(board.pages.first { it.id == page.id }.keep(shown.copy(tiles = shown.tiles.filter { it.id != tile.id }))) } }) { changed ->
                             store.change { board -> board.update(board.pages.first { it.id == page.id }.keep(changed)) }
                         }
                     }
@@ -81,7 +105,7 @@ fun PageEditor(page: Page) {
 }
 
 @Composable
-private fun EditableTile(page: Page, tile: Tile, selected: Boolean, cellWidth: Dp, cellHeight: Dp, onSelect: () -> Unit, onChange: (Page) -> Unit) {
+private fun EditableTile(page: Page, tile: Tile, selected: Boolean, cellWidth: Dp, cellHeight: Dp, onSelect: () -> Unit, onDelete: () -> Unit, onChange: (Page) -> Unit) {
     val palette = LocalPalette.current
     val sheets = LocalSheets.current
     val slate = LocalSlate.current
@@ -136,7 +160,7 @@ private fun EditableTile(page: Page, tile: Tile, selected: Boolean, cellWidth: D
         if (selected) {
             Row(Modifier.align(Alignment.TopEnd)) {
                 GlyphButton("settings", "Set up ${tile.kind.title}") { sheets.open(TileSheet(tile.id, tile.kind)) }
-                GlyphButton("trash", "Remove ${tile.kind.title}") { onChange(page.copy(tiles = page.tiles.filter { it.id != tile.id })) }
+                GlyphButton("trash", "Delete ${tile.kind.title}", onClick = onDelete)
             }
             Box(
                 Modifier.align(Alignment.BottomEnd).size(48.dp).pointerInput(cellWidth, cellHeight) {
@@ -168,8 +192,10 @@ private fun ResizeMark(color: Color) = Box(
 @Composable
 fun EditBar(board: Board, current: Int, goTo: (String) -> Unit, upright: Boolean, onDone: () -> Unit) {
     val sheets = LocalSheets.current
+    val store = LocalSlate.current.store
     val page = board.pages[current.coerceAtMost(board.pages.lastIndex)]
     DockBar(board, current, goTo, upright) {
+        if (board.undoable() != null) Bubble("Undo", "undo", named = !upright, onClick = store::undo)
         Bubble("Page", "edit", named = !upright) { sheets.open(PageSheet(page.id)) }
         Bubble("Widget", "plus", named = !upright) { sheets.open(AddTileSheet(page.id)) }
         Bubble("Done", "check", named = !upright, active = true, onClick = onDone)

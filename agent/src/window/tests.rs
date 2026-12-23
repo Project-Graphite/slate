@@ -1,4 +1,4 @@
-use super::{SHARE, UNSHARE, pc, serve};
+use super::{SHARE, State, UNSHARE, pc, serve};
 use crate::actions::Actions;
 use crate::board::Boards;
 use crate::config::{Config, Device};
@@ -18,6 +18,17 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread;
 use std::time::Duration;
+
+fn waited(bench: &Bench, seen: impl Fn(&State) -> bool) -> bool {
+    let state = bench.server.window.state.lock().unwrap();
+    let (state, _) = bench
+        .server
+        .window
+        .changed
+        .wait_timeout_while(state, PATIENCE, |state| !seen(state))
+        .unwrap();
+    seen(&state)
+}
 
 const TABLET: &str = "0123456789abcdef";
 const PATIENCE: Duration = Duration::from_secs(5);
@@ -368,6 +379,88 @@ fn a_broken_board_file_gives_the_previous_version() {
         "Home"
     );
     assert!(boards.join(format!("{TABLET}.unreadable")).exists());
+}
+
+#[test]
+fn a_change_made_on_the_device_can_be_undone_and_redone() {
+    let paired = Paired::new("redo");
+    let mut theirs = layout();
+    theirs["pages"][0]["name"] = json!("Theirs");
+    paired.send(
+        TABLET,
+        json!({"t": "board.put", "base": 1, "board": theirs}),
+    );
+    assert_eq!(paired.shown(TABLET)["undo"], true);
+    paired.window(json!({"op": "undo"})).unwrap();
+    assert_eq!(paired.shown(TABLET)["pages"][0]["name"], "Home");
+    assert_eq!(paired.shown(TABLET)["redo"], true);
+    paired.window(json!({"op": "redo"})).unwrap();
+    assert_eq!(paired.shown(TABLET)["pages"][0]["name"], "Theirs");
+    assert_eq!(paired.shown(TABLET)["redo"], false);
+    paired.window(json!({"op": "undo"})).unwrap();
+    paired
+        .window(json!({"op": "page.rename", "page": "a", "name": "Mine"}))
+        .unwrap();
+    assert!(paired.window(json!({"op": "redo"})).is_err());
+}
+
+#[test]
+fn a_page_turned_on_the_device_leaves_the_rest_of_the_window_alone() {
+    let paired = Paired::new("turn");
+    let counts = || {
+        let state = paired.bench.server.window.state.lock().unwrap();
+        [state.pc, state.desk, state.turned]
+    };
+    let before = counts();
+    paired.send(TABLET, json!({"t": "desk", "shown": "a"}));
+    assert_eq!(counts(), [before[0], before[1], before[2] + 1]);
+    paired.send(TABLET, json!({"t": "desk", "shown": "a"}));
+    assert_eq!(counts(), [before[0], before[1], before[2] + 1]);
+}
+
+#[test]
+fn only_the_boards_that_changed_are_sent_again() {
+    let mut sent = Vec::new();
+    let desks = |second: &str| {
+        vec![
+            ("one".to_owned(), r#"{"id":"one","name":"A"}"#.to_owned()),
+            ("two".to_owned(), second.to_owned()),
+        ]
+    };
+    assert!(serve::unsent(desks(r#"{"id":"two","name":"B"}"#), &mut sent).is_some());
+    assert_eq!(
+        serve::unsent(desks(r#"{"id":"two","name":"B"}"#), &mut sent),
+        None
+    );
+    assert_eq!(
+        serve::unsent(desks(r#"{"id":"two","name":"C"}"#), &mut sent).as_deref(),
+        Some(r#"[{"id":"one"},{"id":"two","name":"C"}]"#)
+    );
+}
+
+#[test]
+fn the_screen_is_shared_only_while_the_window_shows_the_board() {
+    let bench = Bench::new("watching");
+    let tablet = bench.connect();
+    serve::start(&bench.server).unwrap();
+    assert_eq!(&*tablet.recv_timeout(PATIENCE).unwrap(), SHARE);
+    let watch = |on: bool| pc::act(&bench.server, &json!({"do": "screen.watch", "on": on}));
+    watch(false).unwrap();
+    assert_eq!(&*tablet.recv_timeout(PATIENCE).unwrap(), UNSHARE);
+    assert!(!bench.server.window.sharing());
+    watch(true).unwrap();
+    assert_eq!(&*tablet.recv_timeout(PATIENCE).unwrap(), SHARE);
+    assert!(bench.server.window.sharing());
+}
+
+#[test]
+fn a_rule_that_changes_reaches_the_open_window() {
+    let bench = Bench::new("rules");
+    bench.server.hub.know("rules");
+    serve::start(&bench.server).unwrap();
+    let before = bench.server.window.state.lock().unwrap().pc;
+    bench.server.hub.publish("rules", &json!({"paused": true}));
+    assert!(waited(&bench, |state| state.pc > before));
 }
 
 #[test]

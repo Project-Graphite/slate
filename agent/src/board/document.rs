@@ -140,8 +140,8 @@ pub struct Shown<'a> {
     pub screen: &'a Screen,
     pub shown: &'a str,
     pub undo: bool,
+    pub redo: bool,
     pub ready: Option<&'a Value>,
-    pub off: &'a Value,
 }
 
 pub fn document(shown: &Shown, context: &Context) -> Value {
@@ -206,9 +206,52 @@ pub fn document(shown: &Shown, context: &Context) -> Value {
             })
         })
         .collect();
+    let settings: Vec<Value> = catalog
+        .settings
+        .iter()
+        .map(|setting| {
+            let mut shown = json!(setting);
+            shown["value"] = read_setting(catalog, &board.preferences, &setting.key).into();
+            shown
+        })
+        .collect();
+    let templates: Vec<Value> = catalog
+        .templates
+        .iter()
+        .filter_map(|template| {
+            let page = edit::template_page(template, context)?;
+            Some(json!({
+                "id": template.id,
+                "title": template.title,
+                "about": template.about,
+                "tiles": page.tiles.iter().map(|tile| [tile.x, tile.y, tile.w, tile.h]).collect::<Vec<_>>(),
+            }))
+        })
+        .collect();
+    json!({
+        "columns": COLUMNS,
+        "rows": ROWS,
+        "screen": {"width": screen.width, "height": screen.height},
+        "grid": {"left": screen.left, "top": screen.top, "width": screen.grid_width, "height": screen.grid_height},
+        "sizes": sizes,
+        "shown": shown.shown,
+        "undo": shown.undo,
+        "redo": shown.redo,
+        "pages": pages,
+        "settings": settings,
+        "home": board.pages.get(board.home()).map(|page| &page.id),
+        "wallpaper": board.preference("wallpaper"),
+        "locked": board.preferences.get("locked") == Some(&true.into()),
+        "layouts": board.saved.iter().map(|layout| &layout.name).collect::<Vec<_>>(),
+        "templates": templates,
+        "catalogue": shown.ready.map_or_else(|| json!(catalog.ready), Value::clone),
+    })
+}
+
+pub fn common(catalog: &Catalog, off: &Value) -> Value {
     let off = |list: &str, wanted: &Option<String>| {
         wanted.as_ref().is_some_and(|wanted| {
-            shown.off[list]
+            off[list]
                 .as_array()
                 .is_some_and(|off| off.iter().any(|one| one == wanted.as_str()))
         })
@@ -233,15 +276,6 @@ pub fn document(shown: &Shown, context: &Context) -> Value {
             })
         })
         .collect();
-    let settings: Vec<Value> = catalog
-        .settings
-        .iter()
-        .map(|setting| {
-            let mut shown = json!(setting);
-            shown["value"] = read_setting(catalog, &board.preferences, &setting.key).into();
-            shown
-        })
-        .collect();
     let looks: Vec<Value> = catalog
         .settings
         .iter()
@@ -252,44 +286,16 @@ pub fn document(shown: &Shown, context: &Context) -> Value {
             json!({"key": setting.key, "title": setting.title, "choices": choices})
         })
         .collect();
-    let templates: Vec<Value> = catalog
-        .templates
-        .iter()
-        .filter_map(|template| {
-            let page = edit::template_page(template, context)?;
-            Some(json!({
-                "id": template.id,
-                "title": template.title,
-                "about": template.about,
-                "tiles": page.tiles.iter().map(|tile| [tile.x, tile.y, tile.w, tile.h]).collect::<Vec<_>>(),
-            }))
-        })
-        .collect();
     let sets: Vec<Value> = catalog
         .sets
         .iter()
         .map(|set| json!([set.id, set.name]))
         .collect();
     json!({
-        "columns": COLUMNS,
-        "rows": ROWS,
-        "screen": {"width": screen.width, "height": screen.height},
-        "grid": {"left": screen.left, "top": screen.top, "width": screen.grid_width, "height": screen.grid_height},
-        "sizes": sizes,
-        "shown": shown.shown,
-        "undo": shown.undo,
-        "pages": pages,
         "kinds": kinds,
-        "settings": settings,
-        "sets": sets,
-        "home": board.pages.get(board.home()).map(|page| &page.id),
-        "wallpaper": board.preference("wallpaper"),
-        "locked": board.preferences.get("locked") == Some(&true.into()),
-        "layouts": board.saved.iter().map(|layout| &layout.name).collect::<Vec<_>>(),
         "looks": looks,
+        "sets": sets,
         "styles": catalog.styles,
-        "templates": templates,
-        "catalogue": shown.ready.map_or_else(|| json!(catalog.ready), Value::clone),
         "icons": catalog.icons,
     })
 }

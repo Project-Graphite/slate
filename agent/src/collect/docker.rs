@@ -3,7 +3,7 @@ use crate::wait::until;
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, HashMap};
 use std::fs::{File, OpenOptions};
-use std::io::{self, BufRead, BufReader, Write};
+use std::io::{self, BufRead, BufReader, Read, Write};
 use std::path::PathBuf;
 use std::thread;
 use std::time::Duration;
@@ -13,6 +13,7 @@ const PIPE_BUSY: i32 = 231;
 const SETTLE: Duration = Duration::from_secs(3);
 const LAUNCH: Duration = Duration::from_secs(12);
 const FIRST_SAMPLE: Duration = Duration::from_millis(250);
+const LARGEST_REPLY: usize = 32 * 1024 * 1024;
 
 pub struct Docker {
     pipe: String,
@@ -352,6 +353,7 @@ pub fn reply(pipe: &mut impl BufRead) -> io::Result<(u16, Vec<u8>)> {
         }
         chunked |= header.starts_with("transfer-encoding:") && header.contains("chunked");
     }
+    let too_large = || io::Error::new(io::ErrorKind::InvalidData, "The answer is too large");
     let mut body = Vec::new();
     if chunked {
         loop {
@@ -361,15 +363,26 @@ pub fn reply(pipe: &mut impl BufRead) -> io::Result<(u16, Vec<u8>)> {
                 break;
             }
             let start = body.len();
+            if size > LARGEST_REPLY - start {
+                return Err(too_large());
+            }
             body.resize(start + size, 0);
             pipe.read_exact(&mut body[start..])?;
             line(pipe)?;
         }
     } else if let Some(length) = length {
+        if length > LARGEST_REPLY {
+            return Err(too_large());
+        }
         body.resize(length, 0);
         pipe.read_exact(&mut body)?;
     } else if !matches!(status, 204 | 304) {
-        pipe.read_to_end(&mut body)?;
+        pipe.by_ref()
+            .take(LARGEST_REPLY as u64 + 1)
+            .read_to_end(&mut body)?;
+        if body.len() > LARGEST_REPLY {
+            return Err(too_large());
+        }
     }
     Ok((status, body))
 }
@@ -706,6 +719,20 @@ mod tests {
         assert!(act("docker.stop", "container", "../x").is_err());
         assert!(act("docker.stop", "project", "other").is_err());
         assert!(act("docker.remove", "container", "db").is_err());
+    }
+
+    #[test]
+    fn an_answer_that_never_ends_is_cut_off() {
+        let endless =
+            b"HTTP/1.1 200 OK\r\n\r\n".chain(io::repeat(0).take(LARGEST_REPLY as u64 + 1));
+        assert!(reply(&mut BufReader::new(endless)).is_err());
+        for huge in [
+            "HTTP/1.1 200 OK\r\nContent-Length: 999999999999\r\n\r\n",
+            "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nffffffffffff\r\n",
+        ] {
+            let why = reply(&mut huge.as_bytes()).unwrap_err();
+            assert_eq!(why.kind(), io::ErrorKind::InvalidData, "{huge}");
+        }
     }
 
     #[test]

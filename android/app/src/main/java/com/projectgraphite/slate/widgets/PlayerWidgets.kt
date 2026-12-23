@@ -1,5 +1,7 @@
 package com.projectgraphite.slate.widgets
 
+import com.projectgraphite.slate.ui.rememberPress
+import com.projectgraphite.slate.ui.expecting
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -51,18 +53,22 @@ fun SoundboardWidget() {
     val palette = LocalPalette.current
     val players by slate.link.topics.studio.players.value.collectAsStateWithLifecycle()
     val sounds = players?.sounds
+    val (busy, expect) = expecting(sounds?.any { it.playing } == true)
     Card(
         title = "Soundboard",
-        corner = if (sounds?.any { it.playing } == true) ({ GlyphButton("close", "Stop all sounds", size = 36.dp, glyph = 18.dp) { slate.act("sound.stop") } }) else null,
+        corner = if (busy) ({ GlyphButton("close", "Stop all sounds") { expect(false) { slate.perform("sound.stop") } } }) else null,
+        cornerStays = true,
     ) {
         if (sounds == null) return@Card Hint("Waiting for the PC")
-        if (sounds.isEmpty()) return@Card Hint("Add sounds in Slate on the PC")
+        if (sounds.isEmpty()) return@Card Hint("Add sounds in Slate on the PC, under Mods")
         LazyVerticalGrid(GridCells.Adaptive(96.dp), Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(sounds, key = { it.id }) { sound ->
-                val ink = if (sound.playing) palette.onInk else palette.ink
+                val (playing, toggling) = expecting(sound.playing)
+                val toggle = rememberPress { toggling(!playing) { slate.perform("sound.toggle") { put("id", sound.id) } } }
+                val ink = if (playing) palette.onInk else palette.ink
                 Column(
-                    Modifier.height(80.dp).clip(ControlShape).background(if (sound.playing) palette.accent else palette.raised)
-                        .clickable { slate.act("sound.toggle") { put("id", sound.id) } }.padding(8.dp),
+                    Modifier.height(80.dp).clip(ControlShape).background(if (playing) palette.accent else palette.raised)
+                        .clickable(onClick = toggle).padding(8.dp),
                     Arrangement.Center,
                     Alignment.CenterHorizontally,
                 ) {
@@ -85,13 +91,16 @@ fun RadioWidget() {
         if (stations == null) return@Card Hint("Waiting for the PC")
         if (stations.isEmpty()) return@Card Hint("Open this widget to find a station")
         val playing = stations.firstOrNull { it.playing }
+        val (on, stopping) = expecting(playing != null)
         Column(Modifier.fillMaxSize(), Arrangement.spacedBy(8.dp)) {
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(stations, key = { it.id }) { station ->
-                    val ink = if (station.playing) palette.onInk else palette.ink
+                    val (chosen, toggling) = expecting(station.playing)
+                    val toggle = rememberPress { toggling(!chosen) { slate.perform("radio.toggle") { put("id", station.id) } } }
+                    val ink = if (chosen) palette.onInk else palette.ink
                     Row(
-                        Modifier.fillMaxWidth().clip(ControlShape).background(if (station.playing) palette.accent else palette.raised)
-                            .clickable { slate.act("radio.toggle") { put("id", station.id) } }.padding(10.dp),
+                        Modifier.fillMaxWidth().clip(ControlShape).background(if (chosen) palette.accent else palette.raised)
+                            .clickable(onClick = toggle).padding(10.dp),
                         Arrangement.spacedBy(10.dp),
                         Alignment.CenterVertically,
                     ) {
@@ -110,7 +119,7 @@ fun RadioWidget() {
             }
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 GlyphButton("previous", "Previous station") { slate.act("radio.previous") }
-                GlyphButton("close", "Stop the radio", enabled = playing != null) { slate.act("radio.stop") }
+                GlyphButton("close", "Stop the radio", enabled = on) { stopping(false) { slate.perform("radio.stop") } }
                 GlyphButton("next", "Next station") { slate.act("radio.next") }
                 if (playing != null) Slide(playing.volume, false, "Radio volume", Modifier.weight(1f)) { value ->
                     slate.link.send("radio.volume") {

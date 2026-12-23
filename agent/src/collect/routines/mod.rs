@@ -255,7 +255,7 @@ static MODS: [Mod; 5] = [
     Mod::new(
         CONTROL,
         "rules",
-        "Rules",
+        "Routines",
         "When this happens on the PC, do that",
         icons::REFRESH,
         &["rules"],

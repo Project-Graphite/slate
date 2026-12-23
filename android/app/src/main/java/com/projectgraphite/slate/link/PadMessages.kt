@@ -34,7 +34,10 @@ data class Clocks(
 }
 
 @Serializable
-data class Notebook(val notes: List<Note> = emptyList())
+data class Notebook(val notes: List<Note> = emptyList(), val strata: NoteSync? = null)
+
+@Serializable
+data class NoteSync(val on: Boolean = false)
 
 @Serializable
 data class Water(val today: Int = 0, val goal: Int = 2_000, val glass: Int = 250, val remind: Int = 0, val sound: Boolean = false, val days: List<List<Long>> = emptyList())

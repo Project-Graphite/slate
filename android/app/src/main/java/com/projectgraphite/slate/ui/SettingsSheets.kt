@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,6 +25,10 @@ import com.projectgraphite.slate.board.defaultBoard
 import com.projectgraphite.slate.board.SAFETY
 import com.projectgraphite.slate.board.WALLPAPER
 import com.projectgraphite.slate.board.settings
+import com.projectgraphite.slate.board.NIGHT
+import com.projectgraphite.slate.board.clockMinutes
+import com.projectgraphite.slate.board.groupAbout
+import com.projectgraphite.slate.board.screenGroups
 import com.projectgraphite.slate.link.LinkState
 import com.projectgraphite.slate.link.Route
 import com.projectgraphite.slate.widgets.ago
@@ -48,45 +53,52 @@ class SettingsSheet : Sheet("Settings") {
         val notices by slate.notices.collectAsStateWithLifecycle()
         val preferences = board.preferences
         val into = { title: String, detail: String, sheet: () -> Sheet -> Triple(title, detail, sheet) }
-        val rows = groups.map { (group, all) ->
-            into(group, all.joinToString(", ") { it.title }) { GroupSheet(group) }
+        val rows = groups.keys.filter { it == NIGHT || it !in screenGroups }.map { group ->
+            if (group == NIGHT) into("Screen and night", "Night clock, always-on display and brightness") { GroupSheet("Screen and night", screenGroups) }
+            else into(group, groupAbout.getValue(group)) { GroupSheet(group, listOf(group)) }
         } + into("Mods", "What Slate uses on the PC, on or off") { ModsSheet() } +
             into("Layouts and backup", if (board.saved.isEmpty()) "Save, switch, back up" else board.saved.joinToString(", ") { it.name }) { LayoutsSheet() } +
             into("Rules", "When this happens, do that") { RulesSheet() } +
-            into("Device notification apps", if (preferences.tabletNoticesAll) "All apps" else "${preferences.tabletNoticeApps.size} chosen") { TabletNoticesSheet() } +
+            into("This device's notifications", if (preferences.tabletNoticesAll) "All apps" else "${preferences.tabletNoticeApps.size} chosen") { TabletNoticesSheet() } +
             into("Lock to Slate", if (preferences.kiosk) "On" else "Off") { KioskSheet() } +
             into("What was done", notices.lastOrNull()?.text ?: "Nothing yet") { DoneSheet() } +
             into("PC", linkText(state)) { PcSheet() }
-        rows.forEach { (title, detail, sheet) -> Choice(title, false, Modifier.fillMaxWidth(), detail) { sheets.open(sheet()) } }
+        rows.forEach { (title, detail, sheet) -> Choice(title, null, Modifier.fillMaxWidth(), detail) { sheets.open(sheet()) } }
         Heading("Layout")
         val phone = LocalConfiguration.current.smallestScreenWidthDp < 600
-        if (!preferences.locked) HoldButton("Hold to bring back the first layout", Modifier.fillMaxWidth(), "refresh") { slate.store.change { it.copy(pages = defaultBoard(slate.abilities(), phone = phone).pages) } }
+        if (!preferences.locked) HoldButton("Hold to bring back the first layout", Modifier.fillMaxWidth(), "refresh") { slate.store.takeAway { it.copy(pages = defaultBoard(slate.abilities(), phone = phone).pages) } }
+        UndoButton(board)
         Text("Slate ${BuildConfig.VERSION_NAME}. Weather by Open-Meteo.", color = LocalPalette.current.muted, style = Type.small)
     }
 }
 
-class GroupSheet(private val group: String) : Sheet(group) {
+class GroupSheet(title: String, private val shown: List<String>) : Sheet(title) {
     @Composable
     override fun ColumnScope.Content() {
         val store = LocalSlate.current.store
         val board by store.board.collectAsStateWithLifecycle()
-        if (group == WALLPAPER) WallpaperChooser(board.preferences.wallpaper) { chosen -> store.change { it.copy(preferences = it.preferences.copy(wallpaper = chosen)) } }
-        if (STYLES.first().second.keys.all { key -> groups.getValue(group).any { it.key == key } }) {
+        if (WALLPAPER in shown) WallpaperChooser(board.preferences.wallpaper) { chosen -> store.change { it.copy(preferences = it.preferences.copy(wallpaper = chosen)) } }
+        if (STYLES.first().second.keys.all { key -> shown.any { group -> groups.getValue(group).any { it.key == key } } }) {
             Heading("One tap looks")
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
                 STYLES.forEach { (title, look) -> TextButton(title, Modifier.weight(1f)) { store.change { it.copy(preferences = it.preferences.over(look)) } } }
             }
         }
-        groups.getValue(group).forEach { setting ->
-            Heading(setting.title)
-            val value = setting.read(board.preferences)
-            val write = { chosen: String -> store.change { it.copy(preferences = setting.write(it.preferences, chosen)) } }
-            if (setting.typed != null) TextBox(value, setting.typed) { write(it) }
-            else Options(setting.choices, setting.choices.firstOrNull { it.first == value }, { it?.second.orEmpty() }) { chosen -> if (chosen != null) write(chosen.first) }
-            if (setting.key == "font") FontChooser()
-            if (setting.key == "startOnBoot") StartOnBoot()
+        shown.forEach { group ->
+            if (shown.size > 1) Text(group, Modifier.padding(top = 12.dp), style = Type.headline)
+            groups.getValue(group).forEach { setting ->
+                Heading(setting.title)
+                val value = setting.read(board.preferences)
+                val write = { chosen: String -> store.change { it.copy(preferences = setting.write(it.preferences, chosen)) } }
+                if (setting.typed != null) {
+                    TextBox(value, setting.typed, draft = false) { write(it) }
+                    if (group == NIGHT && clockMinutes(value) == null) Text("Write the time like ${setting.typed}", color = LocalPalette.current.danger)
+                } else Options(setting.choices, setting.choices.firstOrNull { it.first == value }, { it?.second.orEmpty() }) { chosen -> if (chosen != null) write(chosen.first) }
+                if (setting.key == "font") FontChooser()
+                if (setting.key == "startOnBoot") StartOnBoot()
+            }
         }
-        if (group == SAFETY) SettingsPin()
+        if (SAFETY in shown) SettingsPin()
     }
 }
 
@@ -96,10 +108,12 @@ class PcSheet : Sheet("PC") {
         val slate = LocalSlate.current
         val link = slate.link
         val state by link.state.collectAsStateWithLifecycle()
+        val sheets = LocalSheets.current
         Text(linkText(state))
         if ((state as? LinkState.Connected)?.route == Route.WIFI) Text("Slate changes to the USB cable by itself when this device is plugged into the PC. Switch USB cable on in Slate's window on the PC, under Devices.", color = LocalPalette.current.muted)
         if (state is LinkState.Away && link.trust.macs.isNotEmpty()) TextButton("Wake the PC", Modifier.fillMaxWidth(), "power", onClick = slate.bridge::wakeThePc)
         if (state is LinkState.Away) TextButton("Try again", Modifier.fillMaxWidth(), "refresh", onClick = link::retry)
+        TextButton("Computers", Modifier.fillMaxWidth(), "monitor") { sheets.open(ComputersSheet()) }
         HoldButton("Hold to forget this PC", Modifier.fillMaxWidth(), "trash", link::forget)
     }
 }

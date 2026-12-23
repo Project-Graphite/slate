@@ -434,15 +434,8 @@ fn read(handle: HWND) -> Option<Open> {
     {
         return None;
     }
-    let mut path = process_path(process(handle)).unwrap_or_default();
-    let mut hosted = false;
-    if path.to_ascii_lowercase().ends_with(FRAME_HOST) {
-        match unsafe { FindWindowExW(Some(handle), None, w!("Windows.UI.Core.CoreWindow"), None) } {
-            Ok(inner) => path = process_path(process(inner)).unwrap_or_default(),
-            Err(_) => hosted = true,
-        }
-    }
-    let app = if hosted || path.is_empty() {
+    let path = program_path(handle).unwrap_or_default();
+    let app = if path.is_empty() || hosted(&path) {
         title.clone()
     } else {
         apps::title(&path)
@@ -453,6 +446,21 @@ fn read(handle: HWND) -> Option<Open> {
         path,
         app,
     })
+}
+
+pub fn program_path(handle: HWND) -> Option<String> {
+    let path = process_path(process(handle))?;
+    if !hosted(&path) {
+        return Some(path);
+    }
+    match unsafe { FindWindowExW(Some(handle), None, w!("Windows.UI.Core.CoreWindow"), None) } {
+        Ok(inner) => process_path(process(inner)),
+        Err(_) => Some(path),
+    }
+}
+
+pub fn hosted(path: &str) -> bool {
+    path.to_ascii_lowercase().ends_with(FRAME_HOST)
 }
 
 fn listed(cloaked: bool, title: &str, style: u32, owned: bool) -> bool {
@@ -699,6 +707,12 @@ mod tests {
         ];
         let open = [("A.EXE", "Mail"), ("a.exe", "new")];
         assert_eq!(pick(&spots, &open), [Some(1), Some(0), None]);
+    }
+
+    #[test]
+    fn the_host_of_store_apps_is_not_taken_for_a_program() {
+        assert!(hosted(r"C:\Windows\System32\ApplicationFrameHost.exe"));
+        assert!(!hosted(r"C:\Windows\System32\notepad.exe"));
     }
 
     #[test]

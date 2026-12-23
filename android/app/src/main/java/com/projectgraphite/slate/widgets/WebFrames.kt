@@ -1,5 +1,6 @@
 package com.projectgraphite.slate.widgets
 
+import android.webkit.WebResourceError
 import android.annotation.SuppressLint
 import android.graphics.Color
 import android.util.Base64
@@ -205,6 +206,10 @@ private fun RemotePage(tile: Tile, url: String, visible: Boolean) {
                         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = request.url.scheme !in listOf("http", "https")
 
                         override fun onPageFinished(view: WebView, address: String) = view.settle(zoom, kept.scroll ?: start)
+
+                        override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                            if (request.isForMainFrame) view.postDelayed({ view.loadUrl(request.url.toString()) }, 15_000)
+                        }
                     }
                     loadUrl(url)
                     view = this

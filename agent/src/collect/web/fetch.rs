@@ -1,6 +1,7 @@
 use super::address::{self, Address};
 use serde_json::Value;
 use std::net::{IpAddr, ToSocketAddrs};
+use std::sync::LazyLock;
 use std::time::Duration;
 use ureq::Agent;
 use windows::Win32::Globalization::{MULTI_BYTE_TO_WIDE_CHAR_FLAGS, MultiByteToWideChar};
@@ -69,14 +70,16 @@ pub fn get(
     limit: u64,
     reach: Reach,
 ) -> Result<Fetched, String> {
-    let agent: Agent = Agent::config_builder()
-        .timeout_global(Some(PATIENCE))
-        .max_redirects(0)
-        .max_redirects_will_error(false)
-        .user_agent("Slate")
-        .http_status_as_error(false)
-        .build()
-        .into();
+    static SHARED: LazyLock<Agent> = LazyLock::new(|| {
+        Agent::config_builder()
+            .timeout_global(Some(PATIENCE))
+            .max_redirects(0)
+            .max_redirects_will_error(false)
+            .user_agent("Slate")
+            .http_status_as_error(false)
+            .build()
+            .into()
+    });
     let mut url = url.to_owned();
     for _ in 0..HOPS {
         let to = address::split(&url).ok_or("That is not a web address")?;
@@ -86,7 +89,7 @@ pub fn get(
                 "{host} is on your own network, so it was not asked"
             ));
         }
-        let mut request = agent.get(&url);
+        let mut request = SHARED.get(&url);
         for (name, value) in headers {
             request = request.header(*name, *value);
         }

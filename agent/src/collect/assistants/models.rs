@@ -3,7 +3,7 @@ use crate::config::Config;
 use crate::registry::Registry;
 use crate::server::now_ms;
 use crate::services::{Account, Ask, Field, Service};
-use crate::wait::until;
+use crate::wait::until_every;
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read};
 use std::sync::{Arc, Mutex};
@@ -18,6 +18,7 @@ const PATIENCE: Duration = Duration::from_secs(4);
 const EVENTS: Duration = Duration::from_millis(1_500);
 const LOAD: Duration = Duration::from_secs(600);
 const ANSWER: Duration = Duration::from_secs(12);
+const ASKED: Duration = Duration::from_millis(500);
 const ACTIVITY: Duration = Duration::from_secs(15);
 const PAGE: usize = 999;
 const PAGES: usize = 20;
@@ -381,7 +382,7 @@ impl Server {
             *said.lock().unwrap() = Some(sent.map(drop));
         });
         let mut now = String::new();
-        until(ANSWER, || {
+        until_every(ANSWER, ASKED, || {
             now = self.state_of(id).unwrap_or_default();
             now == "loaded" || matches!(*done.lock().unwrap(), Some(Err(_)))
         });
@@ -435,7 +436,7 @@ impl Server {
                 }
             }
         }
-        if until(PATIENCE, || {
+        if until_every(PATIENCE, ASKED, || {
             self.state_of(id).is_ok_and(|state| state == "unloaded")
         }) {
             Ok(format!("{id} is unloaded"))

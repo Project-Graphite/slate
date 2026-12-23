@@ -12,7 +12,8 @@ import java.util.concurrent.ConcurrentHashMap
 object Icons {
     private val drawn = ConcurrentHashMap<String, ImageVector>()
     private val paths = mapOf(
-        "micOff" to "M9 9v2a3 3 0 0 0 5 2.2M15 10V6a3 3 0 0 0-5.7-1.3M6 11a6 6 0 0 0 9.5 4.9M18 11a6 6 0 0 1-.4 2.2M12 17v4M9 21h6M4 4l16 16",
+        "minus" to "M5 12h14",
+        "undo" to "M9 5 4 10l5 5M4 10h10a5.5 5.5 0 0 1 0 11h-3",
         "pull" to "M6 3.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM6 15.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM18 15.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM6 8.5v7M18 15.5V9a3 3 0 0 0-3-3h-3M14 3.5 11.5 6 14 8.5",
         "bulb" to "M9 17h6M10 20.5h4M12 3.5a6 6 0 0 0-3.5 10.9c.4.3.5.8.5 1.3V17h6v-1.3c0-.5.2-1 .5-1.3A6 6 0 0 0 12 3.5z",
         "fan" to "M12 10.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM12 10.5C9 8 9.5 3.5 12.5 3.5S15 8 12 10.5zM13.3 12.7c3.7-1.3 7.3 1.4 5.8 4s-5.8.8-5.8-4zM10.7 12.7c-.7 3.9-4.9 5.7-6.4 3.1s2.7-4.4 6.4-3.1z",
@@ -77,7 +78,6 @@ object Icons {
         "music" to "M9 18V6l11-2v12M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z",
         "scissors" to "M6 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM8.1 7.9 20 18M8.1 16.1 20 6",
         "volumeMute" to "M3 9h3l5-4v14l-5-4H3zM15 9l6 6M21 9l-6 6",
-        "volumeDown" to "M3 9h3l5-4v14l-5-4H3zM15 12h6",
         "sliders" to "M6 4v16M12 4v16M18 4v16M4 9h4M10 15h4M16 8h4",
         "star" to "M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8-5.3-2.8-5.3 2.8 1-5.8-4.2-4.1 5.9-.9z",
         "volumeUp" to "M3 9h3l5-4v14l-5-4H3zM15 12h6M18 9v6",

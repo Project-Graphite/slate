@@ -14,6 +14,7 @@ use std::time::{Duration, Instant};
 
 const TOPIC: &str = "home";
 const READ_BACK: Duration = Duration::from_secs(4);
+const WORKING: Duration = Duration::from_secs(13);
 const REPLY: Duration = Duration::from_secs(30);
 const TIGHTEST: Duration = Duration::from_millis(300);
 const HEARTBEAT: Duration = Duration::from_secs(30);
@@ -90,6 +91,11 @@ impl Assistant {
             path,
             &[("Authorization", &bearer)],
             body,
+            if method == "POST" {
+                WORKING
+            } else {
+                web::PATIENCE
+            },
         )?;
         match status {
             200 | 201 => serde_json::from_slice(&answer)
@@ -113,6 +119,7 @@ impl Assistant {
             path,
             &[("Authorization", &bearer)],
             None,
+            web::PATIENCE,
         )?;
         match status {
             200 => Ok(answer),
@@ -447,6 +454,7 @@ impl Home {
                 }
             }
             let began = Instant::now();
+            let signature = self.signature();
             let done = self.follow(hub);
             self.states.lock().unwrap().clear();
             if let Err(why) = done {
@@ -459,7 +467,10 @@ impl Home {
                 if began.elapsed() > Duration::from_secs(60) {
                     wait = Duration::from_secs(5);
                 }
-                hub.wait_for(TOPIC, wait, |_| false);
+                let end = Instant::now() + wait;
+                while Instant::now() < end && self.signature() == signature {
+                    hub.wait_for(TOPIC, Duration::from_secs(3), |_| false);
+                }
                 wait = (wait * 2).min(Duration::from_secs(60));
             }
         }
@@ -574,6 +585,9 @@ impl Home {
                 .extend(ids.filter_map(Value::as_str).map(str::to_owned));
             return Ok(Value::Null);
         }
+        if action == "ha.entities" && self.config.account(SERVICE.id).is_none() {
+            return Ok(json!([]));
+        }
         let assistant = Assistant::configured(&self.config)?;
         let entity = message["entity"].as_str().unwrap_or_default();
         let done = |verb: &str, entity: &str| assistant.act(entity, verb, message).map(Value::from);
@@ -657,6 +671,27 @@ pub(super) mod tests {
         assert!(asked[1].starts_with("POST /api/services/switch/turn_on HTTP/1.1"));
         assert!(asked[1].contains("Authorization: Bearer test-token"));
         assert!(asked[1].ends_with(r#"{"entity_id":"switch.desk"}"#));
+    }
+
+    #[test]
+    fn a_scene_that_takes_a_while_is_waited_for() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        thread::spawn(move || {
+            let mut stream = listener.accept().unwrap().0;
+            let _ = stream.read(&mut [0; 2048]).unwrap();
+            thread::sleep(web::PATIENCE + Duration::from_millis(500));
+            let _ = write!(stream, "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n[]");
+        });
+        let answer = assistant(port).request("POST", "/api/services/scene/turn_on", None);
+        assert_eq!(answer, Ok(json!([])));
+    }
+
+    #[test]
+    fn without_an_account_there_are_no_entities_to_pick() {
+        let folder = std::env::temp_dir().join(format!("slate-home-none-{}", std::process::id()));
+        let home = Home::new(Arc::new(Config::at(folder).unwrap()));
+        assert_eq!(home.answer(&json!({"act": "ha.entities"})), Ok(json!([])));
     }
 
     #[test]

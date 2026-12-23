@@ -1,5 +1,6 @@
 package com.projectgraphite.slate.widgets
 
+import com.projectgraphite.slate.ui.expecting
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -67,15 +68,16 @@ fun PowerWidget() = Card(title = "Power", detail = PowerSheet()) {
     val slate = LocalSlate.current
     val plan = rememberPlan()
     val pc by slate.link.topics.pc.value.collectAsStateWithLifecycle()
+    val (planned, expect) = expecting(plan != null)
     val choices = powers(pc?.abilities.orEmpty().toSet()).dropLast(1)
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth > 360.dp
         val shown = if (maxHeight > 56.dp * choices.size + 52.dp || wide) choices.size else (maxHeight / 56.dp).toInt().coerceIn(1, choices.size)
         Column(Modifier.fillMaxSize(), Arrangement.spacedBy(8.dp, Alignment.CenterVertically)) {
-            if (plan != null) {
+            if (plan != null && planned) {
                 Line("${plan.words()} in", style = Type.label, color = LocalPalette.current.muted)
                 Figure(left(plan), Modifier.weight(1f).fillMaxWidth())
-                TextButton("Cancel", Modifier.fillMaxWidth(), "close", strong = true) { slate.act("power.cancel") }
+                TextButton("Cancel", Modifier.fillMaxWidth(), "close", strong = true) { expect(false) { slate.perform("power.cancel") } }
             } else if (wide) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
                 choices.forEach { (what, name, icon) -> HoldButton(name, Modifier.weight(1f), icon.takeIf { this@BoxWithConstraints.maxWidth > 480.dp }) { slate.plan(what, 10) } }
             } else choices.take(shown).forEach { (what, name, icon) -> HoldButton(name, Modifier.fillMaxWidth(), icon) { slate.plan(what, 10) } }

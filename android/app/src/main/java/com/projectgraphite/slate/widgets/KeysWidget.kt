@@ -1,5 +1,10 @@
 package com.projectgraphite.slate.widgets
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.combinedClickable
@@ -64,13 +69,14 @@ fun KeysWidget(tile: Tile, colour: Boolean) {
 fun KeyGrid(keys: List<DeckKey>, named: Boolean, colour: Boolean, chosen: Int, modifier: Modifier) {
     val gap = LocalGap.current
     BoxWithConstraints(modifier) {
-        val columns = chosen.takeIf { it > 0 } ?: columnsFor(keys.size, maxWidth.value, maxHeight.value)
+        val columns = (chosen.takeIf { it > 0 } ?: columnsFor(keys.size, maxWidth.value, maxHeight.value)).coerceAtMost(((maxWidth + gap) / (48.dp + gap)).toInt().coerceAtLeast(1))
         val rows = keys.chunked(columns)
-        val icon = minOf(maxWidth / columns, maxHeight / rows.size) * 0.3f
-        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+        val cell = ((maxHeight - gap * (rows.size - 1)) / rows.size).coerceAtLeast(48.dp)
+        val icon = minOf(maxWidth / columns, cell) * 0.3f
+        Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(gap)) {
             rows.forEach { row ->
-                Row(Modifier.weight(1f).fillMaxWidth(), Arrangement.spacedBy(gap)) {
-                    row.forEach { KeyButton(it, named, colour, icon.coerceIn(20.dp, 44.dp), Modifier.weight(1f)) }
+                Row(Modifier.height(cell).fillMaxWidth(), Arrangement.spacedBy(gap)) {
+                    row.forEach { KeyButton(it, named && cell >= 72.dp, colour, icon.coerceIn(20.dp, 44.dp), Modifier.weight(1f)) }
                     repeat(columns - row.size) { Box(Modifier.weight(1f)) }
                 }
             }
@@ -98,6 +104,7 @@ fun KeyButton(key: DeckKey, named: Boolean, colour: Boolean, icon: Dp, modifier:
     val ink by animateColorAsState(if (lit) palette.onInk else palette.ink, tween(180))
     Box(
         modifier.fillMaxHeight().cardSurface(back)
+            .then(if (named && label.isNotEmpty()) Modifier else Modifier.semantics(mergeDescendants = true) { contentDescription = label.ifEmpty { ready?.label.orEmpty() } })
             .then(
                 if (key.action is KeyAction.Hold) Modifier.held(slate, key.action.keys) { down = it }
                 else if (key.action == TALK) Modifier.holdToTalk()
@@ -109,7 +116,7 @@ fun KeyButton(key: DeckKey, named: Boolean, colour: Boolean, icon: Dp, modifier:
                 ),
             ),
     ) {
-        Column(Modifier.fillMaxSize().padding(8.dp), Arrangement.spacedBy(6.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxSize().padding(4.dp), Arrangement.spacedBy(if (named) 6.dp else 2.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
             KeyIcon(if (own || face.icon == null) key else key.copy(icon = face.icon), icon, colour, ink)
             if (named && label.isNotEmpty()) Line(label, style = Type.label, color = ink)
             (face.since?.let { elapsed(slate.link.pcNow() - it) } ?: face.note)?.let { Line(it, style = Type.small, color = if (lit) ink else palette.muted) }

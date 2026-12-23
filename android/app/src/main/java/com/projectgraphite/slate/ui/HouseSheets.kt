@@ -97,12 +97,12 @@ class HaPickSheet(private val tile: String) : Sheet("Home Assistant entities", w
         val chosen = chosenEntities(found[HOUSE_ENTITIES])
         val save = { entities: List<Chosen> -> slate.store.changeTile(tile) { it.with(HOUSE_ENTITIES, written(entities)) } }
         var query by remember { mutableStateOf("") }
-        val all by produceState<List<HaListed>?>(null) { value = slate.ask("ha.entities") }
+        val all = asked("Add your Home Assistant address and token in Slate on the PC, under Mods") { slate.listed<HaListed>("ha.entities") }
         val names = all.orEmpty().associate { it.id to it.name }
         if (chosen.isNotEmpty()) Heading("On this widget")
         chosen.forEachIndexed { index, entity ->
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
-                TextBox(entity.name, names[entity.id] ?: entity.id, Modifier.weight(1f)) { typed ->
+                TextBox(entity.name, names[entity.id] ?: entity.id, Modifier.weight(1f), draft = false) { typed ->
                     save(chosen.map { if (it.id == entity.id) it.copy(name = typed) else it })
                 }
                 GlyphButton("arrowUp", "Move ${entity.id} earlier", enabled = index > 0) { save(chosen.toMutableList().apply { add(index - 1, removeAt(index)) }) }
@@ -112,13 +112,13 @@ class HaPickSheet(private val tile: String) : Sheet("Home Assistant entities", w
             TextButton("Controls", icon = "sliders") { sheets.open(HaSheet(entity.id, entity.name.ifEmpty { names[entity.id] ?: entity.id })) }
         }
         Heading("Add")
-        TextBox(query, "Search by name or room") { query = it }
-        val listed = all ?: return Hint("Asking Home Assistant", Modifier.height(80.dp))
+        TextBox(query, "Search by name or room", draft = false) { query = it }
+        val listed = all ?: return
         val wanted = query.trim()
         val matching = listed.filter { entry -> chosen.none { it.id == entry.id } && listOf(entry.name, entry.id, entry.area.orEmpty()).any { it.contains(wanted, ignoreCase = true) } }
         matching.take(80).groupBy { it.area ?: "No room" }.toSortedMap().forEach { (area, entries) ->
             Heading(area)
-            entries.forEach { entry -> Choice(entry.name, false, Modifier.fillMaxWidth(), entry.id) { save(chosen + Chosen(entry.id)) } }
+            entries.forEach { entry -> Choice(entry.name, null, Modifier.fillMaxWidth(), entry.id) { save(chosen + Chosen(entry.id)) } }
         }
         if (matching.size > 80) Text("${matching.size - 80} more. Search to narrow the list.", color = LocalPalette.current.muted, style = Type.small)
     }
@@ -132,7 +132,7 @@ class HaSheet(private val id: String, name: String) : Sheet(name) {
         val slate = LocalSlate.current
         val home = rememberHome(listOf(id))
         val entity = home?.entities?.get(id)
-        if (entity == null) return Hint(home?.why?.ifEmpty { null } ?: "Asking Home Assistant", Modifier.height(80.dp))
+        if (entity == null) return Hint(home?.why?.ifEmpty { null } ?: "Waiting for the PC", Modifier.height(80.dp))
         Line(entity.says(id).ifEmpty { "Ready" }, style = Type.headline)
         if (entity.gone) return
         when (domain(id)) {
@@ -341,15 +341,7 @@ class DashboardSheet(private val tile: String) : Sheet("Dashboard view") {
         val sheets = LocalSheets.current
         val board by slate.store.board.collectAsStateWithLifecycle()
         val found = board.pages.firstNotNullOfOrNull { page -> page.tiles.firstOrNull { it.id == tile } } ?: return
-        val known by produceState<HaDashboards?>(null) {
-            value = try {
-                wire.decodeFromJsonElement<HaDashboards>(slate.link.act("ha.dashboard"))
-            } catch (error: ActionFailed) {
-                slate.notify(error.message.orEmpty(), false)
-                null
-            }
-        }
-        val listed = known ?: return Hint("Asking Home Assistant", Modifier.height(80.dp))
+        val listed = asked("Home Assistant listed nothing") { listOf(wire.decodeFromJsonElement<HaDashboards>(slate.link.act("ha.dashboard"))) }?.single() ?: return
         listed.problem?.let { Text(it, color = LocalPalette.current.muted, style = Type.small) }
         listed.views.forEach { view ->
             Choice(view.name, found[HOME_VIEW] == view.path, Modifier.fillMaxWidth(), view.path) {
@@ -369,7 +361,7 @@ class PrintersSheet : Sheet("Printers") {
         val known by LocalSlate.current.link.topics.house.printers.value.collectAsStateWithLifecycle()
         val printers = known?.printers ?: return Hint("Waiting for the PC", Modifier.height(80.dp))
         if (printers.isEmpty()) Text("Add a printer in Slate on the PC, under Mods.", color = LocalPalette.current.muted, style = Type.small)
-        printers.forEach { printer -> Choice(printer.name, false, Modifier.fillMaxWidth(), printer.summary()) { sheets.open(PrinterSheet(printer.id, printer.name)) } }
+        printers.forEach { printer -> Choice(printer.name, null, Modifier.fillMaxWidth(), printer.summary()) { sheets.open(PrinterSheet(printer.id, printer.name)) } }
     }
 }
 
@@ -437,9 +429,8 @@ private class PrinterFiles(private val id: String) : Sheet("Stored files") {
         val slate = LocalSlate.current
         val sheets = LocalSheets.current
         var query by remember { mutableStateOf("") }
-        val files by produceState<List<String>?>(null) { value = slate.ask("printer.files") { put("id", id) } }
-        TextBox(query, "Search files") { query = it }
-        val listed = files ?: return Hint("Asking the printer", Modifier.height(80.dp))
+        TextBox(query, "Search files", draft = false) { query = it }
+        val listed = asked("The printer has no files") { slate.listed<String>("printer.files") { put("id", id) } } ?: return
         listed.filter { it.contains(query.trim(), ignoreCase = true) }.take(60).forEach { file ->
             HoldButton("Hold to print $file", Modifier.fillMaxWidth(), "play") {
                 slate.act("printer.start") {
@@ -484,7 +475,8 @@ fun MqttActions(actions: List<MqttAction>) {
                 build()
             }
         }
-        val label = if (action.kind == "toggle") "${action.name}, " + (action.on?.let { if (it) "on" else "off" } ?: "state not known") else action.name
+        val (on, expect) = expecting(action.on == true, action.id)
+        val label = if (action.kind == "toggle") "${action.name}, " + if (action.on == null) "state not known" else if (on) "on" else "off" else action.name
         when {
             action.kind == "slider" -> {
                 var wanted by remember(action.id, action.value) { mutableStateOf(action.percent()) }
@@ -495,7 +487,10 @@ fun MqttActions(actions: List<MqttAction>) {
                 }) {}
                 if (!action.tap) HoldButton("Hold to send ${plain(action.at(wanted))}", Modifier.fillMaxWidth()) { send("mqtt.volume") { put("value", action.at(wanted)) } }
             }
-            action.tap -> TextButton(label, Modifier.fillMaxWidth(), strong = action.on == true) { send("mqtt.send") {} }
+            action.tap -> TextButton(label, Modifier.fillMaxWidth(), strong = on) {
+                if (action.kind == "toggle" && action.on != null) expect(!on) { slate.perform("mqtt.send") { put("id", action.id) } }
+                else send("mqtt.send") {}
+            }
             else -> HoldButton(label, Modifier.fillMaxWidth()) { send("mqtt.send") {} }
         }
     }

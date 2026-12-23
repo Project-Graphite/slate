@@ -31,6 +31,15 @@ import java.util.concurrent.ConcurrentHashMap
 
 private const val LARGEST = 2048
 
+private fun shrunk(largest: Int, decode: (BitmapFactory.Options) -> Bitmap?): Bitmap? {
+    val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    decode(options)
+    if (options.outWidth <= 0) return null
+    options.inSampleSize = generateSequence(1) { it * 2 }.first { maxOf(options.outWidth, options.outHeight) / it <= largest }
+    options.inJustDecodeBounds = false
+    return decode(options)
+}
+
 fun Board.files(): Set<String> = pictures() + if (preferences.font == Face.OWN || pages.any { it.look["font"] == Face.OWN.name }) setOf(OWN_FONT_FILE) else emptySet()
 
 fun Board.pictures(): Set<String> {
@@ -58,11 +67,7 @@ class Pictures(private val folder: File) {
     }
 
     fun add(bytes: ByteArray): String? {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-        if (bounds.outWidth <= 0) return null
-        val sample = generateSequence(1) { it * 2 }.first { maxOf(bounds.outWidth, bounds.outHeight) / it <= LARGEST }
-        val picture = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
+        val picture = shrunk(LARGEST) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size, it) } ?: return null
         val written = ByteArrayOutputStream()
         picture.compress(if (picture.hasAlpha()) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, 88, written)
         return hex(sha256(written.toByteArray())).take(20).also { put(it, written.toByteArray()) }
@@ -70,12 +75,13 @@ class Pictures(private val folder: File) {
 
     fun add(context: Context, from: Uri): String? = context.contentResolver.openInputStream(from)?.use { add(it.readBytes()) }
 
-    fun known(id: String, blur: Int = 0): ImageBitmap? = loaded["$id:$blur"]
+    fun known(id: String, blur: Int, side: Int): ImageBitmap? = loaded["$id:$blur:$side"]
 
-    fun load(id: String, blur: Int = 0): ImageBitmap? = known(id, blur) ?: file(id).takeIf(File::isFile)?.let { source ->
-        val full = BitmapFactory.decodeFile(source.path) ?: return null
+    fun load(id: String, blur: Int, side: Int): ImageBitmap? = known(id, blur, side) ?: file(id).takeIf(File::isFile)?.let { source ->
+        val full = shrunk(side) { BitmapFactory.decodeFile(source.path, it) } ?: return null
         val shown = if (blur == 0) full else Bitmap.createScaledBitmap(full, maxOf(full.width / (blur * 2), 8), maxOf(full.height / (blur * 2), 8), true)
-        shown.asImageBitmap().also { loaded["$id:$blur"] = it }
+        shown.prepareToDraw()
+        shown.asImageBitmap().also { loaded["$id:$blur:$side"] = it }
     }
 
     fun typeface(bytes: ByteArray): Boolean {
@@ -114,10 +120,10 @@ class Pictures(private val folder: File) {
 }
 
 @Composable
-fun rememberPicture(id: String, blur: Int = 0): ImageBitmap? {
+fun rememberPicture(id: String, blur: Int = 0, side: Int = LARGEST): ImageBitmap? {
     val pictures = LocalSlate.current.pictures
-    val picture by produceState(pictures.known(id, blur), id, blur, pictures.changes) {
-        value = withContext(Dispatchers.IO) { pictures.load(id, blur) }
+    val picture by produceState(pictures.known(id, blur, side), id, blur, pictures.changes) {
+        value = withContext(Dispatchers.IO) { pictures.load(id, blur, side) }
     }
     return picture
 }

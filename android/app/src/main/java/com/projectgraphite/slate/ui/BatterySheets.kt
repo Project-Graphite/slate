@@ -96,7 +96,7 @@ class BatterySheet(private val device: String) : Sheet("Battery") {
         Heading("Icon")
         listOf("headphones", "mouse", "keyboard", "controller", "phone", "laptop", "other").chunked(4).forEach { row ->
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-                row.forEach { GlyphButton(batteryIcon(it), it, active = (battery.icon ?: battery.kind) == it) { set { put("icon", it) } } }
+                row.forEach { GlyphButton(batteryIcon(it), spokenIcon(it), active = (battery.icon ?: battery.kind) == it) { set { put("icon", it) } } }
             }
         }
         Heading("Warn at or below")

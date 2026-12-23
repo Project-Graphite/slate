@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 use std::collections::{HashMap, VecDeque};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4, ToSocketAddrs, UdpSocket};
 use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 use ureq::Agent;
 use windows::Win32::Foundation::HANDLE;
@@ -31,6 +32,7 @@ struct Series {
     code: Option<u16>,
     public: bool,
     at: Instant,
+    pending: Option<JoinHandle<Probe>>,
 }
 
 struct Probe {
@@ -191,14 +193,29 @@ fn state(history: &mut HashMap<String, Series>, targets: &[String], wake: &[Wake
         .into_iter()
         .filter(|adapter| adapter.gateway.is_some())
         .min_by_key(|adapter| adapter.metric);
+    let answered = history
+        .iter_mut()
+        .filter_map(|(target, series)| {
+            let probe = series.pending.take_if(|probe| probe.is_finished())?;
+            Some((target.clone(), probe.join().ok()?))
+        })
+        .collect::<Vec<_>>();
+    for (target, probe) in answered {
+        record(history, &target, probe);
+    }
+    for target in targets.iter().filter(|target| is_web(target)) {
+        let series = series(history, target);
+        if series.pending.is_none()
+            && (series.samples.is_empty() || series.at.elapsed() >= WEB_EVERY)
+        {
+            let target = target.clone();
+            series.at = Instant::now();
+            series.pending = Some(std::thread::spawn(move || probe(&target)));
+        }
+    }
     let due = targets
         .iter()
-        .filter(|target| {
-            !is_web(target)
-                || history
-                    .get(*target)
-                    .is_none_or(|series| series.at.elapsed() >= WEB_EVERY)
-        })
+        .filter(|target| !is_web(target))
         .collect::<Vec<_>>();
     let (router, probes) = std::thread::scope(|scope| {
         let router = scope.spawn(|| link.as_ref()?.gateway.and_then(ping));
@@ -239,19 +256,27 @@ fn state(history: &mut HashMap<String, Series>, targets: &[String], wake: &[Wake
         }),
         "targets": targets
             .iter()
-            .filter_map(|target| Some(summary(target, history.get(target)?)))
+            .filter_map(|target| {
+                let series = history.get(target).filter(|series| !series.samples.is_empty())?;
+                Some(summary(target, series))
+            })
             .collect::<Vec<_>>(),
         "wake": wake,
     })
 }
 
-fn record(history: &mut HashMap<String, Series>, target: &str, probe: Probe) {
-    let series = history.entry(target.to_owned()).or_insert_with(|| Series {
+fn series<'a>(history: &'a mut HashMap<String, Series>, target: &str) -> &'a mut Series {
+    history.entry(target.to_owned()).or_insert_with(|| Series {
         samples: VecDeque::new(),
         code: None,
         public: false,
         at: Instant::now(),
-    });
+        pending: None,
+    })
+}
+
+fn record(history: &mut HashMap<String, Series>, target: &str, probe: Probe) {
+    let series = series(history, target);
     series.samples.push_back(probe.ms);
     if series.samples.len() > SAMPLES {
         series.samples.pop_front();
@@ -578,6 +603,17 @@ mod tests {
         assert!(added(targets, "host/path").is_err());
         let full = (0..MOST_TARGETS).map(|at| format!("host{at}")).collect();
         assert!(added(full, "one-more").is_err());
+    }
+
+    #[test]
+    fn a_slow_web_address_does_not_hold_up_the_rest() {
+        let server = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let targets = [format!("http://{}", server.local_addr().unwrap())];
+        let mut history = HashMap::new();
+        let started = Instant::now();
+        state(&mut history, &targets, &[]);
+        assert!(started.elapsed() < Duration::from_secs(4));
+        assert!(history[&targets[0]].pending.is_some());
     }
 
     #[test]

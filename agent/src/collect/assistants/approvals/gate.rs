@@ -35,6 +35,7 @@ pub struct Card {
     pub suggestions: Value,
     pub always: Option<String>,
     pub stop: bool,
+    pub agent: Value,
 }
 
 impl Card {
@@ -54,6 +55,7 @@ impl Card {
             suggestions: Value::Null,
             always: None,
             stop: false,
+            agent: Value::Null,
         }
     }
 
@@ -92,12 +94,15 @@ struct Pending {
     card: Value,
     blocks: Vec<Value>,
     send: Deliver,
+    input: Value,
+    agent: Value,
 }
 
 pub struct Gate {
     hub: Arc<Hub>,
     pub folder: PathBuf,
     pending: Mutex<(u64, Vec<Pending>)>,
+    failed: Mutex<Vec<String>>,
 }
 
 fn away() -> bool {
@@ -117,6 +122,7 @@ impl Gate {
             hub,
             folder,
             pending: Mutex::new((OWN_IDS, Vec::new())),
+            failed: Mutex::default(),
         }
     }
 
@@ -180,6 +186,8 @@ impl Gate {
                 "expires": now_ms() + seconds * 1_000,
             }),
             send,
+            input: card.input,
+            agent: card.agent,
         });
         drop(list);
         self.publish();
@@ -187,9 +195,33 @@ impl Gate {
     }
 
     pub fn withdraw(&self, gone: impl Fn(&str, &Value) -> bool) {
+        self.remove(|pending| gone(&pending.key, &pending.card));
+    }
+
+    pub fn passed(&self, session: &str, event: &str, input: &Value) {
+        self.remove(|pending| {
+            let card = &pending.card;
+            card["session"] == session
+                && pending.agent == input["agent_id"]
+                && match event {
+                    "PostToolUse" => {
+                        card["tool"] == input["tool_name"]
+                            && (card["kind"] != "tool" || pending.input == input["tool_input"])
+                    }
+                    "Stop" => card["kind"] != "reply",
+                    _ => true,
+                }
+        });
+    }
+
+    pub fn take_failed(&self) -> Vec<String> {
+        std::mem::take(&mut *self.failed.lock().unwrap())
+    }
+
+    fn remove(&self, gone: impl Fn(&Pending) -> bool) {
         let mut list = self.pending.lock().unwrap();
         let before = list.1.len();
-        list.1.retain(|pending| !gone(&pending.key, &pending.card));
+        list.1.retain(|pending| !gone(pending));
         if list.1.len() != before {
             drop(list);
             self.publish();
@@ -267,6 +299,15 @@ impl Gate {
                         card["always"].as_str().unwrap_or_default()
                     ),
                     "deny" if reply => "Left as finished".to_owned(),
+                    "deny"
+                        if words.is_some()
+                            && card["kind"] == "question"
+                            && card["provider"] != "claude"
+                            && (card["provider"] == "codex"
+                                || card["tool"] == "AskUserQuestion") =>
+                    {
+                        "Reply sent".to_owned()
+                    }
                     "deny" if card["kind"] == "question" && card["provider"] != "claude" => {
                         "Left for the PC".to_owned()
                     }
@@ -289,6 +330,9 @@ impl Gate {
                 let pending = list.1.remove(at);
                 drop(list);
                 let sent = (pending.send)(decision);
+                if sent.is_err() && !pending.key.is_empty() {
+                    self.failed.lock().unwrap().push(pending.key);
+                }
                 self.publish();
                 sent.map(|()| said.into())
             }

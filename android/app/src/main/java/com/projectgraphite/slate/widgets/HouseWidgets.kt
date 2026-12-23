@@ -1,5 +1,7 @@
 package com.projectgraphite.slate.widgets
 
+import com.projectgraphite.slate.ui.rememberPress
+import com.projectgraphite.slate.ui.expecting
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -143,37 +145,40 @@ fun HouseWidgets(tile: Tile) {
 private fun EntitiesWidget(tile: Tile) {
     val chosen = chosenEntities(tile[HOUSE_ENTITIES])
     val home = rememberHome(chosen.map { it.id })
-    val slate = LocalSlate.current
     val sheets = LocalSheets.current
     Card(title = "Home Assistant", detail = HaPickSheet(tile.id)) {
         if (home?.state == "setup") return@Card Hint(home.why)
         if (chosen.isEmpty()) return@Card Hint("Tap to choose what to show")
         if (home == null) return@Card Hint("Waiting for the PC")
         if (home.state == "error") return@Card Hint(home.why)
-        val press = { entry: Chosen, entity: HaEntity? ->
-            if (entity != null && !entity.gone && tile[HOUSE_TAP] == "use" && switchable(entry.id) && !entity.risky(entry.id)) slate.act("ha.toggle") { put("entity", entry.id) }
-            else sheets.open(HaSheet(entry.id, entry.name.ifEmpty { entity?.name ?: entry.id }))
-        }
+        val use = tile[HOUSE_TAP] == "use"
         val open = { entry: Chosen, entity: HaEntity? -> sheets.open(HaSheet(entry.id, entry.name.ifEmpty { entity?.name ?: entry.id })) }
         if (tile[HOUSE_LAYOUT] == "list") LazyColumn(Modifier.fillMaxSize()) {
-            items(chosen, { it.id }) { entry -> Entity(entry, home.entities[entry.id], true, press, open) }
+            items(chosen, { it.id }) { entry -> Entity(entry, home.entities[entry.id], true, use, open) }
         }
         else LazyVerticalGrid(GridCells.Adaptive(112.dp), Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(chosen, { it.id }) { entry -> Entity(entry, home.entities[entry.id], false, press, open) }
+            items(chosen, { it.id }) { entry -> Entity(entry, home.entities[entry.id], false, use, open) }
         }
     }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Entity(entry: Chosen, entity: HaEntity?, row: Boolean, press: (Chosen, HaEntity?) -> Unit, open: (Chosen, HaEntity?) -> Unit) {
+private fun Entity(entry: Chosen, entity: HaEntity?, row: Boolean, use: Boolean, open: (Chosen, HaEntity?) -> Unit) {
+    val slate = LocalSlate.current
     val palette = LocalPalette.current
-    val on = entity?.lit(entry.id) == true
+    val lit = entity?.lit(entry.id) == true
+    val (on, expect) = expecting(lit)
     val ink = if (on && !row) palette.onInk else palette.ink
     val quiet = if (on && !row) palette.onInk else palette.muted
     val name = entry.name.ifEmpty { entity?.name ?: entry.id }
-    val says = entity?.says(entry.id) ?: ""
-    val touch = Modifier.clip(ControlShape).combinedClickable(onLongClickLabel = "Controls", onLongClick = { open(entry, entity) }) { press(entry, entity) }
+    val cover = entry.id.startsWith("cover.")
+    val says = (if (on == lit) entity else entity?.copy(state = if (cover) if (on) "open" else "closed" else if (on) "on" else "off", brightness = null, position = null))?.says(entry.id) ?: ""
+    val press = rememberPress {
+        if (entity != null && !entity.gone && use && switchable(entry.id) && !entity.risky(entry.id)) expect(!on) { slate.perform("ha.toggle") { put("entity", entry.id) } }
+        else open(entry, entity)
+    }
+    val touch = Modifier.clip(ControlShape).combinedClickable(onLongClickLabel = "Controls", onLongClick = { open(entry, entity) }, onClick = press)
     val icon = entityIcon(entry.id, entity?.state.orEmpty())
     if (row) Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).then(touch), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         Glyph(icon, tint = if (on) palette.accent else palette.muted)

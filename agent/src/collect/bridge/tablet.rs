@@ -7,14 +7,18 @@ use crate::mods::{DEVICES, Mod};
 use crate::overlay::{self, Tone};
 use crate::registry::Registry;
 use crate::services::{Account, Ask, Field, Service};
+use crate::wait::until;
 use serde_json::{Value, json};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
 const NOTICE: usize = 200;
 const RETRY: Duration = Duration::from_secs(600);
 const SILENT: Duration = Duration::from_secs(900);
+const HELD_ON: Duration = Duration::from_secs(30);
+
+static PLUG: OnceLock<(Arc<Config>, Arc<Mutex<Charger>>)> = OnceLock::new();
 
 pub static CHARGER: Service = Service {
     id: "charger",
@@ -108,6 +112,7 @@ struct Charger {
     switched: Option<Instant>,
     heard: Option<Instant>,
     watched: bool,
+    leaving: Option<Instant>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -171,6 +176,26 @@ fn guard(config: Arc<Config>, charger: Arc<Mutex<Charger>>) {
     }
 }
 
+pub fn power_on() {
+    let Some((config, charger)) = PLUG.get() else {
+        return;
+    };
+    if config.account(CHARGER.id).is_none() {
+        return;
+    }
+    let switching = thread::spawn(move || {
+        let mut known = charger.lock().unwrap();
+        if known.off || config.allows(TABLET_CHARGER.id) {
+            known.leaving = Some(Instant::now());
+            match supply(config, true) {
+                Ok(()) => known.off = false,
+                Err(why) => crate::log::write(&format!("charger: {why}")),
+            }
+        }
+    });
+    until(Duration::from_millis(1_500), || switching.is_finished());
+}
+
 fn battery(
     config: &Arc<Config>,
     charger: &Arc<Mutex<Charger>>,
@@ -183,7 +208,8 @@ fn battery(
     let mut known = charger.lock().unwrap();
     known.heard = Some(Instant::now());
     let since = known.switched.map(|switched| switched.elapsed());
-    let Some(on) = decide(&report, known.off, since) else {
+    let leaving = known.leaving.is_some_and(|at| at.elapsed() < HELD_ON);
+    let Some(on) = decide(&report, known.off, since).filter(|on| *on || !leaving) else {
         return Ok(json!({"plug": true}));
     };
     known.switched = Some(Instant::now());
@@ -242,7 +268,17 @@ pub fn register(registry: &mut Registry) {
     registry.integration(&TABLET_CHARGER);
     registry.integration(&DEVICE_NOTICES);
     let config = registry.config.clone();
-    let charger = Arc::new(Mutex::new(Charger::default()));
+    let used = config.account(CHARGER.id).is_some();
+    let charger = Arc::new(Mutex::new(Charger {
+        off: used,
+        watched: used,
+        ..Charger::default()
+    }));
+    if used {
+        let (config, charger) = (config.clone(), charger.clone());
+        thread::spawn(move || guard(config, charger));
+    }
+    PLUG.get_or_init(|| (config.clone(), charger.clone()));
     registry.family("tablet", &[], move |message| {
         match message["act"].as_str().unwrap_or_default() {
             "tablet.battery" => battery(&config, &charger, message),

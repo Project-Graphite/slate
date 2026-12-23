@@ -1,5 +1,7 @@
 package com.projectgraphite.slate.widgets
 
+import kotlinx.serialization.json.put
+import com.projectgraphite.slate.ui.expecting
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableIntStateOf
 import android.view.HapticFeedbackConstants
@@ -56,7 +58,6 @@ import com.projectgraphite.slate.ui.Sheet
 import com.projectgraphite.slate.ui.TalkButton
 import com.projectgraphite.slate.ui.Type
 import com.projectgraphite.slate.ui.discordState
-import com.projectgraphite.slate.ui.join
 import com.projectgraphite.slate.ui.openChat
 import com.projectgraphite.slate.ui.shareScreen
 import kotlinx.coroutines.Job
@@ -68,7 +69,7 @@ import kotlinx.serialization.json.contentOrNull
 val TALK = does("talk.start")
 
 @Composable
-fun Modifier.holdToTalk(begin: KeyAction.Do = TALK, end: KeyAction.Do = does("talk.stop")): Modifier {
+fun Modifier.holdToTalk(begin: KeyAction.Do = TALK, end: KeyAction.Do = does("talk.stop"), onDown: (Boolean) -> Unit = {}): Modifier {
     val slate = LocalSlate.current
     val view = LocalView.current
     val scope = rememberCoroutineScope()
@@ -95,10 +96,12 @@ fun Modifier.holdToTalk(begin: KeyAction.Do = TALK, end: KeyAction.Do = does("ta
             awaitFirstDown().consume()
             view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
             talk.start()
+            onDown(true)
             try {
                 waitForUpOrCancellation()?.consume()
             } finally {
                 talk.stop()
+                onDown(false)
             }
         }
     }
@@ -151,9 +154,12 @@ private fun Controls(state: Discord, talk: Boolean) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val room = (maxWidth / 48.dp).toInt()
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
-            GlyphButton(if (state.mute) "micOff" else "mic", if (state.mute) "Unmute" else "Mute", active = state.mute) { slate.act("discord.mute") }
-            GlyphButton(if (state.deaf) "headphonesOff" else "headphones", if (state.deaf) "Undeafen" else "Deafen", active = state.deaf) { slate.act("discord.deafen") }
-            if (state.call != null) GlyphButton("callEnd", "Leave the call") { slate.act("discord.leave") }
+            val (mute, muting) = expecting(state.mute)
+            val (deaf, deafening) = expecting(state.deaf)
+            val (inCall, leaving) = expecting(state.call != null)
+            GlyphButton(if (mute) "micOff" else "mic", if (mute) "Unmute" else "Mute", active = mute) { muting(!mute) { slate.perform("discord.mute") } }
+            GlyphButton(if (deaf) "headphonesOff" else "headphones", if (deaf) "Undeafen" else "Deafen", active = deaf) { deafening(!deaf) { slate.perform("discord.deafen") } }
+            if (inCall) GlyphButton("callEnd", "Leave the call") { leaving(false) { slate.perform("discord.leave") } }
             if (state.call != null && state.canShare && room > 3) {
                 GlyphButton("screen", if (state.sharing) "Stop sharing" else "Share a screen", active = state.sharing) { slate.shareScreen(state) }
             }
@@ -178,36 +184,39 @@ private fun ColumnScope.InCall(state: Discord, tall: Boolean, roomy: Boolean, pi
 @Composable
 private fun ColumnScope.Idle(state: Discord, what: String, words: Boolean) {
     val slate = LocalSlate.current
+    val (uncleared, clearing) = expecting(state.notifications.isNotEmpty())
+    val clear = { clearing(false) { slate.perform("discord.clear") } }
     when (what) {
         "rooms" -> {
-            val rooms = (state.favourites + state.recent).distinctBy { it.id }
+            val rooms = remember(state.favourites, state.recent) { (state.favourites + state.recent).distinctBy { it.id } }
+            val (joining, expect) = expecting(state.call?.id.orEmpty())
             if (rooms.isEmpty()) Hint("Join a channel once, or add a favourite", Modifier.weight(1f))
             else LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(rooms, { it.id }) { room -> Choice(room.name, false, Modifier.fillMaxWidth(), room.place) { slate.join(room.id) } }
+                items(rooms, { it.id }) { room -> Choice(room.name, joining == room.id, Modifier.fillMaxWidth(), room.place) { expect(room.id) { slate.perform("discord.join") { put("channel", room.id) } } } }
             }
         }
         "notices" -> {
-            if (state.notifications.isEmpty()) Hint("No notifications", Modifier.weight(1f))
+            if (!uncleared) Hint("No notifications", Modifier.weight(1f))
             else LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(state.notifications) { notice -> Choice(notice.title, false, Modifier.fillMaxWidth(), notice.body.ifEmpty { null }) { slate.openChat(notice.channel) } }
+                items(state.notifications) { notice -> Choice(notice.title, null, Modifier.fillMaxWidth(), notice.body.ifEmpty { null }.takeIf { words }) { slate.openChat(notice.channel) } }
             }
         }
-        "ticker" -> Ticker(state.notifications, words, Modifier.weight(1f))
+        "ticker" -> Ticker(if (uncleared) state.notifications else emptyList(), words, Modifier.weight(1f), clear)
         else -> Hint("Not in a call", Modifier.weight(1f))
     }
 }
 
 @Composable
-private fun Ticker(notices: List<DiscordNotice>, words: Boolean, modifier: Modifier) {
+private fun Ticker(notices: List<DiscordNotice>, words: Boolean, modifier: Modifier, onClear: () -> Unit) {
     val slate = LocalSlate.current
     var index by remember { mutableIntStateOf(0) }
     if (notices.isEmpty()) return Hint("No notifications", modifier)
     val at = index % notices.size
     val notice = notices[at]
     Row(modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp), androidx.compose.ui.Alignment.CenterVertically) {
-        Choice(notice.title, false, Modifier.weight(1f), if (words) notice.body.ifEmpty { null } else "${at + 1} of ${notices.size}") { slate.openChat(notice.channel) }
+        Choice(notice.title, null, Modifier.weight(1f), if (words) notice.body.ifEmpty { null } else "${at + 1} of ${notices.size}") { slate.openChat(notice.channel) }
         if (notices.size > 1) GlyphButton("next", "Next notification") { index = at + 1 }
-        GlyphButton("close", "Clear the notifications") { slate.act("discord.clear") }
+        GlyphButton("close", "Clear the notifications", onClick = onClear)
     }
 }
 

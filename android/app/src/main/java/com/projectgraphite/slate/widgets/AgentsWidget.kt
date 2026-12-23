@@ -37,6 +37,7 @@ import com.projectgraphite.slate.ui.HoldButton
 import com.projectgraphite.slate.ui.Line
 import com.projectgraphite.slate.ui.LocalPalette
 import com.projectgraphite.slate.ui.LocalSheets
+import com.projectgraphite.slate.ui.Expiry
 import com.projectgraphite.slate.ui.LocalTile
 import com.projectgraphite.slate.ui.NewSessionSheet
 import com.projectgraphite.slate.ui.RequestSheet
@@ -47,6 +48,7 @@ import com.projectgraphite.slate.ui.decide
 import com.projectgraphite.slate.ui.rememberRequests
 import com.projectgraphite.slate.ui.rememberPress
 import com.projectgraphite.slate.ui.rememberTick
+import com.projectgraphite.slate.ui.sessionName
 
 @Composable
 fun AgentsWidget() {
@@ -69,7 +71,7 @@ fun AgentsWidget() {
         val groups = agentRows(known, lattice, filter, tile[RECENT].toInt(), now, own)
         val requests = asked.filter { request -> filter == "all" || (request.provider ?: known.sessions.firstOrNull { it.id == request.session }?.provider) == filter }
         LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(requests, { "request-${it.id}" }) { request -> RequestCard(request, known.sessions.firstOrNull { it.id == request.session }?.title ?: request.folder?.let(::folderName)) }
+            items(requests, { "request-${it.id}" }) { request -> RequestCard(request) }
             if (!known.running && answerable?.on != true) item("approvals") { Line("Turn on approvals in Slate on the PC, under Mods", style = Type.small, color = LocalPalette.current.muted) }
             groups.forEach { (standing, rows) ->
                 item(standing.name) { Line("${standing.title} (${rows.size})", Modifier.padding(top = 4.dp), Type.label, LocalPalette.current.muted) }
@@ -123,7 +125,7 @@ fun SessionRow(row: AgentRow, compact: Boolean, now: Long, onOpen: () -> Unit) =
 }
 
 @Composable
-private fun RequestCard(request: AgentRequest, title: String?) = Column(
+private fun RequestCard(request: AgentRequest) = Column(
     Modifier.fillMaxWidth().clip(ControlShape).background(LocalPalette.current.raised)
         .clickable(onClickLabel = "Read it all", role = Role.Button, onClick = LocalSheets.current.let { sheets -> rememberPress { sheets.open(RequestSheet(request.id)) } })
         .padding(14.dp),
@@ -133,8 +135,9 @@ private fun RequestCard(request: AgentRequest, title: String?) = Column(
     val sheets = LocalSheets.current
     val palette = LocalPalette.current
     Column {
-        Line(title ?: "Session", style = Type.small, color = palette.muted)
+        Line(sessionName(request) ?: "Session", style = Type.small, color = palette.muted)
         Line(wants(request), style = Type.headline)
+        Expiry(request)
     }
     (request.plan ?: request.preview ?: request.questions.firstOrNull()?.text)?.let {
         Text(it, color = palette.muted, style = if (request.kind == "tool") Type.small.copy(fontFamily = FontFamily.Monospace) else Type.small, maxLines = 3, overflow = TextOverflow.Ellipsis)

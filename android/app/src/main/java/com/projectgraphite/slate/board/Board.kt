@@ -295,6 +295,7 @@ data class Preferences(
     val dimTo: Int = 8,
     val aod: Boolean = true,
     val screenOff: ScreenOff = ScreenOff.NEVER,
+    val sleepWithPc: Boolean = false,
     val lowBattery: Int = 20,
     val colour: Boolean = false,
     val accent: Accent = Accent.INK,
@@ -399,7 +400,14 @@ data class Board(
     fun tileOf(id: String) = tiles.firstOrNull { it.id == id }
 
     fun changeTile(id: String, edit: (Tile) -> Tile) = copy(pages = pages.map { page ->
-        page.copy(tiles = page.tiles.map { tile -> if (tile.id == id) edit(tile) else tile.copy(stack = tile.stack.map { if (it.id == id) edit(it) else it }) })
+        if (page.tiles.none { tile -> tile.withStacked.any { it.id == id } }) page
+        else page.copy(tiles = page.tiles.map { tile ->
+            when {
+                tile.id == id -> edit(tile)
+                tile.stack.any { it.id == id } -> tile.copy(stack = tile.stack.map { if (it.id == id) edit(it) else it })
+                else -> tile
+            }
+        })
     })
 
     fun blank(name: String, after: String) = pages.first { it.id == after }.let { Page(name = name, columns = it.columns, rows = it.rows) }

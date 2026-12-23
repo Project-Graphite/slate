@@ -295,7 +295,7 @@ impl Book {
                 .as_ref()
                 .is_none_or(|(at, seen, _)| at.elapsed() >= FRESH || *seen != changes)
             {
-                read = Some((Instant::now(), changes, self.value(FRESH)));
+                read = Some((Instant::now(), changes, self.value(Duration::ZERO)));
             }
             let Some((_, _, value)) = &read else {
                 continue;
@@ -547,7 +547,7 @@ pub fn register(registry: &mut Registry) {
     let book = Arc::new(Book::new(registry.config.clone()));
     let read = book.clone();
     registry.topic("calendar", move |hub| {
-        hub.collect("calendar", FRESH, move || Some(read.value(Duration::ZERO)))
+        hub.collect("calendar", FRESH, move || Some(read.value(FRESH)))
     });
     let held = book.clone();
     registry.family("strata", &["calendar"], move |message| held.act(message));

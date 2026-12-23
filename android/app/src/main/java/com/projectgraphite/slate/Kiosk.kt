@@ -38,7 +38,8 @@ class Kiosk(private val context: Context) {
     fun darken() = mayDarken.also { if (it) policy.lockNow() }
 
     fun apply(activity: Activity, on: Boolean) {
-        if (on == (context.getSystemService(ActivityManager::class.java).lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE)) return
+        val pinned = context.getSystemService(ActivityManager::class.java).lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE
+        if (on && pinned) return
         context.packageManager.setComponentEnabledSetting(
             home,
             if (on) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DEFAULT,
@@ -61,7 +62,8 @@ class Kiosk(private val context: Context) {
         }
         if (!on) {
             asked = false
-            return activity.stopLockTask()
+            if (pinned) activity.stopLockTask()
+            return
         }
         val roles = if (Build.VERSION.SDK_INT >= 29 && !complete && !asked) context.getSystemService(RoleManager::class.java) else null
         asked = true

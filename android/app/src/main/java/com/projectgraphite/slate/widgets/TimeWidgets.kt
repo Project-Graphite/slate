@@ -1,5 +1,6 @@
 package com.projectgraphite.slate.widgets
 
+import androidx.compose.ui.graphics.Color
 import kotlin.math.roundToInt
 import java.time.format.FormatStyle
 import com.projectgraphite.slate.ui.LocalUnits
@@ -215,6 +216,7 @@ fun CalendarWidget(tile: Tile) {
                     }
                 }
                 if (strata.unconnected) Line(CONNECT, style = Type.small, color = palette.muted)
+                else if (roomy && strata == null && events.isEmpty()) Line("Waiting for the PC", style = Type.small, color = palette.muted)
                 else if (roomy) {
                     val chosen = events.filter { it.covers(picked) }
                     Line(if (picked == today) "Today" else DateTimeFormatter.ofPattern("EEE d MMM").format(picked), Modifier.padding(top = 6.dp), Type.label, palette.muted)
@@ -230,7 +232,7 @@ fun CalendarWidget(tile: Tile) {
 private fun Day(date: LocalDate, today: LocalDate, busy: Boolean, modifier: Modifier) {
     val palette = LocalPalette.current
     Box(modifier, Alignment.Center) {
-        Box(Modifier.sizeIn(30.dp, 30.dp, 30.dp, 30.dp).background(if (date == today) palette.ink else palette.surface, CircleShape), Alignment.Center) {
+        Box(Modifier.sizeIn(30.dp, 30.dp, 30.dp, 30.dp).background(if (date == today) palette.ink else Color.Transparent, CircleShape), Alignment.Center) {
             Line("${date.dayOfMonth}", style = Type.small, color = if (date == today) palette.onInk else if (date.month == today.month) palette.ink else palette.faint)
             if (busy) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp).size(4.dp).background(if (date == today) palette.onInk else palette.muted, CircleShape))
         }

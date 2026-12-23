@@ -159,8 +159,9 @@ fn notes(strata: &Strata, today: i64, kept: &Pad, change: Change) -> Result<(), 
     for note in &kept.notes {
         let mut note = note.clone();
         note.turn(today);
-        let (title, body) = (cut(&note.name, 200), cut(&written(&note), 10_000));
+        let (title, body) = (cut(&note.name, 200), cut(&written(&note), 100_000));
         let Some(link) = note.strata.clone() else {
+            let body = cut(&body, 10_000);
             let id = id_of(&strata.send(
                 "POST",
                 "me/notes",
@@ -188,12 +189,15 @@ fn notes(strata: &Strata, today: i64, kept: &Pad, change: Change) -> Result<(), 
             },
         };
         let changed = title != link.title || body != link.text;
+        let unlink = |pad: &mut Pad| {
+            if let Some(known) = pad.notes.iter_mut().find(|known| known.id == note.id) {
+                known.strata = None;
+            }
+        };
         let Some(there) = there else {
             change(&mut |pad| {
                 if changed {
-                    if let Some(known) = pad.notes.iter_mut().find(|known| known.id == note.id) {
-                        known.strata = None;
-                    }
+                    unlink(pad);
                 } else {
                     pad.notes.retain(|known| {
                         known.id != note.id || written(known) != body || known.name != note.name
@@ -205,6 +209,10 @@ fn notes(strata: &Strata, today: i64, kept: &Pad, change: Change) -> Result<(), 
         let content = strata.send("GET", &format!("notes/{}/content", link.id), None)?;
         let theirs = plain(content["text"].as_str().ok_or("Strata sent no text")?);
         let named = there["title"].as_str().unwrap_or_default().to_owned();
+        if changed && theirs != link.text && theirs != body {
+            change(&mut |pad| unlink(pad))?;
+            continue;
+        }
         let seen = if changed {
             if theirs != body {
                 strata.send(
@@ -514,6 +522,63 @@ mod tests {
         let pad = pad.into_inner();
         assert_eq!(pad.notes.len(), 1);
         assert!(pad.notes[0].id == "b" && pad.notes[0].strata.is_none());
+    }
+
+    #[test]
+    fn a_long_note_from_there_is_not_cut() {
+        let pad = RefCell::new(Pad::default());
+        let text = "word ".repeat(2_400);
+        let content = ok(&json!({"text": text}).to_string());
+        let listed = || ok(r#"[{"id":"r","title":"Long"}]"#);
+        let (address, heard) = fake::server(vec![
+            listed(),
+            content.clone(),
+            ok("[]"),
+            listed(),
+            content,
+            ok("[]"),
+        ]);
+        sync(&pad, &address).unwrap();
+        sync(&pad, &address).unwrap();
+        assert_eq!(pad.into_inner().notes[0].text, text.trim());
+        assert!(
+            !heard
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|asked| asked.starts_with("PUT"))
+        );
+    }
+
+    #[test]
+    fn a_note_changed_on_both_sides_keeps_both() {
+        let pad = RefCell::new(Pad::default());
+        pad.borrow_mut().notes.push(Note {
+            id: "n".to_owned(),
+            text: "mine".to_owned(),
+            strata: Some(NoteLink {
+                id: "r".to_owned(),
+                title: String::new(),
+                text: "old".to_owned(),
+            }),
+            ..Note::default()
+        });
+        let (address, heard) = fake::server(vec![
+            ok(r#"[{"id":"r","title":""}]"#),
+            ok(r#"{"text":"theirs"}"#),
+            ok("[]"),
+        ]);
+        sync(&pad, &address).unwrap();
+        let pad = pad.into_inner();
+        assert_eq!(pad.notes[0].text, "mine");
+        assert!(pad.notes[0].strata.is_none());
+        assert!(
+            !heard
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|asked| asked.starts_with("PUT"))
+        );
     }
 
     #[test]

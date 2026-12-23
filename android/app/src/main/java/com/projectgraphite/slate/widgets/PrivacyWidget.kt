@@ -1,5 +1,6 @@
 package com.projectgraphite.slate.widgets
 
+import com.projectgraphite.slate.ui.expecting
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -72,9 +73,10 @@ fun PrivacyWidget(tile: Tile) {
     val board by slate.store.board.collectAsStateWithLifecycle()
     Card(title = "Microphone and camera", detail = PrivacySheet()) {
         val known = privacy ?: return@Card Hint("Waiting for the PC")
+        val (muted, expect) = expecting(known.muted == true)
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val listening = known.listening(board.preferences.quietApps)
-            val mic = @Composable { named: Boolean -> Sign(known, listening, named) }
+            val mic = @Composable { named: Boolean -> Sign(if (known.muted == null) known else known.copy(muted = muted), listening, named) }
             val camera = @Composable { named: Boolean -> CameraSign(known.camera, named) }
             val wide = maxWidth > 320.dp
             val roomy = maxWidth > 200.dp
@@ -89,10 +91,10 @@ fun PrivacyWidget(tile: Tile) {
                         Box(Modifier.weight(1f)) { mic(tile.shows(PRIVACY_NAMES)) }
                         if (known.muted != null && roomy) {
                             GlyphButton(
-                                if (known.muted) "micOff" else "mic",
-                                if (known.muted) "Unmute the microphone" else "Mute the microphone",
-                                active = known.muted,
-                            ) { slate.act("audio.mute") { put("side", "input") } }
+                                if (muted) "micOff" else "mic",
+                                if (muted) "Unmute the microphone" else "Mute the microphone",
+                                active = muted,
+                            ) { expect(!muted) { slate.perform("audio.mute") { put("side", "input") } } }
                         }
                     }
                     camera(tile.shows(PRIVACY_NAMES))

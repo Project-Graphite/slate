@@ -1,5 +1,12 @@
 package com.projectgraphite.slate.widgets
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.heightIn
+import com.projectgraphite.slate.ui.rememberPress
+import com.projectgraphite.slate.ui.expecting
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -47,38 +54,40 @@ import kotlinx.serialization.json.put
 fun OutputsWidget(tile: Tile) {
     val slate = LocalSlate.current
     val devices by slate.link.topics.studio.devices.value.collectAsStateWithLifecycle()
-    val peaks by slate.link.topics.studio.devicePeaks.value.collectAsStateWithLifecycle()
+    val peaks = slate.link.topics.studio.devicePeaks.value.collectAsStateWithLifecycle()
+    val (silent, expect) = expecting((devices?.silenced ?: 0) > 0)
     Card(
         title = "Sound devices",
         detail = SoundDevicesSheet(),
-        corner = { GlyphButton("volumeMute", "Mute everything", size = 36.dp, glyph = 18.dp) { slate.act("device.panic") } },
+        corner = { GlyphButton("volumeMute", "Mute everything", active = silent) { expect(true) { slate.perform("device.panic") } } },
+        cornerStays = true,
     ) {
         val known = devices ?: return@Card Hint("Waiting for the PC")
         val which = tile[OUTPUTS_WHICH]
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
             if (which != "inputs") {
                 Heading("Outputs")
-                known.outputs.forEach { DeviceRow(it, peaks?.get(it.id) ?: 0) }
+                known.outputs.forEach { DeviceRow(it) { peaks.value?.get(it.id) ?: 0 } }
             }
             if (which != "outputs") {
                 Heading("Microphones")
-                known.inputs.forEach { DeviceRow(it, peaks?.get(it.id) ?: 0) }
+                known.inputs.forEach { DeviceRow(it) { peaks.value?.get(it.id) ?: 0 } }
             }
         }
     }
 }
 
 @Composable
-private fun DeviceRow(device: Endpoint, peak: Int) {
+private fun DeviceRow(device: Endpoint, peak: () -> Int) {
     val sheets = LocalSheets.current
     Column(Modifier.fillMaxWidth()) {
         Line(
             if (device.default) "${device.name} (default)" else device.name,
-            Modifier.fillMaxWidth().clip(ControlShape).clickable(onClickLabel = "Open ${device.name}") { sheets.open(SoundDeviceSheet(device.id, device.name)) }.padding(vertical = 6.dp),
+            Modifier.fillMaxWidth().clip(ControlShape).clickable(onClickLabel = "Open ${device.name}") { sheets.open(SoundDeviceSheet(device.id, device.name)) }.heightIn(min = 48.dp).wrapContentHeight(),
             Type.label,
         )
         LevelRow(device)
-        Bar(peak / 100f, Modifier.fillMaxWidth().height(4.dp))
+        Bar({ peak() / 100f }, Modifier.fillMaxWidth().height(4.dp))
     }
 }
 
@@ -86,24 +95,25 @@ private fun DeviceRow(device: Endpoint, peak: Int) {
 fun VoiceWidget(tile: Tile) {
     val slate = LocalSlate.current
     val devices by slate.link.topics.studio.devices.value.collectAsStateWithLifecycle()
-    val peaks by slate.link.topics.studio.devicePeaks.value.collectAsStateWithLifecycle()
+    val peaks = slate.link.topics.studio.devicePeaks.value.collectAsStateWithLifecycle()
     val wanted = tile[VOICE_DEVICE]
     Card(padding = 10.dp) {
         val known = devices ?: return@Card Hint("Waiting for the PC")
         val microphone = known.microphone(wanted) ?: return@Card Hint(if (wanted.isBlank()) "This PC has no microphone" else "No microphone is called $wanted")
-        val mute = { slate.act("device.mute") { put("id", microphone.id) } }
-        if (tile[VOICE_LOOK] == "mute") return@Card MuteKey(microphone, Modifier.fillMaxSize(), mute)
+        val (muted, expect) = expecting(microphone.muted, microphone.id)
+        val mute = rememberPress { expect(!muted) { slate.perform("device.mute") { put("id", microphone.id) } } }
+        if (tile[VOICE_LOOK] == "mute") return@Card MuteKey(muted, Modifier.fillMaxSize(), mute)
         BoxWithConstraints(Modifier.fillMaxSize()) {
             if (maxHeight < 110.dp) {
                 Row(Modifier.fillMaxSize(), Arrangement.spacedBy(8.dp)) {
-                    MuteKey(microphone, Modifier.weight(1f).fillMaxSize(), mute)
+                    MuteKey(muted, Modifier.weight(1f).fillMaxSize(), mute)
                     TalkKey(microphone, Modifier.weight(1f).fillMaxSize())
                 }
             } else {
                 Column(Modifier.fillMaxSize(), Arrangement.spacedBy(8.dp)) {
                     Line(microphone.name, style = Type.label)
-                    Bar(if (microphone.muted) 0f else (peaks?.get(microphone.id) ?: 0) / 100f, Modifier.fillMaxWidth().height(6.dp))
-                    LevelRow(microphone)
+                    Bar({ if (muted) 0f else (peaks.value?.get(microphone.id) ?: 0) / 100f }, Modifier.fillMaxWidth().height(6.dp))
+                    LevelRow(microphone.copy(muted = muted))
                     TalkKey(microphone, Modifier.weight(1f).fillMaxWidth())
                 }
             }
@@ -112,16 +122,16 @@ fun VoiceWidget(tile: Tile) {
 }
 
 @Composable
-private fun MuteKey(microphone: Endpoint, modifier: Modifier, mute: () -> Unit) {
+private fun MuteKey(muted: Boolean, modifier: Modifier, mute: () -> Unit) {
     val palette = LocalPalette.current
     Box(
-        modifier.clip(ControlShape).background(if (microphone.muted) palette.accent else palette.raised)
-            .clickable(onClickLabel = if (microphone.muted) "Unmute" else "Mute", onClick = mute),
+        modifier.clip(ControlShape).background(if (muted) palette.accent else palette.raised)
+            .clickable(onClickLabel = if (muted) "Unmute" else "Mute", onClick = mute),
         Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Glyph(if (microphone.muted) "micOff" else "mic", tint = if (microphone.muted) palette.onInk else palette.ink, size = 28.dp)
-            Line(if (microphone.muted) "Muted" else "On", style = Type.small, color = if (microphone.muted) palette.onInk else palette.muted)
+            Glyph(if (muted) "micOff" else "mic", tint = if (muted) palette.onInk else palette.ink, size = 28.dp)
+            Line(if (muted) "Muted" else "On", style = Type.small, color = if (muted) palette.onInk else palette.muted)
         }
     }
 }
@@ -129,7 +139,8 @@ private fun MuteKey(microphone: Endpoint, modifier: Modifier, mute: () -> Unit) 
 @Composable
 private fun TalkKey(microphone: Endpoint, modifier: Modifier) {
     val palette = LocalPalette.current
-    Box(modifier.clip(ControlShape).background(palette.raised).holdToTalk(talking(true, microphone.id), talking(false, microphone.id)), Alignment.Center) {
-        Line("Hold to talk", style = Type.label)
+    var down by remember { mutableStateOf(false) }
+    Box(modifier.clip(ControlShape).background(if (down) palette.accent else palette.raised).holdToTalk(talking(true, microphone.id), talking(false, microphone.id)) { down = it }, Alignment.Center) {
+        Line("Hold to talk", style = Type.label, color = if (down) palette.onInk else palette.ink)
     }
 }

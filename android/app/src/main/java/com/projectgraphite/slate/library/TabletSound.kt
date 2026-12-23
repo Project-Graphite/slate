@@ -140,7 +140,7 @@ class TabletSound(private val scope: CoroutineScope, private val link: Link, pri
             on.value = false
         } catch (error: IOException) {
             ensureActive()
-            notify(error.message ?: "The PC could not be reached", false)
+            notify(link.why(error), false)
             on.value = false
         }
     }

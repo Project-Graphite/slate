@@ -54,13 +54,14 @@ fun reminder(level: Int, plugged: Boolean, low: Int, high: Int): String? = when 
 fun ScreenOff.follows(away: Boolean, pc: PcState?) = when (this) {
     ScreenOff.NEVER -> false
     ScreenOff.SLEEPS -> away || pc?.asleep == true
-    ScreenOff.LOCKS -> away || pc?.resting == true
+    ScreenOff.LOCKS -> away || pc?.locked == true || pc?.asleep == true
 }
 
 class Bridge(private val context: Context, private val slate: Slate) {
     private val clipboard = context.getSystemService(ClipboardManager::class.java)
     private val screen = context.getSystemService(PowerManager::class.java)
     private val awake = screen.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "slate:waiting")
+    private val saved = context.getSharedPreferences("bridge", Context.MODE_PRIVATE)
     private var fromPc: String? = null
     private var sent: String? = null
     private var windows = 0
@@ -84,6 +85,7 @@ class Bridge(private val context: Context, private val slate: Slate) {
         val link = slate.link
         link.hold(this, mapOf(link.topics.pc.key to 1_000))
         clipboard.addPrimaryClipChangedListener(::copied)
+        slate.scope.launch { link.state.collect { copied() } }
         slate.scope.launch {
             link.topics.pc.value.filterNotNull().collect { if (it.macs.isNotEmpty()) link.trust.macs = it.macs }
         }
@@ -106,6 +108,7 @@ class Bridge(private val context: Context, private val slate: Slate) {
         slept = false
         slate.touchedAt = SystemClock.uptimeMillis()
         slate.link.quiet(false)
+        slate.link.retry()
         listen()
     }
 
@@ -129,7 +132,7 @@ class Bridge(private val context: Context, private val slate: Slate) {
 
     fun forward(notice: TabletNotice) {
         val now = preferences
-        if (!now.tabletNotices || switchedOff("tablet.notice") || !forwards(notice, context.packageName, now.tabletNoticesAll, now.tabletNoticeApps)) return
+        if (!now.tabletNotices || slate.link.state.value !is LinkState.Connected || switchedOff("tablet.notice") || !forwards(notice, context.packageName, now.tabletNoticesAll, now.tabletNoticeApps)) return
         val content = (notice.title + "\n" + notice.text).hashCode()
         if (forwarded.put(notice.key, content) == content) return
         slate.link.send("tablet.notice") {
@@ -149,9 +152,13 @@ class Bridge(private val context: Context, private val slate: Slate) {
     }
 
     fun copied() {
-        if (!preferences.clipToPc || slate.link.state.value !is LinkState.Connected) return
+        if (slate.link.state.value !is LinkState.Connected) return
+        val at = clipboard.primaryClipDescription?.timestamp ?: return
+        if (at == saved.getLong("copied", 0)) return
+        saved.edit().putLong("copied", at).apply()
+        if (!preferences.clipToPc) return
         val text = tabletText() ?: return
-        if (text == sent || text == fromPc || !fitsSnippet(text)) return
+        if (text == fromPc || !fitsSnippet(text)) return
         sent = text
         slate.link.send("clip.copy") { put("text", text) }
     }

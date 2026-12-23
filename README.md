@@ -26,7 +26,7 @@ To remove Slate, use **Installed apps** in Windows Settings. Uninstalling closes
 
 ## The window on the PC
 
-Click the tray icon, or start Slate again from the Start menu, to open its window. It shows the device's screen live, or draws any page at another screen size, and you can move, resize, add and set up widgets there, edit pages and keys, undo, and export or import the whole layout. It works with no device connected too, and the device gets your changes when it connects. It also pairs, renames and forgets devices, holds every integration under **Mods**, shows what the last actions did, edits your own commands, and sets the weather place and start with Windows.
+Click the tray icon, or start Slate again from the Start menu, to open its window. It shows the device's screen live, or draws any page at another screen size, and you can move, resize, add and set up widgets there, edit pages and keys, undo and redo (Ctrl+Z and Ctrl+Y, also for changes made on the device), and export or import the whole layout. It works with no device connected too, and the device gets your changes when it connects. It also pairs, renames and forgets devices, holds every integration under **Mods**, shows what the last actions did, edits your own commands, and sets the weather place and start with Windows.
 
 **Screen sizes.** The grid follows the window. On a screen too small or the wrong way round for a page, Slate arranges its widgets into fewer or more columns and scrolls when needed. The saved page stays as it is until you edit it at that size, and that arrangement is then kept beside it. A phone starts with its own first layout. The size picker in the window shows and edits these arrangements.
 
@@ -211,7 +211,7 @@ Each of these is off until you turn it on.
 
 The PC checks that an action really happened before it says so. The device then shows the result, such as “Recording saved” or the reason it failed, and Settings keeps the list under **What was done**. Choose there whether results show on the device, on the PC, on both, or only when something goes wrong.
 
-On the PC, results, reminders and other news from Slate show as a small card over your windows, not as a Windows notification. Drag one to where you want them, or click it away. The window on the PC also chooses the place, the screen, how long they stay and whether they show over full-screen games and videos, under **Messages**. What arrives while the PC is locked or its screens are off shows when you are back.
+On the PC, results, reminders and other news from Slate show as a small card over your windows, not as a Windows notification. Drag one to where you want them, or click it away. The window on the PC also chooses the place, the screen, how long they stay and whether they show over full-screen games and videos, under **Notifications**. What arrives while the PC is locked or its screens are off shows when you are back.
 
 ## Lock the device
 

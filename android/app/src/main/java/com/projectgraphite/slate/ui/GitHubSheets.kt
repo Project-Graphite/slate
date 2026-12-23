@@ -55,9 +55,9 @@ class GitHubSheet(forge: Forge = githubForge) : GitHubBackedSheet(forge.name, fo
             val rows = github.entries(list, forge)
             val urgent = rows.count { it.urgent }
             val detail = if (rows.isEmpty()) "Nothing waiting" else if (urgent > 0) "${rows.size}, $urgent need attention" else "${rows.size}"
-            Choice(list.title, false, Modifier.fillMaxWidth(), detail) { sheets.open(GitHubListSheet(list, forge)) }
+            Choice(list.title, null, Modifier.fillMaxWidth(), detail) { sheets.open(GitHubListSheet(list, forge)) }
         }
-        if (forge == githubForge) Choice("Start a workflow", false, Modifier.fillMaxWidth()) { sheets.open(WorkflowsSheet()) }
+        if (forge == githubForge) Choice("Start a workflow", null, Modifier.fillMaxWidth()) { sheets.open(WorkflowsSheet()) }
         OpenOnPc(forge.home(github), "Open ${forge.name} on the PC")
     }
 }

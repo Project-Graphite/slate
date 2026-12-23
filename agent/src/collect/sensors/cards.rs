@@ -6,6 +6,7 @@ use crate::collect::stats::{gigabytes, tenth};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::ffi::c_void;
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use windows::Wdk::Graphics::Direct3D::*;
 use windows::Win32::Devices::DeviceAndDriverInstallation::{
@@ -21,6 +22,9 @@ pub const NVIDIA: u32 = 0x10de;
 pub const AMD: u32 = 0x1002;
 const IDLE_READS: u32 = 10;
 const REST: Duration = Duration::from_secs(30);
+const RELIST: Duration = Duration::from_secs(60);
+static NVML: Mutex<Option<Nvidia>> = Mutex::new(None);
+static ADL: Mutex<Option<Amd>> = Mutex::new(None);
 
 #[derive(Clone, Default, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -58,6 +62,16 @@ struct Adapter {
     shared: u64,
 }
 
+impl Drop for Adapter {
+    fn drop(&mut self) {
+        close(self.handle);
+    }
+}
+
+fn close(adapter: u32) {
+    let _ = unsafe { D3DKMTCloseAdapter(&D3DKMT_CLOSEADAPTER { hAdapter: adapter }) };
+}
+
 #[derive(Default)]
 struct Calm {
     reads: u32,
@@ -66,19 +80,52 @@ struct Calm {
 
 #[derive(Default)]
 pub struct Cards {
-    adapters: Option<Vec<Adapter>>,
-    nvidia: Option<Nvidia>,
-    amd: Option<Amd>,
+    first_only: bool,
+    listed: Option<Instant>,
+    adapters: Vec<Adapter>,
     counters: Option<Query>,
     calm: HashMap<u32, Calm>,
 }
 
 impl Cards {
+    pub fn first() -> Self {
+        Self {
+            first_only: true,
+            ..Default::default()
+        }
+    }
+
+    fn relist(&mut self) {
+        if self.listed.is_some_and(|at| at.elapsed() < RELIST) {
+            return;
+        }
+        self.listed = Some(Instant::now());
+        let found = adapters();
+        if !found
+            .iter()
+            .map(|adapter| &adapter.luid)
+            .eq(self.adapters.iter().map(|adapter| &adapter.luid))
+        {
+            self.adapters = found;
+            *NVML.lock().unwrap() = None;
+            *ADL.lock().unwrap() = None;
+        }
+    }
+
     pub fn read(&mut self) -> Vec<Card> {
-        let adapters = self.adapters.get_or_insert_with(adapters);
-        let states = power_states();
-        let laptop = adapters.len() > 1 && on_battery_power();
-        let others = adapters.iter().any(|adapter| adapter.vendor != NVIDIA);
+        self.relist();
+        let shown = if self.first_only { 1 } else { usize::MAX };
+        let laptop = self.adapters.len() > 1 && on_battery_power();
+        let states = if laptop || !self.first_only {
+            power_states()
+        } else {
+            HashMap::new()
+        };
+        let others = self
+            .adapters
+            .iter()
+            .take(shown)
+            .any(|adapter| adapter.vendor != NVIDIA);
         if others && self.counters.is_none() {
             self.counters = Query::open(&[
                 r"\GPU Engine(*)\Utilization Percentage",
@@ -101,7 +148,7 @@ impl Cards {
             })
             .unwrap_or_default();
         let mut cards = Vec::new();
-        for adapter in adapters {
+        for adapter in self.adapters.iter().take(shown) {
             let mut card = Card {
                 name: adapter.name.clone(),
                 integrated: adapter.integrated,
@@ -117,8 +164,9 @@ impl Cards {
                 continue;
             }
             if adapter.vendor == NVIDIA {
-                self.nvidia = self.nvidia.take().or_else(Nvidia::open);
-                if let Some(nvidia) = &self.nvidia {
+                let mut session = NVML.lock().unwrap();
+                *session = session.take().or_else(Nvidia::open);
+                if let Some(nvidia) = &*session {
                     nvidia.fill(adapter.bus, &mut card);
                 }
             } else {
@@ -139,8 +187,9 @@ impl Cards {
                 card.total = (total > 0).then(|| tenth(total as f64 / 1_073_741_824.));
                 windows_fills(adapter.handle, &mut card);
                 if adapter.vendor == AMD {
-                    self.amd = self.amd.take().or_else(Amd::open);
-                    if let Some(amd) = &self.amd {
+                    let mut session = ADL.lock().unwrap();
+                    *session = session.take().or_else(Amd::open);
+                    if let Some(amd) = &*session {
                         amd.fill(adapter.bus, &mut card);
                     }
                 }
@@ -311,9 +360,8 @@ fn adapters() -> Vec<Adapter> {
             Some(adapter) if found.iter().all(|known| known.bus != adapter.bus) => {
                 found.push(adapter)
             }
-            _ => {
-                let _ = unsafe { D3DKMTCloseAdapter(&D3DKMT_CLOSEADAPTER { hAdapter: handle }) };
-            }
+            Some(_) => {}
+            None => close(handle),
         }
     }
     found.sort_by_key(|adapter| (adapter.integrated, std::cmp::Reverse(adapter.dedicated)));

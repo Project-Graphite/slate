@@ -1,5 +1,12 @@
 package com.projectgraphite.slate.widgets
 
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.SideEffect
+import com.projectgraphite.slate.ui.rememberPress
+import com.projectgraphite.slate.ui.expecting
+import androidx.compose.runtime.remember
 import com.projectgraphite.slate.board.Traffic
 import com.projectgraphite.slate.ui.LocalUnits
 import com.projectgraphite.slate.ui.GraphicsFigures
@@ -195,7 +202,7 @@ fun GraphWidget(tile: Tile) {
     val palette = LocalPalette.current
     val history by LocalSlate.current.history.collectAsStateWithLifecycle()
     val network = LocalUnits.current.network
-    val points = history.mapNotNull { sample -> sample.stats.shown(tile.reading, network)?.let { sample.at to it } }
+    val points = remember(history, tile.reading, network) { history.mapNotNull { sample -> sample.stats.shown(tile.reading, network)?.let { sample.at to it } } }
     val latest = points.lastOrNull()?.second
     val top = latest?.top ?: (points.maxOfOrNull { (_, shown) -> maxOf(shown.level, shown.second ?: 0.0) }?.times(1.15)?.coerceAtLeast(tile.reading.graphFloor) ?: 1.0)
     Card(detail = ReadingSheet(tile.reading, tile[graphSpan])) {
@@ -235,7 +242,7 @@ fun GraphWidget(tile: Tile) {
             )
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                 Line("3 min ago", style = Type.small, color = palette.muted)
-                Line("Top ${if (tile.reading == Reading.NETWORK || tile.reading == Reading.UP) speed(top.toLong(), network = network).text else "${top.roundToInt()} ${latest?.unit.orEmpty()}"}", style = Type.small, color = palette.muted)
+                if (latest != null) Line("Top ${if (tile.reading == Reading.NETWORK || tile.reading == Reading.UP) speed(top.toLong(), network = network).text else "${top.roundToInt()} ${latest.unit}"}", style = Type.small, color = palette.muted)
                 Line("Now", style = Type.small, color = palette.muted)
             }
         }
@@ -248,23 +255,46 @@ fun ProcessesWidget() {
     val processes by slate.link.topics.processes.value.collectAsStateWithLifecycle()
     var byMemory by rememberSaveable { mutableStateOf(false) }
     var chosen by rememberSaveable { mutableStateOf<String?>(null) }
-    val palette = LocalPalette.current
-    Card(detail = ProcessesSheet()) {
-        Column(Modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Line("Processes", Modifier.weight(1f), Type.label, palette.muted)
-                Line(
-                    if (byMemory) "By memory" else "By CPU",
-                    Modifier.clip(ControlShape).clickable { byMemory = !byMemory }.padding(horizontal = 12.dp, vertical = 12.dp),
-                    Type.label,
-                )
+    var touched by remember { mutableStateOf(false) }
+    val order = remember { mutableListOf<String>() }
+    val scroll = rememberLazyListState()
+    val sort = rememberPress {
+        chosen = null
+        byMemory = !byMemory
+    }
+    Card(
+        title = "Processes",
+        detail = ProcessesSheet(),
+        corner = {
+            Box(Modifier.heightIn(min = 48.dp).clip(ControlShape).clickable(onClick = sort).padding(horizontal = 12.dp), Alignment.Center) {
+                Line(if (byMemory) "By memory" else "By CPU", style = Type.label)
             }
-            val list = processes ?: return@Column Hint("Waiting for the PC")
-            LazyColumn(Modifier.fillMaxSize()) {
-                items(if (byMemory) list.sortedByDescending { it.mb } else list.sortedByDescending { it.cpu }, { it.name }) { process ->
-                    ProcessRow(process, chosen == process.name, { chosen = if (chosen == process.name) null else process.name }) {
-                        chosen = null
-                        slate.act("end") {
+        },
+    ) {
+        val list = processes ?: return@Card Hint("Waiting for the PC")
+        val still = touched || chosen != null
+        val rows = remember(list, byMemory, still) {
+            if (still) list.sortedBy { order.indexOf(it.name).takeIf { at -> at >= 0 } ?: order.size }
+            else list.sortedByDescending { if (byMemory) it.mb.toDouble() else it.cpu }.also { sorted ->
+                order.clear()
+                sorted.mapTo(order) { it.name }
+            }
+        }
+        SideEffect { if (!still && !scroll.canScrollBackward) scroll.requestScrollToItem(0) }
+        LazyColumn(
+            Modifier.fillMaxSize().pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) touched = awaitPointerEvent(PointerEventPass.Initial).changes.any { it.pressed }
+                }
+            },
+            scroll,
+        ) {
+            items(rows, { it.name }) { process ->
+                val (there, expect) = expecting(true, process.name)
+                if (there) ProcessRow(process, chosen == process.name, { chosen = if (chosen == process.name) null else process.name }) {
+                    chosen = null
+                    expect(false) {
+                        slate.perform("process.end") {
                             put("pid", process.pid)
                             put("born", process.born)
                             put("name", process.name)
@@ -282,7 +312,7 @@ private fun ProcessRow(process: PcProcess, open: Boolean, onOpen: () -> Unit, on
 ) {
     val palette = LocalPalette.current
     val name = process.name.removeSuffix(".exe")
-    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         Line(if (process.count > 1) "$name (${process.count})" else name, Modifier.weight(1f))
         Line("%.1f%%".format(Locale.ROOT, process.cpu), style = Type.label)
         Line(if (process.mb < 1_024) "${process.mb} MB" else "%.1f GB".format(Locale.ROOT, process.mb / 1_024.0), Modifier.widthIn(min = 66.dp).wrapContentWidth(Alignment.End), Type.small, palette.muted)
@@ -301,10 +331,11 @@ fun DrivesWidget() {
     val drives by topics.drives.value.collectAsStateWithLifecycle()
     val stats by topics.stats.value.collectAsStateWithLifecycle()
     Card(title = "Disks", detail = ReadingSheet(Reading.DISK)) {
+        val known = drives ?: return@Card Hint("Waiting for the PC")
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val columns = if (maxWidth > 320.dp) 2 else 1
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-                drives.orEmpty().chunked(columns).forEach { row ->
+                known.chunked(columns).forEach { row ->
                     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(20.dp)) {
                         row.forEach { drive ->
                             Meter(drive.name, "${(drive.total - drive.used).roundToInt()} GB free", (drive.used / drive.total).toFloat(), drive.used / drive.total > 0.9, stats?.disks?.firstOrNull { it.name == drive.name }?.let { traffic(it.read, it.write) }.orEmpty(), Modifier.weight(1f))

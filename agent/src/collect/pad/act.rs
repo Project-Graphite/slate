@@ -93,6 +93,10 @@ fn length(millis: i64) -> String {
     }
 }
 
+fn hush(rings: &mut Vec<Ring>, from: &str, of: &str) {
+    rings.retain(|ring| ring.from != from || ring.of != of);
+}
+
 fn timer(pad: &mut Pad, message: &Value, now: i64) -> Said {
     let id = id(message)?;
     let found = pad.timers.iter().position(|timer| timer.id == id);
@@ -102,8 +106,8 @@ fn timer(pad: &mut Pad, message: &Value, now: i64) -> Said {
     if act == "pad.timer.remove" {
         let at = found.ok_or("That timer is gone")?;
         let gone = pad.timers.remove(at);
-        pad.ringing
-            .retain(|ring| ring.from != "timer" || ring.of != id);
+        hush(&mut pad.ringing, "timer", &id);
+        hush(&mut pad.snoozed, "timer", &id);
         return Ok(format!("{} is deleted", gone.title()));
     }
     if found.is_none() && !matches!(act, "pad.timer.start" | "pad.timer.save") {
@@ -303,6 +307,9 @@ fn alarm(pad: &mut Pad, message: &Value, now: i64, zone: Zone) -> Said {
     }
     let id = id(message)?;
     let found = pad.alarms.iter().position(|alarm| alarm.id == id);
+    if message["on"] == false {
+        hush(&mut pad.snoozed, "alarm", &id);
+    }
     match act {
         "pad.alarm.save" => {
             let hour = maybe(message, "hour", 0..=23)?;
@@ -338,8 +345,8 @@ fn alarm(pad: &mut Pad, message: &Value, now: i64, zone: Zone) -> Said {
         }
         "pad.alarm.remove" => {
             pad.alarms.remove(found.ok_or("That alarm is gone")?);
-            pad.snoozed
-                .retain(|ring| ring.from != "alarm" || ring.of != id);
+            hush(&mut pad.ringing, "alarm", &id);
+            hush(&mut pad.snoozed, "alarm", &id);
             Ok("The alarm is deleted".to_owned())
         }
         _ => Err("Update Slate on the PC to do this".to_owned()),
@@ -883,6 +890,38 @@ mod tests {
         assert!(act(&mut pad, json!({"act": "pad.ring.again", "id": "a"})).is_err());
         act(&mut pad, json!({"act": "pad.ring.snooze", "id": "a"})).unwrap();
         assert_eq!(pad.snoozed[0].at, TUESDAY + 10 * MINUTE);
+    }
+
+    #[test]
+    fn switching_off_or_deleting_takes_the_ring_and_the_snooze_along() {
+        let mut pad = Pad::default();
+        act(
+            &mut pad,
+            json!({"act": "pad.alarm.save", "id": "a", "hour": 7}),
+        )
+        .unwrap();
+        act(
+            &mut pad,
+            json!({"act": "pad.timer.start", "id": "t", "millis": 60_000}),
+        )
+        .unwrap();
+        let ring = |from: &str, of: &str| Ring {
+            from: from.to_owned(),
+            of: of.to_owned(),
+            ..Ring::default()
+        };
+        pad.snoozed = vec![ring("alarm", "a"), ring("timer", "t")];
+        act(
+            &mut pad,
+            json!({"act": "pad.alarm.on", "id": "a", "on": false}),
+        )
+        .unwrap();
+        assert_eq!(pad.snoozed, [ring("timer", "t")]);
+        act(&mut pad, json!({"act": "pad.timer.remove", "id": "t"})).unwrap();
+        assert!(pad.snoozed.is_empty());
+        pad.ringing = vec![ring("alarm", "a")];
+        act(&mut pad, json!({"act": "pad.alarm.remove", "id": "a"})).unwrap();
+        assert!(pad.ringing.is_empty());
     }
 
     #[test]

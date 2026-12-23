@@ -3,7 +3,7 @@ use crate::collect::github::{GitHub, repo_of, workflow_run};
 use crate::config::Config;
 use crate::hub::Hub;
 use crate::services::{Account, Ask, Field, Service};
-use crate::wait::until;
+use crate::wait::{BETWEEN_ASKS, until_every};
 use serde_json::{Map, Value, json};
 use std::sync::Arc;
 use std::time::Duration;
@@ -215,7 +215,7 @@ fn start(github: &GitHub, account: &Account, given: &Value) -> Result<String, St
     if reply.status != 200 {
         reply.expect(204)?;
     }
-    until(PATIENCE, || {
+    until_every(PATIENCE, BETWEEN_ASKS, || {
         latest(github, account).is_ok_and(|run| run.map(|run| run["id"].clone()) != before)
     })
     .then(|| format!("{name} started on {branch}"))
@@ -232,7 +232,7 @@ fn cancel(github: &GitHub, account: &Account) -> Result<String, String> {
     github
         .send("POST", &format!("{path}/cancel"), None, None)?
         .expect(202)?;
-    until(PATIENCE, || {
+    until_every(PATIENCE, BETWEEN_ASKS, || {
         github
             .send("GET", &path, None, None)
             .is_ok_and(|reply| reply.body["status"] == "completed")

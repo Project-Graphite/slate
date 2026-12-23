@@ -15,8 +15,10 @@ use windows::Win32::Devices::Display::{
     SetVCPFeature,
 };
 use windows::Win32::Foundation::{HANDLE, LPARAM, RECT};
+use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, IDXGIFactory1};
 use windows::Win32::Graphics::Gdi::{
-    EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO, MONITORINFOEXW,
+    DISPLAY_DEVICE_ACTIVE, DISPLAY_DEVICEW, EnumDisplayDevicesW, EnumDisplayMonitors,
+    GetMonitorInfoW, HDC, HMONITOR, MONITORINFO, MONITORINFOEXW,
 };
 use windows::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetThreadDpiAwarenessContext,
@@ -63,6 +65,7 @@ struct Shown {
 #[derive(Default)]
 struct Known {
     features: HashMap<String, Option<Features>>,
+    missed: HashMap<String, u8>,
     shown: Vec<Shown>,
     dragged: Option<Instant>,
 }
@@ -136,7 +139,15 @@ impl Known {
                     .features
                     .entry(screen.id.clone())
                     .or_insert_with(|| capabilities(screen.handle).map(|text| features(&text)));
-                probe(screen, features.as_ref())
+                let shown = probe(screen, features.as_ref());
+                if features.is_none() && shown.brightness.is_some() {
+                    let missed = self.missed.entry(screen.id.clone()).or_default();
+                    if *missed < 3 {
+                        *missed += 1;
+                        self.features.remove(&screen.id);
+                    }
+                }
+                shown
             })
             .collect();
     }
@@ -464,6 +475,49 @@ fn attached() -> Vec<(HMONITOR, MONITORINFOEXW)> {
         .collect()
 }
 
+pub fn shared_tile(place: usize) -> Option<usize> {
+    let attached = attached();
+    let (_, about) = attached.get(place.checked_sub(1)?)?;
+    let listed = (0..)
+        .map_while(|at| {
+            let mut device = DISPLAY_DEVICEW {
+                cb: size_of::<DISPLAY_DEVICEW>() as u32,
+                ..Default::default()
+            };
+            unsafe { EnumDisplayDevicesW(None, at, &mut device, 0) }
+                .as_bool()
+                .then_some(device)
+        })
+        .filter(|device| device.StateFlags.contains(DISPLAY_DEVICE_ACTIVE))
+        .map(|device| wide(&device.DeviceName))
+        .collect::<Vec<_>>();
+    let directx = unsafe { CreateDXGIFactory1::<IDXGIFactory1>() }.map_or_else(
+        |_| Vec::new(),
+        |factory| {
+            (0..)
+                .map_while(|at| unsafe { factory.EnumAdapters1(at) }.ok())
+                .flat_map(|adapter| {
+                    (0..).map_while(move |at| unsafe { adapter.EnumOutputs(at) }.ok())
+                })
+                .filter_map(|output| unsafe { output.GetDesc() }.ok())
+                .filter(|output| output.AttachedToDesktop.as_bool())
+                .map(|output| wide(&output.DeviceName))
+                .collect()
+        },
+    );
+    tile(&wide(&about.szDevice), &listed, &directx)
+}
+
+fn tile(wanted: &str, listed: &[String], directx: &[String]) -> Option<usize> {
+    if listed.len() > 1 && listed != directx {
+        return None;
+    }
+    listed
+        .iter()
+        .position(|name| name == wanted)
+        .map(|at| at + 1)
+}
+
 fn id(source: &str, targets: &[(String, String, String)]) -> String {
     targets
         .iter()
@@ -512,12 +566,13 @@ pub fn choices() -> Vec<Value> {
 fn screens() -> Vec<Screen> {
     let targets = targets();
     let mut screens = Vec::new();
-    for (monitor, about) in attached() {
+    let mut attached = attached();
+    attached.sort_by_key(|(_, about)| {
+        let work = about.monitorInfo.rcWork;
+        (work.left, work.top)
+    });
+    for ((monitor, about), number) in attached.into_iter().zip(1..) {
         let source = wide(&about.szDevice);
-        let number = source
-            .trim_start_matches(r"\\.\DISPLAY")
-            .parse()
-            .unwrap_or_default();
         let mut count = 0;
         if unsafe { GetNumberOfPhysicalMonitorsFromHMONITOR(monitor, &mut count) }.is_err() {
             continue;
@@ -541,7 +596,6 @@ fn screens() -> Vec<Screen> {
             });
         }
     }
-    screens.sort_by_key(|screen| screen.number);
     screens
 }
 
@@ -613,6 +667,15 @@ fn targets() -> Vec<(String, String, String)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_tile_is_pressed_only_when_both_screen_orders_agree() {
+        let order = |names: [&str; 2]| names.map(str::to_owned);
+        let (ab, ba) = (order(["a", "b"]), order(["b", "a"]));
+        assert_eq!(super::tile("b", &ab, &ab), Some(2));
+        assert_eq!(super::tile("b", &ab, &ba), None);
+        assert_eq!(super::tile("a", &ab[..1], &[]), Some(1));
+    }
 
     #[test]
     fn capabilities_list_the_features_and_their_values() {

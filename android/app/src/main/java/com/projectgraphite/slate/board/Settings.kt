@@ -40,6 +40,18 @@ private const val POWER = "Screen and battery"
 private const val BRIDGE = "PC and device"
 private const val UNITS = "Units and time"
 const val SAFETY = "Safety and start"
+val screenGroups = listOf(NIGHT, REST, POWER)
+val groupAbout = mapOf(
+    LOOKS to "Colours, text and cards",
+    WALLPAPER to "The picture behind the page",
+    AROUND to "Swiping, turning and screen direction",
+    DOCK to "Where the pages are listed",
+    DONE to "Results, sounds and vibration",
+    BRIDGE to "Copying and notifications",
+    UNITS to "Hours, temperature and other units",
+    SAFETY to "Locks, PIN and start",
+    "Language" to "The language Slate speaks",
+)
 
 private val background = setting(
     LOOKS, "black", "Background",

@@ -5,6 +5,7 @@ import com.projectgraphite.slate.board.Kind
 import com.projectgraphite.slate.board.Page
 import com.projectgraphite.slate.board.ROWS
 import com.projectgraphite.slate.board.Reading
+import com.projectgraphite.slate.board.ScreenOff
 import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.board.arrange
 import com.projectgraphite.slate.board.decodeBoard
@@ -37,6 +38,13 @@ class BoardTest {
     fun aSavedDownloadTileIsNowTheNetworkOne() {
         val saved = """{"pages":[{"id":"p","name":"Home","tiles":[{"id":"t","kind":"STAT","x":0,"y":0,"reading":"DOWN"}]}]}"""
         assertEquals(Reading.NETWORK, decodeBoard(saved).pages.single().tiles.single().reading)
+    }
+
+    @Test
+    fun aDeviceThatSleptWithThePcStillDoes() {
+        val preferences = decodeBoard("""{"pages":[],"preferences":{"sleepWithPc":true}}""").preferences
+        assertEquals(ScreenOff.LOCKS, preferences.screenOff)
+        assertFalse(preferences.sleepWithPc)
     }
 
     @Test

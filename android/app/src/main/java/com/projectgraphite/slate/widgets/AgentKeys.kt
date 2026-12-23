@@ -1,5 +1,6 @@
 package com.projectgraphite.slate.widgets
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.ui.AgentsSheet
@@ -10,12 +11,11 @@ import com.projectgraphite.slate.link.Agents
 import kotlinx.serialization.json.JsonPrimitive
 import java.time.Instant
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 
 private const val SNOOZE_MINUTES = 30
 
-fun clockTime(millis: Long): String = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).format(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()))
+@Composable
+fun clockTime(millis: Long): String = clockFormat().format(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()))
 
 private fun allow(vararg with: Pair<String, JsonPrimitive>, action: String = "agents.decide") = does(action, "decision" to JsonPrimitive("allow"), *with)
 

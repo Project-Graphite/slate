@@ -1,5 +1,6 @@
 package com.projectgraphite.slate.ui
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Base64
 import androidx.compose.foundation.Image
@@ -7,12 +8,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.link.ActionFailed
+import com.projectgraphite.slate.link.Art
 import com.projectgraphite.slate.link.Link
 import com.projectgraphite.slate.link.LinkState
 import com.projectgraphite.slate.link.hex
@@ -31,6 +35,12 @@ private val greyscale = ColorFilter.colorMatrix(ColorMatrix().apply { setToSatur
 fun decodeImage(bytes: ByteArray): ImageBitmap? = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
 
 fun pictureFilter(colour: Boolean): ColorFilter? = if (colour) null else greyscale
+
+class CoverArt(art: Art) {
+    val key = art.key
+    val image = art.image?.let { decodeImage(Base64.decode(it, Base64.DEFAULT)) }
+    val colour = image?.let { Color(Bitmap.createScaledBitmap(it.asAndroidBitmap(), 1, 1, true).getPixel(0, 0)) }
+}
 
 class AppIcons(cache: File, private val link: Link) {
     private val folder = File(cache, "icons")

@@ -74,9 +74,11 @@ input[type="text"], input[type="password"], input[type="url"], input[type="searc
 }
 textarea { resize: vertical; min-height: 96px; }
 .row > input[type="number"] { width: 100px; }
+.row > .field { width: 88px; }
+form.row > input[type="text"] { flex: 1 1 160px; width: auto; }
 .row > .words + input[type="text"] { width: 240px; }
 .row > input[type="time"], .row > input[type="date"] { width: auto; }
-input::placeholder, textarea::placeholder { color: var(--faint); }
+input::placeholder, textarea::placeholder { color: var(--muted); }
 input:disabled, select:disabled, textarea:disabled { opacity: 0.5; }
 
 input[type="checkbox"].switch {
@@ -124,12 +126,12 @@ main:focus { outline: none; }
 .sheet > header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .group { display: flex; flex-direction: column; gap: 8px; }
 .list { display: flex; flex-direction: column; border: 1px solid var(--outline); border-radius: var(--card); background: var(--surface); }
-.row { display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 11px 16px; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; min-height: 60px; padding: 11px 16px; }
 .row + .row { border-top: 1px solid var(--outline); }
 .list > details { border-top: 1px solid var(--outline); }
 .list > details > summary { padding: 14px 16px; color: var(--muted); cursor: pointer; }
 .list > details[open] > summary { border-bottom: 1px solid var(--outline); }
-.row > .words { flex: 1; min-width: 0; }
+.row > .words { flex: 1 1 220px; min-width: 0; }
 .row .words p { color: var(--muted); font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }
 .row .words p.bad { color: var(--danger); }
 .row .words strong { font-weight: 500; overflow-wrap: anywhere; }
@@ -153,7 +155,7 @@ main:focus { outline: none; }
 .mod + .mod { border-top: 1px solid var(--outline); }
 .mod:first-child { border-top-left-radius: var(--card); border-top-right-radius: var(--card); }
 .mod:last-child { border-bottom-left-radius: var(--card); border-bottom-right-radius: var(--card); }
-.mod > .row { gap: 12px; padding: 0 16px 0 0; }
+.mod > .row { flex-wrap: nowrap; gap: 12px; padding: 0 16px 0 0; }
 .mod button.name { flex: 1; min-width: 0; justify-content: flex-start; gap: 14px; min-height: 60px; padding: 10px 0 10px 16px; border: 0; background: transparent; font-weight: 400; text-align: left; white-space: normal; outline-offset: -2px; }
 .mod button.name .glyph { color: var(--muted); }
 .mod button.name .words { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -174,7 +176,8 @@ main:focus { outline: none; }
 .field { display: flex; flex-direction: column; gap: 6px; }
 .field > span, .field > legend { font-size: 13px; color: var(--muted); }
 fieldset { border: 0; padding: 0; min-width: 0; }
-.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.chips > span { font-size: 13px; color: var(--muted); }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .actions > select { width: auto; }
 
@@ -237,8 +240,8 @@ button.tile.moving { z-index: 2; cursor: grabbing; border: 2px solid var(--ink);
 .bar b { color: var(--ink); font-weight: 500; }
 
 .pages { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-.pages [role="tab"] { background: transparent; color: var(--muted); }
-.pages [role="tab"][aria-selected="true"] { background: var(--raised); color: var(--ink); }
+[role="tab"] { background: transparent; color: var(--muted); }
+[role="tab"][aria-selected="true"] { background: var(--raised); color: var(--ink); }
 .pages .tools { margin-left: auto; display: flex; gap: 4px; align-items: center; }
 .pages input { width: 150px; }
 
@@ -279,8 +282,6 @@ svg.preview { width: 72px; height: 48px; flex: none; fill: var(--muted); }
   .rail .brand, .rail button span, .rail .foot span:last-child { display: none; }
   .rail button { justify-content: center; padding: 0; }
   .sheet { padding: 20px 16px; }
-  .row { flex-wrap: wrap; }
-  .mod > .row { flex-wrap: nowrap; }
   .mod button.name { flex-wrap: wrap; }
   .mod .state { max-width: 100%; flex-basis: 100%; justify-content: flex-start; padding-left: 34px; text-align: left; }
 }

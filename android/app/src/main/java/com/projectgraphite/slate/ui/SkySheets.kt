@@ -75,7 +75,7 @@ class WeatherSheet : Sheet("Weather", wide = true) {
                     weather.air?.index?.let { Line("Air ${airName(it)} ($it), PM2.5 ${weather.air.fine?.roundToInt() ?: "–"}, PM10 ${weather.air.coarse?.roundToInt() ?: "–"}", color = palette.muted) }
                     weather.air?.let { air ->
                         val gases = listOf("NO2" to air.no2, "Ozone" to air.o3, "SO2" to air.so2, "CO" to air.co).mapNotNull { (name, value) -> value?.let { "$name ${it.roundToInt()}" } }
-                        if (gases.isNotEmpty()) Line(gases.joinToString(", "), style = Type.small, color = palette.muted)
+                        if (gases.isNotEmpty()) Line(gases.joinToString(", ") { tr(it) }, style = Type.small, color = palette.muted)
                     }
                 }
             }
@@ -106,7 +106,7 @@ class WeatherSheet : Sheet("Weather", wide = true) {
                         each.wind?.let { "wind ${units.speed(it)}" },
                         each.uv?.let { "UV ${it.roundToInt()}" },
                         each.sunrise?.let { "sun ${clock.format(LocalDateTime.parse(it))} to ${each.sunset?.let { set -> clock.format(LocalDateTime.parse(set)) }}" },
-                    ).joinToString(", "),
+                    ).joinToString(", ") { tr(it) },
                 ) { day = if (day == each.date) null else each.date }
             }
         }

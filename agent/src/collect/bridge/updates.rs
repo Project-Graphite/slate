@@ -165,6 +165,9 @@ fn verified(bytes: &[u8], sha256: &str) -> Result<(), String> {
 
 fn fetch(asset: &Asset) -> Result<Vec<u8>, String> {
     let bytes = ureq::get(&asset.address)
+        .config()
+        .timeout_global(Some(Duration::from_secs(600)))
+        .build()
         .header("User-Agent", "Slate")
         .call()
         .and_then(|mut answer| answer.body_mut().with_config().limit(LARGEST).read_to_vec())
@@ -241,17 +244,17 @@ pub fn register(registry: &mut Registry) {
     registry.service(&UPDATES);
     let config = registry.config.clone();
     registry.always("updates", move |_| {
-        let mut asked = None::<Instant>;
+        let mut due = Instant::now();
         let mut told = String::new();
         loop {
             thread::sleep(Duration::from_secs(60));
             let on = config
                 .account(UPDATES.id)
                 .is_some_and(|account| account.on("on"));
-            if !on || asked.is_some_and(|asked| asked.elapsed() < DAY) {
+            if !on || Instant::now() < due {
                 continue;
             }
-            asked = Some(Instant::now());
+            due = Instant::now() + DAY;
             match check() {
                 Ok(said) => {
                     let found = FOUND.lock().unwrap().clone();
@@ -260,7 +263,10 @@ pub fn register(registry: &mut Registry) {
                         overlay::tell(Tone::News, &format!("{said}. Open Slate to install it"));
                     }
                 }
-                Err(why) => crate::log::write(&format!("updates: {why}")),
+                Err(why) => {
+                    due = Instant::now() + Duration::from_secs(60 * 60);
+                    crate::log::write(&format!("updates: {why}"));
+                }
             }
         }
     });

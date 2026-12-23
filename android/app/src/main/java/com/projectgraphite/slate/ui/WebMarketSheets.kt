@@ -72,7 +72,7 @@ class StockSheet(private val code: String, name: String) : Sheet(name, wide = tr
             Sparkline(it.points, it.points.last() < it.points.first(), Modifier.fillMaxWidth().height(160.dp))
             Fact(it.from, amount(it.points.first()))
             Fact(it.to, amount(it.points.last()))
-        } ?: Text(why ?: "Reading the history", color = palette.muted)
+        } ?: Text(why ?: "Waiting for the PC", color = palette.muted)
     }
 }
 

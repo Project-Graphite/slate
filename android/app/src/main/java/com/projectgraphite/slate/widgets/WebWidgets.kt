@@ -32,7 +32,7 @@ val webKeys = listOf(
     },
     Ready("Web", "Clear messages", "bell", does("inbox.clear"), careful = true, sheet = InboxSheet(), topics = { listOf(web.inbox) }) {
         val inbox by link.topics.web.inbox.value.collectAsStateWithLifecycle()
-        inbox?.let { Face(on = it.messages.isNotEmpty(), note = "${it.messages.size} messages") }
+        inbox?.let { Face(on = it.messages.isNotEmpty(), note = if (it.messages.size == 1) "1 message" else "${it.messages.size} messages") }
     },
 )
 

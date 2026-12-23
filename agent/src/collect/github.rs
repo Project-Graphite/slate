@@ -1,5 +1,5 @@
 use crate::hub::Hub;
-use crate::wait::until;
+use crate::wait::{BETWEEN_ASKS, until_every};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::os::windows::process::CommandExt;
@@ -42,7 +42,7 @@ struct Cache {
 pub struct GitHub {
     agent: Agent,
     api: String,
-    token: Mutex<Option<String>>,
+    token: Mutex<Option<(Instant, Result<String, String>)>>,
     blocked: Mutex<u64>,
     cache: Mutex<Cache>,
 }
@@ -101,7 +101,7 @@ impl GitHub {
     pub fn at(api: String) -> Self {
         Self {
             api,
-            token: Mutex::new(Some("test".to_owned())),
+            token: Mutex::new(Some((Instant::now(), Ok("test".to_owned())))),
             ..Self::default()
         }
     }
@@ -127,19 +127,27 @@ impl GitHub {
 
     pub fn token(&self) -> Result<String, String> {
         let mut token = self.token.lock().unwrap();
-        if let Some(token) = &*token {
-            return Ok(token.clone());
+        if let Some((at, found)) = &*token
+            && (found.is_ok() || at.elapsed() < RARELY)
+        {
+            return found.clone();
         }
-        let out = std::process::Command::new("gh")
+        let found = match std::process::Command::new("gh")
             .args(["auth", "token", "--hostname", "github.com"])
             .creation_flags(CREATE_NO_WINDOW)
             .output()
-            .map_err(|_| "Install the GitHub CLI on the PC and run gh auth login")?;
-        let found = String::from_utf8_lossy(&out.stdout).trim().to_owned();
-        if !out.status.success() || found.is_empty() {
-            return Err("GitHub is signed out. Run gh auth login on the PC".to_owned());
-        }
-        Ok(token.insert(found).clone())
+        {
+            Err(_) => Err("Install the GitHub CLI on the PC and run gh auth login".to_owned()),
+            Ok(out) => {
+                let found = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+                if out.status.success() && !found.is_empty() {
+                    Ok(found)
+                } else {
+                    Err("GitHub is signed out. Run gh auth login on the PC".to_owned())
+                }
+            }
+        };
+        token.insert((Instant::now(), found)).1.clone()
     }
 
     pub fn send(
@@ -310,7 +318,7 @@ impl GitHub {
             .ok_or("github.read needs thread")?;
         let path = format!("/notifications/threads/{id}");
         self.send("PATCH", &path, None, None)?.expect(205)?;
-        until(PATIENCE, || {
+        until_every(PATIENCE, BETWEEN_ASKS, || {
             self.send("GET", &path, None, None)
                 .is_ok_and(|reply| reply.body["unread"] == false)
         })
@@ -325,7 +333,7 @@ impl GitHub {
         let before = self.send("GET", &path, None, None)?.expect(200)?;
         self.send("POST", &format!("{path}/rerun-failed-jobs"), None, None)?
             .expect(201)?;
-        until(PATIENCE, || {
+        until_every(PATIENCE, BETWEEN_ASKS, || {
             self.send("GET", &path, None, None).is_ok_and(|reply| {
                 reply.body["run_attempt"].as_u64() > before["run_attempt"].as_u64()
                     || reply.body["status"]
@@ -394,7 +402,7 @@ impl GitHub {
             None,
         )?
         .expect(200)?;
-        until(PATIENCE, || {
+        until_every(PATIENCE, BETWEEN_ASKS, || {
             self.send("GET", &path, None, None)
                 .is_ok_and(|reply| reply.status == 204)
         })
@@ -607,7 +615,7 @@ mod tests {
         });
         let github = GitHub {
             api,
-            token: Mutex::new(Some("test".to_owned())),
+            token: Mutex::new(Some((Instant::now(), Ok("test".to_owned())))),
             ..GitHub::default()
         };
         (github, asked)
@@ -628,6 +636,13 @@ mod tests {
             "repository": {"nameWithOwner": "o/r", "viewerPermission": "WRITE", "viewerDefaultMergeMethod": "SQUASH"},
             "commits": {"nodes": [{"commit": {"statusCheckRollup": {"state": state}}}]},
         })
+    }
+
+    #[test]
+    fn a_refused_sign_in_is_not_asked_for_again_at_once() {
+        let github = GitHub::default();
+        *github.token.lock().unwrap() = Some((Instant::now(), Err("Signed out".to_owned())));
+        assert_eq!(github.token(), Err("Signed out".to_owned()));
     }
 
     #[test]
