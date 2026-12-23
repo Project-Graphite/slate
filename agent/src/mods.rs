@@ -1,14 +1,16 @@
 use crate::actions::Actions;
 use crate::collect::assistants::approvals;
 use crate::collect::bridge::usb;
-use crate::collect::{discord, routines, shadowplay};
+use crate::collect::sensors::abilities;
+use crate::collect::{calendar, discord, routines, shadowplay};
 use crate::config::Config;
 use crate::hub::Hub;
 use crate::icons;
-use crate::local::{BEACON, LATTICE};
+use crate::local::{App, BEACON, LATTICE};
 use crate::services::Services;
 use serde_json::{Value, json};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::io;
 use std::os::windows::process::CommandExt;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -53,6 +55,7 @@ pub struct Mod {
     needed: usize,
     check: Option<Check>,
     off_at_first: bool,
+    get: &'static str,
 }
 
 impl Mod {
@@ -77,6 +80,7 @@ impl Mod {
             needed: 0,
             check: None,
             off_at_first: false,
+            get: "",
         }
     }
 
@@ -99,6 +103,11 @@ impl Mod {
         self.off_at_first = true;
         self
     }
+
+    pub const fn from(mut self, link: &'static str) -> Self {
+        self.get = link;
+        self
+    }
 }
 
 pub const TIME: &str = "Time and weather";
@@ -110,7 +119,7 @@ pub const HOME: &str = "Home";
 pub const WEB: &str = "From the web";
 pub const DEVICES: &str = "Your devices";
 
-static BUILT_IN: [Mod; 27] = [
+static BUILT_IN: [Mod; 30] = [
     Mod::new(
         TIME,
         "weather",
@@ -125,12 +134,25 @@ static BUILT_IN: [Mod; 27] = [
         TIME,
         "calendar",
         "Calendar",
-        "The month, the agenda, tasks and reminders",
+        "The month, the agenda and reminders, with your calendar links",
+        icons::CALENDAR,
+        &["calendar"],
+        &["agenda", "calendar"],
+    )
+    .services(&["calendars"]),
+    Mod::new(
+        TIME,
+        "strata",
+        "Strata",
+        "Events and tasks from Strata, and notes and habits kept there",
         icons::CALENDAR,
         &["calendar"],
         &["strata", "agenda", "calendar"],
     )
-    .services(&["strata", "calendars"]),
+    .services(&["strata"])
+    .needing(1)
+    .from(calendar::SERVICE.page)
+    .off_at_first(),
     Mod::new(
         PC,
         "readings",
@@ -323,13 +345,36 @@ static BUILT_IN: [Mod; 27] = [
         WORK,
         "agents",
         "Coding agents",
-        "Sessions, approvals and tokens",
+        "Sessions Slate reads from each agent's own files",
         icons::SPARKLE,
-        &["agents", "lattice", "sessions"],
-        &["agents", "lattice", "sessions"],
+        &["agents", "sessions"],
+        &["sessions"],
     )
-    .services(&["agent-sessions"])
-    .checked(agents),
+    .services(&["agent-sessions"]),
+    Mod::new(
+        WORK,
+        "lattice",
+        "Lattice",
+        "Stored sessions, tokens and limits from Lattice, and starting a session in it",
+        icons::SPARKLE,
+        &["lattice", "agents"],
+        &["lattice"],
+    )
+    .checked(lattice)
+    .from("https://github.com/Project-Graphite/lattice/releases/latest")
+    .off_at_first(),
+    Mod::new(
+        WORK,
+        "beacon",
+        "Beacon",
+        "Live session states, requests and prompts from Beacon",
+        icons::BELL,
+        &["agents"],
+        &["agents"],
+    )
+    .checked(beacon)
+    .from("https://github.com/Project-Graphite/beacon/releases/latest")
+    .off_at_first(),
     Mod::new(
         WORK,
         "quotas",
@@ -401,16 +446,33 @@ fn capture(actions: &Actions) -> Health {
     }
 }
 
-fn agents(_: &Actions) -> Health {
-    Health::Ready(
-        match (LATTICE.running(), BEACON.running()) {
-            (true, true) => "Lattice and Beacon are running",
-            (true, false) => "Lattice is running",
-            (false, true) => "Beacon is running",
-            (false, false) => "Ready",
+pub fn standing(name: &str, reached: io::Result<()>, installed: bool) -> Health {
+    match reached {
+        Ok(()) => Health::Ready(format!("{name} is running")),
+        Err(error) if error.kind() != io::ErrorKind::NotFound => {
+            Health::Trouble(format!("{name} did not answer: {error}"))
         }
-        .to_owned(),
+        Err(_) if installed => Health::Setup(format!(
+            "{name} is installed but not running. Open it on this PC"
+        )),
+        Err(_) => Health::Setup(format!("{name} is not installed on this PC")),
+    }
+}
+
+fn app(app: &App, program: &str) -> Health {
+    standing(
+        app.name,
+        app.reach(),
+        abilities::under("LOCALAPPDATA", program),
     )
+}
+
+fn lattice(_: &Actions) -> Health {
+    app(&LATTICE, r"Programs\Lattice\lattice.exe")
+}
+
+fn beacon(_: &Actions) -> Health {
+    app(&BEACON, r"Beacon\app\beacon-app.exe")
 }
 
 fn voice(actions: &Actions) -> Health {
@@ -489,12 +551,19 @@ impl Mods {
             switched,
             checked: Mutex::default(),
         };
-        if mods.config.fresh
-            && let Err(error) = mods.config.update(|settings| {
-                for one in mods.all.iter().filter(|one| one.off_at_first) {
-                    settings.switch(one.id, false);
-                }
-            })
+        let off_at_first = mods
+            .all
+            .iter()
+            .filter(|one| one.off_at_first)
+            .map(|one| one.id)
+            .collect::<Vec<_>>();
+        if mods.config.read(|settings| {
+            off_at_first
+                .iter()
+                .any(|id| !settings.introduced.contains(*id))
+        }) && let Err(error) = mods
+            .config
+            .update(|settings| settings.introduce(mods.config.fresh, &off_at_first))
         {
             crate::log::write(&format!("The settings were not saved: {error}"));
         }
@@ -509,37 +578,60 @@ impl Mods {
             .filter(|one| !self.config.allows(one.id))
     }
 
+    fn hidden(&self, held: fn(&'static Mod) -> &'static [&'static str]) -> BTreeSet<&'static str> {
+        let kept = self
+            .all
+            .iter()
+            .copied()
+            .filter(|one| self.config.allows(one.id))
+            .flat_map(held)
+            .collect::<HashSet<_>>();
+        self.off()
+            .flat_map(held)
+            .filter(|one| !kept.contains(*one))
+            .copied()
+            .collect()
+    }
+
     fn apply(&self) {
+        let topics = self.hidden(|one| one.topics);
         self.hub.publish(
             "off",
-            &json!({
-                "topics": self.off().flat_map(|one| one.topics).collect::<Vec<_>>(),
-                "actions": self.off().flat_map(|one| one.actions).collect::<Vec<_>>(),
-            }),
+            &json!({"topics": topics, "actions": self.hidden(|one| one.actions)}),
         );
-        self.hub.turn_off(
-            self.off()
-                .flat_map(|one| one.topics)
-                .copied()
-                .collect::<HashSet<_>>(),
-        );
+        self.hub.turn_off(topics.into_iter().collect());
     }
 
     pub fn hides(&self, topic: &str) -> Option<String> {
+        let hidden = self.hidden(|one| one.topics);
         self.off()
-            .find(|one| one.topics.contains(&topic))
+            .find(|one| hidden.contains(topic) && one.topics.contains(&topic))
             .map(|one| format!("{} is switched off in Slate on the PC", one.name))
     }
 
     pub fn refuses(&self, action: &str) -> Option<String> {
         let family = action.split('.').next().unwrap_or_default();
+        let hidden = self.hidden(|one| one.actions);
         self.off()
             .find(|one| {
                 one.actions
                     .iter()
-                    .any(|held| *held == family || *held == action)
+                    .any(|held| (*held == family || *held == action) && hidden.contains(held))
             })
             .map(|one| format!("{} is switched off in Slate on the PC", one.name))
+    }
+
+    pub fn link(&self, id: &str) -> Result<&'static str, String> {
+        Some(self.find(id)?.get)
+            .filter(|link| !link.is_empty())
+            .ok_or_else(|| format!("{id} has nothing to get"))
+    }
+
+    pub fn look(&self, actions: &Actions) -> Result<(), String> {
+        self.all
+            .iter()
+            .filter(|one| !one.get.is_empty() && one.check.is_some())
+            .try_for_each(|one| self.check(actions, Some(one.id)))
     }
 
     pub fn owners(&self) -> HashMap<&'static str, &'static Mod> {
@@ -568,7 +660,12 @@ impl Mods {
         }
         let set_up = |id: &&str| !self.config.accounts(id).is_empty();
         if one.needed > 0 && !one.services.iter().take(one.needed).any(set_up) {
-            return ("setup", "Not set up".to_owned());
+            let words = if one.get.is_empty() {
+                "Not set up".to_owned()
+            } else {
+                format!("Needs setting up. Add your {} access token below", one.name)
+            };
+            return ("setup", words);
         }
         if let Some(health) = self.checked.lock().unwrap().get(one.id) {
             let (kind, words) = health.shown();
@@ -598,6 +695,7 @@ impl Mods {
                     "services": one.services,
                     "rules": routines::rule_values(one.topics),
                     "on": self.config.allows(one.id),
+                    "link": !one.get.is_empty(),
                     "state": kind,
                     "words": words,
                 })

@@ -30,7 +30,7 @@ use crate::registry::{Family, Registry, Stream};
 use crate::services::Services;
 use crate::wait::until;
 use crate::{apps, keys, tray};
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::collections::{HashMap, VecDeque};
 use std::os::windows::process::CommandExt;
 use std::sync::Arc;
@@ -87,6 +87,15 @@ impl Actions {
         let power = Arc::new(Power::new(hub.clone()));
         let (calls, plans) = (discord.clone(), power.clone());
         switches.push(("discord", Box::new(move |_| calls.restart())));
+        let live = hub.clone();
+        switches.push((
+            "beacon",
+            Box::new(move |on| {
+                if !on {
+                    live.publish("agents", &json!({"running": false}));
+                }
+            }),
+        ));
         switches.push((
             "power",
             Box::new(move |on| {
@@ -143,7 +152,7 @@ impl Actions {
     }
 
     fn now(&self, change: impl FnOnce(&mut Pc)) {
-        abilities::publish(&self.hub, change);
+        abilities::publish(&self.hub, &self.config, change);
         routines::wake_rules();
     }
 
@@ -249,7 +258,10 @@ impl Actions {
 
     fn mod_request(&self, message: &Value) -> Result<Value, String> {
         match message["act"].as_str().unwrap_or_default() {
-            "mods.list" => Ok(self.mods.state(&self.services)),
+            "mods.list" => {
+                self.mods.look(self)?;
+                Ok(self.mods.state(&self.services))
+            }
             "mods.turn" => {
                 let id = message["id"].as_str().ok_or("mods.turn needs id")?;
                 let on = message["on"].as_bool().ok_or("mods.turn needs on")?;
@@ -262,6 +274,10 @@ impl Actions {
 
     pub fn turn(&self, id: &str, on: bool) -> Result<(), String> {
         self.mods.turn(id, on)?;
+        if self.mods.link(id).is_ok() {
+            self.mods.check(self, Some(id))?;
+        }
+        self.now(|_| {});
         routines::wake();
         pad::refresh();
         Ok(())

@@ -1,3 +1,4 @@
+use crate::config::Config;
 use crate::hub::Hub;
 use serde_json::{Value, json};
 use std::fs::{self, File, OpenOptions};
@@ -10,19 +11,22 @@ use windows::Win32::Foundation::HANDLE;
 use windows::Win32::System::Pipes::PeekNamedPipe;
 
 pub struct App {
-    name: &'static str,
+    pub name: &'static str,
+    id: &'static str,
     home: &'static str,
     hello: &'static str,
 }
 
 pub const BEACON: App = App {
     name: "Beacon",
+    id: "beacon",
     home: "BEACON_HOME",
     hello: "BCC1",
 };
 
 pub const LATTICE: App = App {
     name: "Lattice",
+    id: "lattice",
     home: "LATTICE_DATA",
     hello: "LAT1",
 };
@@ -49,8 +53,12 @@ impl App {
         Ok(BufReader::new(pipe))
     }
 
-    pub fn running(&self) -> bool {
-        self.connect().is_ok()
+    pub fn reach(&self) -> io::Result<()> {
+        self.connect().map(drop)
+    }
+
+    pub fn running(&self, config: &Config) -> bool {
+        config.allows(self.id) && self.reach().is_ok()
     }
 
     pub fn ask(&self, request: &Value) -> Result<Value, String> {
@@ -70,10 +78,20 @@ impl App {
         }
     }
 
-    pub fn run(&self, hub: &Hub, topic: &'static str, reduce: fn(&Value) -> Value) -> ! {
+    pub fn run(
+        &self,
+        hub: &Hub,
+        config: &Config,
+        topic: &'static str,
+        reduce: fn(&Value) -> Value,
+    ) -> ! {
         loop {
+            if !config.allows(self.id) {
+                hub.publish(topic, &json!({"running": false}));
+                config.wait_allowed(self.id);
+            }
             hub.wait_watched(topic);
-            if self.follow(hub, topic, reduce).is_err() {
+            if config.allows(self.id) && self.follow(hub, config, topic, reduce).is_err() {
                 hub.publish(topic, &json!({"running": false}));
                 hub.rest(topic, Duration::from_secs(10));
             }
@@ -83,12 +101,13 @@ impl App {
     fn follow(
         &self,
         hub: &Hub,
+        config: &Config,
         topic: &'static str,
         reduce: fn(&Value) -> Value,
     ) -> io::Result<()> {
         let mut pipe = self.connect()?;
         send(&mut pipe, &json!({"op": "subscribe"}))?;
-        while hub.watched(topic) {
+        while hub.watched(topic) && config.allows(self.id) {
             if !arrived(&pipe)? {
                 thread::sleep(Duration::from_millis(200));
                 continue;
@@ -139,8 +158,16 @@ pub mod fake {
 
     pub const BEACON: App = App {
         name: "Beacon",
+        id: "beacon",
         home: "SLATE_FAKE_BEACON",
         hello: "BCC1",
+    };
+
+    pub const LATTICE: App = App {
+        name: "Lattice",
+        id: "lattice",
+        home: "SLATE_FAKE_LATTICE",
+        hello: "LAT1",
     };
 
     pub fn serve(

@@ -337,6 +337,34 @@ static SERVICE: Service = Service {
     check,
 };
 
+pub fn found() -> bool {
+    found_in(&Home::native(Vec::new()))
+}
+
+fn found_in(home: &Home) -> bool {
+    [
+        home.or("CLAUDE_CONFIG_DIR", ".claude"),
+        home.or("CODEX_HOME", ".codex"),
+        home.or("COPILOT_HOME", ".copilot"),
+        home.or("GROK_HOME", ".grok"),
+        home.or("VIBE_HOME", ".vibe"),
+        home.or("CLINE_DIR", ".cline"),
+        home.or("PI_CODING_AGENT_DIR", r".pi\agent"),
+        home.path.join(r".gemini\antigravity"),
+        home.path.join(r".gemini\antigravity-cli"),
+        home.path.join(".cursor"),
+        home.path.join(".commandcode"),
+        home.path.join(r".minimax\v2"),
+        home.path.join(".workbuddy"),
+        home.path.join(".zcode"),
+        home.path.join(".gentle-shell"),
+        home.path.join(r".local\share\opencode"),
+        hermes::root(home),
+    ]
+    .iter()
+    .any(|folder| folder.is_dir())
+}
+
 pub fn hermes_home() -> std::path::PathBuf {
     hermes::root(&Home::native(Vec::new()))
 }
@@ -426,5 +454,21 @@ mod tests {
                 .collect::<Vec<_>>();
             println!("{name}: {states:?}");
         }
+    }
+}
+
+#[cfg(test)]
+mod found_tests {
+    use super::*;
+
+    #[test]
+    fn any_coding_agent_on_this_pc_counts() {
+        let folder = std::env::temp_dir().join(format!("slate-found-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let home = Home::made_up(&folder);
+        assert!(!found_in(&home));
+        std::fs::create_dir_all(folder.join(".codex")).unwrap();
+        assert!(found_in(&home));
+        std::fs::remove_dir_all(folder).unwrap();
     }
 }

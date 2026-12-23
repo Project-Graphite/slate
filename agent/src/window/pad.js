@@ -241,7 +241,7 @@ export function pad() {
   function notes({ notes, strata }) {
     return [
       h("h2", null, "Notes and checklists"),
-      group(
+      strata && group(
         "Where they are kept",
         row(
           "Keep notes and habits in Strata too",

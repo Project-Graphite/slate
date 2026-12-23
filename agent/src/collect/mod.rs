@@ -179,13 +179,15 @@ pub fn start(
             })
         }),
     );
+    let apps = config.clone();
     lazy(
         "agents",
-        Box::new(|hub| BEACON.run(&hub, "agents", agents::reduce)),
+        Box::new(move |hub| BEACON.run(&hub, &apps, "agents", agents::reduce)),
     );
+    let apps = config.clone();
     lazy(
         "lattice",
-        Box::new(|hub| LATTICE.run(&hub, "lattice", lattice::reduce)),
+        Box::new(move |hub| LATTICE.run(&hub, &apps, "lattice", lattice::reduce)),
     );
     let quotas = actions.quotas.clone();
     lazy(

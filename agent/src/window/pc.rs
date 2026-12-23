@@ -70,6 +70,7 @@ pub fn act(server: &Server, body: &Value) -> Result<Value, String> {
                 .check(&server.actions, body["id"].as_str())?;
             String::new()
         }
+        "mods.get" => apps::open_link(server.actions.mods.link(text("id")?)?)?,
         "webhooks.show" | "webhooks.token" | "webhooks.folder" | "pushed.remove" => {
             return crate::collect::web::window(server, body);
         }
