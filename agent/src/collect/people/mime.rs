@@ -98,8 +98,8 @@ fn word(token: &str) -> Option<(String, usize)> {
         "Q" | "q" => quoted(data.as_bytes(), true),
         _ => return None,
     };
-    let charset = charset.split('*').next().unwrap_or(charset);
     let used = 2 + charset.len() + 1 + kind.len() + 1 + data.len() + 2;
+    let charset = charset.split('*').next().unwrap_or(charset);
     Some((text(&bytes, charset), used))
 }
 
@@ -376,6 +376,7 @@ mod tests {
         assert_eq!(header("=?iso-8859-1?q?caf=E9_au_lait?="), "café au lait");
         assert_eq!(header("=?windows-1256?B?48fI?="), "ماب");
         assert_eq!(header("plain =? not a word"), "plain =? not a word");
+        assert_eq!(header("=?utf-8*en?Q?=C3=A9?= é"), "é é");
         assert_eq!(sender("\"Ann Lee\" <ann@example.com>"), "Ann Lee");
         assert_eq!(sender("<bob@example.com>"), "bob@example.com");
     }

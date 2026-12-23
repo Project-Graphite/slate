@@ -175,7 +175,19 @@ impl Imap {
             self.run(&format!("LOGIN {} {}", quoted(user)?, quoted(password)?))
         };
         done.map_err(|why| {
-            if why.contains("stopped answering") || why.contains("closed") {
+            let said = why.to_ascii_uppercase();
+            if [
+                "STOPPED ANSWERING",
+                "CLOSED",
+                "[UNAVAILABLE]",
+                "[LIMIT]",
+                "[INUSE]",
+                "[SERVERBUG]",
+                "SIMULTANEOUS",
+            ]
+            .iter()
+            .any(|passing| said.contains(passing))
+            {
                 why
             } else {
                 "The mail server did not accept the user name or app password".to_owned()
@@ -395,6 +407,30 @@ mod tests {
         assert_eq!(folder_name("Entwürfe"), "Entw&APw-rfe");
         assert!(quoted("a\r\nb LOGOUT").is_err());
         assert_eq!(quoted("a\"b").unwrap(), "\"a\\\"b\"");
+    }
+
+    #[test]
+    fn a_busy_server_is_not_taken_for_a_wrong_password() {
+        let (mut imap, _heard) = fake::server(|command| {
+            let status = if !command.starts_with("LOGIN") {
+                "OK done"
+            } else if command.contains("wrong") {
+                "NO [AUTHENTICATIONFAILED] Invalid credentials"
+            } else {
+                "NO [UNAVAILABLE] Try later"
+            };
+            (String::new(), status)
+        });
+        assert!(
+            imap.log_in("u", "right")
+                .unwrap_err()
+                .ends_with("Try later")
+        );
+        assert!(
+            imap.log_in("u", "wrong")
+                .unwrap_err()
+                .contains("did not accept")
+        );
     }
 
     #[test]

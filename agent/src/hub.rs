@@ -1,4 +1,4 @@
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Condvar, Mutex};
@@ -46,6 +46,8 @@ pub const TOPICS: [&str; 39] = [
     "front",
 ];
 
+const TOPIC: &str = "{\"t\":\"topic\",\"k\":\"";
+
 pub struct Client {
     pub id: u64,
     pub device: String,
@@ -57,7 +59,7 @@ pub struct Client {
 #[derive(Default)]
 struct State {
     topics: HashMap<&'static str, Arc<str>>,
-    pokes: HashMap<&'static str, u64>,
+    poked: HashSet<&'static str>,
     known: Vec<&'static str>,
     off: HashSet<&'static str>,
     clients: Vec<Client>,
@@ -85,7 +87,21 @@ impl State {
 }
 
 fn topic_line(topic: &str, value: &Value) -> Arc<str> {
-    format!("{}\n", json!({"t": "topic", "k": topic, "v": value})).into()
+    format!("{TOPIC}{topic}\",\"v\":{value}}}\n").into()
+}
+
+fn topic_of(line: &str) -> Option<&str> {
+    let (topic, _) = line.strip_prefix(TOPIC)?.split_once('"')?;
+    Some(topic)
+}
+
+pub fn newest(lines: &[Arc<str>]) -> impl Iterator<Item = &Arc<str>> {
+    lines.iter().enumerate().filter_map(|(at, line)| {
+        let topic = topic_of(line);
+        let replaced =
+            topic.is_some() && lines[at + 1..].iter().any(|later| topic_of(later) == topic);
+        (!replaced).then_some(line)
+    })
 }
 
 #[derive(Default)]
@@ -292,6 +308,7 @@ impl Hub {
         let mut state = self.state.lock().unwrap();
         loop {
             if let Some(interval) = state.interval(topic) {
+                state.poked.remove(topic);
                 return Duration::from_millis(interval.into());
             }
             state = self.changed.wait(state).unwrap();
@@ -323,7 +340,7 @@ impl Hub {
     }
 
     pub fn poke(&self, topic: &'static str) {
-        *self.state.lock().unwrap().pokes.entry(topic).or_default() += 1;
+        self.state.lock().unwrap().poked.insert(topic);
         self.changed.notify_all();
     }
 
@@ -334,9 +351,7 @@ impl Hub {
             .iter()
             .flat_map(|client| client.watch.keys().copied())
             .collect::<HashSet<_>>();
-        for topic in watched {
-            *state.pokes.entry(topic).or_default() += 1;
-        }
+        state.poked.extend(watched);
         drop(state);
         self.changed.notify_all();
     }
@@ -344,13 +359,9 @@ impl Hub {
     pub fn rest(&self, topic: &str, time: Duration) {
         let until = Instant::now() + time;
         let mut state = self.state.lock().unwrap();
-        let before = state.pokes.get(topic).copied();
         loop {
             let left = until.saturating_duration_since(Instant::now());
-            if left.is_zero()
-                || state.interval(topic).is_none()
-                || state.pokes.get(topic).copied() != before
-            {
+            if state.poked.remove(topic) || left.is_zero() || state.interval(topic).is_none() {
                 return;
             }
             state = self.changed.wait_timeout(state, left).unwrap().0;
@@ -376,6 +387,7 @@ impl Hub {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
     use std::sync::mpsc::channel;
 
     #[test]
@@ -396,6 +408,36 @@ mod tests {
         assert!(hub.watched("media") && !hub.watched("stats"));
         hub.leave(id);
         assert!(!hub.watched("media"));
+    }
+
+    #[test]
+    fn a_device_that_fell_behind_gets_only_the_newest_of_each_topic() {
+        let lines = [
+            topic_line("stats", &json!({"cpu": 1})),
+            topic_line("media", &json!({"title": "One"})),
+            "{\"t\":\"done\",\"ask\":1}\n".into(),
+            topic_line("stats", &json!({"cpu": 2})),
+            "{\"t\":\"done\",\"ask\":2}\n".into(),
+        ];
+        assert_eq!(
+            newest(&lines).cloned().collect::<Vec<_>>(),
+            [&lines[1], &lines[2], &lines[3], &lines[4]].map(Arc::clone)
+        );
+    }
+
+    #[test]
+    fn a_refresh_asked_for_during_a_read_ends_the_next_rest_once() {
+        let hub = Hub::default();
+        let (out, _lines) = channel();
+        let id = hub.join("a".into(), "Tablet".into(), out);
+        hub.watch(id, &json!({"sonar": 500}));
+        hub.wait_watched("sonar");
+        hub.poke("sonar");
+        let started = Instant::now();
+        hub.rest("sonar", Duration::from_secs(5));
+        assert!(started.elapsed() < Duration::from_secs(1));
+        hub.rest("sonar", Duration::from_millis(60));
+        assert!(started.elapsed() >= Duration::from_millis(60));
     }
 
     #[test]

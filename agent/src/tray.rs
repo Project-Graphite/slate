@@ -1,5 +1,5 @@
 use crate::clipboard;
-use crate::collect::{discord, pad};
+use crate::collect::{bridge, discord, library, pad};
 use crate::config::Config;
 use crate::overlay;
 use crate::server::Server;
@@ -167,6 +167,7 @@ pub fn run(server: Arc<Server>) -> windows::core::Result<()> {
         }
         notify_icon(window, NIM_DELETE);
     }
+    library::unhush();
     Ok(())
 }
 
@@ -251,6 +252,7 @@ unsafe extern "system" fn procedure(
                     let asleep = wparam.0 as u32 == PBT_APMSUSPEND;
                     server.actions.set_asleep(asleep);
                     if asleep {
+                        bridge::tablet::power_on();
                         std::thread::sleep(std::time::Duration::from_millis(300));
                     }
                 }
@@ -259,9 +261,11 @@ unsafe extern "system" fn procedure(
             WM_ENDSESSION if wparam.0 != 0 => {
                 if let Some(server) = SERVER.get() {
                     server.actions.set_asleep(true);
+                    bridge::tablet::power_on();
                     std::thread::sleep(std::time::Duration::from_millis(300));
                 }
             }
+            WM_TIMECHANGE => pad::refresh(),
             WM_WTSSESSION_CHANGE => {
                 if let Some(server) = SERVER.get() {
                     match wparam.0 as u32 {
@@ -272,7 +276,10 @@ unsafe extern "system" fn procedure(
                 }
             }
             WM_COMMAND => choose(window, wparam.0 & 0xffff),
-            WM_DESTROY => PostQuitMessage(0),
+            WM_DESTROY => {
+                bridge::tablet::power_on();
+                PostQuitMessage(0);
+            }
             _ if message == taskbar_created() => notify_icon(window, NIM_ADD),
             _ => return DefWindowProcW(window, message, wparam, lparam),
         }
@@ -419,7 +426,17 @@ fn choose(window: HWND, item: usize) {
             else {
                 return;
             };
-            if let Err(error) = server.forget(&device.id) {
+            let question = format!("Forget \"{}\"? It has to be paired again.", device.name);
+            if unsafe {
+                MessageBoxW(
+                    None,
+                    &HSTRING::from(question),
+                    w!("Slate"),
+                    MB_OKCANCEL | MB_ICONQUESTION | MB_DEFBUTTON2 | MB_SETFOREGROUND,
+                )
+            } == IDOK
+                && let Err(error) = server.forget(&device.id)
+            {
                 crate::log::write(&error);
             }
         }

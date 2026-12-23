@@ -8,6 +8,7 @@ mod services;
 
 use crate::actions::CREATE_NO_WINDOW;
 use crate::config::Config;
+use crate::hub::Hub;
 use crate::local::BEACON;
 use crate::registry::Registry;
 use crate::server::now_ms;
@@ -23,7 +24,7 @@ use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::mpsc::channel;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, SystemTime};
 use ureq::Agent;
 use windows::Win32::Security::Credentials::{CRED_TYPE_GENERIC, CredFree, CredReadW};
@@ -39,8 +40,12 @@ const REFRESH_PATIENCE: Duration = Duration::from_secs(13);
 const BEACON_TRUSTED: u64 = 600_000;
 const LIVE_STALE: u64 = 360_000;
 const EXTERNAL_FRESH: u64 = 600_000;
+const CLAUDE_OLD: u64 = 1_800_000;
+
+static HUB: OnceLock<Arc<Hub>> = OnceLock::new();
 
 pub fn register(registry: &mut Registry) {
+    let _ = HUB.set(registry.hub.clone());
     registry.service(&services::ACCOUNTS);
     registry.service(&services::OPTIONS);
 }
@@ -49,15 +54,43 @@ pub fn register(registry: &mut Registry) {
 struct Timed {
     next: u64,
     value: Value,
+    busy: bool,
+}
+
+fn behind(
+    slot: &Arc<Mutex<Timed>>,
+    now: u64,
+    work: impl FnOnce(&Value) -> (Option<Value>, u64) + Send + 'static,
+) -> Value {
+    let mut reading = slot.lock().unwrap();
+    if now >= reading.next && !reading.busy {
+        reading.busy = true;
+        let previous = reading.value.clone();
+        let slot = slot.clone();
+        std::thread::spawn(move || {
+            let (value, wait) = work(&previous);
+            let mut reading = slot.lock().unwrap();
+            reading.busy = false;
+            reading.next = now + wait;
+            if let Some(value) = value {
+                reading.value = value;
+            }
+            drop(reading);
+            if let Some(hub) = HUB.get() {
+                hub.poke("quotas");
+            }
+        });
+    }
+    reading.value.clone()
 }
 
 pub struct Quotas {
     config: Arc<Config>,
     agent: Agent,
     sources: Sources,
-    antigravity: Mutex<Timed>,
-    codexbar: Mutex<Timed>,
-    spend: Mutex<Timed>,
+    antigravity: Arc<Mutex<Timed>>,
+    codexbar: Arc<Mutex<Timed>>,
+    spend: Arc<Mutex<Timed>>,
     plans: Mutex<HashMap<String, (u64, Option<String>)>>,
 }
 
@@ -67,9 +100,9 @@ impl Quotas {
             config,
             agent: engine::agent(),
             sources: Sources::default(),
-            antigravity: Mutex::default(),
-            codexbar: Mutex::default(),
-            spend: Mutex::default(),
+            antigravity: Arc::default(),
+            codexbar: Arc::default(),
+            spend: Arc::default(),
             plans: Mutex::default(),
         }
     }
@@ -81,31 +114,25 @@ impl Quotas {
         let switched = |key: &str| options.as_ref().is_some_and(|options| options.on(key));
         let accounts = self.config.accounts("limits");
         let program = codexbar::program();
-        let (mut cards, external, spend) = std::thread::scope(|scope| {
+        let mut cards = std::thread::scope(|scope| {
             let claude = scope.spawn(|| self.claude(&home, switched("wsl"), now));
             let codex = scope.spawn(|| self.codex(&home, switched("codex"), now));
-            let antigravity = scope.spawn(|| self.antigravity(&home, now));
             let grok = scope.spawn(|| self.grok(&home, now));
             let vibe = scope.spawn(|| self.vibe(&home, now));
             let added = accounts
                 .iter()
                 .map(|account| scope.spawn(move || self.added(account, now)))
                 .collect::<Vec<_>>();
-            let external = scope.spawn(|| self.codexbar(program.as_deref(), now));
-            let spend =
-                scope.spawn(|| self.spend(program.as_deref().filter(|_| switched("spend")), now));
-            let mut cards = [claude, codex, antigravity, grok, vibe]
+            [claude, codex, grok, vibe]
                 .into_iter()
                 .chain(added)
                 .map(|job| job.join().unwrap_or_default())
-                .collect::<Vec<_>>();
-            cards.push(command_code());
-            (
-                cards,
-                external.join().unwrap_or_default(),
-                spend.join().unwrap_or_default(),
-            )
+                .collect::<Vec<_>>()
         });
+        cards.insert(2, self.antigravity(&home, now));
+        cards.push(command_code());
+        let external = self.codexbar(program.as_deref(), now);
+        let spend = self.spend(program.as_deref().filter(|_| switched("spend")), now);
         cards.retain(|card| !card.is_null());
         let mut cards = preferred(cards, external, now);
         if !spend.is_null() {
@@ -191,7 +218,11 @@ impl Quotas {
                 .min(now + 3_605_000);
             state.card = Some(saved["card"].clone()).filter(|card| !card.is_null());
         }
-        if !fresh && now >= state.next {
+        let old = state
+            .card
+            .as_ref()
+            .is_some_and(|card| claude::cached_at(card) + CLAUDE_OLD <= now);
+        if (!fresh || old) && now >= state.next {
             let mut plan = String::new();
             state.ask(
                 now,
@@ -249,28 +280,24 @@ impl Quotas {
     }
 
     fn antigravity(&self, home: &Path, now: u64) -> Value {
-        let mut reading = self.antigravity.lock().unwrap();
-        if now >= reading.next {
-            let (value, wait) = match antigravity::read(&antigravity::running(), now) {
-                Some(plan) => (Some(plan), ANTIGRAVITY_OPEN),
-                None => match antigravity(home) {
-                    Ok(plan) if plan.is_null() => (Some(plan), ANTIGRAVITY_OPEN),
-                    Ok(plan) => (Some(plan), ANTIGRAVITY_FRESH),
+        let home = home.to_owned();
+        behind(&self.antigravity, now, move |kept| {
+            let (mut value, wait) = match antigravity::read(&antigravity::running(), now) {
+                Some(plan) => (plan, ANTIGRAVITY_OPEN),
+                None => match antigravity(&home) {
+                    Ok(plan) if plan.is_null() => (plan, ANTIGRAVITY_OPEN),
+                    Ok(plan) => (plan, ANTIGRAVITY_FRESH),
                     Err(error) => {
                         crate::log::write(&format!("Antigravity limits: {error}"));
-                        (None, ANTIGRAVITY_AFTER_FAILURE)
+                        (failed_antigravity(kept, error), ANTIGRAVITY_AFTER_FAILURE)
                     }
                 },
             };
-            reading.next = now + wait;
-            if let Some(mut value) = value {
-                if value.is_object() {
-                    value["id"] = "antigravity".into();
-                }
-                reading.value = value;
+            if value.is_object() {
+                value["id"] = "antigravity".into();
             }
-        }
-        reading.value.clone()
+            (Some(value), wait)
+        })
     }
 
     fn plan(&self, key: String, now: u64, read: impl FnOnce() -> Option<String>) -> Option<String> {
@@ -409,38 +436,30 @@ impl Quotas {
     }
 
     fn codexbar(&self, program: Option<&Path>, now: u64) -> Vec<Value> {
-        let mut reading = self.codexbar.lock().unwrap();
-        let Some(program) = program else {
+        let Some(program) = program.map(Path::to_owned) else {
             return Vec::new();
         };
-        if now >= reading.next {
-            match codexbar::read(program, now) {
-                Some(latest) => {
-                    let previous = reading.value.take();
-                    reading.value = held(previous, latest, now).into();
-                    reading.next = now + HEALTHY;
-                }
-                None => reading.next = now + 60_000,
+        behind(&self.codexbar, now, move |previous| {
+            match codexbar::read(&program, now) {
+                Some(latest) => (Some(held(previous.clone(), latest, now).into()), HEALTHY),
+                None => (None, 60_000),
             }
-        }
-        reading.value.as_array().cloned().unwrap_or_default()
+        })
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
     }
 
     fn spend(&self, program: Option<&Path>, now: u64) -> Value {
-        let mut reading = self.spend.lock().unwrap();
-        let Some(program) = program else {
+        let Some(program) = program.map(Path::to_owned) else {
             return Value::Null;
         };
-        if now >= reading.next {
-            match codexbar::spend(program, now) {
-                Some(card) => {
-                    reading.value = card;
-                    reading.next = now + 1_200_000;
-                }
-                None => reading.next = now + 300_000,
+        behind(&self.spend, now, move |_| {
+            match codexbar::spend(&program, now) {
+                Some(card) => (Some(card), 1_200_000),
+                None => (None, 300_000),
             }
-        }
-        reading.value.clone()
+        })
     }
 
     pub fn act(self: &Arc<Self>, message: &Value) -> Result<Value, String> {
@@ -451,13 +470,23 @@ impl Quotas {
         let (done, result) = channel();
         std::thread::spawn(move || {
             let beacon = if BEACON.running(&quotas.config) {
-                BEACON.ask(&json!({"op": "refresh_usage"})).map(drop)
+                BEACON
+                    .ask_within(REFRESH_PATIENCE * 4, &json!({"op": "refresh_usage"}))
+                    .map(drop)
             } else {
                 Ok(())
             };
             quotas.antigravity.lock().unwrap().next = 0;
             quotas.codexbar.lock().unwrap().next = 0;
             quotas.spend.lock().unwrap().next = 0;
+            quotas.read();
+            if !until(REFRESH_PATIENCE, || {
+                [&quotas.antigravity, &quotas.codexbar, &quotas.spend]
+                    .iter()
+                    .all(|slot| !slot.lock().unwrap().busy)
+            }) {
+                return;
+            }
             let failed = quotas
                 .read()
                 .iter()
@@ -476,7 +505,7 @@ impl Quotas {
         match result.recv_timeout(REFRESH_PATIENCE) {
             Ok(failed) if failed.is_empty() => Ok("Limits are up to date".into()),
             Ok(failed) => Err(failed.join(". ")),
-            Err(_) => Err("The limits are still being read".to_owned()),
+            Err(_) => Ok("The limits are still being read and will follow".into()),
         }
     }
 }
@@ -731,6 +760,16 @@ fn antigravity(home: &Path) -> Result<Value, String> {
         .ok_or_else(|| "agy gave no usage".to_owned())
 }
 
+fn failed_antigravity(kept: &Value, error: String) -> Value {
+    let mut card = if kept.is_object() {
+        kept.clone()
+    } else {
+        json!({"name": "Antigravity", "windows": []})
+    };
+    card["error"] = error.into();
+    card
+}
+
 fn antigravity_limits(reply: &Value, now: u64) -> Option<Value> {
     if reply["status"] != "SUCCESS" || reply["command"]["name"] != "usage" {
         return None;
@@ -904,24 +943,25 @@ fn codex_session(text: &str) -> Vec<String> {
 
 fn newest(folder: &Path, depth: usize) -> Vec<(SystemTime, PathBuf)> {
     let entries = fs::read_dir(folder).into_iter().flatten().flatten();
-    if depth > 0 {
+    let mut files = if depth > 0 {
         let mut folders = entries
             .map(|entry| entry.path())
             .filter(|path| path.is_dir())
             .collect::<Vec<_>>();
         folders.sort();
-        return folders
+        folders
             .iter()
             .rev()
             .map(|folder| newest(folder, depth - 1))
             .filter(|files| !files.is_empty())
-            .take(2)
+            .take(if depth == 1 { 14 } else { 2 })
             .flatten()
-            .collect();
-    }
-    let mut files = entries
-        .filter_map(|entry| Some((entry.metadata().ok()?.modified().ok()?, entry.path())))
-        .collect::<Vec<_>>();
+            .collect::<Vec<_>>()
+    } else {
+        entries
+            .filter_map(|entry| Some((entry.metadata().ok()?.modified().ok()?, entry.path())))
+            .collect()
+    };
     files.sort_by(|a, b| b.cmp(a));
     files
 }
@@ -1032,5 +1072,65 @@ mod tests {
             now,
         );
         assert_eq!(kept[0]["windows"][0]["name"], "Week");
+    }
+
+    #[test]
+    fn a_slow_source_does_not_hold_up_the_others() {
+        let slot = Arc::new(Mutex::new(Timed::default()));
+        let (go, wait) = channel::<()>();
+        let first = behind(&slot, 1, move |_| {
+            wait.recv().unwrap();
+            (Some(json!("read")), 10)
+        });
+        assert!(first.is_null());
+        assert!(behind(&slot, 1, |_| (Some(json!("twice")), 10)).is_null());
+        go.send(()).unwrap();
+        assert!(until(Duration::from_secs(2), || !slot.lock().unwrap().busy));
+        assert_eq!(behind(&slot, 2, |_| (None, 10)), "read");
+    }
+
+    #[test]
+    fn a_session_resumed_from_an_older_day_counts_as_the_newest() {
+        let folder = std::env::temp_dir().join(format!("slate-rollouts-{}", std::process::id()));
+        let written = |day: &str, seconds: u64| {
+            let path = folder.join(format!(r"2026\01\{day}"));
+            fs::create_dir_all(&path).unwrap();
+            File::create(path.join(day))
+                .unwrap()
+                .set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(seconds))
+                .unwrap();
+        };
+        written("01", 300);
+        written("02", 100);
+        written("03", 200);
+        let found = newest(&folder, 3);
+        assert!(found[0].1.ends_with("01"));
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn antigravity_keeps_its_last_reading_and_says_why_it_is_old() {
+        let kept = json!({"name": "Antigravity", "windows": [{"name": "Week"}]});
+        let card = failed_antigravity(&kept, "agy gave no usage".to_owned());
+        assert_eq!(card["windows"], kept["windows"]);
+        assert_eq!(card["error"], "agy gave no usage");
+        assert_eq!(
+            failed_antigravity(&Value::Null, "x".to_owned())["windows"],
+            json!([])
+        );
+    }
+
+    #[test]
+    fn old_claude_limits_are_asked_for_again_while_another_reading_is_fresh() {
+        let folder = std::env::temp_dir().join(format!("slate-claude-old-{}", std::process::id()));
+        let quotas = Quotas::new(Arc::new(Config::at(folder.clone()).unwrap()));
+        fs::write(
+            folder.join("limits-claude.json"),
+            r#"{"next":0,"card":{"id":"claude","at":1,"windows":[]}}"#,
+        )
+        .unwrap();
+        let card = quotas.claude_account("claude", "Claude", || folder.clone(), true, now_ms());
+        assert!(card.is_null());
+        fs::remove_dir_all(folder).unwrap();
     }
 }

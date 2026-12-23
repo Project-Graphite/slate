@@ -173,7 +173,7 @@ static BUILT_IN: [Mod; 30] = [
         "What uses the PC, with a way to end it",
         icons::SLIDERS,
         &["processes"],
-        &["process", "end"],
+        &["process"],
     ),
     Mod::new(
         PC,

@@ -1,6 +1,7 @@
 use super::cards::Card;
 use crate::collect::stats::gigabytes;
 use std::ffi::{c_int, c_uint, c_void};
+use windows::Win32::Foundation::FreeLibrary;
 use windows::Win32::System::LibraryLoader::{
     GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW,
 };
@@ -11,6 +12,20 @@ type Device = *mut c_void;
 pub struct Nvidia {
     library: windows::Win32::Foundation::HMODULE,
     devices: Vec<(u32, Device)>,
+}
+
+unsafe impl Send for Nvidia {}
+
+impl Drop for Nvidia {
+    fn drop(&mut self) {
+        unsafe {
+            if let Some(found) = GetProcAddress(self.library, s!("nvmlShutdown")) {
+                let shutdown: extern "C" fn() -> c_int = std::mem::transmute(found);
+                shutdown();
+            }
+            let _ = FreeLibrary(self.library);
+        }
+    }
 }
 
 impl Nvidia {

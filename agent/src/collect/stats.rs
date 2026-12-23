@@ -1,3 +1,4 @@
+use super::pdh::{FIRST_SAMPLE, STALE};
 use super::sensors::{cards::Cards, cpu};
 use crate::config::Config;
 use serde_json::{Value, json};
@@ -67,23 +68,33 @@ pub struct Meter {
     config: Option<Arc<Config>>,
     clock: Option<Clock>,
     cpu: Option<(u64, u64)>,
-    net: Option<(Instant, u64, u64)>,
+    at: Option<Instant>,
+    net: Option<(Instant, Traffic)>,
     disks: HashMap<String, DISK_PERFORMANCE>,
 }
 
 impl Meter {
     pub fn new(config: Option<Arc<Config>>) -> Self {
         Self {
-            cards: Cards::default(),
+            cards: Cards::first(),
             config,
             clock: Clock::open(),
             cpu: None,
+            at: None,
             net: None,
             disks: HashMap::new(),
         }
     }
 
     pub fn read(&mut self) -> Value {
+        if self.at.is_some_and(|at| at.elapsed() > STALE) {
+            self.processor();
+            self.disks();
+            self.network();
+            self.clock.as_ref().and_then(Clock::read);
+            std::thread::sleep(FIRST_SAMPLE);
+        }
+        self.at = Some(Instant::now());
         let memory = unsafe {
             let mut memory = MEMORYSTATUSEX {
                 dwLength: size_of::<MEMORYSTATUSEX>() as u32,
@@ -147,23 +158,37 @@ impl Meter {
     }
 
     fn network(&mut self) -> (Option<u64>, Option<u64>) {
-        let Some((received, sent)) = traffic() else {
+        let Some(octets) = traffic() else {
             return (None, None);
         };
         let now = Instant::now();
-        let Some((at, was_received, was_sent)) = self.net.replace((now, received, sent)) else {
+        let since = self
+            .net
+            .as_ref()
+            .map(|(at, before)| ((now - *at).as_secs_f64(), moved(before, &octets)));
+        self.net = Some((now, octets));
+        let Some((seconds, (received, sent))) = since.filter(|(seconds, _)| *seconds > 0.1) else {
             return (None, None);
         };
-        let seconds = (now - at).as_secs_f64();
-        let rate = |now: u64, before: u64| {
-            (seconds > 0.1)
-                .then(|| (now.saturating_sub(before) as f64 / seconds) as u64 / 1_000 * 1_000)
-        };
-        (rate(received, was_received), rate(sent, was_sent))
+        let rate = |octets: u64| Some((octets as f64 / seconds) as u64 / 1_000 * 1_000);
+        (rate(received), rate(sent))
     }
 }
 
-fn traffic() -> Option<(u64, u64)> {
+type Traffic = HashMap<u64, (u64, u64)>;
+
+fn moved(before: &Traffic, now: &Traffic) -> (u64, u64) {
+    now.iter()
+        .filter_map(|(adapter, octets)| Some((octets, before.get(adapter)?)))
+        .fold((0, 0), |sum, (now, before)| {
+            (
+                sum.0 + now.0.saturating_sub(before.0),
+                sum.1 + now.1.saturating_sub(before.1),
+            )
+        })
+}
+
+fn traffic() -> Option<Traffic> {
     unsafe {
         let mut table: *mut MIB_IF_TABLE2 = std::ptr::null_mut();
         GetIfTable2(&mut table).ok().ok()?;
@@ -176,9 +201,8 @@ fn traffic() -> Option<(u64, u64)> {
                     && row.Type != IF_TYPE_SOFTWARE_LOOPBACK
                     && row.InterfaceAndOperStatusFlags._bitfield & HARDWARE_INTERFACE != 0
             })
-            .fold((0, 0), |sum, row| {
-                (sum.0 + row.InOctets, sum.1 + row.OutOctets)
-            });
+            .map(|row| (row.InterfaceLuid.Value, (row.InOctets, row.OutOctets)))
+            .collect();
         FreeMibTable(table.cast());
         Some(total)
     }
@@ -246,6 +270,8 @@ pub fn tenth(value: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use windows::Win32::System::Threading::GetCurrentProcess;
+    use windows::Win32::System::WindowsProgramming::QueryProcessCycleTime;
 
     #[test]
     fn this_pc_reports_sensible_numbers() {
@@ -264,5 +290,36 @@ mod tests {
                 .all(|disk| (0. ..=100.).contains(&disk["busy"].as_f64().unwrap()))
         );
         assert!(!drives().as_array().unwrap().is_empty());
+    }
+
+    #[test]
+    fn an_adapter_that_comes_or_goes_moves_nothing() {
+        let before = Traffic::from([(1, (100, 10)), (2, (5_000_000, 900))]);
+        let now = Traffic::from([(1, (160, 15)), (3, (7_000_000, 800))]);
+        assert_eq!(moved(&before, &now), (60, 5));
+    }
+
+    #[test]
+    #[ignore = "times a tick on this PC"]
+    fn show_what_a_tick_costs() {
+        let mut meter = Meter::new(None);
+        meter.read();
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        meter.read();
+        let mut ticks = (0..30)
+            .map(|_| {
+                std::thread::sleep(std::time::Duration::from_secs(1));
+                let (mut before, mut after) = (0, 0);
+                let started = Instant::now();
+                unsafe { QueryProcessCycleTime(GetCurrentProcess(), &mut before) }.unwrap();
+                meter.read();
+                unsafe { QueryProcessCycleTime(GetCurrentProcess(), &mut after) }.unwrap();
+                (started.elapsed(), after - before)
+            })
+            .collect::<Vec<_>>();
+        ticks.sort_by_key(|tick| tick.0);
+        println!("median time {:?}", ticks[15].0);
+        ticks.sort_by_key(|tick| tick.1);
+        println!("median cycles {}", ticks[15].1);
     }
 }

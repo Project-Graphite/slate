@@ -258,6 +258,22 @@ fn write_setting(
     Ok(())
 }
 
+fn set(
+    catalog: &Catalog,
+    preferences: &mut Map<String, Value>,
+    key: &str,
+    value: &str,
+) -> Result<(), String> {
+    if !catalog
+        .settings
+        .iter()
+        .any(|setting| setting.key == key && accepts(setting, value))
+    {
+        return Err("That setting does not exist on this device".to_owned());
+    }
+    write_setting(catalog, preferences, key, value)
+}
+
 fn restacked(known: &[Tile], value: &Value, catalog: &Catalog) -> Result<Vec<Tile>, String> {
     let names: Vec<&str> = value
         .as_array()
@@ -383,22 +399,27 @@ fn customised(own: &mut Vec<Value>, set: &str, catalog: &Catalog) {
 pub fn apply(board: &Board, op: &Value, context: &Context) -> Result<Board, String> {
     let catalog = context.catalog;
     let kind = text(op, "op")?;
-    if board.preferences.get("locked") == Some(&true.into()) && kind != "setting" {
+    if board.preferences.get("locked") == Some(&true.into())
+        && !matches!(kind.as_str(), "setting" | "settings")
+    {
         return Err(LOCKED.to_owned());
     }
     let mut next = board.clone();
     match kind.as_str() {
-        "setting" => {
-            let value = text(op, "value")?;
-            let key = text(op, "key")?;
-            if !catalog
-                .settings
-                .iter()
-                .any(|setting| setting.key == key && accepts(setting, &value))
+        "setting" => set(
+            catalog,
+            &mut next.preferences,
+            &text(op, "key")?,
+            &text(op, "value")?,
+        )?,
+        "settings" => {
+            for (key, value) in op["values"]
+                .as_object()
+                .ok_or("The change is missing its values")?
             {
-                return Err("That setting does not exist on this device".to_owned());
+                let value = content(value).ok_or(NO_CHOICE)?;
+                set(catalog, &mut next.preferences, key, &value)?;
             }
-            write_setting(catalog, &mut next.preferences, &key, &value)?;
         }
         "option" => change(
             next.tile_mut(&text(op, "tile")?)?,

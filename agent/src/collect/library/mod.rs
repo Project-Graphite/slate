@@ -13,6 +13,8 @@ use crate::mods::{HOME, Mod, SOUND};
 use crate::registry::Registry;
 use crate::services::Account;
 use serde_json::Value;
+pub use sound::unhush;
+use std::sync::LazyLock;
 use std::thread;
 use std::time::Duration;
 
@@ -97,12 +99,15 @@ pub fn register(registry: &mut Registry) {
 }
 
 fn agent() -> ureq::Agent {
-    ureq::Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(8)))
-        .max_redirects(0)
-        .user_agent("Slate")
-        .build()
-        .into()
+    static SHARED: LazyLock<ureq::Agent> = LazyLock::new(|| {
+        ureq::Agent::config_builder()
+            .timeout_global(Some(Duration::from_secs(8)))
+            .max_redirects(0)
+            .user_agent("Slate")
+            .build()
+            .into()
+    });
+    SHARED.clone()
 }
 
 fn said(server: &str, error: ureq::Error) -> String {

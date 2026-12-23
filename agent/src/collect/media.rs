@@ -26,7 +26,7 @@ const ART_LIMIT: u64 = 3 * 1024 * 1024;
 pub struct Media {
     manager: Mutex<Option<Manager>>,
     chosen: Mutex<Option<String>>,
-    wake: Mutex<Option<Sender<()>>>,
+    wake: Mutex<Option<Sender<bool>>>,
 }
 
 struct Subscription {
@@ -35,19 +35,19 @@ struct Subscription {
 }
 
 impl Subscription {
-    fn new(session: Session, changed: &Sender<()>) -> Result<Self> {
+    fn new(session: Session, changed: &Sender<bool>) -> Result<Self> {
         let (a, b, c) = (changed.clone(), changed.clone(), changed.clone());
         let tokens = [
             session.MediaPropertiesChanged(&TypedEventHandler::new(move |_, _| {
-                let _ = a.send(());
+                let _ = a.send(true);
                 Ok(())
             }))?,
             session.PlaybackInfoChanged(&TypedEventHandler::new(move |_, _| {
-                let _ = b.send(());
+                let _ = b.send(false);
                 Ok(())
             }))?,
             session.TimelinePropertiesChanged(&TypedEventHandler::new(move |_, _| {
-                let _ = c.send(());
+                let _ = c.send(false);
                 Ok(())
             }))?,
         ];
@@ -148,11 +148,12 @@ impl Media {
         *self.wake.lock().unwrap() = Some(changed.clone());
         let sender = changed.clone();
         let sessions = manager.SessionsChanged(&TypedEventHandler::new(move |_, _| {
-            let _ = sender.send(());
+            let _ = sender.send(false);
             Ok(())
         }))?;
         let mut followed: Vec<Subscription> = Vec::new();
         let mut art = String::new();
+        let mut renamed = false;
         let mut resubscribe = true;
         while hub.watched("media") {
             if resubscribe {
@@ -168,6 +169,9 @@ impl Media {
                         state["players"] = self.players().unwrap_or_default().into();
                         state["followed"] = self.chosen.lock().unwrap().is_none().into();
                         if key != art {
+                            hub.poke("lyrics");
+                        }
+                        if renamed || key != art {
                             hub.publish("art", &json!({"key": key, "image": picture(&session)}));
                             art = key;
                         }
@@ -176,14 +180,14 @@ impl Media {
                 }
                 None => hub.publish("media", &Value::Null),
             }
-            match changes.recv_timeout(Duration::from_secs(5)) {
-                Ok(()) => {
+            renamed = match changes.recv_timeout(Duration::from_secs(5)) {
+                Ok(first) => {
                     std::thread::sleep(Duration::from_millis(60));
-                    while changes.try_recv().is_ok() {}
+                    changes.try_iter().fold(first, |any, next| any | next)
                 }
-                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Timeout) => false,
                 Err(RecvTimeoutError::Disconnected) => break,
-            }
+            };
             resubscribe = manager.GetSessions()?.Size()? as usize != followed.len();
         }
         manager.RemoveSessionsChanged(sessions)
@@ -202,7 +206,7 @@ impl Media {
         };
         *self.chosen.lock().unwrap() = id.map(str::to_owned);
         if let Some(wake) = &*self.wake.lock().unwrap() {
-            let _ = wake.send(());
+            let _ = wake.send(false);
         }
         Ok(name)
     }
@@ -274,6 +278,7 @@ impl Media {
             "next" | "previous" => {
                 state["art"] != before["art"]
                     || state["position"].as_i64() < before["position"].as_i64()
+                    || action == "previous" && state["updated"] != before["updated"]
             }
             "seek" => state["position"] != before["position"],
             _ => state[action] == value,

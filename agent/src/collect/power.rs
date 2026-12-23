@@ -7,9 +7,11 @@ use serde_json::{Value, json};
 use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 const LONGEST: u64 = 86_400;
+const STEP: Duration = Duration::from_secs(1);
+const LATE: Duration = Duration::from_secs(10);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Doing {
@@ -98,13 +100,20 @@ impl Power {
                     &json!({"what": doing.key(), "at": now_ms() + after * 1_000}),
                 );
                 let hub = self.hub.clone();
+                let due = SystemTime::now() + Duration::from_secs(after);
                 thread::spawn(move || {
-                    if cancelled.recv_timeout(Duration::from_secs(after))
-                        != Err(RecvTimeoutError::Timeout)
+                    while let Ok(left) = due.duration_since(SystemTime::now())
+                        && !left.is_zero()
                     {
-                        return;
+                        if cancelled.recv_timeout(left.min(STEP)) != Err(RecvTimeoutError::Timeout)
+                        {
+                            return;
+                        }
                     }
                     hub.publish("power", &json!({"what": null}));
+                    if slept_through(due, SystemTime::now()) {
+                        return;
+                    }
                     if let Err(error) = doing.perform() {
                         crate::log::write(&format!("power: {error}"));
                         overlay::tell(Tone::Problem, &error);
@@ -123,6 +132,10 @@ impl Power {
             other => Err(format!("unknown power action {other}")),
         }
     }
+}
+
+fn slept_through(due: SystemTime, now: SystemTime) -> bool {
+    now.duration_since(due).is_ok_and(|late| late > LATE)
 }
 
 fn wanted(message: &Value) -> Result<(Doing, u64), String> {
@@ -147,6 +160,13 @@ fn when(seconds: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_plan_the_pc_slept_past_is_dropped() {
+        let due = SystemTime::now();
+        assert!(!slept_through(due, due + STEP));
+        assert!(slept_through(due, due + Duration::from_secs(3_600)));
+    }
 
     #[test]
     fn only_a_known_plan_within_a_day_is_taken() {

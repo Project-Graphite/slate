@@ -8,6 +8,8 @@ use std::time::{Duration, Instant, UNIX_EPOCH};
 
 const RELIST: Duration = Duration::from_secs(30);
 const WHOLE: u64 = 4 * 1024 * 1024;
+pub const STEP: u64 = 64 * 1024 * 1024;
+const TAIL: u64 = 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Stamp {
@@ -80,6 +82,7 @@ pub struct Cache {
     followed: HashMap<PathBuf, Followed>,
     listed: HashMap<PathBuf, (Instant, Vec<PathBuf>)>,
     used: HashSet<PathBuf>,
+    pub spent: u64,
 }
 
 impl Cache {
@@ -107,6 +110,31 @@ impl Cache {
         path: &Path,
         line: impl FnMut(&mut T, &str),
     ) -> Option<T> {
+        self.follow_within(path, u64::MAX, line)
+            .map(|(state, _)| state)
+    }
+
+    pub fn catch_up<T: Default + Clone + Send + 'static>(
+        &mut self,
+        path: &Path,
+        line: impl FnMut(&mut T, &str),
+    ) -> Option<(T, bool)> {
+        self.follow_within(path, STEP.saturating_sub(self.spent).max(TAIL), line)
+    }
+
+    pub fn newest<T: Default>(&self, path: &Path, line: impl FnMut(&mut T, &str)) -> Option<T> {
+        let start = fs::metadata(path).ok()?.len().saturating_sub(TAIL);
+        let mut state = T::default();
+        lines_from(path, start, u64::MAX, &mut state, line)?;
+        Some(state)
+    }
+
+    fn follow_within<T: Default + Clone + Send + 'static>(
+        &mut self,
+        path: &Path,
+        limit: u64,
+        line: impl FnMut(&mut T, &str),
+    ) -> Option<(T, bool)> {
         let length = fs::metadata(path).ok()?.len();
         self.used.insert(path.to_owned());
         let entry = self
@@ -123,38 +151,45 @@ impl Cache {
             };
         }
         let state = entry.state.downcast_mut::<T>()?;
+        let mut ended = true;
         if length > entry.read {
-            entry.read += lines_from(path, entry.read, state, line)?;
+            let (read, all) = lines_from(path, entry.read, limit, state, line)?;
+            entry.read += read;
+            self.spent = self.spent.saturating_add(read);
+            ended = all;
         }
-        Some(state.clone())
+        Some((state.clone(), ended))
     }
 
     pub fn forget_unused(&mut self) {
         self.followed.retain(|path, _| self.used.contains(path));
         self.used.clear();
+        self.spent = 0;
     }
 }
 
 fn lines_from<T>(
     path: &Path,
     start: u64,
+    limit: u64,
     state: &mut T,
     mut line: impl FnMut(&mut T, &str),
-) -> Option<u64> {
+) -> Option<(u64, bool)> {
     let mut file = File::open(path).ok()?;
     file.seek(SeekFrom::Start(start)).ok()?;
     let mut reader = BufReader::new(file);
     let mut bytes = Vec::new();
     let mut read = 0;
-    loop {
+    while read < limit {
         bytes.clear();
         let count = reader.read_until(b'\n', &mut bytes).ok()?;
         if count == 0 || bytes.last() != Some(&b'\n') {
-            return Some(read);
+            return Some((read, true));
         }
         read += count as u64;
         line(state, &String::from_utf8_lossy(&bytes));
     }
+    Some((read, false))
 }
 
 pub fn parsed(line: &str) -> Option<Value> {

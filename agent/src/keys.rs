@@ -1,4 +1,10 @@
+use windows::Win32::Foundation::{CloseHandle, HANDLE};
+use windows::Win32::Security::{GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation};
+use windows::Win32::System::Threading::{
+    GetCurrentProcess, OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION,
+};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
+use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
 
 pub fn strokes(combo: &str, down: bool, up: bool) -> Result<Vec<INPUT>, String> {
     let keys = combo
@@ -19,11 +25,53 @@ pub fn strokes(combo: &str, down: bool, up: bool) -> Result<Vec<INPUT>, String> 
 
 pub fn press(combo: &str) -> Result<String, String> {
     let strokes = strokes(combo, true, true)?;
-    if unsafe { SendInput(&strokes, size_of::<INPUT>() as i32) } as usize == strokes.len() {
+    if send(&strokes) {
         Ok(format!("Pressed {}", combo.replace('+', " + ")))
     } else {
         Err("Windows blocked the keys. The app in front may be running as administrator".to_owned())
     }
+}
+
+pub fn send(strokes: &[INPUT]) -> bool {
+    let presses = strokes.iter().any(|stroke| {
+        stroke.r#type == INPUT_KEYBOARD
+            && !unsafe { stroke.Anonymous.ki }
+                .dwFlags
+                .contains(KEYEVENTF_KEYUP)
+    });
+    !(presses && out_of_reach())
+        && unsafe { SendInput(strokes, size_of::<INPUT>() as i32) } as usize == strokes.len()
+}
+
+fn out_of_reach() -> bool {
+    let mut front = 0;
+    unsafe { GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut front)) };
+    let Ok(front) = (unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, front) })
+    else {
+        return false;
+    };
+    let above = elevated(front) && !elevated(unsafe { GetCurrentProcess() });
+    let _ = unsafe { CloseHandle(front) };
+    above
+}
+
+fn elevated(process: HANDLE) -> bool {
+    let mut token = HANDLE::default();
+    if unsafe { OpenProcessToken(process, TOKEN_QUERY, &mut token) }.is_err() {
+        return false;
+    }
+    let mut elevation = TOKEN_ELEVATION::default();
+    let asked = unsafe {
+        GetTokenInformation(
+            token,
+            TokenElevation,
+            Some((&raw mut elevation).cast()),
+            size_of::<TOKEN_ELEVATION>() as u32,
+            &mut 0,
+        )
+    };
+    let _ = unsafe { CloseHandle(token) };
+    asked.is_ok() && elevation.TokenIsElevated != 0
 }
 
 fn stroke(key: VIRTUAL_KEY, up: bool) -> INPUT {

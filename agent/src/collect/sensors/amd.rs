@@ -1,6 +1,6 @@
 use super::cards::Card;
 use std::ffi::{c_int, c_void};
-use windows::Win32::Foundation::HMODULE;
+use windows::Win32::Foundation::{FreeLibrary, HMODULE};
 use windows::Win32::System::LibraryLoader::{
     GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW,
 };
@@ -17,6 +17,20 @@ pub struct Amd {
     library: HMODULE,
     context: Context,
     adapters: Vec<(u32, c_int)>,
+}
+
+unsafe impl Send for Amd {}
+
+impl Drop for Amd {
+    fn drop(&mut self) {
+        unsafe {
+            if let Some(found) = GetProcAddress(self.library, s!("ADL2_Main_Control_Destroy")) {
+                let destroy: extern "system" fn(Context) -> c_int = std::mem::transmute(found);
+                destroy(self.context);
+            }
+            let _ = FreeLibrary(self.library);
+        }
+    }
 }
 
 unsafe extern "system" fn lend(size: c_int) -> *mut c_void {

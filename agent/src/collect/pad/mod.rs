@@ -201,12 +201,18 @@ impl Book {
             place: place.as_ref(),
             allowed: self.allowed(),
         };
-        let news = self
-            .change(|pad| Ok(due::due(pad, now, &when)))
-            .unwrap_or_else(|error| {
-                crate::log::write(&format!("alarms: {error}"));
-                Vec::new()
-            });
+        let news = {
+            let mut pad = self.pad.lock().unwrap();
+            let mut draft = pad.clone();
+            let news = due::due(&mut draft, now, &when);
+            if draft != *pad {
+                if let Err(error) = store::save(self.config.folder(), &draft) {
+                    crate::log::write(&format!("alarms: {error}"));
+                }
+                *pad = draft;
+            }
+            news
+        };
         self.publish();
         let pad = self.pad.lock().unwrap();
         let ringing = if when.allowed.timers {
@@ -288,6 +294,12 @@ pub fn ringing() -> Vec<(String, String, bool)> {
     })
 }
 
+pub fn sounding() -> bool {
+    BOOK.get().is_some_and(|book| {
+        book.config.allows("timers") && ring::looping(&book.pad.lock().unwrap().ringing).is_some()
+    })
+}
+
 pub fn run(hub: &Arc<Hub>, actions: &Arc<Actions>) {
     if let Some(book) = BOOK.get() {
         ring::run(book, hub, actions);
@@ -307,4 +319,28 @@ pub fn register(registry: &mut Registry) {
     let acting = held.clone();
     registry.family("pad", &[], move |message| acting.act(message));
     registry.always("notes in Strata", move |_| strata::run(&held, &synced));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use state::Alarm;
+
+    #[test]
+    fn an_alarm_rings_even_when_it_cannot_be_saved() {
+        let folder = std::env::temp_dir().join(format!("slate-pad-full-{}", std::process::id()));
+        let config = Arc::new(Config::at(folder.clone()).unwrap());
+        let (book, _synced) = Book::open(config, Arc::new(Hub::default())).unwrap();
+        let now = 1_797_930_000_000;
+        book.pad.lock().unwrap().alarms.push(Alarm {
+            hour: 9,
+            at: now,
+            ..Alarm::default()
+        });
+        std::fs::create_dir_all(folder.join("pad.tmp")).unwrap();
+        let (news, ringing, _, after) = book.tick(now, Zone::Fixed(0));
+        assert_eq!((news.len(), ringing.len()), (1, 1));
+        assert!(after > now);
+        std::fs::remove_dir_all(folder).unwrap();
+    }
 }

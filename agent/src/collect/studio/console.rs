@@ -355,20 +355,16 @@ impl Console {
     }
 
     pub fn run(&self, hub: &Hub) -> ! {
-        let mut state = Value::Null;
         loop {
             hub.wait_watched("console");
             let read_now = self.with(|engine| {
                 let Some(layout) = engine.kind().and_then(layout) else {
                     return (json!({"installed": true, "running": false}), None);
                 };
-                let changed = engine.changed();
-                let fresh = (changed || state["running"] != true).then(|| read(engine, layout));
                 let meters = hub.watched("consolelevels").then(|| levels(engine, layout));
-                (fresh.unwrap_or_else(|| state.clone()), meters)
+                (read(engine, layout), meters)
             });
-            let (next, meters) = read_now.unwrap_or((json!({"installed": false}), None));
-            state = next;
+            let (state, meters) = read_now.unwrap_or((json!({"installed": false}), None));
             hub.publish("console", &state);
             let pause = if let Some(meters) = meters {
                 hub.publish("consolelevels", &meters);
@@ -402,9 +398,12 @@ impl Console {
 mod tests {
     use super::*;
     use std::collections::HashMap;
+    use std::sync::Arc;
+    use std::sync::mpsc::channel;
 
     struct Fake {
         kind: i32,
+        read_already: bool,
         values: Mutex<HashMap<String, f32>>,
     }
 
@@ -413,7 +412,7 @@ mod tests {
             (self.kind > 0).then_some(self.kind)
         }
         fn changed(&self) -> bool {
-            true
+            !self.read_already
         }
         fn get(&self, name: &str) -> Option<f32> {
             Some(*self.values.lock().unwrap().get(name).unwrap_or(&0.))
@@ -433,6 +432,7 @@ mod tests {
     fn fake(kind: i32) -> Fake {
         Fake {
             kind,
+            read_already: false,
             values: Mutex::default(),
         }
     }
@@ -448,6 +448,29 @@ mod tests {
         assert_eq!(banana.routes(), ["A1", "A2", "A3", "B1", "B2"]);
         assert_eq!(banana.strip_channels(3), (6, 8));
         assert_eq!(levels(&fake(2), banana)["Strip[3]"], 100);
+    }
+
+    #[test]
+    fn a_change_reaches_the_device_after_the_changed_flag_was_used_up() {
+        let console = Arc::new(Console {
+            remote: Mutex::new(Some(Box::new(Fake {
+                read_already: true,
+                ..fake(1)
+            }))),
+        });
+        let hub = Arc::new(Hub::default());
+        let (out, lines) = channel();
+        let id = hub.join("a".into(), "Tablet".into(), out);
+        hub.know("console");
+        hub.watch(id, &json!({"console": 250}));
+        let (running, watched) = (console.clone(), hub.clone());
+        std::thread::spawn(move || running.run(&watched));
+        let next = || lines.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(next().contains(r#""muted":false"#));
+        console
+            .act(&json!({"act": "console.toggle", "id": "Strip[0]"}))
+            .unwrap();
+        assert!(next().contains(r#""muted":true"#));
     }
 
     #[test]

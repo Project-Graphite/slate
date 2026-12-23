@@ -95,7 +95,18 @@ fn status(cache: &mut Cache, home: &Home, root: &Path, status: &Value) -> Option
         })
         .collect::<String>();
     let transcript = root.join("projects").join(slug).join(format!("{id}.jsonl"));
-    let chat = cache.follow(&transcript, line).unwrap_or_default();
+    let (mut chat, counted) = cache
+        .catch_up::<Chat>(&transcript, line)
+        .unwrap_or_default();
+    if !counted {
+        let newest = cache.newest::<Chat>(&transcript, line).unwrap_or_default();
+        chat.custom = newest.custom.or(chat.custom);
+        chat.ai = newest.ai.or(chat.ai);
+        chat.model = newest.model.or(chat.model);
+        chat.branch = newest.branch.or(chat.branch);
+        chat.words = newest.words.or(chat.words);
+        chat.tool = newest.tool;
+    }
     let named = text(&status["name"]).filter(|_| status["nameSource"] != "derived");
     let state = match status["status"].as_str() {
         Some("busy" | "shell") => State::Working,
@@ -111,13 +122,14 @@ fn status(cache: &mut Cache, home: &Home, root: &Path, status: &Value) -> Option
         branch: chat.branch,
         model: chat.model,
         state,
-        tool: text(&status["waitingFor"]).or(chat.tool),
+        waiting: text(&status["waitingFor"]),
+        tool: chat.tool,
         words: chat.words,
         at: files::stamp(&transcript)
             .map(|stamp| stamp.at)
             .max(changed)?,
         since: changed,
-        tokens: Some(chat.tokens),
+        tokens: counted.then_some(chat.tokens),
         transcript: Some(transcript),
         ..Session::default()
     })
@@ -167,5 +179,38 @@ mod tests {
         assert_eq!(found[0].tool.as_deref(), Some("Bash"));
         assert_eq!(found[0].tokens, Some(15));
         assert!(!watched(r"C:\x\CodexBar\ClaudeProbe"));
+    }
+
+    #[test]
+    fn a_long_transcript_shows_its_end_before_it_is_counted() {
+        let folder = Folder::new("claude-long");
+        folder.write(
+            r".claude\sessions\1.json",
+            r#"{"pid":1,"sessionId":"abc","cwd":"/home/me/shop","status":"busy","updatedAt":5000}"#,
+        );
+        folder.write(r"proc\1\stat", "");
+        let used = |id: &str, tool: &str| {
+            format!(
+                r#"{{"type":"assistant","message":{{"id":"{id}","usage":{{"input_tokens":10}},"content":[{{"type":"tool_use","name":"{tool}"}}]}}}}"#
+            )
+        };
+        folder.write(
+            r".claude\projects\-home-me-shop\abc.jsonl",
+            &format!(
+                "{}\n{}{}\n",
+                used("m1", "Read"),
+                format!("{}\n", "x".repeat(1023)).repeat(2048),
+                used("m2", "Bash")
+            ),
+        );
+        let mut home = Home::made_up(&folder.0);
+        home.root.clone_from(&folder.0);
+        let mut cache = Cache::default();
+        cache.spent = files::STEP;
+        let found = read(&mut cache, &home, 0);
+        assert_eq!(found[0].tool.as_deref(), Some("Bash"));
+        assert_eq!(found[0].tokens, None);
+        cache.forget_unused();
+        assert_eq!(read(&mut cache, &home, 0)[0].tokens, Some(20));
     }
 }

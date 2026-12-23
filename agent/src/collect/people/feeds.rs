@@ -61,6 +61,29 @@ struct Feed {
     at: Instant,
     address: String,
     text: Result<String, String>,
+    failed: Option<String>,
+}
+
+impl Feed {
+    fn after(last: Option<&Feed>, address: String, mut text: Result<String, String>) -> Self {
+        let mut failed = None;
+        if text.is_err()
+            && let Some(Feed {
+                address: known,
+                text: Ok(old),
+                ..
+            }) = last
+            && *known == address
+        {
+            failed = std::mem::replace(&mut text, Ok(old.clone())).err();
+        }
+        Self {
+            at: Instant::now(),
+            address,
+            text,
+            failed,
+        }
+    }
 }
 
 pub struct Feeds {
@@ -80,27 +103,14 @@ impl Feeds {
                 .get(&account.id)
                 .is_none_or(|feed| feed.address != address || feed.at.elapsed() >= FRESH);
             if stale {
-                let mut text = download(&self.api, &account);
-                if text.is_err()
-                    && let Some(Feed {
-                        address: known,
-                        text: Ok(old),
-                        ..
-                    }) = kept.get(&account.id)
-                    && *known == address
-                {
-                    text = Ok(old.clone());
-                }
-                kept.insert(
-                    account.id.clone(),
-                    Feed {
-                        at: Instant::now(),
-                        address,
-                        text,
-                    },
-                );
+                let text = download(&self.api, &account);
+                let feed = Feed::after(kept.get(&account.id), address, text);
+                kept.insert(account.id.clone(), feed);
             }
             let name = account.text("name");
+            if let Some(why) = &kept[&account.id].failed {
+                problems.push(format!("{name}: {why}. This is what it said last"));
+            }
             match &kept[&account.id].text {
                 Ok(text) => events.extend(ics::events(text, from, to).into_iter().map(|event| {
                     json!({
@@ -134,5 +144,20 @@ pub fn events(from: &str, to: &str) -> (Vec<Value>, Vec<String>) {
     match (FEEDS.get(), day_of(from), day_of(to)) {
         (Some(feeds), Some(from), Some(to)) => feeds.read(from, to),
         _ => (Vec::new(), Vec::new()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_old_copy_is_kept_with_the_reason_it_is_old() {
+        let first = Feed::after(None, "a".to_owned(), Ok("old".to_owned()));
+        let later = Feed::after(Some(&first), "a".to_owned(), Err("Away".to_owned()));
+        assert_eq!(later.text.as_deref(), Ok("old"));
+        assert_eq!(later.failed.as_deref(), Some("Away"));
+        let moved = Feed::after(Some(&first), "b".to_owned(), Err("Away".to_owned()));
+        assert!(moved.text.is_err() && moved.failed.is_none());
     }
 }

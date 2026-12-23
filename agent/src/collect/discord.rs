@@ -233,6 +233,7 @@ pub struct Discord {
     peeked: AtomicBool,
     kept: AtomicBool,
     changed: AtomicU64,
+    app: AtomicBool,
     talking: Mutex<()>,
     pictures: Mutex<HashMap<String, String>>,
 }
@@ -251,25 +252,27 @@ impl Discord {
             peeked: AtomicBool::new(false),
             kept: AtomicBool::new(false),
             changed: AtomicU64::new(0),
+            app: AtomicBool::new(saved().is_some()),
             talking: Mutex::new(()),
             pictures: Mutex::default(),
         }
     }
 
     fn publish(&self) {
-        let (mut state, lists) = {
-            let live = self.live.lock().unwrap();
-            (
-                live.state(),
-                json!({"servers": live.servers, "sounds": live.sounds}),
-            )
-        };
-        state["app"] = saved().is_some().into();
+        let mut state = self.live.lock().unwrap().state();
+        state["app"] = self.app.load(Ordering::SeqCst).into();
         self.config.read(|settings| {
             state["favourites"] = json!(settings.discord_favourites);
             state["recent"] = json!(settings.discord_recent);
         });
         self.hub.publish("discord", &state);
+    }
+
+    fn publish_lists(&self) {
+        let lists = {
+            let live = self.live.lock().unwrap();
+            json!({"servers": live.servers, "sounds": live.sounds})
+        };
         self.hub.publish("discordlist", &lists);
     }
 
@@ -281,8 +284,7 @@ impl Discord {
     pub fn check(&self) -> Result<(), String> {
         let live = self.live.lock().unwrap();
         match live.status {
-            "ready" => Ok(()),
-            "asleep" => Err("Discord is not running".to_owned()),
+            "ready" | "asleep" => Ok(()),
             _ => Err(live
                 .problem
                 .clone()
@@ -310,6 +312,7 @@ impl Discord {
 
     pub fn run(&self) -> ! {
         let mut failures = 0u64;
+        let mut logged = None;
         loop {
             self.config.wait_allowed("discord");
             self.hub.wait_for("discord", Duration::MAX, |watched| {
@@ -351,9 +354,16 @@ impl Discord {
                     self.update(|live| live.status = "asleep");
                 }
                 Err(failure) => {
+                    if self.status() == "ready" {
+                        failures = 0;
+                        logged = None;
+                    }
                     let after = saved().map(|app| login::step(&app, false));
                     let problem = failure.to_string();
-                    crate::log::write(&format!("discord: {problem}"));
+                    if logged.as_ref() != Some(&problem) {
+                        crate::log::write(&format!("discord: {problem}"));
+                        logged = Some(problem.clone());
+                    }
                     if asked {
                         overlay::tell(Tone::Problem, &problem);
                     }
@@ -365,11 +375,16 @@ impl Discord {
                         };
                         live.problem = Some(problem);
                     });
-                    failures = (failures + 1).min(6);
+                    failures = if failure == Failure::Gone {
+                        1
+                    } else {
+                        (failures + 1).min(6)
+                    };
                     self.hub
                         .wait_for("discord", Duration::from_secs(5 * failures), |watched| {
                             !watched
                                 || self.asked.load(Ordering::SeqCst)
+                                || self.peeked.load(Ordering::SeqCst)
                                 || self.changed.load(Ordering::SeqCst) != version
                         });
                 }
@@ -505,19 +520,30 @@ impl Discord {
                             return Err(Failure::Gone);
                         }
                     }
+                    for event in events.try_iter() {
+                        if !ROOM_EVENTS.iter().any(|room| event["evt"] == *room) {
+                            self.event(rpc, &event)?;
+                        }
+                    }
                 }
+                self.live.lock().unwrap().speaking.clear();
                 if let Some(new) = &wanted {
                     for event in ROOM_EVENTS {
                         rpc.subscribe(true, event, json!({"channel_id": new}))?;
                     }
                     self.read_call(rpc)?;
-                    self.publish();
                 }
+                self.publish();
                 followed = wanted;
                 continue;
             }
             match events.recv_timeout(TICK) {
-                Ok(event) => self.event(rpc, &event)?,
+                Ok(first) => {
+                    for event in std::iter::once(first).chain(events.try_iter()) {
+                        self.event(rpc, &event)?;
+                    }
+                    self.publish();
+                }
                 Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => return Err(Failure::Gone),
             }
@@ -531,7 +557,6 @@ impl Discord {
             _ if event["cmd"] == "CLOSE" => return Err(Failure::Gone),
             name => self.live.lock().unwrap().apply(name, &event["data"]),
         }
-        self.publish();
         Ok(())
     }
 
@@ -545,6 +570,8 @@ impl Discord {
         let mut live = self.live.lock().unwrap();
         live.servers = servers;
         live.sounds = sounds;
+        drop(live);
+        self.publish_lists();
         Ok(())
     }
 
@@ -601,6 +628,7 @@ impl Discord {
             None if store(&app) => {}
             None => return Err("Windows would not save the Discord app".to_owned()),
         }
+        self.app.store(true, Ordering::SeqCst);
         self.update(|live| {
             live.status = "connecting";
             live.problem = None;
@@ -626,6 +654,7 @@ impl Discord {
         if saved().is_some() {
             credentials::delete(credentials::DISCORD).map_err(|error| error.message())?;
         }
+        self.app.store(false, Ordering::SeqCst);
         self.restart();
         self.update(|live| {
             live.disconnected();
@@ -635,13 +664,12 @@ impl Discord {
             live.servers.clear();
             live.sounds.clear();
         });
+        self.publish_lists();
         Ok("Discord is disconnected".to_owned())
     }
 
     fn rpc(&self) -> Result<Arc<Rpc>, String> {
-        until(CONFIRM, || {
-            !matches!(self.status(), "connecting" | "asleep")
-        });
+        self.wake();
         let link = self.link.lock().unwrap().clone();
         link.filter(|_| self.status() == "ready")
             .ok_or_else(|| "Discord is not connected".to_owned())
@@ -1045,11 +1073,14 @@ impl Discord {
             }
             let window = window.ok_or("Discord's window did not open")?;
             let picker = Picker::open(window.handle)?;
-            let Some(screen) = message["screen"].as_u64() else {
+            let Some(tile) = message["screen"]
+                .as_u64()
+                .and_then(|place| monitors::shared_tile(place as usize))
+            else {
                 openwindows::front_of(&window)?;
                 return Ok("Choose what to share on the PC".into());
             };
-            picker.choose(screen as usize, monitors::choices().len())?;
+            picker.choose(tile, monitors::choices().len())?;
             Some(picker)
         } else {
             rpc.ask(
@@ -1107,13 +1138,17 @@ impl Discord {
         Ok(said)
     }
 
-    fn choices(&self) -> Value {
+    fn wake(&self) {
         if self.status() != "ready" && set_up() == Some(true) {
             self.update(|live| live.status = "connecting");
             self.peeked.store(true, Ordering::SeqCst);
             self.hub.poke("discord");
-            until(CONFIRM, || self.status() != "connecting");
         }
+        until(CONFIRM, || self.status() != "connecting");
+    }
+
+    fn choices(&self) -> Value {
+        self.wake();
         let (mut rooms, recent) = self.config.read(|settings| {
             (
                 settings.discord_favourites.clone(),
@@ -1507,6 +1542,16 @@ mod tests {
         .state();
         assert_eq!(state["input"]["volume"].to_string(), "100");
         assert_eq!(state["output"]["volume"].to_string(), "169");
+    }
+
+    #[test]
+    fn a_connection_resting_while_unwatched_is_healthy() {
+        let folder = std::env::temp_dir().join(format!("slate-asleep-{}", std::process::id()));
+        let config = Config::at(folder.clone()).unwrap();
+        let discord = Discord::new(Arc::default(), Arc::new(config));
+        discord.live.lock().unwrap().status = "asleep";
+        assert_eq!(discord.check(), Ok(()));
+        std::fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]

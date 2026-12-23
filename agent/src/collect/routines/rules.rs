@@ -5,6 +5,7 @@ use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 
 const LINGER: u64 = 4;
+const TURNS: usize = 5;
 pub const TESTED: u64 = 5_000;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -267,6 +268,7 @@ struct Track {
     forced: Option<u64>,
     latched: HashSet<String>,
     seen: HashSet<String>,
+    started: Vec<u64>,
     detail: String,
 }
 
@@ -334,10 +336,28 @@ fn holds(
         }
     };
     if condition.not {
-        found.is_none().then(String::new)
+        (found.is_none() && !unread(condition, world)).then(String::new)
     } else {
         found
     }
+}
+
+fn unread(condition: &Condition, world: &World) -> bool {
+    let mut unread = false;
+    condition.each(&mut |one| {
+        unread |= match one.kind.as_str() {
+            "home" => !world.home.contains_key(&one.name),
+            "mqtt" => !world.mqtt.contains_key(&one.name),
+            id => kind(id).is_some_and(|kind| {
+                !kind.topics.is_empty()
+                    && !kind
+                        .topics
+                        .iter()
+                        .any(|topic| world.topics.contains_key(topic))
+            }),
+        };
+    });
+    unread
 }
 
 impl Engine {
@@ -397,7 +417,18 @@ impl Engine {
                 .fired
                 .is_none_or(|fired| now - fired >= rule.rest * 60_000);
             let again = track.since.is_some() && !coming.is_subset(&track.seen);
-            if held && rested && (track.since.is_none() || again) {
+            track.started.retain(|&at| now.saturating_sub(at) < 60_000);
+            let free = track.since.is_none() && track.started.len() < TURNS;
+            if held && rested && (free || again) {
+                if free && rule.after.iter().any(|step| step.kind == "run") {
+                    track.started.push(now);
+                    if track.started.len() == TURNS {
+                        crate::log::write(&format!(
+                            "rule {} is turning itself on and off, so it waits",
+                            rule.name
+                        ));
+                    }
+                }
                 track.since.get_or_insert(now);
                 track.fired = Some(now);
                 track.act(found.unwrap_or_default(), now);
@@ -600,6 +631,40 @@ mod tests {
         assert_eq!(engine.step(&rules, &cpu(5.0), 62_000).len(), 1);
         assert!(engine.step(&rules, &cpu(5.0), 63_000).is_empty());
         assert_eq!(engine.step(&rules, &cpu(5.0), 3_600_001).len(), 1);
+    }
+
+    #[test]
+    fn a_negated_condition_waits_until_its_data_is_there() {
+        let mut quiet = when("cpu", ">", 90.0);
+        quiet.not = true;
+        let rules = [rule(quiet)];
+        let mut engine = Engine::default();
+        assert!(engine.step(&rules, &World::default(), 0).is_empty());
+        assert_eq!(engine.step(&rules, &cpu(5.0), 1_000).len(), 1);
+    }
+
+    #[test]
+    fn a_rule_that_undoes_itself_is_slowed_down() {
+        let rules = [Rule {
+            after: vec![Step {
+                kind: "run".to_owned(),
+                ..Step::default()
+            }],
+            keep: Some(0),
+            ..rule(when("cpu", ">", 90.0))
+        }];
+        let mut engine = Engine::default();
+        let mut starts = |from: u64| {
+            (0..20)
+                .flat_map(|turn| {
+                    let load = if turn % 2 == 0 { 95.0 } else { 5.0 };
+                    engine.step(&rules, &cpu(load), from + turn * 1_000)
+                })
+                .filter(|event| matches!(event, Event::Started(_)))
+                .count()
+        };
+        assert_eq!(starts(0), 5);
+        assert_eq!(starts(100_000), 5);
     }
 
     #[test]

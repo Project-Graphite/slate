@@ -116,7 +116,6 @@ fn account(watch: &mut Watch) {
         &watch.app,
         counted(elapsed, idle_seconds(), timing.idle * 60),
     );
-    keep(&watch.config, &days);
 }
 
 fn keep(config: &Config, days: &Days) {
@@ -144,8 +143,9 @@ fn turn(window: Option<HWND>) {
     WATCH.with_borrow_mut(|watch| {
         if let Some(watch) = watch {
             account(watch);
-            if let Some(window) = window {
-                watch.app = front(window);
+            match window {
+                Some(window) => watch.app = front(window),
+                None => keep(&watch.config, &SHARED.days.lock().unwrap()),
             }
         }
     });

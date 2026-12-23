@@ -47,6 +47,8 @@ impl Default for Duck {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Lowered {
     pub instance: String,
+    #[serde(default)]
+    pub name: String,
     pub before: u32,
     pub after: u32,
 }

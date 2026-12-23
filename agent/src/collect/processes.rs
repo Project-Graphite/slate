@@ -1,17 +1,12 @@
+use super::pdh::{FIRST_SAMPLE, STALE};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::time::Instant;
 use windows::Wdk::System::SystemInformation::{NtQuerySystemInformation, SystemProcessInformation};
-use windows::Win32::Foundation::{
-    CloseHandle, FILETIME, STATUS_INFO_LENGTH_MISMATCH, UNICODE_STRING, WAIT_OBJECT_0,
-};
-use windows::Win32::System::Threading::{
-    GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
-    PROCESS_TERMINATE, TerminateProcess, WaitForSingleObject,
-};
+use windows::Win32::Foundation::{STATUS_INFO_LENGTH_MISMATCH, UNICODE_STRING};
 
-const FIRST_SAMPLE: std::time::Duration = std::time::Duration::from_millis(250);
 const SHOWN: usize = 40;
+const BUSY_ON_DISK: usize = 8;
 const PROTECTED: [&str; 12] = [
     "system",
     "registry",
@@ -80,7 +75,7 @@ struct Group {
 
 impl List {
     pub fn read(&mut self) -> Option<Value> {
-        if self.at.is_none() {
+        if self.at.is_none_or(|at| at.elapsed() > STALE) {
             self.sample()?;
             std::thread::sleep(FIRST_SAMPLE);
         }
@@ -126,13 +121,9 @@ impl List {
             }
         }
         self.before = current;
-        let mut groups = groups.into_iter().collect::<Vec<_>>();
-        let weight = |group: &Group| group.cpu * 40. + group.memory as f64 / 104_857_600.;
-        groups.sort_by(|(_, a), (_, b)| weight(b).total_cmp(&weight(a)));
         Some(
-            groups
+            shown(groups.into_iter().collect())
                 .into_iter()
-                .take(SHOWN)
                 .map(|(name, group)| {
                     json!({
                         "cpu": (group.cpu * 10.).round() / 10.,
@@ -148,6 +139,16 @@ impl List {
                 .collect(),
         )
     }
+}
+
+fn shown(mut groups: Vec<(String, Group)>) -> Vec<(String, Group)> {
+    let weight = |group: &Group| group.cpu * 40. + group.memory as f64 / 104_857_600.;
+    groups.sort_by(|(_, a), (_, b)| weight(b).total_cmp(&weight(a)));
+    let mut rest = groups.split_off(groups.len().min(SHOWN));
+    rest.retain(|(_, group)| group.io >= 1_000.);
+    rest.sort_by(|(_, a), (_, b)| b.io.total_cmp(&a.io));
+    groups.extend(rest.into_iter().take(BUSY_ON_DISK));
+    groups
 }
 
 fn query(buffer: &mut Vec<u64>) -> Option<()> {
@@ -218,36 +219,6 @@ pub fn is_protected(name: &str) -> bool {
     PROTECTED.contains(&name.to_ascii_lowercase().as_str())
 }
 
-pub fn end(id: u32, born: i64, name: &str) -> Result<String, String> {
-    if is_protected(name) {
-        return Err(format!("Windows needs {name}"));
-    }
-    unsafe {
-        let process = OpenProcess(
-            PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE | PROCESS_SYNCHRONIZE,
-            false,
-            id,
-        )
-        .map_err(|error| format!("{name} can't be ended: {}", error.message()))?;
-        let mut times = [FILETIME::default(); 4];
-        let [created, exited, kernel, user] = &mut times;
-        let ended = match GetProcessTimes(process, created, exited, kernel, user) {
-            Ok(()) if super::stats::ticks(*created) as i64 == born => {
-                match TerminateProcess(process, 1) {
-                    Ok(()) if WaitForSingleObject(process, 3_000) == WAIT_OBJECT_0 => {
-                        Ok(format!("{name} is closed"))
-                    }
-                    Ok(()) => Err(format!("{name} is still closing")),
-                    Err(error) => Err(error.message()),
-                }
-            }
-            _ => Err(format!("{name} already closed")),
-        };
-        let _ = CloseHandle(process);
-        ended
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -261,19 +232,31 @@ mod tests {
     }
 
     #[test]
-    fn system_processes_and_reused_ids_are_refused() {
-        assert!(end(4, 0, "System").is_err());
-        let mut child = std::process::Command::new("ping.exe")
-            .args(["-n", "30", "127.0.0.1"])
-            .stdout(std::process::Stdio::null())
-            .spawn()
-            .unwrap();
-        assert!(
-            end(child.id(), 1, "PING.EXE")
-                .unwrap_err()
-                .contains("already closed")
-        );
-        assert!(child.try_wait().unwrap().is_none());
-        child.kill().unwrap();
+    fn a_light_program_that_is_busy_on_the_disk_is_still_listed() {
+        let group = |memory: i64, io: f64| Group {
+            memory,
+            cpu: 0.,
+            heaviest: (0, 0, 0),
+            count: 1,
+            io,
+        };
+        let mut groups = (0..SHOWN as i64)
+            .map(|at| (format!("heavy{at}.exe"), group((at + 1) << 30, 0.)))
+            .collect::<Vec<_>>();
+        groups.push(("quiet.exe".to_owned(), group(1, 0.)));
+        groups.push(("copy.exe".to_owned(), group(1, 5_000_000.)));
+        let names = shown(groups);
+        assert_eq!(names.len(), SHOWN + 1);
+        assert_eq!(names[SHOWN].0, "copy.exe");
+    }
+
+    #[test]
+    fn a_list_left_for_a_while_is_sampled_again() {
+        let mut list = List::default();
+        list.read().unwrap();
+        list.at = Instant::now().checked_sub(STALE * 6);
+        let started = Instant::now();
+        list.read().unwrap();
+        assert!(started.elapsed() >= FIRST_SAMPLE);
     }
 }

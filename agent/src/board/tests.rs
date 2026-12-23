@@ -154,6 +154,20 @@ fn choices_and_keys_are_kept() {
 }
 
 #[test]
+fn a_one_tap_look_is_one_change() {
+    let next = after(
+        &home(),
+        json!({"op": "settings", "values": {"black": "false", "kiosk": "true"}}),
+    );
+    assert_eq!(next.preferences.get("black"), Some(&json!(false)));
+    assert_eq!(next.preferences.get("kiosk"), Some(&json!(true)));
+    assert!(refused(
+        &home(),
+        json!({"op": "settings", "values": {"black": "false", "nothing": "1"}})
+    ));
+}
+
+#[test]
 fn a_locked_layout_refuses_changes_but_not_settings() {
     let mut locked = home();
     locked.preferences.insert("locked".into(), true.into());

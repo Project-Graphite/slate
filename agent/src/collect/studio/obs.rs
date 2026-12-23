@@ -1,8 +1,10 @@
 use super::key;
+use crate::collect::processes;
 use crate::config::Config;
 use crate::hub::Hub;
 use crate::services::{Account, Ask, Field, Service};
-use crate::socket::Socket;
+use crate::socket::{Line, Socket};
+use crate::tls;
 use crate::wait::until;
 use ring::digest::{SHA256, digest};
 use serde_json::{Map, Value, json};
@@ -93,6 +95,10 @@ fn place(address: &str) -> String {
     }
 }
 
+fn loopback(place: &str) -> bool {
+    place.starts_with("127.") || place.starts_with("localhost:")
+}
+
 fn answer(password: &str, salt: &str, challenge: &str) -> String {
     let hashed = |text: String| crate::apps::base64(digest(&SHA256, text.as_bytes()).as_ref());
     hashed(hashed(format!("{password}{salt}")) + challenge)
@@ -100,8 +106,22 @@ fn answer(password: &str, salt: &str, challenge: &str) -> String {
 
 impl Link {
     pub fn open(address: &str, password: Option<&str>, events: u64) -> Result<Self, Failure> {
-        let socket =
-            Socket::open(&format!("ws://{}", place(address)), &[], PATIENCE).map_err(lost)?;
+        let place = place(address);
+        let (host, port) = place
+            .rsplit_once(':')
+            .and_then(|(host, port)| Some((host, port.parse().ok()?)))
+            .ok_or_else(|| Failure::Lost(NOT_THERE.to_owned()))?;
+        let dialled = if loopback(&place) {
+            Duration::from_millis(300)
+        } else {
+            PATIENCE
+        };
+        let stream = tls::dial(host, port, dialled).map_err(lost)?;
+        stream
+            .set_read_timeout(Some(PATIENCE))
+            .and_then(|()| stream.set_write_timeout(Some(PATIENCE)))
+            .map_err(lost)?;
+        let socket = Socket::greet(Line::Plain(stream), &place, "", &[]).map_err(lost)?;
         let mut link = Self {
             socket,
             sent: 0,
@@ -487,6 +507,13 @@ impl Obs {
         if !self.config.allows("obs") {
             return Ok("OBS is switched off, so the camera was left alone".to_owned());
         }
+        if loopback(&place(&self.settings().0))
+            && !processes::names()
+                .values()
+                .any(|name| name.eq_ignore_ascii_case("obs64.exe"))
+        {
+            return Ok("OBS is not open, so its camera is off".to_owned());
+        }
         self.with(|link| {
             if link.request("GetVirtualCamStatus", json!({}))?["outputActive"] != true {
                 return Ok("The OBS virtual camera was already off".to_owned());
@@ -498,10 +525,16 @@ impl Obs {
     }
 
     pub fn act(&self, message: &Value) -> Result<Value, String> {
-        if message["act"] == "obs.keys" {
+        if message["act"] == "obs.check" {
             return self
-                .with(|link| read(link, &mut Sent::default()))
-                .map(|state| keys(&state).into());
+                .with(|link| link.request("GetVersion", json!({})))
+                .map(|_| Value::Null);
+        }
+        if message["act"] == "obs.keys" {
+            return match self.with(|link| read(link, &mut Sent::default())) {
+                Err(why) if why == NOT_THERE => Ok(json!([])),
+                state => state.map(|state| keys(&state).into()),
+            };
         }
         self.with(|link| act(link, message)).map(Value::from)
     }
@@ -726,6 +759,7 @@ fn act(link: &mut Link, message: &Value) -> Result<String, Failure> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::services::Entry;
     use std::io::{Read, Write};
     use std::net::{TcpListener, TcpStream};
     use std::thread;
@@ -898,6 +932,37 @@ mod tests {
         let event = json!({"eventData": {"inputs": [{"inputName": "Voice", "inputLevelsMul": [[0.0, 0.001, 0.0], [0.0, 1.0, 0.0]]}]}});
         assert_eq!(meters(&event), json!({"Voice": 100}));
         assert_eq!(fader(gain(70.)), 70);
+    }
+
+    #[test]
+    fn a_closed_obs_offers_no_keys_at_once_and_still_fails_its_check() {
+        let port = TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let folder = std::env::temp_dir().join(format!("slate-obs-closed-{}", std::process::id()));
+        let config = Arc::new(Config::at(folder.clone()).unwrap());
+        config
+            .update(|settings| {
+                settings.services.insert(
+                    "obs".into(),
+                    vec![Entry {
+                        id: "obs".into(),
+                        values: [("address".to_owned(), port.to_string())].into(),
+                    }],
+                );
+            })
+            .unwrap();
+        let obs = Obs::new(config);
+        let asked = Instant::now();
+        assert_eq!(obs.act(&json!({"act": "obs.keys"})), Ok(json!([])));
+        assert!(asked.elapsed() < Duration::from_millis(1_500));
+        assert_eq!(
+            obs.act(&json!({"act": "obs.check"})),
+            Err(NOT_THERE.to_owned())
+        );
+        std::fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]

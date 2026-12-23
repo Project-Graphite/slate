@@ -2,6 +2,7 @@ use crate::collect::people::rest::encoded;
 use crate::collect::people::when::{date, day_of};
 use crate::services::Account;
 use serde_json::{Map, Value, json};
+use std::sync::LazyLock;
 use std::time::Duration;
 use ureq::Agent;
 use ureq::http::Request;
@@ -93,25 +94,27 @@ impl Strata {
     }
 
     pub fn send(&self, method: &str, path: &str, body: Option<&Value>) -> Result<Value, Refused> {
-        let agent: Agent = Agent::config_builder()
-            .timeout_global(Some(Duration::from_secs(15)))
-            .http_status_as_error(false)
-            .user_agent("Slate")
-            .build()
-            .into();
+        static AGENT: LazyLock<Agent> = LazyLock::new(|| {
+            Agent::config_builder()
+                .timeout_global(Some(Duration::from_secs(15)))
+                .http_status_as_error(false)
+                .user_agent("Slate")
+                .build()
+                .into()
+        });
         let request = Request::builder()
             .method(method)
             .uri(format!("{}/api/v1/{path}", self.base))
             .header("Authorization", format!("Bearer {}", self.token));
         let run = || -> Result<_, ureq::Error> {
             match body {
-                Some(body) => agent.run(
+                Some(body) => AGENT.run(
                     request
                         .header("Content-Type", "application/json")
                         .body(body.to_string())?,
                 ),
-                None if method == "GET" || method == "DELETE" => agent.run(request.body(())?),
-                None => agent.run(request.body(String::new())?),
+                None if method == "GET" || method == "DELETE" => AGENT.run(request.body(())?),
+                None => AGENT.run(request.body(String::new())?),
             }
         };
         let mut response = run().map_err(Refused::silent)?;

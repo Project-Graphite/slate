@@ -272,7 +272,7 @@ fn gather(want: &Want, tag: &str, modified: &str) -> Result<Option<Found>, Strin
             let answer = fetch::get(
                 &want.target,
                 &headers,
-                fetch::PAGE,
+                4 * fetch::PAGE,
                 fetch::Reach::Near(want.home()),
             )?;
             if answer.status == 304 {
@@ -591,8 +591,14 @@ pub fn register(registry: &mut Registry) {
     registry.service(&HACKER_NEWS);
     registry.service(&GUBA);
     let news = Arc::new(News::open(registry.config.clone()));
-    let acting = news.clone();
-    registry.family("news", &["news"], move |message| acting.act(message));
+    let (acting, hub) = (news.clone(), registry.hub.clone());
+    registry.family("news", &["news"], move |message| {
+        let done = acting.act(message);
+        if message["act"] == "news.article" {
+            hub.poke("news");
+        }
+        done
+    });
     registry.topic("news", move |hub| {
         let publishing = hub.clone();
         hub.collect("news", Duration::from_secs(20), move || {
@@ -608,6 +614,32 @@ mod tests {
     use super::*;
     use crate::collect::web::scratch;
     use crate::services::Entry;
+
+    #[test]
+    fn a_feed_with_whole_articles_in_it_is_still_read() {
+        let body = format!(
+            "<rss version=\"2.0\"><channel><title>Long</title><item><guid>1</guid><title>One</title><description>{}</description></item></channel></rss>",
+            "word ".repeat(1_000_000)
+        );
+        let server = serve(vec![reply("200 OK", "", &body)]);
+        let folder = scratch("news-long");
+        let config = Arc::new(Config::at(folder.clone()).unwrap());
+        config
+            .update(|settings| {
+                settings.services.insert(
+                    "feed".to_owned(),
+                    vec![Entry {
+                        id: "a".to_owned(),
+                        values: [("address".to_owned(), server)].into(),
+                    }],
+                );
+            })
+            .unwrap();
+        let news = News::open(config);
+        news.refresh(|| {});
+        assert_eq!(news.state()["items"][0]["title"], "One");
+        std::fs::remove_dir_all(folder).unwrap();
+    }
 
     #[test]
     fn a_feed_is_read_once_listed_and_marked() {

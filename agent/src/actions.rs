@@ -17,9 +17,7 @@ use crate::collect::sensors::abilities::{self, Pc};
 use crate::collect::shadowplay::ShadowPlay;
 use crate::collect::sonar::Sonar;
 use crate::collect::spotify::Spotify;
-use crate::collect::{
-    agents, audio, front, lattice, pad, process, processes, startup, stats, weather,
-};
+use crate::collect::{agents, audio, front, lattice, pad, process, startup, stats, weather};
 use crate::config::{Access, Config};
 use crate::hub::Hub;
 use crate::input::{self, Held};
@@ -43,7 +41,6 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-const GRACE: &str = "10";
 
 pub struct Actions {
     hub: Arc<Hub>,
@@ -164,7 +161,9 @@ impl Actions {
                 .ok_or_else(|| format!("{action} needs {key}"))
         };
         let then_poke = |topic: &'static str, done: Result<Value, String>| {
-            self.hub.poke(topic);
+            if !looks(action) {
+                self.hub.poke(topic);
+            }
             done
         };
         if action != "talk.gone"
@@ -221,14 +220,6 @@ impl Actions {
             "process" => then_poke("processes", process::act(message)),
             "startup" => then_poke("startup", startup::act(message).map(Value::from)),
             "disk" => open_drive(text("drive")?).map(Value::from),
-            "end" => {
-                let id = message["pid"].as_u64().ok_or("a process is needed")? as u32;
-                let born = text("born")?.parse().map_err(|_| "a process is needed")?;
-                then_poke(
-                    "processes",
-                    processes::end(id, born, text("name")?).map(Value::from),
-                )
-            }
             "place" => {
                 let done = if action == "place.forget" {
                     weather::forget(&self.config, message)
@@ -249,9 +240,10 @@ impl Actions {
                     .families
                     .get(other)
                     .ok_or_else(|| format!("unknown action {action}"))?;
-                let done = (family.act)(message);
-                family.topics.iter().for_each(|topic| self.hub.poke(topic));
-                done
+                family
+                    .topics
+                    .iter()
+                    .fold((family.act)(message), |done, topic| then_poke(topic, done))
             }
         }
     }
@@ -326,11 +318,14 @@ impl Actions {
                 });
                 Ok("The PC is going to hibernate".to_owned())
             }
-            "restart" => shutdown(&["/r", "/t", GRACE])
-                .map(|()| format!("The PC restarts in {GRACE} seconds")),
-            "shutdown" => shutdown(&["/s", "/t", GRACE])
-                .map(|()| format!("The PC shuts down in {GRACE} seconds")),
-            "stay" => shutdown(&["/a"]).map(|()| "The PC stays on".to_owned()),
+            "restart" | "shutdown" | "stay" => self
+                .power
+                .act(&if what == "stay" {
+                    json!({"act": "power.cancel"})
+                } else {
+                    json!({"act": "power.plan", "what": what, "after": 10})
+                })
+                .map(|said| said.as_str().unwrap_or_default().to_owned()),
             other => Err(format!("unknown system action {other}")),
         }
     }
@@ -375,9 +370,9 @@ pub fn shutdown(arguments: &[&str]) -> Result<(), String> {
     }
 }
 
-pub fn permit(access: Access, message: &Value) -> Result<(), String> {
-    let looks = matches!(
-        message["act"].as_str().unwrap_or_default(),
+fn looks(action: &str) -> bool {
+    matches!(
+        action,
         "agenda"
             | "agenda.calendars"
             | "agenda.details"
@@ -441,10 +436,13 @@ pub fn permit(access: Access, message: &Value) -> Result<(), String> {
             | "webpage.load"
             | "webpage.widgets"
             | "workflow.list"
-    );
+    )
+}
+
+pub fn permit(access: Access, message: &Value) -> Result<(), String> {
     match access {
         Access::Everything => Ok(()),
-        _ if looks => Ok(()),
+        _ if looks(message["act"].as_str().unwrap_or_default()) => Ok(()),
         Access::Media
             if matches!(
                 family(message),
@@ -502,7 +500,7 @@ mod tests {
             "clip.copy",
             "command",
             "open",
-            "end",
+            "process.end",
             "new.thing",
         ] {
             assert!(may(Access::Everything, act), "{act}");

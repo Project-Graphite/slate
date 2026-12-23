@@ -111,6 +111,7 @@ pub fn request(agent: &str, input: &Value) -> Option<Card> {
     };
     card.folder = (!folder.is_empty()).then(|| folder.to_owned());
     card.stop = matches!(agent, "claude" | "copilot");
+    card.agent = input["agent_id"].clone();
     if agent == "claude" && card.kind == "tool" {
         card.suggestions = input["permission_suggestions"].clone();
         card.always = agents::covered(&json!({"permission_suggestions": card.suggestions})).1;
@@ -214,14 +215,7 @@ impl Gate {
         let event = text(input, &["hook_event_name"]);
         let session = format!("{agent}:{}", text(input, &["session_id"]));
         if agent == "claude" && matches!(event, "PostToolUse" | "Stop" | "UserPromptSubmit") {
-            self.withdraw(|_, card| {
-                card["session"] == session
-                    && match event {
-                        "Stop" => card["kind"] != "reply",
-                        "PostToolUse" => card["tool"] == input["tool_name"],
-                        _ => true,
-                    }
-            });
+            self.passed(&session, event, input);
             if event != "Stop" {
                 return false;
             }
@@ -361,7 +355,10 @@ impl Gate {
         let Some((decision, delivered)) = self.wait(card, settings.seconds.min(50), there) else {
             return false;
         };
-        let _ = delivered.send(reply(first(&decision.answers).map(Value::from).as_ref()));
+        let said = first(&decision.answers)
+            .map(str::to_owned)
+            .or(decision.message);
+        let _ = delivered.send(reply(said.map(Value::from).as_ref()));
         true
     }
 }

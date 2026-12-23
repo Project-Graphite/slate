@@ -43,9 +43,7 @@ pub fn act(message: &Value, held: &mut Held) -> Result<Value, String> {
 }
 
 fn send(strokes: &[INPUT]) -> Result<(), String> {
-    if strokes.is_empty()
-        || unsafe { SendInput(strokes, size_of::<INPUT>() as i32) } as usize == strokes.len()
-    {
+    if strokes.is_empty() || keys::send(strokes) {
         Ok(())
     } else {
         Err("Windows blocked it. The app in front may be running as administrator".to_owned())

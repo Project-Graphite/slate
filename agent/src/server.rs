@@ -1,7 +1,7 @@
 use crate::actions::{Actions, family, permit, superseded};
 use crate::board::Boards;
 use crate::config::{Access, Config, Device};
-use crate::hub::Hub;
+use crate::hub::{self, Hub};
 use crate::identity::{Identity, pairing_code, sha256, tls_config};
 use crate::input::{self, Held};
 use crate::overlay::{self, Tone};
@@ -68,7 +68,8 @@ impl Server {
     }
 
     pub fn pairing_open(&self) -> bool {
-        self.config.read(|settings| settings.devices.is_empty()) || self.pairing_left() > 0
+        self.config.fresh && self.config.read(|settings| settings.devices.is_empty())
+            || self.pairing_left() > 0
     }
 
     pub fn pairing_left(&self) -> u64 {
@@ -323,7 +324,7 @@ impl Server {
                     let mut message = message;
                     message["client"] = client.into();
                     let lane = lanes
-                        .entry(family(&message).to_owned())
+                        .entry(lane_of(&message))
                         .or_insert_with(|| self.lane(out.clone()));
                     let _ = lane.send(message);
                 }
@@ -375,13 +376,13 @@ impl Server {
                 } else {
                     server.actions.run(&message, &mut held)
                 };
+                if let Err(error) = &done
+                    && *error != failed
+                {
+                    crate::log::write(&format!("{} failed: {error}", message["act"]));
+                    failed.clone_from(error);
+                }
                 if message["ask"].is_null() {
-                    if let Err(error) = done
-                        && error != failed
-                    {
-                        crate::log::write(&format!("{} failed: {error}", message["act"]));
-                        failed = error;
-                    }
                     continue;
                 }
                 if message["pressed"] == true {
@@ -406,10 +407,7 @@ impl Server {
                 }
                 let mut reply = match done {
                     Ok(value) => json!({"t": "done", "ok": true, "v": value}),
-                    Err(error) => {
-                        crate::log::write(&format!("{} failed: {error}", message["act"]));
-                        json!({"t": "done", "ok": false, "error": error})
-                    }
+                    Err(error) => json!({"t": "done", "ok": false, "error": error}),
                 };
                 reply["ask"] = message["ask"].clone();
                 let _ = out.send(format!("{reply}\n").into());
@@ -417,6 +415,21 @@ impl Server {
             held.release();
         });
         lane
+    }
+}
+
+fn lane_of(message: &Value) -> String {
+    let action = message["act"].as_str().unwrap_or_default();
+    if [".art", ".cover", ".frame", ".picture"]
+        .iter()
+        .any(|kind| action.ends_with(kind))
+    {
+        format!(
+            "{action} {}",
+            message["ask"].as_u64().unwrap_or_default() % 4
+        )
+    } else {
+        family(message).to_owned()
     }
 }
 
@@ -469,16 +482,19 @@ impl Writer {
     }
 
     fn pump(&self, lines: Receiver<Arc<str>>) {
+        let mut waiting = Vec::new();
         let mut batch = Vec::new();
         while let Ok(line) = lines.recv() {
-            batch.clear();
-            batch.extend_from_slice(line.as_bytes());
-            for line in lines.try_iter() {
+            waiting.push(line);
+            waiting.extend(lines.try_iter());
+            for line in hub::newest(&waiting) {
                 batch.extend_from_slice(line.as_bytes());
             }
             if self.send(&batch).is_err() {
                 return;
             }
+            waiting.clear();
+            batch.clear();
         }
     }
 
@@ -511,11 +527,16 @@ impl Line {
 
     fn read(&mut self, patience: Duration, limit: usize) -> io::Result<Value> {
         let deadline = Instant::now() + patience;
+        let mut searched = 0;
         loop {
-            if let Some(end) = self.pending.iter().position(|byte| *byte == b'\n') {
-                let line = self.pending.drain(..=end).collect::<Vec<_>>();
+            if let Some(end) = self.pending[searched..]
+                .iter()
+                .position(|byte| *byte == b'\n')
+            {
+                let line = self.pending.drain(..=searched + end).collect::<Vec<_>>();
                 return Ok(serde_json::from_slice(&line)?);
             }
+            searched = self.pending.len();
             if self.pending.len() > limit {
                 return Err(io::Error::other("the line is too long"));
             }
@@ -629,6 +650,16 @@ mod tests {
         for far in ["8.8.8.8", "100.10.2.3", "172.32.0.1", "2606:4700::1111"] {
             assert!(!is_local(far.parse().unwrap()), "{far}");
         }
+    }
+
+    #[test]
+    fn a_control_never_waits_behind_a_picture() {
+        let lane = |act: &str, ask: u64| lane_of(&json!({"act": act, "ask": ask}));
+        assert_eq!(lane("printer.stop", 1), lane("printer.pause", 2));
+        assert_ne!(lane("printer.stop", 1), lane("printer.picture", 1));
+        assert_ne!(lane("game.launch", 1), lane("game.cover", 1));
+        assert_ne!(lane("plex.art", 1), lane("plex.art", 2));
+        assert_eq!(lane("plex.art", 1), lane("plex.art", 5));
     }
 
     #[test]

@@ -1,5 +1,6 @@
 use crate::apps;
-use crate::collect::audio::{prepare, process_path};
+use crate::collect::audio::prepare;
+use crate::collect::openwindows::{hosted, program_path};
 use crate::hub::Hub;
 use serde_json::{Value, json};
 use std::cell::RefCell;
@@ -58,8 +59,13 @@ fn listen(hub: Arc<Hub>, ready: Sender<u32>) {
         HUB.set(Some(hub));
         report(GetForegroundWindow());
         if ready.send(GetCurrentThreadId()).is_ok() {
+            SetTimer(None, 0, 1_000, None);
             while GetMessageW(&mut message, None, 0, 0).0 > 0 {
-                DispatchMessageW(&message);
+                if message.message == WM_TIMER {
+                    report(GetForegroundWindow());
+                } else {
+                    DispatchMessageW(&message);
+                }
             }
         }
         let _ = UnhookWinEvent(hook);
@@ -92,12 +98,6 @@ fn report(window: HWND) {
             hub.publish("front", &state);
         }
     });
-}
-
-fn program_path(window: HWND) -> Option<String> {
-    let mut process = 0;
-    unsafe { GetWindowThreadProcessId(window, Some(&mut process)) };
-    (process != 0).then(|| process_path(process)).flatten()
 }
 
 fn file_name(path: &str) -> String {
@@ -165,6 +165,7 @@ unsafe extern "system" fn add(window: HWND, found: LPARAM) -> BOOL {
             && GetWindowLongW(window, GWL_EXSTYLE) as u32 & WS_EX_TOOLWINDOW.0 == 0
             && !cloaked(window)
             && let Some(path) = program_path(window)
+            && !hosted(&path)
         {
             (*(found.0 as *mut Vec<String>)).push(path);
         }

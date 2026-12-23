@@ -17,6 +17,16 @@ use windows::Win32::System::Threading::{
 use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
 
 const SHELL: &str = "explorer.exe";
+const HOSTS: [&str; 8] = [
+    "node.exe",
+    "python.exe",
+    "pythonw.exe",
+    "pwsh.exe",
+    "powershell.exe",
+    "cmd.exe",
+    "java.exe",
+    "javaw.exe",
+];
 const LEVELS: [(&str, &str, PROCESS_CREATION_FLAGS); 5] = [
     ("idle", "low", IDLE_PRIORITY_CLASS),
     ("below", "below normal", BELOW_NORMAL_PRIORITY_CLASS),
@@ -79,6 +89,12 @@ fn tree<'a>(all: &'a [Running], top: &'a Running, spare: u32) -> Vec<&'a Running
         }
         next += 1;
     }
+    found
+}
+
+fn instance<'a>(all: &'a [Running], top: &'a Running) -> Vec<&'a Running> {
+    let mut found = tree(all, top, std::process::id());
+    found.retain(|process| process.name == top.name);
     found
 }
 
@@ -145,7 +161,10 @@ fn set_efficient(processes: &[&Running], on: bool) -> usize {
     processes
         .iter()
         .filter(|process| {
-            let state = throttling(on);
+            let mut state = throttling(on);
+            if !on {
+                state.ControlMask = 0;
+            }
             open(process, PROCESS_SET_INFORMATION).is_some_and(|handle| unsafe {
                 SetProcessInformation(
                     handle.0,
@@ -154,15 +173,16 @@ fn set_efficient(processes: &[&Running], on: bool) -> usize {
                     size_of::<PROCESS_POWER_THROTTLING_STATE>() as u32,
                 )
                 .is_ok()
-                    && SetPriorityClass(
-                        handle.0,
-                        if on {
-                            IDLE_PRIORITY_CLASS
-                        } else {
-                            NORMAL_PRIORITY_CLASS
-                        },
-                    )
-                    .is_ok()
+                    && (!on && priority(process) != Some(IDLE_PRIORITY_CLASS)
+                        || SetPriorityClass(
+                            handle.0,
+                            if on {
+                                IDLE_PRIORITY_CLASS
+                            } else {
+                                NORMAL_PRIORITY_CLASS
+                            },
+                        )
+                        .is_ok())
             }) && efficient(process).is_none_or(|now| now == on)
         })
         .count()
@@ -200,12 +220,20 @@ pub fn show_in_explorer(argument: &str, what: &str) -> Result<String, String> {
 
 fn restart(all: &[Running], group: &[&Running], top: &Running) -> Result<String, String> {
     let name = top.name.as_str();
+    if HOSTS.iter().any(|host| name.eq_ignore_ascii_case(host)) {
+        return Err(format!("{name} runs scripts. Restart it on the PC"));
+    }
     let path = path(top).ok_or_else(|| format!("Windows does not say where {name} is"))?;
     if path.contains(r"\WindowsApps\") {
         return Err(format!("{name} is a Store app. Restart it on the PC"));
     }
     let newest = all.iter().map(|process| process.born).max().unwrap_or(0);
-    if end(group) == 0 {
+    let closing = if name.eq_ignore_ascii_case(SHELL) {
+        group.to_vec()
+    } else {
+        instance(all, top)
+    };
+    if end(&closing) == 0 {
         return Err(format!("{name} can't be ended"));
     }
     let back = || {
@@ -313,6 +341,22 @@ pub fn act(message: &Value) -> Result<Value, String> {
             }
         }
         "process.restart" => restart(&all, &group, top),
+        "process.end" => {
+            end(&group);
+            let still = snapshot();
+            match group
+                .iter()
+                .filter(|one| {
+                    !still
+                        .iter()
+                        .any(|now| now.id == one.id && now.born == one.born)
+                })
+                .count()
+            {
+                0 => Err(format!("{name} can't be ended")),
+                done => Ok(format!("{name} is closed{}", count(done, group.len()))),
+            }
+        }
         other => Err(format!("unknown process action {other}")),
     }
     .map(Value::from)
@@ -349,6 +393,87 @@ mod tests {
             found.iter().map(|process| process.id).collect::<Vec<_>>(),
             [2, 3, 4]
         );
+    }
+
+    #[test]
+    fn ending_a_process_ends_every_one_of_its_name() {
+        let name = format!("slate-end-{}.exe", std::process::id());
+        let copy = std::env::temp_dir().join(&name);
+        std::fs::copy(r"C:\Windows\System32\PING.EXE", &copy).unwrap();
+        let mut children = [(); 2].map(|_| {
+            std::process::Command::new(&copy)
+                .args(["-n", "30", "127.0.0.1"])
+                .stdout(std::process::Stdio::null())
+                .spawn()
+                .unwrap()
+        });
+        let all = snapshot();
+        let born = all
+            .iter()
+            .find(|process| process.id == children[0].id())
+            .unwrap()
+            .born;
+        let ask = |born: i64| {
+            act(&json!({
+                "act": "process.end",
+                "pid": children[0].id(),
+                "born": born.to_string(),
+                "name": name,
+            }))
+        };
+        assert!(ask(1).unwrap_err().contains("already closed"));
+        let said = ask(born).unwrap();
+        assert_eq!(said, format!("{name} is closed (2 processes)"));
+        for child in &mut children {
+            child.wait().unwrap();
+        }
+        std::fs::remove_file(copy).unwrap();
+    }
+
+    #[test]
+    fn windows_own_processes_are_not_ended() {
+        let system = snapshot()
+            .into_iter()
+            .find(|process| process.name == "System")
+            .unwrap();
+        let refused = act(&json!({
+            "act": "process.end",
+            "pid": system.id,
+            "born": system.born.to_string(),
+            "name": system.name,
+        }));
+        assert_eq!(refused.unwrap_err(), "Windows needs System");
+    }
+
+    #[test]
+    fn a_restart_closes_one_copy_of_a_program_and_leaves_the_others() {
+        let all = [
+            running(1, 0, 10, "app.exe"),
+            running(2, 1, 20, "app.exe"),
+            running(3, 1, 30, "helper.exe"),
+            running(4, 0, 40, "app.exe"),
+        ];
+        let found = instance(&all, &all[0]);
+        assert_eq!(
+            found.iter().map(|process| process.id).collect::<Vec<_>>(),
+            [1, 2]
+        );
+    }
+
+    #[test]
+    fn efficiency_off_leaves_a_priority_it_did_not_set() {
+        let mut child = std::process::Command::new("ping.exe")
+            .args(["-n", "30", "127.0.0.1"])
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let all = snapshot();
+        let own = all.iter().find(|process| process.id == child.id()).unwrap();
+        assert_eq!(set_priority(&[own], BELOW_NORMAL_PRIORITY_CLASS), 1);
+        assert_eq!(set_efficient(&[own], false), 1);
+        assert_eq!(priority(own), Some(BELOW_NORMAL_PRIORITY_CLASS));
+        child.kill().unwrap();
+        child.wait().unwrap();
     }
 
     #[test]

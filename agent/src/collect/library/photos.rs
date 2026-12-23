@@ -356,20 +356,21 @@ impl Frames {
             .account("photos")
             .ok_or("Set up the photo frame in Slate on the PC, under Mods")?;
         let source = Source::of(&account)?;
-        let mut library = self.library.lock().unwrap();
         let settings = account.values();
-        if library.as_ref().is_none_or(|known| {
+        let stale = self.library.lock().unwrap().as_ref().is_none_or(|known| {
             known.from != *settings || action == "photos.list" && known.read.elapsed() > FRESH
-        }) {
+        });
+        if stale {
             let found = source.scan()?;
-            *library = Some(Library {
+            *self.library.lock().unwrap() = Some(Library {
                 from: settings.clone(),
                 read: Instant::now(),
                 order: found.iter().map(|(id, _)| id.clone()).collect(),
                 photos: found.into_iter().collect(),
             });
         }
-        let library = library.as_ref().ok_or("There are no pictures there")?;
+        let kept = self.library.lock().unwrap();
+        let library = kept.as_ref().ok_or("There are no pictures there")?;
         match action {
             "photos.list" => {
                 let hidden = self.hidden();
@@ -385,7 +386,9 @@ impl Frames {
                 let photo = library
                     .photos
                     .get(id)
-                    .ok_or("That picture is no longer in the frame")?;
+                    .ok_or("That picture is no longer in the frame")?
+                    .clone();
+                drop(kept);
                 if action == "photos.hide" {
                     let mut hidden = self.hidden();
                     hidden.insert(id.to_owned());
@@ -394,7 +397,7 @@ impl Frames {
                 }
                 let side = |key: &str| message[key].as_u64().unwrap_or(800).min(4096) as u32;
                 let bytes = source.picture(
-                    photo,
+                    &photo,
                     Frame {
                         width: side("width"),
                         height: side("height"),

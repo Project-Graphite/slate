@@ -15,9 +15,13 @@ const CLOUD: &str = "https://plex.tv/api/v2";
 const SIGN_IN: Duration = Duration::from_secs(300);
 const LISTS: Duration = Duration::from_secs(60);
 const PATIENCE: Duration = Duration::from_secs(6);
+const SEARCH_AGAIN: Duration = Duration::from_secs(60);
 const LARGEST_PICTURE: u64 = 3 * 1024 * 1024;
 
 static SIGNING_IN: AtomicBool = AtomicBool::new(false);
+type Search = (String, Instant, Result<String, String>);
+
+static FOUND: Mutex<Option<Search>> = Mutex::new(None);
 
 pub static SERVICE: Service = Service {
     id: "plex",
@@ -156,7 +160,12 @@ impl Server {
                 .header("X-Plex-Client-Identifier", &self.client)
                 .send_empty()
         }
-        .map_err(|error| said("The Plex server", error))?;
+        .map_err(|error| {
+            if !matches!(error, ureq::Error::StatusCode(_)) {
+                *FOUND.lock().unwrap() = None;
+            }
+            said("The Plex server", error)
+        })?;
         reply
             .body_mut()
             .read_to_string()
@@ -185,24 +194,27 @@ impl Server {
 }
 
 fn discover(token: &str, client: &str) -> Result<String, String> {
-    static FOUND: Mutex<Option<(String, String)>> = Mutex::new(None);
-    if let Some((for_token, address)) = FOUND.lock().unwrap().as_ref()
+    if let Some((for_token, at, found)) = FOUND.lock().unwrap().as_ref()
         && for_token == token
+        && (found.is_ok() || at.elapsed() < SEARCH_AGAIN)
     {
-        return Ok(address.clone());
+        return found.clone();
     }
-    let resources: Value = agent()
+    let found = agent()
         .get(format!("{CLOUD}/resources?includeHttps=1"))
         .header("Accept", "application/json")
         .header("X-Plex-Token", token)
         .header("X-Plex-Client-Identifier", client)
         .call()
-        .and_then(|mut reply| reply.body_mut().read_json())
-        .map_err(|error| said("plex.tv", error))?;
-    let address = nearest(&resources)
-        .ok_or("Your Plex account has no server. Type the server address instead")?;
-    *FOUND.lock().unwrap() = Some((token.to_owned(), address.clone()));
-    Ok(address)
+        .and_then(|mut reply| reply.body_mut().read_json::<Value>())
+        .map_err(|error| said("plex.tv", error))
+        .and_then(|resources| {
+            nearest(&resources).ok_or_else(|| {
+                "Your Plex account has no server. Type the server address instead".to_owned()
+            })
+        });
+    *FOUND.lock().unwrap() = Some((token.to_owned(), Instant::now(), found.clone()));
+    found
 }
 
 fn nearest(resources: &Value) -> Option<String> {
@@ -815,6 +827,17 @@ mod tests {
         );
         assert!(picture(&server, "/library/../identity?x").is_err());
         assert_eq!(heard.try_iter().count(), 1);
+    }
+
+    #[test]
+    fn a_search_that_failed_waits_and_a_server_that_went_away_is_searched_again() {
+        let failed = Err("plex.tv did not answer".to_owned());
+        *FOUND.lock().unwrap() = Some(("t".to_owned(), Instant::now(), failed.clone()));
+        assert_eq!(discover("t", "c"), failed);
+        let gone = "http://127.0.0.1:1".to_owned();
+        *FOUND.lock().unwrap() = Some(("t".to_owned(), Instant::now(), Ok(gone.clone())));
+        assert!(at(gone).request("GET", "/", None).is_err());
+        assert!(FOUND.lock().unwrap().is_none());
     }
 
     #[test]

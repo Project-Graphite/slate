@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 const SIGN_IN_FIRST: &str = "Sign in to Spotify in Slate on the PC, under Mods";
 const SETTLES: Duration = Duration::from_secs(3);
+const AWAY: Duration = Duration::from_secs(10);
 const BROWSING: [&str; 10] = [
     "queue",
     "playlists",
@@ -36,6 +37,7 @@ const FIELDS: [(&str, &str); 6] = [
 pub struct Spotify {
     stagehand: Stagehand,
     turned: Mutex<Option<(i64, Instant)>>,
+    missed: Mutex<Option<Instant>>,
     web: Option<Arc<Web>>,
 }
 
@@ -56,9 +58,21 @@ impl Spotify {
     }
 
     fn remote(&self) -> Option<Value> {
-        self.allows("stagehand")
-            .then(|| self.stagehand.get("spotify-remote"))
-            .flatten()
+        if !self.allows("stagehand")
+            || self
+                .missed
+                .lock()
+                .unwrap()
+                .is_some_and(|at| at.elapsed() < AWAY)
+                && self.signed_in().is_some()
+        {
+            return None;
+        }
+        let found = self.stagehand.get("spotify-remote");
+        if found.is_none() {
+            *self.missed.lock().unwrap() = Some(Instant::now());
+        }
+        found
     }
 
     fn state(&self) -> Value {

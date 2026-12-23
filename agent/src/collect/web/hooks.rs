@@ -86,10 +86,7 @@ pub fn permitted(rules: &[&str], action: &str) -> bool {
 }
 
 pub fn health(actions: &Actions) -> Health {
-    let listening = actions
-        .config()
-        .account(SERVICE.id)
-        .is_some_and(|account| account.on("on") || account.on("network"));
+    let listening = wanted(actions.config()).is_some();
     let trouble = TROUBLE.lock().unwrap().clone();
     match (listening, trouble.is_empty()) {
         (false, _) => Health::Setup("Not listening yet".to_owned()),
@@ -405,7 +402,7 @@ struct Shared {
 
 impl Shared {
     fn handle(&self, stream: &mut (impl Read + Write), host: Option<String>, gate: &Mutex<Gate>) {
-        let Ok(request) = http::read(stream) else {
+        let Ok(request) = http::read_keeping(stream, BODY + 1) else {
             return;
         };
         let account = self.config.account(SERVICE.id);

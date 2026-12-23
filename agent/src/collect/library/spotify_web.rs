@@ -19,6 +19,7 @@ const PORT: u16 = 47833;
 const SIGN_IN: Duration = Duration::from_secs(300);
 const SCOPES: &str = "user-read-playback-state user-read-currently-playing user-modify-playback-state user-library-read user-library-modify user-read-recently-played user-follow-read playlist-read-private playlist-read-collaborative playlist-modify-private playlist-modify-public";
 const PLAYER_FRESH: Duration = Duration::from_secs(4);
+const TAKES_EFFECT: Duration = Duration::from_millis(700);
 const QUEUE_FRESH: Duration = Duration::from_secs(15);
 const PLAYLISTS_FRESH: Duration = Duration::from_secs(300);
 const PACE: Duration = Duration::from_millis(100);
@@ -192,12 +193,16 @@ fn token(accounts: &str, fields: &[(&str, &str)]) -> Result<Value, String> {
         .header("Content-Type", "application/x-www-form-urlencoded")
         .send(body)
         .and_then(|mut reply| reply.body_mut().read_json())
-        .map_err(|_| {
-            "Spotify did not accept the sign-in. Sign in again in Slate on the PC".to_owned()
+        .map_err(|error| match error {
+            ureq::Error::StatusCode(_) => {
+                "Spotify did not accept the sign-in. Sign in again in Slate on the PC".to_owned()
+            }
+            _ => "Spotify did not answer".to_owned(),
         })
 }
 
 struct Session {
+    agent: ureq::Agent,
     api: String,
     accounts: String,
     access: Mutex<Option<(String, Instant)>>,
@@ -207,6 +212,12 @@ struct Session {
 impl Session {
     fn new(api: &str, accounts: &str) -> Self {
         Self {
+            agent: ureq::Agent::config_builder()
+                .timeout_global(Some(Duration::from_secs(10)))
+                .http_status_as_error(false)
+                .user_agent("Slate")
+                .build()
+                .into(),
             api: api.to_owned(),
             accounts: accounts.to_owned(),
             access: Mutex::default(),
@@ -262,12 +273,7 @@ impl Session {
         }
         let url = format!("{}{path}", self.api);
         let bearer = format!("Bearer {}", self.access(account)?);
-        let agent: ureq::Agent = ureq::Agent::config_builder()
-            .timeout_global(Some(Duration::from_secs(10)))
-            .http_status_as_error(false)
-            .user_agent("Slate")
-            .build()
-            .into();
+        let agent = &self.agent;
         let body = body.map(|body| body.to_string());
         let sent = match method {
             "GET" => agent.get(&url).header("Authorization", &bearer).call(),
@@ -335,10 +341,11 @@ struct Library {
     playlists: Vec<Playlist>,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Player {
     read: Option<Instant>,
     state: Value,
+    trouble: String,
     liked: Option<(String, bool)>,
     queue: Option<(String, Instant, Value)>,
 }
@@ -456,10 +463,26 @@ impl Web {
     pub fn state(self: &Arc<Self>) -> Value {
         let mut player = self.player.lock().unwrap();
         if player.read.is_none_or(|at| at.elapsed() >= PLAYER_FRESH) {
-            player.read = Some(Instant::now());
-            match self.read(&mut player) {
-                Ok(state) => player.state = state,
-                Err(why) => crate::log::write(&format!("spotify: {why}")),
+            let asked = Instant::now();
+            player.read = Some(asked);
+            let mut next = player.clone();
+            drop(player);
+            let read = self.read(&mut next);
+            player = self.player.lock().unwrap();
+            if player.read == Some(asked) {
+                match read {
+                    Ok(state) => {
+                        next.state = state;
+                        next.trouble.clear();
+                    }
+                    Err(why) => {
+                        if next.trouble != why {
+                            crate::log::write(&format!("spotify: {why}"));
+                            next.trouble = why;
+                        }
+                    }
+                }
+                *player = next;
             }
         }
         let mut state = player.state.clone();
@@ -613,7 +636,7 @@ impl Web {
 
     fn forget_player(&self) {
         let mut player = self.player.lock().unwrap();
-        player.read = None;
+        player.read = Instant::now().checked_sub(PLAYER_FRESH - TAKES_EFFECT);
         player.queue = None;
         player.liked = None;
     }
@@ -919,6 +942,14 @@ mod tests {
         );
         assert!(answered("GET /spotify?code=abc&state=other HTTP/1.1", "s1").is_none());
         assert!(answered("GET /favicon.ico HTTP/1.1", "s1").is_none());
+    }
+
+    #[test]
+    fn no_network_is_not_taken_for_a_refused_sign_in() {
+        assert_eq!(
+            token("http://127.0.0.1:1", &[]),
+            Err("Spotify did not answer".to_owned())
+        );
     }
 
     #[test]

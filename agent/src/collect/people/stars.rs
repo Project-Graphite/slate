@@ -93,6 +93,7 @@ type Counted = (Instant, Result<u64, String>);
 pub struct Stars {
     config: Arc<Config>,
     api: Api,
+    github: GitHub,
     read: Mutex<HashMap<String, Counted>>,
 }
 
@@ -101,6 +102,7 @@ impl Stars {
         Self {
             config,
             api: Api::new("GitHub"),
+            github: GitHub::default(),
             read: Mutex::default(),
         }
     }
@@ -114,7 +116,6 @@ impl Stars {
             .ok()
             .and_then(|text| serde_json::from_str(&text).ok())
             .unwrap_or_default();
-        let token = GitHub::default().token().ok();
         let today = (now() / 86_400) as i64;
         let mut read = self.read.lock().unwrap();
         let repos = account
@@ -126,6 +127,7 @@ impl Stars {
                 let found = match read.get(&repo) {
                     Some((at, found)) if at.elapsed() < FRESH => found.clone(),
                     _ => {
+                        let token = self.github.token().ok();
                         let found =
                             count(&self.api, "https://api.github.com", token.as_deref(), &repo);
                         read.insert(repo.clone(), (Instant::now(), found.clone()));

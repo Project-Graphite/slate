@@ -295,8 +295,15 @@ impl Printer {
             .map(|key| ("X-Api-Key", key))
             .into_iter()
             .collect::<Vec<_>>();
-        let (status, answer) =
-            web::ask(&self.account, &self.address, method, path, &headers, body)?;
+        let (status, answer) = web::ask(
+            &self.account,
+            &self.address,
+            method,
+            path,
+            &headers,
+            body,
+            web::PATIENCE,
+        )?;
         match status {
             401 | 403 => Err("The printer refused the API key".to_owned()),
             _ => Ok((status, answer)),
@@ -622,7 +629,15 @@ pub fn fetch(printer: &Printer, url: &str) -> Result<Vec<u8>, String> {
         .map(|key| ("X-Api-Key", key))
         .into_iter()
         .collect::<Vec<_>>();
-    match web::ask(printer.account(), &address, "GET", path, &headers, None)? {
+    match web::ask(
+        printer.account(),
+        &address,
+        "GET",
+        path,
+        &headers,
+        None,
+        web::PATIENCE,
+    )? {
         (200, picture) => Ok(picture),
         (status, _) => Err(format!("The camera answered {status}")),
     }

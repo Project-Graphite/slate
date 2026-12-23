@@ -673,6 +673,7 @@ impl Broker {
             let (send, inbox) = channel();
             self.seen.lock().unwrap().send = Some(send);
             let began = Instant::now();
+            let signature = self.signature();
             let done = self.listen(hub, &inbox);
             self.seen.lock().unwrap().send = None;
             if let Err(why) = done {
@@ -680,7 +681,10 @@ impl Broker {
                 if began.elapsed() > Duration::from_secs(60) {
                     wait = Duration::from_secs(5);
                 }
-                hub.wait_for(TOPIC, wait, |_| false);
+                let end = Instant::now() + wait;
+                while Instant::now() < end && self.signature() == signature {
+                    hub.wait_for(TOPIC, Duration::from_secs(3), |_| false);
+                }
                 wait = (wait * 2).min(Duration::from_secs(60));
             }
         }

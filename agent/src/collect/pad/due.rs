@@ -86,7 +86,7 @@ fn counted(pad: &mut Pad, news: &mut Vec<News>, now: i64, zone: Zone) {
     let mut ended = None;
     while pad.pomodoro.running() && pad.pomodoro.ends_at <= now {
         let due = pad.pomodoro.ends_at;
-        if pad.pomodoro.phase == Phase::Work {
+        if pad.pomodoro.phase == Phase::Work && now - due < LATE {
             let minutes = pad.pomodoro.length() / MINUTE;
             added(&mut pad.focus, zone.day(due), minutes);
         }
@@ -105,6 +105,9 @@ fn counted(pad: &mut Pad, news: &mut Vec<News>, now: i64, zone: Zone) {
     }
     for index in 0..pad.alarms.len() {
         let alarm = &mut pad.alarms[index];
+        if alarm.at > now && zone.minute(alarm.at) != alarm.hour * 60 + alarm.minute {
+            alarm.at = alarm.after(now, zone);
+        }
         if alarm.at == 0 || alarm.at > now {
             continue;
         }
@@ -231,6 +234,9 @@ pub fn due(pad: &mut Pad, now: i64, when: &When) -> Vec<News> {
     let mut news = Vec::new();
     if when.allowed.timers {
         counted(pad, &mut news, now, when.zone);
+    }
+    if pad.rang > now + LATE {
+        pad.rang = now;
     }
     while let Some((at, ring)) = reminder(pad, now, when).filter(|(at, _)| *at <= now) {
         pad.rang = at;
@@ -386,6 +392,47 @@ mod tests {
         assert_eq!(news[0].ring.text, "Short break now");
         assert_eq!(pad.focus.values().sum::<i64>(), 10);
         assert_eq!(pad.pomodoro.phase, Phase::Break);
+    }
+
+    #[test]
+    fn focus_slept_through_is_not_counted() {
+        let mut pad = Pad::default();
+        pad.pomodoro.start(TUESDAY);
+        due(&mut pad, TUESDAY + 8 * 60 * MINUTE, &when());
+        assert!(pad.focus.is_empty());
+    }
+
+    #[test]
+    fn a_notice_from_a_clock_that_was_far_ahead_does_not_silence_the_next_ones() {
+        let mut pad = Pad {
+            water: Water {
+                remind: 60,
+                ..Water::default()
+            },
+            rang: TUESDAY + 400 * 24 * 60 * MINUTE,
+            ..Pad::default()
+        };
+        let news = due(&mut pad, TUESDAY + 60 * MINUTE, &when());
+        assert!(news.is_empty());
+        let news = due(&mut pad, TUESDAY + 61 * MINUTE, &when());
+        assert_eq!(titles(&news), [("Water", Kind::Notice)]);
+    }
+
+    #[test]
+    fn an_alarm_keeps_its_time_of_day_in_another_time_zone() {
+        let mut pad = Pad {
+            alarms: vec![Alarm {
+                id: "a".to_owned(),
+                hour: 11,
+                at: TUESDAY + 120 * MINUTE,
+                ..Alarm::default()
+            }],
+            ..Pad::default()
+        };
+        let mut moved = when();
+        moved.zone = Zone::Fixed(60);
+        assert!(due(&mut pad, TUESDAY, &moved).is_empty());
+        assert_eq!(pad.alarms[0].at, TUESDAY + 60 * MINUTE);
     }
 
     #[test]

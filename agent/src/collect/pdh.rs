@@ -1,3 +1,4 @@
+use std::time::{Duration, Instant};
 use windows::Win32::System::Performance::{
     PDH_FMT_COUNTERVALUE_ITEM_W, PDH_FMT_DOUBLE, PDH_HCOUNTER, PDH_HQUERY, PDH_MORE_DATA,
     PdhAddEnglishCounterW, PdhCloseQuery, PdhCollectQueryData, PdhGetFormattedCounterArrayW,
@@ -5,11 +6,13 @@ use windows::Win32::System::Performance::{
 };
 use windows::core::{HSTRING, PCWSTR};
 
-const FIRST_SAMPLE: std::time::Duration = std::time::Duration::from_millis(250);
+pub const FIRST_SAMPLE: Duration = Duration::from_millis(250);
+pub const STALE: Duration = Duration::from_secs(10);
 
 pub struct Query {
     handle: PDH_HQUERY,
     counters: Vec<PDH_HCOUNTER>,
+    collected: Instant,
 }
 
 impl Query {
@@ -17,6 +20,7 @@ impl Query {
         let mut query = Self {
             handle: PDH_HQUERY::default(),
             counters: Vec::new(),
+            collected: Instant::now(),
         };
         unsafe {
             if PdhOpenQueryW(PCWSTR::null(), 0, &mut query.handle) != 0 {
@@ -37,6 +41,11 @@ impl Query {
     }
 
     pub fn collect(&mut self) -> bool {
+        if self.collected.elapsed() > STALE {
+            unsafe { PdhCollectQueryData(self.handle) };
+            std::thread::sleep(FIRST_SAMPLE);
+        }
+        self.collected = Instant::now();
         unsafe { PdhCollectQueryData(self.handle) == 0 }
     }
 

@@ -223,6 +223,16 @@ fn sessions(device: &IMMDevice) -> Result<Vec<AppSession>> {
     }
 }
 
+pub fn sounding() -> Result<Vec<IMMDevice>> {
+    let mut found = Vec::new();
+    for device in endpoints(eRender)? {
+        if sessions(&device)?.iter().any(|session| session.active) {
+            found.push(device);
+        }
+    }
+    Ok(found)
+}
+
 pub fn all_sessions() -> Result<Vec<AppSession>> {
     let mut found = Vec::new();
     for device in endpoints(eRender)? {

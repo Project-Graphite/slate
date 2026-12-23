@@ -6,16 +6,19 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 use ureq::Agent;
 use windows::Win32::Graphics::Imaging::{
-    CLSID_WICImagingFactory, GUID_ContainerFormatJpeg, GUID_ContainerFormatPng, IWICImagingFactory,
-    WICBitmapEncoderNoCache, WICBitmapInterpolationModeFant, WICDecodeMetadataCacheOnDemand,
+    CLSID_WICImagingFactory, GUID_ContainerFormatJpeg, GUID_ContainerFormatPng, IWICBitmapSource,
+    IWICImagingFactory, WICBitmapCacheOnLoad, WICBitmapEncoderNoCache,
+    WICBitmapInterpolationModeFant, WICBitmapTransformRotate90, WICBitmapTransformRotate180,
+    WICBitmapTransformRotate270, WICDecodeMetadataCacheOnDemand,
 };
+use windows::Win32::System::Com::StructuredStorage::PROPVARIANT;
 use windows::Win32::System::Com::{
     CLSCTX_ALL, CoCreateInstance, CoTaskMemFree, IStream, STATFLAG_NONAME, STATSTG, STREAM_SEEK_SET,
 };
 use windows::Win32::UI::Shell::{
     FOLDERID_Pictures, KF_FLAG_DEFAULT, SHCreateMemStream, SHGetKnownFolderPath,
 };
-use windows::core::{GUID, Result};
+use windows::core::{GUID, Result, w};
 
 const WIDE: u32 = 1920;
 const MARK: u32 = 192;
@@ -217,6 +220,11 @@ fn resized(bytes: &[u8], widest: u32, format: &GUID) -> Result<Vec<u8>> {
             .GetFrame(0)?;
         let (mut width, mut height) = (0, 0);
         frame.GetSize(&mut width, &mut height)?;
+        let turned = frame.GetMetadataQueryReader().and_then(|about| {
+            let mut found = PROPVARIANT::default();
+            about.GetMetadataByName(w!("/app1/ifd/{ushort=274}"), &mut found)?;
+            u16::try_from(&found)
+        });
         let share = (f64::from(widest) / f64::from(width.max(height).max(1))).min(1.0);
         let scaled = |side: u32| ((f64::from(side) * share).round() as u32).max(1);
         let scaler = factory.CreateBitmapScaler()?;
@@ -233,7 +241,22 @@ fn resized(bytes: &[u8], widest: u32, format: &GUID) -> Result<Vec<u8>> {
         encoder.CreateNewFrame(&mut written, std::ptr::null_mut())?;
         let written = written.ok_or_else(windows::core::Error::from_thread)?;
         written.Initialize(None)?;
-        written.WriteSource(&scaler, std::ptr::null())?;
+        let upright = match turned {
+            Ok(3) => Some(WICBitmapTransformRotate180),
+            Ok(6) => Some(WICBitmapTransformRotate90),
+            Ok(8) => Some(WICBitmapTransformRotate270),
+            _ => None,
+        };
+        let picture: IWICBitmapSource = match upright {
+            Some(turn) => {
+                let held = factory.CreateBitmapFromSource(&scaler, WICBitmapCacheOnLoad)?;
+                let rotator = factory.CreateBitmapFlipRotator()?;
+                rotator.Initialize(&held, turn)?;
+                rotator.into()
+            }
+            None => scaler.into(),
+        };
+        written.WriteSource(&picture, std::ptr::null())?;
         written.Commit()?;
         encoder.Commit()?;
         let mut about = STATSTG::default();
@@ -269,6 +292,23 @@ mod tests {
         assert!(read(&inside, &inside.join("..").join("outside.png")).is_err());
         assert_eq!(list(&inside)[0]["name"], "a.png");
         fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
+    fn a_photo_lying_on_its_side_is_stood_up() {
+        crate::collect::audio::prepare();
+        let mut bitmap = b"BM".to_vec();
+        bitmap.extend([86u32, 0, 54, 40, 4, 2].map(u32::to_le_bytes).concat());
+        bitmap.extend([1, 0, 32, 0]);
+        bitmap.extend([0; 24]);
+        bitmap.extend([200; 32]);
+        let mut photo = resized(&bitmap, 100, &GUID_ContainerFormatJpeg).unwrap();
+        photo.splice(
+            2..2,
+            *b"\xff\xe1\0\x22Exif\0\0II\x2a\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x06\0\0\0\0\0\0\0",
+        );
+        let shown = resized(&photo, 100, &GUID_ContainerFormatPng).unwrap();
+        assert_eq!(shown[16..24], [0, 0, 0, 2, 0, 0, 0, 4]);
     }
 
     #[test]

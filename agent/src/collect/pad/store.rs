@@ -14,17 +14,17 @@ pub fn load(folder: &Path) -> io::Result<Pad> {
             Err(error) => Err(error),
         }
     };
-    match read(KEPT) {
-        Ok(Some(pad)) => Ok(pad),
-        Ok(None) => Ok(read(BEFORE)?.unwrap_or_default()),
-        Err(error) => {
-            crate::log::write(&format!(
-                "{KEPT} is unreadable, so the one before it is used: {error}"
-            ));
-            fs::rename(folder.join(KEPT), folder.join("pad.unreadable.json"))?;
-            Ok(read(BEFORE)?.unwrap_or_default())
-        }
-    }
+    let usable = |name: &str, aside: &str| -> io::Result<Option<Pad>> {
+        read(name).or_else(|error| {
+            crate::log::write(&format!("{name} is unreadable and is set aside: {error}"));
+            fs::rename(folder.join(name), folder.join(aside))?;
+            Ok(None)
+        })
+    };
+    Ok(match usable(KEPT, "pad.unreadable.json")? {
+        Some(pad) => pad,
+        None => usable(BEFORE, "pad.backup.unreadable.json")?.unwrap_or_default(),
+    })
 }
 
 pub fn save(folder: &Path, pad: &Pad) -> io::Result<()> {
@@ -59,6 +59,9 @@ mod tests {
         .unwrap();
         fs::write(folder.join(KEPT), "{").unwrap();
         assert_eq!(load(&folder).unwrap(), first);
+        fs::write(folder.join(KEPT), "").unwrap();
+        fs::write(folder.join(BEFORE), "").unwrap();
+        assert_eq!(load(&folder).unwrap(), Pad::default());
         fs::remove_dir_all(folder).unwrap();
     }
 }

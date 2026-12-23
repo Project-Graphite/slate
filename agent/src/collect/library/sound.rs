@@ -6,8 +6,7 @@ use crate::registry::{Pipe, Registry};
 use crate::services::{Account, Ask, Field, Service};
 use serde_json::{Value, json};
 use std::collections::VecDeque;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
@@ -23,6 +22,8 @@ const RATE: u32 = 48_000;
 const CHECK: Duration = Duration::from_secs(1);
 const QUIET_LIMIT: Duration = Duration::from_secs(10);
 const PLAYING_AHEAD: u32 = RATE / 25;
+
+static HUSHED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 const fn bytes_of(milliseconds: u32, channels: u16) -> usize {
     (RATE / 1000 * milliseconds) as usize * channels as usize * 2
@@ -216,7 +217,7 @@ impl Drop for Loopback {
     }
 }
 
-struct Hushed(IAudioEndpointVolume);
+struct Hushed(String);
 
 impl Hushed {
     fn over(device: &IMMDevice) -> windows::core::Result<Option<Self>> {
@@ -225,17 +226,36 @@ impl Hushed {
             if volume.GetMute()?.as_bool() {
                 return Ok(None);
             }
+            let id = identity(device)?;
             volume.SetMute(true, std::ptr::null())?;
-            Ok(Some(Self(volume)))
+            HUSHED.lock().unwrap().push(id.clone());
+            Ok(Some(Self(id)))
         }
     }
 }
 
 impl Drop for Hushed {
     fn drop(&mut self) {
-        if let Err(error) = unsafe { self.0.SetMute(false, std::ptr::null()) } {
-            crate::log::write(&format!("the PC could not be unmuted: {}", error.message()));
-        }
+        HUSHED.lock().unwrap().retain(|id| *id != self.0);
+        unmute(&self.0);
+    }
+}
+
+fn unmute(id: &str) {
+    let done = device(id).and_then(|device| unsafe {
+        device
+            .Activate::<IAudioEndpointVolume>(CLSCTX_ALL, None)?
+            .SetMute(false, std::ptr::null())
+    });
+    if let Err(error) = done {
+        crate::log::write(&format!("the PC could not be unmuted: {}", error.message()));
+    }
+}
+
+pub fn unhush() {
+    audio::prepare();
+    for id in std::mem::take(&mut *HUSHED.lock().unwrap()) {
+        unmute(&id);
     }
 }
 
@@ -376,7 +396,12 @@ impl Drop for Speaker {
     }
 }
 
-fn microphone(config: &Config, busy: &AtomicBool, hello: &Value, pipe: &mut dyn Pipe) {
+fn microphone(
+    config: &Config,
+    speaking: &Mutex<(u64, Option<Value>)>,
+    hello: &Value,
+    pipe: &mut dyn Pipe,
+) {
     let into = chosen(config, "into");
     if into.is_empty() {
         answer(
@@ -385,10 +410,21 @@ fn microphone(config: &Config, busy: &AtomicBool, hello: &Value, pipe: &mut dyn 
         );
         return;
     }
-    if busy.swap(true, Ordering::Relaxed) {
+    let turn = {
+        let mut speaking = speaking.lock().unwrap();
+        let free = speaking
+            .1
+            .as_ref()
+            .is_none_or(|owner| *owner == hello["device"]);
+        free.then(|| {
+            *speaking = (speaking.0 + 1, Some(hello["device"].clone()));
+            speaking.0
+        })
+    };
+    let Some(turn) = turn else {
         answer(pipe, Err("Another device is already the microphone"));
         return;
-    }
+    };
     audio::prepare();
     match Speaker::open(&into) {
         Ok(speaker) => {
@@ -399,6 +435,7 @@ fn microphone(config: &Config, busy: &AtomicBool, hello: &Value, pipe: &mut dyn 
                     &speaker,
                     Waiting::keeping(hello["delay"].as_u64().unwrap_or(60)),
                     pipe,
+                    || speaking.lock().unwrap().0 != turn,
                 )
             {
                 crate::log::write(&format!("device microphone: {}", error.message()));
@@ -408,7 +445,10 @@ fn microphone(config: &Config, busy: &AtomicBool, hello: &Value, pipe: &mut dyn 
             answer(pipe, Err("The device for the microphone is not connected"));
         }
     }
-    busy.store(false, Ordering::Relaxed);
+    let mut speaking = speaking.lock().unwrap();
+    if speaking.0 == turn {
+        speaking.1 = None;
+    }
 }
 
 fn play_voice(
@@ -417,6 +457,7 @@ fn play_voice(
     speaker: &Speaker,
     mut waiting: Waiting,
     pipe: &mut dyn Pipe,
+    taken_over: impl Fn() -> bool,
 ) -> windows::core::Result<()> {
     let mut heard = Instant::now();
     let mut checked = Instant::now();
@@ -430,7 +471,11 @@ fn play_voice(
         }
         speaker.play(&mut waiting)?;
         if checked.elapsed() > CHECK {
-            if !pipe.alive() || chosen(config, "into") != into || heard.elapsed() > QUIET_LIMIT {
+            if !pipe.alive()
+                || taken_over()
+                || chosen(config, "into") != into
+                || heard.elapsed() > QUIET_LIMIT
+            {
                 return Ok(());
             }
             checked = Instant::now();
@@ -443,9 +488,9 @@ pub fn register(registry: &mut Registry) {
     let config = registry.config.clone();
     registry.stream("listen", move |hello, pipe| listen(&config, hello, pipe));
     let config = registry.config.clone();
-    let busy = Arc::new(AtomicBool::new(false));
+    let speaking = Arc::new(Mutex::default());
     registry.stream("microphone", move |hello, pipe| {
-        microphone(&config, &busy, hello, pipe)
+        microphone(&config, &speaking, hello, pipe)
     });
 }
 
@@ -479,16 +524,36 @@ mod tests {
         let mut listening = Heard::default();
         listen(&config, &json!({"mute": true}), &mut listening);
         let mut speaking = Heard::default();
-        microphone(
-            &config,
-            &AtomicBool::new(false),
-            &Value::Null,
-            &mut speaking,
-        );
+        microphone(&config, &Mutex::default(), &Value::Null, &mut speaking);
         for heard in [listening, speaking] {
             let reply: Value = serde_json::from_slice(&heard.0).unwrap();
             assert_eq!(reply["ok"], false);
             assert!(reply["say"].as_str().unwrap().contains("PC window"));
+        }
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn a_device_that_comes_back_takes_its_own_microphone_over() {
+        let folder = std::env::temp_dir().join(format!("slate-sound-mic-{}", std::process::id()));
+        let config = Config::at(folder.clone()).unwrap();
+        config
+            .update(|settings| {
+                settings.services.insert(
+                    SERVICE.id.to_owned(),
+                    vec![crate::services::Entry {
+                        id: "mic-test".to_owned(),
+                        values: [("into".to_owned(), "no such output".to_owned())].into(),
+                    }],
+                );
+            })
+            .unwrap();
+        for (device, told) in [("b", "Another device"), ("a", "not connected")] {
+            let speaking = Mutex::new((1, Some(json!("a"))));
+            let mut heard = Heard::default();
+            microphone(&config, &speaking, &json!({"device": device}), &mut heard);
+            let reply: Value = serde_json::from_slice(&heard.0).unwrap();
+            assert!(reply["say"].as_str().unwrap().contains(told), "{reply}");
         }
         std::fs::remove_dir_all(folder).unwrap();
     }

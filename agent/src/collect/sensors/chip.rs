@@ -106,6 +106,8 @@ pub struct Chip {
     driver: Driver,
     maker: Maker,
     energy: Option<(u32, Instant)>,
+    cores: Option<u32>,
+    cores_age: u8,
 }
 
 fn maker() -> [u8; 12] {
@@ -156,6 +158,8 @@ impl Chip {
                     driver,
                     maker: Maker::Intel { target },
                     energy: None,
+                    cores: None,
+                    cores_age: 0,
                 })
             }
             b"AuthenticAMD" => {
@@ -170,6 +174,8 @@ impl Chip {
                             .map_err(|error| error.message())?,
                     },
                     energy: None,
+                    cores: None,
+                    cores_age: 0,
                 })
             }
             _ => Err("This processor is not one Slate can read".to_owned()),
@@ -178,14 +184,20 @@ impl Chip {
 
     pub fn read(&mut self) -> Value {
         let (temp, hottest, units, counter) = match &self.maker {
-            Maker::Intel { target } => (
-                self.driver
-                    .msr(0x1b1)
-                    .and_then(|status| below(*target, status)),
-                self.hottest_core(*target),
-                0x606,
-                0x611,
-            ),
+            Maker::Intel { target } => {
+                if self.cores_age == 0 {
+                    self.cores = self.hottest_core(*target);
+                }
+                self.cores_age = (self.cores_age + 1) % 5;
+                (
+                    self.driver
+                        .msr(0x1b1)
+                        .and_then(|status| below(*target, status)),
+                    self.cores,
+                    0x606,
+                    0x611,
+                )
+            }
             Maker::Amd { offset, dies, bus } => {
                 let (temp, hottest) = self.amd(*offset, *dies, *bus);
                 (temp, hottest, 0xc001_0299, 0xc001_029b)

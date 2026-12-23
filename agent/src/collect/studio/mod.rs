@@ -29,7 +29,7 @@ static MODS: [Mod; 6] = [
         &["obs"],
     )
     .services(&["obs"])
-    .checked(|actions| answers(actions, "obs.keys")),
+    .checked(|actions| answers(actions, "obs.check")),
     Mod::new(
         SOUND,
         "outputs",

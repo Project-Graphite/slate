@@ -1,4 +1,4 @@
-use super::pdh::Query;
+use super::pdh::{Query, STALE};
 use super::startup::{number, registry, text};
 use super::stats::{fixed_drives, gigabytes, tenth};
 use serde_json::{Value, json};
@@ -147,7 +147,8 @@ impl Adapters {
                 let now = Instant::now();
                 let before = self
                     .before
-                    .insert(row.InterfaceLuid.Value, (now, row.InOctets, row.OutOctets));
+                    .insert(row.InterfaceLuid.Value, (now, row.InOctets, row.OutOctets))
+                    .filter(|before| now - before.0 < STALE);
                 let rate = |now_octets: u64, pick: fn(&(Instant, u64, u64)) -> u64| {
                     before.as_ref().map(|before| {
                         let seconds = (now - before.0).as_secs_f64().max(0.1);

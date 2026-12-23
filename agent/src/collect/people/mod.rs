@@ -109,9 +109,20 @@ fn watched(
     read: impl FnMut() -> Value + Send + 'static,
 ) {
     let mut read = read;
+    let mut last = Value::Null;
     registry.topic(topic, move |hub: Arc<Hub>| {
-        hub.collect(topic, at_least, move || Some(read()))
+        hub.collect(topic, at_least, move || Some(keeping(&mut last, read())))
     });
+}
+
+fn keeping(last: &mut Value, found: Value) -> Value {
+    if found["state"] == "error" && last.is_object() {
+        last["state"] = "error".into();
+        last["error"] = found["error"].clone();
+    } else {
+        *last = found;
+    }
+    last.clone()
 }
 
 pub fn register(registry: &mut Registry) {
@@ -181,4 +192,24 @@ pub fn register(registry: &mut Registry) {
     registry.family("workflow", &["workflows"], move |message| {
         workflows.act(message)
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_list_stays_while_its_service_does_not_answer() {
+        let mut last = Value::Null;
+        keeping(&mut last, json!({"state": "ok", "cards": [1]}));
+        assert_eq!(
+            keeping(&mut last, json!({"state": "error", "error": "Away"})),
+            json!({"state": "error", "error": "Away", "cards": [1]})
+        );
+        assert_eq!(
+            keeping(&mut last, json!({"state": "off"})),
+            json!({"state": "off"})
+        );
+    }
 }

@@ -116,12 +116,17 @@ pub fn open(account: &Account, address: &Address, given: &str) -> Result<Line, S
     match secure(Trust::Windows) {
         Ok(made) => Ok(line(made)),
         Err(error) if error.contains("certificate") => {
+            first_sight(address)?;
             let made = secure(Trust::Pinned(String::new()))?;
             account.keep_secret("pin", &format!("{place} {}", made.1))?;
             Ok(line(made))
         }
         Err(error) => Err(error),
     }
+}
+
+fn first_sight(address: &Address) -> Result<(), String> {
+    local_only(address).map_err(|_| "The certificate is not trusted".to_owned())
 }
 
 pub fn fingerprint(text: &str) -> String {
@@ -171,13 +176,16 @@ pub fn ask(
     path: &str,
     headers: &[(&str, &str)],
     body: Option<&Value>,
+    patience: Duration,
 ) -> Result<(u16, Vec<u8>), String> {
     let mut headers = headers.to_vec();
     if body.is_some() {
         headers.push(("Content-Type", "application/json"));
     }
+    let line = open(account, address, "")?;
+    line.wait(patience).map_err(|error| why(&error))?;
     send(
-        open(account, address, "")?,
+        line,
         method,
         &address.place(),
         &format!("{}{path}", address.base),
@@ -241,6 +249,16 @@ mod tests {
         assert_eq!(pinned(Some("a:443 ff00"), "b:443"), None);
         assert_eq!(pinned(None, "a:443"), None);
         assert_eq!(fingerprint("AB:cd 01"), "abcd01");
+    }
+
+    #[test]
+    fn an_unknown_certificate_is_accepted_only_from_the_local_network() {
+        let at = |text| Address::parse(text, 443).unwrap();
+        assert_eq!(first_sight(&at("https://192.168.1.5")), Ok(()));
+        assert_eq!(
+            first_sight(&at("https://8.8.8.8")),
+            Err("The certificate is not trusted".to_owned())
+        );
     }
 
     #[test]
