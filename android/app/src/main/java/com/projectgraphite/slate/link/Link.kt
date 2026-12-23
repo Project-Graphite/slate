@@ -501,12 +501,14 @@ class Link(context: Context, private val scope: CoroutineScope) {
         null
     }
 
-    suspend fun onCable(): Found? = try {
-        val pin = Pin(null)
-        connect(CABLE, PC_PORT, pin).close()
-        Found("This PC", CABLE, PC_PORT, hex(pin.seen), true)
-    } catch (_: IOException) {
-        null
+    suspend fun onCable(): Found? = withContext(Dispatchers.IO) {
+        try {
+            val pin = Pin(null)
+            connect(CABLE, PC_PORT, pin).close()
+            Found("This PC", CABLE, PC_PORT, hex(pin.seen), true)
+        } catch (_: IOException) {
+            null
+        }
     }
 
     private class NotKnown : Exception()

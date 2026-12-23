@@ -53,7 +53,7 @@ fun PairScreen() {
                 is PairState.Compare -> {
                     Text("Does ${now.pc} show this code?", style = Type.title)
                     Figure(now.code, Modifier.fillMaxWidth().height(120.dp))
-                    Text("Slate on the PC is asking whether to pair. If both codes match, choose OK there.", color = LocalPalette.current.muted)
+                    Text("Slate on the PC is asking whether to pair. If both codes match, choose OK or Pair there.", color = LocalPalette.current.muted)
                     TextButton("Cancel", onClick = link::cancelPairing)
                 }
                 is PairState.Working -> {
