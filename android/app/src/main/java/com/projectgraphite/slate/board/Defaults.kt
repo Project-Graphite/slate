@@ -13,7 +13,6 @@ fun defaultBoard(has: Set<String>? = null, apps: List<PcApp>? = null, phone: Boo
 private fun firstPages() = listOf(
         Page(
             name = "Home",
-            icon = "home",
             tiles = listOf(
                 Tile(kind = Kind.CLOCK, x = 0, y = 0, w = 4, h = 3),
                 Tile(kind = Kind.MEDIA, x = 4, y = 0, w = 5, h = 5),
@@ -98,7 +97,7 @@ private fun firstPages() = listOf(
         ),
     )
 
-private fun phonePage(name: String, vararg tiles: Tile, icon: String = "") = Page(name = name, icon = icon, columns = 4, rows = 8, tiles = tiles.toList())
+private fun phonePage(name: String, vararg tiles: Tile) = Page(name = name, columns = 4, rows = 8, tiles = tiles.toList())
 
 private fun phonePages(wide: List<Page>): List<Page> {
     val deck = wide.first { it.name == "Deck" }.tiles.single()
@@ -108,7 +107,6 @@ private fun phonePages(wide: List<Page>): List<Page> {
             Tile(kind = Kind.CLOCK, x = 0, y = 0, w = 4, h = 2),
             Tile(kind = Kind.MEDIA, x = 0, y = 2, w = 4, h = 3),
             Tile(kind = Kind.WEATHER, x = 0, y = 5, w = 4, h = 3),
-            icon = "home",
         ),
         phonePage("Deck", deck.copy(w = 4, h = 8)),
         phonePage("Sonar", Tile(kind = Kind.SONAR, x = 0, y = 0, w = 4, h = 8)),

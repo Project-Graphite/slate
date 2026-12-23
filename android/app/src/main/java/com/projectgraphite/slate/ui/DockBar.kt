@@ -21,17 +21,23 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.verticalScroll
 import com.projectgraphite.slate.board.Edges
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,38 +52,42 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.projectgraphite.slate.board.Board
 import com.projectgraphite.slate.board.Dock
+import kotlinx.coroutines.flow.collectLatest
 
 @Composable
 fun DockBar(board: Board, current: Int, goTo: (String) -> Unit, upright: Boolean, tools: @Composable () -> Unit) {
     val sheets = LocalSheets.current
     val guarded = rememberGuard()
+    val window = LocalConfiguration.current
+    val scroll = rememberScrollState()
+    val here = remember { BringIntoViewRequester() }
+    LaunchedEffect(current) { snapshotFlow { scroll.viewportSize to scroll.maxValue }.collectLatest { here.bringIntoView() } }
     val pages = @Composable {
         board.pages.forEachIndexed { index, page ->
             val dock = board.preferences.dock
             Bubble(
                 page.name,
-                page.glyph(index == 0).takeIf { upright || dock != Dock.NAMES },
-                named = !upright && (dock == Dock.NAMES || dock == Dock.BUBBLES && index == current),
+                board.glyph(page).takeIf { upright || dock != Dock.NAMES },
+                if (index == current) Modifier.bringIntoViewRequester(here) else Modifier,
+                named = !upright && (dock == Dock.NAMES || dock == Dock.BUBBLES && index == current && window.screenWidthDp >= 400),
                 active = index == current,
                 onHold = { if (!board.preferences.locked) guarded { sheets.open(PageSheet(page.id)) } },
             ) { goTo(page.id) }
         }
     }
-    val window = LocalConfiguration.current
-    val narrow = window.screenWidthDp < 600
-    if (upright) Column(Modifier.fillMaxHeight().width(74.dp), Arrangement.spacedBy(10.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+    if (upright) Column(Modifier.fillMaxHeight().width(74.dp).padding(vertical = 8.dp), Arrangement.spacedBy(10.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
         Capsule(Modifier.weight(1f, fill = false), true) {
-            Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) { pages() }
+            Column(Modifier.verticalScroll(scroll), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) { pages() }
         }
-        Capsule(if (window.screenHeightDp < 600) Modifier.weight(1f, fill = false) else Modifier, true) {
+        Capsule(Modifier.heightIn(max = window.screenHeightDp.dp - 120.dp), true) {
             Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) { tools() }
         }
     }
-    else Row(Modifier.fillMaxWidth().height(74.dp), Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+    else Row(Modifier.fillMaxWidth().height(74.dp).padding(horizontal = 8.dp), Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
         Capsule(Modifier.weight(1f, fill = false)) {
-            Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(4.dp)) { pages() }
+            Row(Modifier.horizontalScroll(scroll), Arrangement.spacedBy(4.dp)) { pages() }
         }
-        Capsule(if (narrow) Modifier.weight(1f, fill = false) else Modifier) {
+        Capsule(Modifier.widthIn(max = window.screenWidthDp.dp - 120.dp)) {
             Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(4.dp)) { tools() }
         }
     }
@@ -96,6 +106,7 @@ fun Capsule(modifier: Modifier = Modifier, upright: Boolean = false, content: @C
 fun Bubble(
     name: String,
     icon: String?,
+    modifier: Modifier = Modifier,
     named: Boolean = false,
     active: Boolean = false,
     tint: Color = LocalPalette.current.ink,
@@ -109,7 +120,7 @@ fun Bubble(
     val back by animateColorAsState(if (active) palette.accent else palette.accent.copy(alpha = 0f), tween(200))
     val ink by animateColorAsState(if (active) palette.onInk else tint, tween(200))
     Row(
-        Modifier.graphicsLayer { scaleX = size; scaleY = size }.height(48.dp).defaultMinSize(minWidth = 48.dp).clip(CircleShape).background(back)
+        modifier.graphicsLayer { scaleX = size; scaleY = size }.height(48.dp).defaultMinSize(minWidth = 48.dp).clip(CircleShape).background(back)
             .combinedClickable(touch, null, role = Role.Tab, onLongClick = onHold, onClick = rememberPress(onClick))
             .semantics { contentDescription = name; selected = active }.padding(horizontal = 13.dp),
         Arrangement.Center,

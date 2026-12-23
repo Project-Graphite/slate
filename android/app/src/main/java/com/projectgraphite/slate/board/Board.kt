@@ -4,6 +4,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import java.util.UUID
+import kotlin.math.abs
 
 const val COLUMNS = 12
 const val ROWS = 8
@@ -226,18 +227,54 @@ data class Page(
     val look: Map<String, String> = emptyMap(),
     val fitted: Map<Int, List<Spot>> = emptyMap(),
 ) {
-    fun accepts(tile: Tile) = tile.x >= 0 && tile.y >= 0 && tile.w >= tile.kind.minWidth.coerceAtMost(columns) && tile.h >= tile.kind.minHeight.coerceAtMost(rows) &&
-        tile.x + tile.w <= columns && tile.y + tile.h <= rows && tiles.none(tile::overlaps)
+    private fun largeEnough(tile: Tile) = tile.w >= tile.kind.minWidth.coerceAtMost(columns) && tile.h >= tile.kind.minHeight.coerceAtMost(rows)
+
+    fun accepts(tile: Tile) = tile.x >= 0 && tile.y >= 0 && largeEnough(tile) && tile.x + tile.w <= columns && tile.y + tile.h <= rows && tiles.none(tile::overlaps)
 
     fun sized(columns: Int, rows: Int) = copy(columns = columns, rows = rows).takeIf { next -> tiles.all(next::accepts) }
 
     fun with(tile: Tile) = copy(tiles = tiles.filter { it.id != tile.id } + tile)
 
+    private fun put(changed: List<Tile>) = changed.fold(this, Page::with).takeIf { next -> changed.all(next::accepts) }
+
     fun move(tile: Tile, x: Int, y: Int): Page? {
         val moved = tile.copy(x = x, y = y)
-        val displaced = tiles.filter(moved::overlaps).map { it.copy(x = it.x + tile.x - x, y = it.y + tile.y - y) }
-        val next = (displaced + moved).fold(this, Page::with)
-        return next.takeIf { (displaced + moved).all(next::accepts) }
+        return put(tiles.filter(moved::overlaps).map { it.copy(x = it.x + tile.x - x, y = it.y + tile.y - y) } + moved)
+    }
+
+    fun makeRoom(tile: Tile): Page? {
+        val before = tiles.first { it.id == tile.id }
+        return if (before.w == tile.w && before.h == tile.h) move(before, tile.x, tile.y) ?: aside(tile) ?: trade(before, tile)
+        else put(listOf(tile)) ?: squeeze(before, tile) ?: aside(tile)
+    }
+
+    private fun aside(tile: Tile): Page? {
+        val (covered, kept) = tiles.partition(tile::overlaps)
+        return covered.sortedWith(compareBy({ -it.w * it.h }, { it.y }, { it.x })).fold(copy(tiles = kept).put(listOf(tile))) { page, other ->
+            page?.run {
+                (0..rows - other.h).flatMap { y -> (0..columns - other.w).map { x -> other.copy(x = x, y = y) } }
+                    .filter(::accepts)
+                    .minByOrNull { abs(it.x - other.x) + abs(it.y - other.y) }
+                    ?.let(::with)
+            }
+        }
+    }
+
+    private fun trade(before: Tile, tile: Tile): Page? {
+        val other = tiles.find { it.id != tile.id && 2 * tile.x + tile.w in 2 * it.x..<2 * (it.x + it.w) && 2 * tile.y + tile.h in 2 * it.y..<2 * (it.y + it.h) } ?: return null
+        return put(listOf(tile.copy(x = other.x, y = other.y, w = other.w, h = other.h), other.copy(x = before.x, y = before.y, w = before.w, h = before.h)))
+    }
+
+    private fun squeeze(before: Tile, tile: Tile): Page? {
+        val right = tile.x + tile.w
+        val bottom = tile.y + tile.h
+        val squeezed = tiles.filter(tile::overlaps).map { other ->
+            listOfNotNull(
+                other.copy(x = right, w = other.x + other.w - right).takeIf { other.x >= before.x + before.w },
+                other.copy(y = bottom, h = other.y + other.h - bottom).takeIf { other.y >= before.y + before.h },
+            ).filter(::largeEnough).maxByOrNull { it.w * it.h } ?: return null
+        }
+        return put(squeezed + tile)
     }
 
     fun roomFor(kind: Kind): Tile? {

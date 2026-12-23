@@ -19,6 +19,7 @@ pub struct Screen {
     pub grid_height: f64,
     pub room_width: f64,
     pub room_height: f64,
+    pub mirrored: bool,
 }
 
 impl Screen {
@@ -33,6 +34,7 @@ impl Screen {
             grid_height: (room_height + GAP) / height,
             room_width,
             room_height,
+            mirrored: false,
         }
     }
 }
@@ -41,10 +43,8 @@ fn area(width: f64, height: f64) -> (f64, f64) {
     (width - 2.0 * MARGIN, height - DOCK - MARGIN)
 }
 
-fn arranged(page: &Page, (width, height): (f64, f64), catalog: &Catalog) -> Value {
-    let arrangement = page.arrange(page.columns_for(width, height), catalog);
-    let tiles: Map<String, Value> = arrangement
-        .tiles
+pub fn places(tiles: &[Tile]) -> Value {
+    tiles
         .iter()
         .map(|tile| {
             (
@@ -52,12 +52,16 @@ fn arranged(page: &Page, (width, height): (f64, f64), catalog: &Catalog) -> Valu
                 json!({"x": tile.x, "y": tile.y, "w": tile.w, "h": tile.h}),
             )
         })
-        .collect();
+        .collect()
+}
+
+fn arranged(page: &Page, (width, height): (f64, f64), catalog: &Catalog) -> Value {
+    let arrangement = page.arrange(page.columns_for(width, height), catalog);
     json!({
         "columns": arrangement.columns,
         "rows": arrangement.rows,
         "row": page.row_height(&arrangement, height, GAP),
-        "tiles": tiles,
+        "tiles": places(&arrangement.tiles),
     })
 }
 
@@ -234,7 +238,7 @@ pub fn document(shown: &Shown, context: &Context) -> Value {
         "columns": COLUMNS,
         "rows": ROWS,
         "screen": {"width": screen.width, "height": screen.height},
-        "grid": {"left": screen.left, "top": screen.top, "width": screen.grid_width, "height": screen.grid_height},
+        "grid": {"left": screen.left, "top": screen.top, "width": screen.grid_width, "height": screen.grid_height, "mirrored": screen.mirrored},
         "sizes": sizes,
         "shown": shown.shown,
         "undo": shown.undo,

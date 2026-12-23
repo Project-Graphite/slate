@@ -200,12 +200,15 @@ impl Page {
         page
     }
 
-    pub fn accepts(&self, tile: &Tile, catalog: &Catalog) -> bool {
+    fn large_enough(&self, tile: &Tile, catalog: &Catalog) -> bool {
         let (width, height) = catalog.least(&tile.kind);
+        tile.w >= width.min(self.columns) && tile.h >= height.min(self.rows)
+    }
+
+    pub fn accepts(&self, tile: &Tile, catalog: &Catalog) -> bool {
         tile.x >= 0
             && tile.y >= 0
-            && tile.w >= width.min(self.columns)
-            && tile.h >= height.min(self.rows)
+            && self.large_enough(tile, catalog)
             && tile.x + tile.w <= self.columns
             && tile.y + tile.h <= self.rows
             && self.tiles.iter().all(|other| !tile.overlaps(other))
@@ -230,6 +233,16 @@ impl Page {
         page
     }
 
+    pub fn put(&self, changed: &[Tile], catalog: &Catalog) -> Option<Page> {
+        let next = changed
+            .iter()
+            .fold(self.clone(), |page, tile| page.with(tile.clone()));
+        changed
+            .iter()
+            .all(|tile| next.accepts(tile, catalog))
+            .then_some(next)
+    }
+
     pub fn moved(&self, tile: &Tile, x: i64, y: i64, catalog: &Catalog) -> Option<Page> {
         let moved = placed(tile, x, y, tile.w, tile.h);
         let mut changed: Vec<Tile> = self
@@ -247,13 +260,76 @@ impl Page {
             })
             .collect();
         changed.push(moved);
-        let next = changed
+        self.put(&changed, catalog)
+    }
+
+    pub fn making_room(&self, tile: &Tile, catalog: &Catalog) -> Option<Page> {
+        let before = self.tiles.iter().find(|known| known.id == tile.id)?;
+        if (before.w, before.h) == (tile.w, tile.h) {
+            self.moved(before, tile.x, tile.y, catalog)
+                .or_else(|| self.aside(tile, catalog))
+                .or_else(|| self.traded(before, tile, catalog))
+        } else {
+            self.put(std::slice::from_ref(tile), catalog)
+                .or_else(|| self.squeezed(before, tile, catalog))
+                .or_else(|| self.aside(tile, catalog))
+        }
+    }
+
+    fn aside(&self, tile: &Tile, catalog: &Catalog) -> Option<Page> {
+        let (mut covered, tiles): (Vec<Tile>, Vec<Tile>) = self
+            .tiles
             .iter()
-            .fold(self.clone(), |page, tile| page.with(tile.clone()));
-        changed
-            .iter()
-            .all(|tile| next.accepts(tile, catalog))
-            .then_some(next)
+            .cloned()
+            .partition(|other| tile.overlaps(other));
+        covered.sort_by_key(|other| (-other.w * other.h, other.y, other.x));
+        let page = Page {
+            tiles,
+            ..self.clone()
+        }
+        .put(std::slice::from_ref(tile), catalog)?;
+        covered.iter().try_fold(page, |page, other| {
+            let near = (0..=self.rows - other.h)
+                .flat_map(|y| (0..=self.columns - other.w).map(move |x| (x, y)))
+                .map(|(x, y)| placed(other, x, y, other.w, other.h))
+                .filter(|near| page.accepts(near, catalog))
+                .min_by_key(|near| (near.x - other.x).abs() + (near.y - other.y).abs())?;
+            Some(page.with(near))
+        })
+    }
+
+    fn traded(&self, before: &Tile, tile: &Tile, catalog: &Catalog) -> Option<Page> {
+        let other = self.tiles.iter().find(|other| {
+            other.id != tile.id
+                && (2 * other.x..2 * (other.x + other.w)).contains(&(2 * tile.x + tile.w))
+                && (2 * other.y..2 * (other.y + other.h)).contains(&(2 * tile.y + tile.h))
+        })?;
+        self.put(
+            &[
+                placed(tile, other.x, other.y, other.w, other.h),
+                placed(other, before.x, before.y, before.w, before.h),
+            ],
+            catalog,
+        )
+    }
+
+    fn squeezed(&self, before: &Tile, tile: &Tile, catalog: &Catalog) -> Option<Page> {
+        let (right, bottom) = (tile.x + tile.w, tile.y + tile.h);
+        let mut changed = vec![tile.clone()];
+        for other in self.tiles.iter().filter(|other| tile.overlaps(other)) {
+            let beside = (other.x >= before.x + before.w)
+                .then(|| placed(other, right, other.y, other.x + other.w - right, other.h));
+            let below = (other.y >= before.y + before.h)
+                .then(|| placed(other, other.x, bottom, other.w, other.y + other.h - bottom));
+            changed.push(
+                beside
+                    .into_iter()
+                    .chain(below)
+                    .filter(|left| self.large_enough(left, catalog))
+                    .min_by_key(|left| -left.w * left.h)?,
+            );
+        }
+        self.put(&changed, catalog)
     }
 
     pub fn room_for(&self, kind: &str, catalog: &Catalog) -> Option<Tile> {

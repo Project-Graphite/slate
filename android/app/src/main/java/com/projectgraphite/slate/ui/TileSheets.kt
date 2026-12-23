@@ -72,40 +72,43 @@ suspend inline fun <reified T> Slate.ask(action: String, noinline build: JsonObj
 
 fun matches(query: String, vararg texts: String) = texts.any { it.contains(query.trim(), ignoreCase = true) || tr(it).contains(query.trim(), ignoreCase = true) }
 
-class AddTileSheet(private val page: String) : Sheet("Add a widget") {
+class AddTileSheet(private val page: String) : Sheet("Add a widget", scrolls = false) {
     @Composable
     override fun ColumnScope.Content() {
-        val store = LocalSlate.current.store
-        val topics = LocalSlate.current.link.topics
+        val slate = LocalSlate.current
+        val topics = slate.link.topics
         val sheets = LocalSheets.current
         val goTo = LocalGoTo.current
-        val board by store.board.collectAsStateWithLifecycle()
+        val board by slate.store.board.collectAsStateWithLifecycle()
         val off by topics.off.value.collectAsStateWithLifecycle()
         val here = board.pages.firstOrNull { it.id == page } ?: return
         var query by remember { mutableStateOf("") }
-        LocalSlate.current.copiedTile?.let { copied ->
-            val room = here.roomFor(copied.kind)
-            Choice("Paste ${copied.name.ifEmpty { copied.kind.title }}", null, Modifier.fillMaxWidth(), if (room == null) "This page is full" else "The widget you copied") {
-                if (room != null) {
-                    store.change { it.update(here.with(copied.copy(id = newId(), x = room.x, y = room.y, w = room.w, h = room.h, keys = copied.keys.map { key -> key.copy(id = newId()) }))) }
-                    sheets.close()
+        val rooms = remember(here) { Kind.entries.associateWith(here::roomFor) }
+        val about = { kind: Kind, text: String -> if (rooms[kind] == null) "${tr(text)} · ${tr("on a new page")}" else text }
+        val place = { kind: Kind, name: String, made: (Tile) -> Tile ->
+            val room = rooms[kind]
+            if (room != null) slate.store.changeUndoably { it.update(here.with(made(room))) }
+            else board.blank(name, page).let { blank -> blank.copy(tiles = listOfNotNull(blank.roomFor(kind)?.let(made))) }.let { added ->
+                slate.store.changeUndoably { it.insert(added, after = page) }
+                goTo(added.id)
+            }
+            sheets.close()
+        }
+        val found = Kind.entries.filter { kind -> topics.offers(kind, off) && matches(query, kind.title, kind.about, kind.group.title) }
+        TextBox(query, "Search widgets", draft = false) { query = it }
+        if (found.isEmpty()) Text("Nothing matches", color = LocalPalette.current.muted)
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            slate.copiedTile?.takeIf { query.isBlank() }?.let { copied ->
+                val name = copied.name.ifEmpty { copied.kind.title }
+                item {
+                    Choice("Paste $name", null, Modifier.fillMaxWidth(), about(copied.kind, "The widget you copied")) {
+                        place(copied.kind, name) { room -> copied.renewed().copy(x = room.x, y = room.y, w = room.w, h = room.h, keys = copied.keys.map { key -> key.copy(id = newId()) }) }
+                    }
                 }
             }
-        }
-        TextBox(query, "Search widgets", draft = false) { query = it }
-        val found = Kind.entries.filter { kind -> topics.offers(kind, off) && matches(query, kind.title, kind.about, kind.group.title) }
-        found.groupBy(Kind::group).toSortedMap().forEach { (group, kinds) ->
-            Heading(group.title)
-            kinds.forEach { kind ->
-                val room = here.roomFor(kind)
-                Choice(kind.title, null, Modifier.fillMaxWidth(), if (room == null) "This page is full, so it opens on a new page" else kind.about) {
-                    if (room == null) board.blank(kind.title, page).let { blank -> blank.copy(tiles = listOfNotNull(blank.roomFor(kind))) }.let { added ->
-                        store.change { it.insert(added, after = page) }
-                        goTo(added.id)
-                    }
-                    else store.change { it.update(here.with(room)) }
-                    sheets.close()
-                }
+            found.groupBy(Kind::group).toSortedMap().forEach { (group, kinds) ->
+                item(group) { Heading(group.title) }
+                items(kinds, { it }) { kind -> Choice(kind.title, null, Modifier.fillMaxWidth(), about(kind, kind.about)) { place(kind, kind.title) { it } } }
             }
         }
     }
@@ -127,7 +130,7 @@ class PageSheet(private val id: String) : Sheet("Page") {
             if (typed.isNotBlank()) store.change { known -> known.update(known.pages.first { it.id == id }.copy(name = typed.trim())) }
         }
         Heading("Icon in the dock")
-        IconPicker(page.glyph()) { icon -> store.change { known -> known.update(known.pages.first { it.id == id }.copy(icon = icon)) } }
+        IconPicker(board.glyph(page)) { icon -> store.change { known -> known.update(known.pages.first { it.id == id }.copy(icon = icon)) } }
         OwnMark(page.icon) { icon -> store.change { known -> known.update(known.pages.first { it.id == id }.copy(icon = icon)) } }
         PageExtras(page)
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
@@ -135,7 +138,7 @@ class PageSheet(private val id: String) : Sheet("Page") {
             TextButton("Later", Modifier.weight(1f), "forward", enabled = index < board.pages.lastIndex) { move(index + 1) }
         }
         val insert = { added: Page ->
-            store.change { it.insert(added, after = id) }
+            store.changeUndoably { it.insert(added, after = id) }
             goTo(added.id)
             sheets.close()
         }
@@ -143,7 +146,7 @@ class PageSheet(private val id: String) : Sheet("Page") {
         TextButton("Add a ready-made page", Modifier.fillMaxWidth(), "dashboard") { sheets.open(TemplatesSheet(id)) }
         TextButton("Duplicate this page", Modifier.fillMaxWidth(), "copy") { insert(page.duplicate("${page.name} copy")) }
         if (board.pages.size > 1) HoldButton("Hold to delete “${page.name}”", Modifier.fillMaxWidth(), "trash") {
-            store.takeAway { known -> known.copy(pages = known.pages.filter { it.id != id }) }
+            store.changeUndoably { known -> known.copy(pages = known.pages.filter { it.id != id }) }
             sheets.close()
         }
     }
@@ -320,7 +323,7 @@ class KeySheet(private val tile: String, private val known: DeckKey?, private va
             KeyType.APP -> Column(Modifier.height(360.dp), Arrangement.spacedBy(10.dp)) { AppPicker((draft?.action as? KeyAction.App)?.id) { pick(it.name, APP_ICON, KeyAction.App(it.id)) } }
             KeyType.HOTKEY -> HotkeyPicker((draft?.action as? KeyAction.Hotkey)?.keys.orEmpty()) { pick(draft?.label.orEmpty(), draft?.icon?.takeIf { icon -> icon != APP_ICON } ?: "keyboard", KeyAction.Hotkey(it)) }
             KeyType.LINK -> TextBox((draft?.action as? KeyAction.Link)?.url.orEmpty(), "https://") { pick(draft?.label.orEmpty(), draft?.icon?.takeIf { icon -> icon != APP_ICON } ?: "link", KeyAction.Link(it)) }
-            KeyType.PAGE -> board.pages.forEach { page -> Choice(page.name, draft?.action == KeyAction.Page(page.id), Modifier.fillMaxWidth()) { pick(page.name, page.glyph(), KeyAction.Page(page.id)) } }
+            KeyType.PAGE -> board.pages.forEach { page -> Choice(page.name, draft?.action == KeyAction.Page(page.id), Modifier.fillMaxWidth()) { pick(page.name, board.glyph(page), KeyAction.Page(page.id)) } }
             KeyType.ACTION -> Column(Modifier.height(360.dp), Arrangement.spacedBy(10.dp)) { ActionPicker(draft?.action) { pick(it.label, it.icon, it.action) } }
             KeyType.BUILD -> BuildPicker(draft?.action) { label, icon, action ->
                 val same = draft?.takeIf { it.action::class == action::class }
@@ -386,10 +389,10 @@ fun ColumnScope.AppPicker(chosen: String?, onChoose: (PcApp) -> Unit) {
     var query by remember { mutableStateOf("") }
     TextBox(query, "Search the PC's apps", draft = false) { query = it }
     val shown = asked("The PC listed no apps") { slate.listed<PcApp>("apps") } ?: return
+    val found = shown.filter { it.name.contains(query.trim(), ignoreCase = true) }
+    if (found.isEmpty()) Text("Nothing matches", color = LocalPalette.current.muted)
     LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        items(shown.filter { it.name.contains(query.trim(), ignoreCase = true) }, { it.id }) { app ->
-            Choice(app.name, app.id == chosen, Modifier.fillMaxWidth()) { onChoose(app) }
-        }
+        items(found, { it.id }) { app -> Choice(app.name, app.id == chosen, Modifier.fillMaxWidth()) { onChoose(app) } }
     }
 }
 
@@ -411,13 +414,13 @@ fun HotkeyPicker(keys: String, onChange: (String) -> Unit) {
 @Composable
 fun ColumnScope.ActionPicker(chosen: KeyAction?, onChoose: (Ready) -> Unit) {
     var query by remember { mutableStateOf("") }
-    val offered = offeredKeys()
+    val offered = offeredKeys().filter { matches(query, it.label, it.group) }
     TextBox(query, "Search actions", draft = false) { query = it }
+    if (offered.isEmpty()) Text("Nothing matches", color = LocalPalette.current.muted)
     LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        offered.filter { matches(query, it.label, it.group) }
-            .groupBy(Ready::group).forEach { (group, found) ->
-                item(group) { Heading(group) }
-                items(found) { ready -> Choice(ready.label, ready.action == chosen, Modifier.fillMaxWidth()) { onChoose(ready) } }
-            }
+        offered.groupBy(Ready::group).forEach { (group, found) ->
+            item(group) { Heading(group) }
+            items(found) { ready -> Choice(ready.label, ready.action == chosen, Modifier.fillMaxWidth()) { onChoose(ready) } }
+        }
     }
 }

@@ -1,5 +1,8 @@
 use super::catalog::{Catalog, Setting, Template};
+use super::document::places;
 use super::model::{Board, Layout, Page, ROWS, Tile, new_id};
+use crate::apps::web_link;
+use crate::keys;
 use serde_json::{Map, Value, json};
 use std::collections::{HashMap, HashSet};
 
@@ -71,6 +74,32 @@ impl Board {
             rows: near.rows,
             ..Page::default()
         })
+    }
+
+    fn place(
+        &mut self,
+        kind: &str,
+        name: &str,
+        on: &str,
+        catalog: &Catalog,
+        made: impl Fn(Tile) -> Tile,
+    ) -> Result<(), String> {
+        let title = &catalog.kind(kind).ok_or(NO_WIDGET)?.title;
+        let page = self.page(on)?;
+        match page.room_for(kind, catalog) {
+            Some(room) => self.update(page.with(made(room))),
+            None => {
+                let name = if name.is_empty() { title } else { name };
+                let mut blank = self.blank(name.to_owned(), on)?;
+                blank.tiles = blank
+                    .room_for(kind, catalog)
+                    .map(made)
+                    .into_iter()
+                    .collect();
+                self.insert(blank, on);
+            }
+        }
+        Ok(())
     }
 
     fn tile_mut(&mut self, id: &str) -> Result<&mut Tile, String> {
@@ -427,19 +456,13 @@ pub fn apply(board: &Board, op: &Value, context: &Context) -> Result<Board, Stri
             &op["value"],
             catalog,
         )?,
-        "add" => {
-            let page = board.page(&text(op, "page")?)?;
-            let wanted = text(op, "kind")?;
-            let found = catalog.kind(&wanted).ok_or(NO_WIDGET)?;
-            match page.room_for(&wanted, catalog) {
-                Some(tile) => next.update(page.with(tile)),
-                None => {
-                    let mut blank = board.blank(found.title.clone(), &page.id)?;
-                    blank.tiles = blank.room_for(&wanted, catalog).into_iter().collect();
-                    next.insert(blank, &page.id);
-                }
-            }
-        }
+        "add" => next.place(
+            &text(op, "kind")?,
+            "",
+            &text(op, "page")?,
+            catalog,
+            |tile| tile,
+        )?,
         "move" | "resize" => {
             let home = board.page(&text(op, "page")?)?;
             let columns =
@@ -447,15 +470,25 @@ pub fn apply(board: &Board, op: &Value, context: &Context) -> Result<Board, Stri
             let page = home.fit(columns, catalog);
             let id = text(op, "tile")?;
             let tile = page.tiles.iter().find(|tile| tile.id == id).ok_or(GONE)?;
-            let edited = if kind == "move" {
-                page.moved(tile, number(op, "x")?, number(op, "y")?, catalog)
+            let wanted = if kind == "move" {
+                Tile {
+                    x: number(op, "x")?,
+                    y: number(op, "y")?,
+                    ..tile.clone()
+                }
             } else {
-                let sized = Tile {
+                Tile {
                     w: number(op, "w")?,
                     h: number(op, "h")?,
                     ..tile.clone()
-                };
-                page.accepts(&sized, catalog).then(|| page.with(sized))
+                }
+            };
+            let edited = if op["push"] == true {
+                page.making_room(&wanted, catalog)
+            } else if kind == "move" {
+                page.moved(tile, wanted.x, wanted.y, catalog)
+            } else {
+                page.put(&[wanted], catalog)
             };
             next.update(home.keep(edited.ok_or(NO_FIT)?));
         }
@@ -549,14 +582,18 @@ pub fn apply(board: &Board, op: &Value, context: &Context) -> Result<Board, Stri
         "tile.copy" => {
             let id = text(op, "tile")?;
             let tile = board.tiles().find(|tile| tile.id == id).ok_or(GONE)?;
-            let page = board.page(&text(op, "page")?)?;
-            let room = page
-                .room_for(&tile.kind, catalog)
-                .ok_or("That page is full")?;
-            let mut copy = tile.renewed();
-            (copy.x, copy.y, copy.w, copy.h) = (room.x, room.y, room.w, room.h);
-            copy.renew_keys();
-            next.update(page.with(copy));
+            next.place(
+                &tile.kind,
+                &tile.name,
+                &text(op, "page")?,
+                catalog,
+                |room| {
+                    let mut copy = tile.renewed();
+                    (copy.x, copy.y, copy.w, copy.h) = (room.x, room.y, room.w, room.h);
+                    copy.renew_keys();
+                    copy
+                },
+            )?;
         }
         "layout.save" => {
             let name = text(op, "name")?.trim().to_owned();
@@ -598,6 +635,12 @@ pub fn apply(board: &Board, op: &Value, context: &Context) -> Result<Board, Stri
             if !whole(&key) {
                 return Err("The key is not complete".to_owned());
             }
+            let typed = |field: &str| key["action"][field].as_str().unwrap_or_default();
+            match typed("type") {
+                "keys" => drop(keys::strokes(typed("keys"), true, false)?),
+                "link" => drop(web_link(typed("url"))?),
+                _ => {}
+            }
             if !key["id"].is_string() {
                 key["id"] = new_id().into();
             }
@@ -630,6 +673,13 @@ pub fn apply(board: &Board, op: &Value, context: &Context) -> Result<Board, Stri
         _ => return Err("Slate cannot make that change".to_owned()),
     }
     Ok(next)
+}
+
+pub fn tried(board: &Board, op: &Value, context: &Context) -> Option<Value> {
+    let next = apply(board, op, context).ok()?;
+    let page = next.page(op["page"].as_str()?).ok()?;
+    let columns = op["columns"].as_i64().unwrap_or(page.columns);
+    Some(places(&page.fit(columns, context.catalog).tiles))
 }
 
 pub fn imported(mut board: Board, catalog: &Catalog) -> Result<Board, String> {

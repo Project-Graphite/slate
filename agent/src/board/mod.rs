@@ -28,7 +28,13 @@ use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 
 const UNDOS: usize = 30;
-const NEW_PAGES: [&str; 4] = ["add", "page.add", "page.duplicate", "page.template"];
+const NEW_PAGES: [&str; 5] = [
+    "add",
+    "page.add",
+    "page.duplicate",
+    "page.template",
+    "tile.copy",
+];
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -514,7 +520,9 @@ impl Boards {
             })
             .ok_or("That device is not paired")?;
         let done = self.edit(server, device, name, op)?;
-        server.window.boards_changed();
+        if op["try"] != true {
+            server.window.boards_changed();
+        }
         Ok(done)
     }
 
@@ -638,6 +646,9 @@ impl Boards {
                     has: &has,
                     phone: stored.phone,
                 };
+                if op["try"] == true {
+                    return Ok(edit::tried(&before, op, &context).unwrap_or_default());
+                }
                 let mut next = edit::apply(&before, op, &context)?;
                 if kind == "reset" {
                     next.pages = edit::default_pages(&context, apps.as_deref());

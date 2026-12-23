@@ -21,6 +21,8 @@ fun roomBrightness(lux: Float): Float = (0.04f + 0.96f * ln(1f + lux) / ln(1f + 
 
 fun Board.homeIndex() = pages.indexOfFirst { it.id == preferences.homePage }.coerceAtLeast(0)
 
+fun Board.nearestTo(id: String, before: List<String>) = pages.map(Page::id).let { now -> now.indexOf((before.takeWhile { it != id } + id).lastOrNull(now::contains)).coerceAtLeast(0) }
+
 fun Board.turnTo(current: Int, idleMillis: Long, sinceTurnMillis: Long): Int? {
     val every = preferences.turnEvery
     if (every > 0) {

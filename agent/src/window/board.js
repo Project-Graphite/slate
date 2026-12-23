@@ -1,11 +1,12 @@
 import { tr } from "/lang.js";
-import { store, h, glyph, redraw, field, edit, post, current, toast, render, devicePicker, slow, TYPED } from "/app.js";
+import { store, h, glyph, redraw, field, picker, edit, post, current, toast, render, devicePicker, slow, TYPED } from "/app.js";
 
 let page = null;
 let turned = null;
 let selected = null;
 let editing = null;
 let dragging = false;
+let outdated = null;
 let apps = null;
 let picking = false;
 let copied = null;
@@ -20,7 +21,8 @@ let naming = "";
 
 const clamp = (value, low, high) => Math.min(Math.max(value, low), high);
 const percent = (share) => `${share * 100}%`;
-const NEW_PAGES = ["add", "page.add", "page.duplicate", "page.template"];
+const NEW_PAGES = ["add", "page.add", "page.duplicate", "page.template", "tile.copy"];
+const SIDES = ["x", "y", "w", "h"];
 
 const actionTypes = [
   ["ready", tr("Ready-made")],
@@ -72,9 +74,9 @@ export function pictureInput(label, widest, use) {
 }
 
 function fitted(page) {
-  const fit = page?.fits?.[size];
-  if (!fit) return page;
-  return { ...page, columns: fit.columns, rows: fit.rows, row: fit.row, tiles: page.tiles.map((tile) => ({ ...tile, ...fit.tiles[tile.id] })) };
+  const fit = page.fits?.[size];
+  const tiles = page.tiles.map((tile) => ({ ...tile, ...fit?.tiles[tile.id] }));
+  return { ...page, ...fit, tiles: tiles.sort((one, other) => one.y - other.y || one.x - other.x) };
 }
 
 const titled = (tile) => (tile.values.name ? tile.title : tr(tile.title));
@@ -116,18 +118,20 @@ export function board() {
       }
     }
     const shownPage = desk?.pages.find((one) => one.id === page) ?? null;
-    const view = fitted(shownPage);
+    const view = shownPage && fitted(shownPage);
     const tile = view?.tiles.find((one) => one.id === selected) ?? null;
     return { tabletDesk, desk, live, page: shownPage, view, tile };
   }
 
   function drawPicture() {
-    const { live } = state();
-    const source = live && !size ? store.picture[store.device] : null;
+    const { live, desk } = current() ?? {};
+    const source = live && desk && !size ? store.picture[store.device] : null;
+    if (source !== outdated) outdated = null;
     picture.hidden = !source;
     bar.hidden = Boolean(source);
     if (source) picture.src = source;
     screen.classList.toggle("live", Boolean(source));
+    screen.classList.toggle("arranging", dragging || Boolean(outdated));
   }
 
   function ownIcon(key, use) {
@@ -234,6 +238,7 @@ export function board() {
   function layouts(desk) {
     return [
       h("h3", null, tr("Saved layouts")),
+      h("p", { class: "hint" }, tr("A layout keeps every page with its widgets, so you can change between whole boards.")),
       h(
         "div",
         { class: "keys" },
@@ -246,20 +251,19 @@ export function board() {
           ),
         ),
       ),
-      h("input", { type: "text", "data-key": "layout name", "aria-label": tr("Layout name"), placeholder: tr("Name"), maxlength: 24, value: naming, oninput: (event) => (naming = event.target.value) }),
       h(
-        "button",
+        "form",
         {
-          type: "button",
-          "data-key": "layout save",
-          onclick: async () => {
-            if (naming.trim() && (await send({ op: "layout.save", name: naming.trim() }, tr("Layout saved")))) {
-              naming = "";
-              draw();
-            }
+          class: "field",
+          onsubmit: async (event) => {
+            event.preventDefault();
+            if (!(await send({ op: "layout.save", name: naming.trim() }, tr("Layout saved")))) return;
+            naming = "";
+            draw();
           },
         },
-        tr("Save the current pages"),
+        h("input", { type: "text", "data-key": "layout name", "aria-label": tr("Layout name"), placeholder: tr("Name"), maxlength: 24, value: naming, oninput: (event) => (naming = event.target.value) }),
+        h("button", { type: "submit", "data-key": "layout save" }, tr("Save the current pages")),
       ),
     ];
   }
@@ -333,11 +337,15 @@ export function board() {
             desk.sizes.map((one, index) => h("option", { value: String(index) }, `${tr(one.name)}, ${one.width} × ${one.height}`)),
           )
         : null,
-      h("button", { class: "quiet", "data-key": "undo", title: "Ctrl+Z", disabled: !desk?.undo, onclick: () => send({ op: "undo" }, tr("Undone")) }, tr("Undo")),
-      h("button", { class: "quiet", "data-key": "redo", title: "Ctrl+Y", disabled: !desk?.redo, onclick: () => send({ op: "redo" }, tr("Redone")) }, tr("Redo")),
-      h("button", { class: "quiet", "data-key": "export", disabled: !desk, onclick: download }, tr("Back up")),
-      h("button", { class: "quiet", "data-key": "import", disabled: !desk, onclick: () => file.click() }, tr("Restore")),
-      h("button", { class: "quiet", "data-key": "reset", title: tr("Bring back the first layout"), disabled: !desk, onclick: () => send({ op: "reset" }, tr("The first layout is back. Undo brings yours back")) }, tr("Reset")),
+      h(
+        "div",
+        { class: "actions" },
+        h("button", { class: "quiet", "data-key": "undo", title: "Ctrl+Z", disabled: !desk?.undo, onclick: () => send({ op: "undo" }, tr("Undone")) }, tr("Undo")),
+        h("button", { class: "quiet", "data-key": "redo", title: "Ctrl+Y", disabled: !desk?.redo, onclick: () => send({ op: "redo" }, tr("Redone")) }, tr("Redo")),
+        h("button", { class: "quiet", "data-key": "export", disabled: !desk, onclick: download }, tr("Back up")),
+        h("button", { class: "quiet", "data-key": "import", disabled: !desk, onclick: () => file.click() }, tr("Restore")),
+        h("button", { class: "quiet", "data-key": "reset", title: tr("Bring back the first layout"), disabled: !desk, onclick: () => send({ op: "reset" }, tr("The first layout is back. Undo brings yours back")) }, tr("Reset")),
+      ),
       file,
     );
   }
@@ -362,7 +370,7 @@ export function board() {
   }
 
   function place(element, tile, size) {
-    element.style.left = percent(tile.x / size.columns);
+    element.style.insetInlineStart = percent(tile.x / size.columns);
     element.style.top = percent(tile.y / size.rows);
     element.style.width = `calc(${percent(tile.w / size.columns)} - 4px)`;
     element.style.height = `calc(${percent(tile.h / size.rows)} - 4px)`;
@@ -374,13 +382,24 @@ export function board() {
     const chosen = desk.sizes?.[size] ?? { ...desk.screen, areaHeight: 0 };
     tablet.style.setProperty("--ratio", chosen.width / chosen.height);
     screen.classList.toggle("other", size > 0);
+    grid.dir = desk.grid.mirrored ? "rtl" : "ltr";
     const [left, top, width, height] = size
       ? [14 / chosen.width, 14 / chosen.height, chosen.areaWidth / chosen.width, chosen.areaHeight / chosen.height]
       : [desk.grid.left, desk.grid.top, desk.grid.width, desk.grid.height];
     const tall = view?.row ? Math.max(view.rows * view.row, chosen.areaHeight) / chosen.areaHeight : 1;
     for (const [side, share] of Object.entries({ left, top, width, height: height * tall })) grid.style[side] = percent(share);
     redraw(bar, desk.pages.map((one) => h(one.id === page ? "b" : "span", null, one.name)));
-    redraw(grid, (view?.tiles ?? []).map((tile) => tileButton(desk, view, tile)));
+    const were = new Map(
+      [...grid.children].map((one) => {
+        const { insetInlineStart, top, width, height } = getComputedStyle(one);
+        return [one.dataset.key, { insetInlineStart, top, width, height }];
+      }),
+    );
+    const tiles = view?.tiles ?? [];
+    redraw(grid, tiles.map((tile) => tileButton(desk, view, tile)));
+    for (const one of grid.children) Object.assign(one.style, were.get(one.dataset.key));
+    for (const one of grid.children) one.getBoundingClientRect();
+    tiles.forEach((tile, at) => place(grid.children[at], tile, view));
   }
 
   function tileButton(desk, shownPage, tile) {
@@ -393,7 +412,7 @@ export function board() {
         "aria-pressed": String(tile.id === selected),
         "aria-label": tr("{title}, column {column}, row {row}, {width} by {height}", { title: titled(tile), column: tile.x + 1, row: tile.y + 1, width: tile.w, height: tile.h }),
         onclick: () => choose(tile.id),
-        onkeydown: (event) => keyboard(event, shownPage, tile),
+        onkeydown: (event) => keyboard(event, desk, shownPage, tile),
         onpointerdown: (event) => drag(event, element, desk, kind, shownPage, tile),
       },
       glyph(desk.icons?.[kind?.icon]),
@@ -414,11 +433,13 @@ export function board() {
     if (id && matchMedia("(max-width: 1040px)").matches) inspector.scrollIntoView({ block: "nearest" });
   }
 
-  function keyboard(event, shownPage, tile) {
+  const way = (desk) => (desk.grid.mirrored ? -1 : 1);
+
+  function keyboard(event, desk, shownPage, tile) {
     const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
     if (step) {
       event.preventDefault();
-      const [x, y] = step;
+      const [x, y] = [step[0] * way(desk), step[1]];
       if (event.shiftKey) send({ op: "resize", page: shownPage.id, tile: tile.id, columns: shownPage.columns, w: tile.w + x, h: tile.h + y });
       else send({ op: "move", page: shownPage.id, tile: tile.id, columns: shownPage.columns, x: tile.x + x, y: tile.y + y });
     } else if (event.key === "Delete") {
@@ -432,36 +453,61 @@ export function board() {
     const resizing = event.target.classList.contains("handle");
     const box = grid.getBoundingClientRect();
     const cell = [box.width / shownPage.columns, box.height / shownPage.rows];
-    let next = null;
+    const [least, lowest] = [Math.min(kind?.minWidth ?? 1, shownPage.columns), Math.min(kind?.minHeight ?? 1, shownPage.rows)];
+    const scrolled = screen.scrollTop;
+    const others = [...grid.children];
+    const landing = h("div", { class: "landing" });
+    let next = tile;
+    let asked = 0;
+    const change = () => ({
+      op: resizing ? "resize" : "move",
+      page: shownPage.id,
+      tile: tile.id,
+      columns: shownPage.columns,
+      push: true,
+      ...(resizing ? { w: next.w, h: next.h } : { x: next.x, y: next.y }),
+    });
+    const settle = (places) => {
+      shownPage.tiles.forEach((other, at) => other.id !== tile.id && place(others[at], places?.[other.id] ?? other, shownPage));
+      element.classList.toggle("bad", !places);
+      landing.hidden = !places;
+      if (places) place(landing, places[tile.id], shownPage);
+    };
     element.setPointerCapture(event.pointerId);
-    element.onpointermove = (move) => {
-      const by = [move.clientX - event.clientX, move.clientY - event.clientY];
-      if (!dragging && Math.hypot(...by) < 4) return;
-      dragging = true;
-      element.classList.add("moving");
-      const [x, y] = [Math.round(by[0] / cell[0]), Math.round(by[1] / cell[1])];
-      next = resizing
-        ? { ...tile, w: clamp(tile.w + x, kind?.minWidth ?? 1, shownPage.columns - tile.x), h: clamp(tile.h + y, kind?.minHeight ?? 1, shownPage.rows - tile.y) }
+    element.onpointermove = async (move) => {
+      const by = [(move.clientX - event.clientX) * way(desk), move.clientY - event.clientY + screen.scrollTop - scrolled];
+      if (!dragging) {
+        if (Math.hypot(...by) < 4) return;
+        dragging = true;
+        element.onclick = null;
+        element.classList.add("moving");
+        grid.append(landing);
+        settle({ [tile.id]: tile });
+        drawPicture();
+      }
+      const [x, y] = [by[0] / cell[0], by[1] / cell[1]];
+      const held = resizing
+        ? { ...tile, w: clamp(tile.w + x, least, shownPage.columns - tile.x), h: clamp(tile.h + y, lowest, shownPage.rows - tile.y) }
         : { ...tile, x: clamp(tile.x + x, 0, shownPage.columns - tile.w), y: clamp(tile.y + y, 0, shownPage.rows - tile.h) };
-      place(element, next, shownPage);
+      place(element, held, shownPage);
+      const cells = Object.fromEntries(SIDES.map((side) => [side, Math.round(held[side])]));
+      if (SIDES.every((side) => cells[side] === next[side])) return;
+      next = cells;
+      const mine = ++asked;
+      const reply = await edit({ ...change(), try: true });
+      if (dragging && mine === asked) settle(reply.v);
     };
     element.onpointerup = element.onpointercancel = async (end) => {
       element.onpointermove = element.onpointerup = element.onpointercancel = null;
       if (!dragging) return;
       dragging = false;
-      element.classList.remove("moving");
+      element.classList.remove("moving", "bad");
       selected = tile.id;
-      const changed = next && ["x", "y", "w", "h"].some((side) => next[side] !== tile[side]);
-      if (
-        end.type === "pointerup" &&
-        changed &&
-        (await send(
-          resizing
-            ? { op: "resize", page: shownPage.id, tile: tile.id, columns: shownPage.columns, w: next.w, h: next.h }
-            : { op: "move", page: shownPage.id, tile: tile.id, columns: shownPage.columns, x: next.x, y: next.y },
-        ))
-      )
-        return;
+      if (end.type === "pointerup" && SIDES.some((side) => next[side] !== tile[side])) {
+        outdated = store.picture[store.device];
+        if (await send(change())) return;
+        outdated = null;
+      }
       draw();
     };
   }
@@ -508,7 +554,7 @@ export function board() {
         h("button", { class: "quiet icon", "data-key": "page left", title: tr("Move this page left"), "aria-label": tr("Move this page left"), disabled: index <= 0, onclick: () => move(-1) }, glyph(desk.icons?.back)),
         h("button", { class: "quiet icon", "data-key": "page right", title: tr("Move this page right"), "aria-label": tr("Move this page right"), disabled: index >= desk.pages.length - 1, onclick: () => move(1) }, glyph(desk.icons?.forward)),
         h("button", { class: "quiet", "data-key": "page template", onclick: () => ((picking = true), (selected = null), draw()) }, tr("Ready-made")),
-        h("button", { class: "quiet icon", "data-key": "page add", title: tr("Add a page"), "aria-label": tr("Add a page"), onclick: () => send({ op: "page.add", after: page, name: tr("Page {number}", { number: desk.pages.length + 1 }) }, tr("Page added")) }, glyph(desk.icons?.plus)),
+        h("button", { class: "quiet icon", "data-key": "page add", title: tr("Add a page"), "aria-label": tr("Add a page"), onclick: () => ((tab = "widgets"), send({ op: "page.add", after: page, name: tr("Page {number}", { number: desk.pages.length + 1 }) }, tr("Page added"))) }, glyph(desk.icons?.plus)),
         h("button", { class: "quiet icon", "data-key": "page copy", title: tr("Duplicate this page"), "aria-label": tr("Duplicate this page"), onclick: () => send({ op: "page.duplicate", page }, tr("Page duplicated")) }, glyph(desk.icons?.copy)),
         h("button", { class: "quiet icon", "data-key": "page delete", title: tr("Delete this page"), "aria-label": tr("Delete this page"), disabled: desk.pages.length < 2, onclick: () => send({ op: "page.delete", page }, tr("Page deleted. Undo brings it back")) }, glyph(desk.icons?.trash)),
       ),
@@ -524,7 +570,7 @@ export function board() {
         widgets: () => [
           h("p", { class: "hint" }, tr("Select a widget on the board to set it up. Drag it to move it, drag its corner to resize it. With the keyboard, arrows move, shift and arrows resize, Delete removes.")),
           h("input", { type: "search", "data-key": "find widget", "aria-label": tr("Search widgets"), placeholder: tr("Search widgets"), value: wanted, oninput: (event) => ((wanted = event.target.value), draw()) }),
-          copied?.tile ? h("button", { "data-key": "paste widget", onclick: () => send({ op: "tile.copy", tile: copied.tile, page: shownPage.id }, tr("Widget pasted")) }, tr("Paste the copied widget")) : null,
+          copied?.tile ? h("button", { "data-key": "paste widget", title: "Ctrl+V", onclick: pasteWidget }, tr("Paste the copied widget")) : null,
           kindList(desk, shownPage),
         ],
         page: () => [
@@ -569,10 +615,23 @@ export function board() {
           measure(tr("Width"), tile.w, Math.min(kind?.minWidth ?? 1, view.columns), view.columns, (w) => ({ op: "resize", page: shownPage.id, tile: tile.id, columns: view.columns, w, h: tile.h })),
           measure(tr("Height"), tile.h, kind?.minHeight ?? 1, view.rows, (rows) => ({ op: "resize", page: shownPage.id, tile: tile.id, columns: view.columns, w: tile.w, h: rows })),
         ),
-        h("button", { "data-key": "copy widget", onclick: () => ((copied = { ...copied, tile: tile.id }), toast(tr("Copied. Open a page and paste it"))) }, tr("Copy widget")),
+        h("button", { "data-key": "copy widget", title: "Ctrl+C", onclick: copyWidget }, tr("Copy widget")),
         h("button", { class: "danger", "data-key": "remove", onclick: () => send({ op: "delete", page: shownPage.id, tile: tile.id }, tr("Widget removed. Undo brings it back")) }, tr("Remove widget")),
       ),
     );
+  }
+
+  function copyWidget() {
+    copied = { ...copied, tile: selected };
+    tab = "widgets";
+    toast(tr("Copied. Open a page and paste it"));
+  }
+
+  const awaitWidget = () => (had = new Set(current().desk.pages.flatMap((one) => one.tiles.map((tile) => tile.id))));
+
+  function pasteWidget() {
+    awaitWidget();
+    send({ op: "tile.copy", tile: copied.tile, page }, tr("Widget pasted"));
   }
 
   function kindList(desk, shownPage) {
@@ -592,7 +651,7 @@ export function board() {
               {
                 "data-key": `add ${kind.kind}`,
                 onclick: () => {
-                  had = new Set(desk.pages.flatMap((one) => one.tiles.map((tile) => tile.id)));
+                  awaitWidget();
                   send({ op: "add", page: shownPage.id, kind: kind.kind }, tr("{title} added", { title: tr(kind.title) }));
                 },
               },
@@ -630,10 +689,7 @@ export function board() {
     if (option.line) {
       return field(title, h("input", { type: "text", "data-key": key, maxlength: 40, value: value ?? "", placeholder: titled(tile), onchange: (event) => set(event.target.value) }));
     }
-    return field(
-      title,
-      h("select", { "data-key": key, value: value ?? option.choices[0]?.[0], onchange: (event) => set(event.target.value) }, option.choices.map(([choice, label]) => h("option", { value: choice }, tr(label)))),
-    );
+    return field(title, picker(key, title, option.choices, value ?? option.choices[0]?.[0], set));
   }
 
   function manyControl(option, key, chosen, set) {
@@ -728,9 +784,9 @@ export function board() {
     const type = !editing.ready && actionTypes.some(([type]) => type === action.type) ? action.type : editing.ready || same >= 0 ? "ready" : "device";
     const setAction = (next) => ((editing.action = next), (editing.ready = false), draw());
     const choose = (label, options, value, pick) =>
-      field(label, h("select", { "data-key": "action value", value: value ?? "", onchange: (event) => pick(event.target.value) }, h("option", { value: "" }, tr("Choose")), options.map(([id, name]) => h("option", { value: id }, name))));
+      field(label, h("select", { "data-key": "action value", required: true, value: value ?? "", onchange: (event) => pick(event.target.value) }, h("option", { value: "" }, tr("Choose")), options.map(([id, name]) => h("option", { value: id }, name))));
     const typedField = (label, key, placeholder) =>
-      field(label, h("input", { type: "text", "data-key": "action value", placeholder, value: action[key], oninput: (event) => (action[key] = event.target.value) }));
+      field(label, h("input", { type: "text", "data-key": "action value", required: true, placeholder, value: action[key], oninput: (event) => (action[key] = event.target.value) }));
     let detail;
     if (type === "ready") {
       detail = field(
@@ -739,15 +795,16 @@ export function board() {
           "select",
           {
             "data-key": "action value",
-            value: String(same),
+            required: true,
+            value: same < 0 ? "" : String(same),
             onchange: (event) => {
-              const ready = desk.catalogue[Number(event.target.value)];
+              const ready = desk.catalogue[event.target.value];
               if (!ready) return;
               Object.assign(editing, { label: ready.label, icon: ready.icon, action: ready.action, ready: true });
               draw();
             },
           },
-          h("option", { value: "-1" }, tr("Choose")),
+          h("option", { value: "" }, tr("Choose")),
           [...new Set(desk.catalogue.map((ready) => ready.group))].map((group) =>
             h("optgroup", { label: tr(group) }, desk.catalogue.map((ready, index) => (ready.group === group ? h("option", { value: String(index) }, ready.action.type === "command" ? ready.label : tr(ready.label)) : null))),
           ),
@@ -762,7 +819,7 @@ export function board() {
       });
     } else if (type === "link") detail = typedField(tr("Link"), "url", "https://");
     else if (type === "keys") detail = typedField(tr("Keys"), "keys", "ctrl+shift+m");
-    else if (type === "text") detail = field(tr("Text"), h("textarea", { "data-key": "action value", value: action.text, oninput: (event) => (action.text = event.target.value) }));
+    else if (type === "text") detail = field(tr("Text"), h("textarea", { "data-key": "action value", required: true, value: action.text, oninput: (event) => (action.text = event.target.value) }));
     else if (type === "command") detail = choose(tr("Command"), Object.keys(store.pc.commands).map((name) => [name, name]), action.name, (name) => setAction({ type, name }));
     else if (type === "page") detail = choose(tr("Page"), desk.pages.map((one) => [one.id, one.name]), action.page, (id) => setAction({ type, page: id }));
     else detail = h("p", { class: "hint" }, tr("This key was set up on the device. Its name and icon can be changed here."));
@@ -847,7 +904,10 @@ export function board() {
 
   function keys(event) {
     const key = event.key.toLowerCase();
-    if (!event.ctrlKey || !["z", "y"].includes(key) || event.target.matches(TYPED)) return;
+    if (!event.ctrlKey || event.target.matches(TYPED)) return;
+    if (key === "c" && selected && getSelection().isCollapsed) copyWidget();
+    if (key === "v" && copied?.tile) pasteWidget();
+    if (!["z", "y"].includes(key)) return;
     event.preventDefault();
     const redo = key === "y" || event.shiftKey;
     if (current()?.desk?.[redo ? "redo" : "undo"]) send({ op: redo ? "redo" : "undo" }, redo ? tr("Redone") : tr("Undone"));

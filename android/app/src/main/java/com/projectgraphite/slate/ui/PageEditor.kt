@@ -1,46 +1,65 @@
 package com.projectgraphite.slate.ui
 
+import android.view.HapticFeedbackConstants
 import com.projectgraphite.slate.board.BoardStore
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import com.projectgraphite.slate.board.arrange
 import com.projectgraphite.slate.board.columnsFor
 import com.projectgraphite.slate.board.fitted
+import com.projectgraphite.slate.board.homeIndex
 import com.projectgraphite.slate.board.keep
 import com.projectgraphite.slate.board.rowHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.projectgraphite.slate.LocalSlate
@@ -52,7 +71,7 @@ import kotlin.math.roundToInt
 
 private var taken by mutableStateOf(emptyList<Pair<Board, Board>>())
 
-fun BoardStore.takeAway(edit: (Board) -> Board): Boolean {
+fun BoardStore.changeUndoably(edit: (Board) -> Board): Boolean {
     val before = board.value
     val changed = change(edit)
     val after = board.value
@@ -73,30 +92,126 @@ fun UndoButton(board: Board) {
     if (board.undoable() != null) TextButton("Undo", Modifier.fillMaxWidth(), "undo", onClick = store::undo)
 }
 
-fun Page.glyph(first: Boolean = false) = icon.ifEmpty { if (first) "home" else tiles.maxByOrNull { it.w * it.h }?.let { it.kind.icon } ?: "dashboard" }
+fun Board.glyph(page: Page) = page.icon.ifEmpty { if (page.id == pages[homeIndex()].id) "home" else page.tiles.maxByOrNull { it.w * it.h }?.let { it.kind.icon } ?: "dashboard" }
+
+private val Tile.place get() = Rect(Offset(x.toFloat(), y.toFloat()), Size(w.toFloat(), h.toFloat()))
+
+private class Grab(val id: String, val resizes: Boolean, val finger: Float) {
+    var travel by mutableStateOf(Offset.Zero)
+
+    fun place(tile: Tile, page: Page) = tile.run {
+        if (resizes) Rect(
+            place.topLeft,
+            Size(
+                (w + travel.x).coerceIn(minOf(kind.minWidth, w).toFloat(), (page.columns - x).toFloat()),
+                (h + travel.y).coerceIn(minOf(kind.minHeight, h).toFloat(), (page.rows - y).toFloat()),
+            ),
+        )
+        else Rect(Offset((x + travel.x).coerceIn(0f, (page.columns - w).toFloat()), (y + travel.y).coerceIn(0f, (page.rows - h).toFloat())), place.size)
+    }
+
+    fun wanted(page: Page) = page.tiles.find { it.id == id }?.let { tile ->
+        place(tile, page).run { tile.copy(x = left.roundToInt(), y = top.roundToInt(), w = width.roundToInt(), h = height.roundToInt()) }
+    }
+}
+
+private fun Modifier.at(cellWidth: Dp, cellHeight: Dp, gap: Dp, place: () -> Rect) = layout { measurable, _ ->
+    val rect = place()
+    val placeable = measurable.measure(Constraints.fixed((cellWidth * rect.width - gap).roundToPx(), (cellHeight * rect.height - gap).roundToPx()))
+    layout(placeable.width, placeable.height) { placeable.placeRelativeWithLayer((cellWidth * rect.left).roundToPx(), (cellHeight * rect.top).roundToPx()) }
+}
 
 @Composable
 fun PageEditor(page: Page) {
     val palette = LocalPalette.current
-    val store = LocalSlate.current.store
-    var selected by remember(page.id) { mutableStateOf<String?>(null) }
+    val slate = LocalSlate.current
+    val view = LocalView.current
+    val density = LocalDensity.current
+    val way = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
+    val scroll = remember(page.id) { ScrollState(0) }
+    var selected by remember(page.id) { mutableStateOf(page.tiles.singleOrNull()?.id) }
+    var grab by remember(page.id) { mutableStateOf<Grab?>(null) }
     BoxWithConstraints(Modifier.fillMaxSize().padding(start = 14.dp, end = 14.dp, top = 14.dp)) {
-        val shown = page.fitted(page.columnsFor(maxWidth.value, maxHeight.value))
+        val columns = page.columnsFor(maxWidth.value, maxHeight.value)
+        val shown = remember(page, columns) { page.fitted(columns) }
+        val wanted by remember(shown) { derivedStateOf { grab?.wanted(shown) } }
+        val next = remember(shown, wanted) { wanted?.let(shown::makeRoom) }
         val gap = GAP
         val cellWidth = (maxWidth + gap) / shown.columns
         val cellHeight = page.rowHeight(shown.arrange(shown.columns), maxHeight.value, gap.value).dp
-        Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        val scrolls = cellHeight * shown.rows > maxHeight + gap
+        val save = { changed: Page -> slate.store.changeUndoably { board -> board.update(board.pages.first { it.id == page.id }.keep(changed)) } }
+        val drop by rememberUpdatedState {
+            if (next == null) slate.notify("It does not fit there") else save(next)
+            grab = null
+        }
+
+        fun Modifier.grabs(id: String, resizes: Boolean) = pointerInput(cellWidth, cellHeight, way, scrolls) {
+            val begin = { at: Offset ->
+                view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                selected = id
+                grab = Grab(id, resizes, if (resizes) at.y - size.height - gap.toPx() else at.y)
+            }
+            val follow = { change: PointerInputChange, amount: Offset ->
+                change.consume()
+                grab?.run { travel += Offset(amount.x * way / cellWidth.toPx(), amount.y / cellHeight.toPx()) }
+                Unit
+            }
+            if (scrolls && !resizes) detectDragGesturesAfterLongPress(begin, { drop() }, { grab = null }, follow)
+            else detectDragGestures(begin, { drop() }, { grab = null }, follow)
+        }
+
+        val ids = shown.tiles.map(Tile::id).toSet()
+        var known by remember(page.id) { mutableStateOf(ids) }
+        LaunchedEffect(ids) {
+            val added = shown.tiles.find { it.id !in known }
+            known = ids
+            if (added != null) {
+                selected = added.id
+                scroll.animateScrollTo(with(density) { (cellHeight * added.y).roundToPx() })
+            }
+        }
+        if (scrolls) grab?.let { held ->
+            LaunchedEffect(held) {
+                val row = with(density) { cellHeight.toPx() }
+                val edge = with(density) { 72.dp.toPx() }
+                var last = withFrameNanos { it }
+                while (true) withFrameNanos { now ->
+                    val place = shown.tiles.find { it.id == held.id }?.let { held.place(it, shown) } ?: return@withFrameNanos
+                    val finger = (if (held.resizes) place.bottom else place.top) * row + held.finger - scroll.value
+                    val beyond = maxOf(finger - scroll.viewportSize + edge, 0f) + minOf(finger - edge, 0f)
+                    if (beyond * held.travel.y > 0) held.travel += Offset(0f, scroll.dispatchRawDelta(beyond * (now - last) / 150_000_000) / row)
+                    last = now
+                }
+            }
+        }
+        Box(Modifier.fillMaxSize().verticalScroll(scroll)) {
             Box(Modifier.fillMaxWidth().height(cellHeight * shown.rows - gap).clickable(remember { MutableInteractionSource() }, null) { selected = null }) {
                 Box(
                     Modifier.fillMaxSize().drawBehind {
                         for (x in 0..shown.columns) for (y in 0..shown.rows) drawCircle(palette.faint, 1.5.dp.toPx(), Offset(cellWidth.toPx() * x - gap.toPx() / 2, cellHeight.toPx() * y - gap.toPx() / 2))
                     },
                 )
+                next?.tiles?.find { it.id == wanted?.id }?.let { landing -> Box(Modifier.at(cellWidth, cellHeight, gap) { landing.place }.border(2.dp, palette.muted, CardShape)) }
                 shown.tiles.forEach { tile ->
                     key(tile.id) {
-                        EditableTile(shown, tile, tile.id == selected, cellWidth, cellHeight, { selected = tile.id }, { store.takeAway { board -> board.update(board.pages.first { it.id == page.id }.keep(shown.copy(tiles = shown.tiles.filter { it.id != tile.id }))) } }) { changed ->
-                            store.change { board -> board.update(board.pages.first { it.id == page.id }.keep(changed)) }
+                        val held = grab?.takeIf { it.id == tile.id }
+                        val place = (next ?: shown).tiles.first { it.id == tile.id }.place
+                        val glide = remember { Animatable(place, Rect.VectorConverter) }
+                        LaunchedEffect(held, place) {
+                            if (held == null) glide.animateTo(place, spring(stiffness = Spring.StiffnessMediumLow))
+                            else snapshotFlow { held.place(tile, shown) }.collect { glide.snapTo(it) }
                         }
+                        EditableTile(
+                            tile,
+                            Modifier.zIndex(if (held == null) 0f else 1f).at(cellWidth, cellHeight, gap) { held?.place(tile, shown) ?: glide.value },
+                            Modifier.grabs(tile.id, false),
+                            Modifier.grabs(tile.id, true),
+                            selected == tile.id,
+                            held != null,
+                            held == null || next != null,
+                            { selected = tile.id },
+                        ) { save(shown.copy(tiles = shown.tiles - tile)) }
                     }
                 }
             }
@@ -105,51 +220,15 @@ fun PageEditor(page: Page) {
 }
 
 @Composable
-private fun EditableTile(page: Page, tile: Tile, selected: Boolean, cellWidth: Dp, cellHeight: Dp, onSelect: () -> Unit, onDelete: () -> Unit, onChange: (Page) -> Unit) {
+private fun EditableTile(tile: Tile, modifier: Modifier, moves: Modifier, resizes: Modifier, selected: Boolean, held: Boolean, fits: Boolean, onSelect: () -> Unit, onDelete: () -> Unit) {
     val palette = LocalPalette.current
     val sheets = LocalSheets.current
-    val slate = LocalSlate.current
-    val latestPage by rememberUpdatedState(page)
-    val latestTile by rememberUpdatedState(tile)
-    var drag by remember { mutableStateOf<Offset?>(null) }
-    var stretch by remember { mutableStateOf(Offset.Zero) }
-
-    fun moved(offset: Offset, width: Float, height: Float): Page? = latestTile.run {
-        latestPage.move(this, x + (offset.x / width).roundToInt(), y + (offset.y / height).roundToInt())
-    }
-
-    fun resized(offset: Offset, width: Float, height: Float): Tile = latestTile.run {
-        generateSequence(1f) { (it - 0.1f).takeIf { share -> share >= 0f } }
-            .map { copy(w = (w + (offset.x * it / width).roundToInt()).coerceAtLeast(kind.minWidth), h = (h + (offset.y * it / height).roundToInt()).coerceAtLeast(kind.minHeight)) }
-            .firstOrNull(latestPage::accepts) ?: this
-    }
-
-    val fits = with(LocalDensity.current) { drag.let { it == null || moved(it, cellWidth.toPx(), cellHeight.toPx()) != null } }
-
-    Box(
-        Modifier.zIndex(if (drag == null) 0f else 1f).cell(tile.x, tile.y, tile.w, tile.h, cellWidth, cellHeight)
-            .offset { drag?.let { IntOffset(it.x.roundToInt(), it.y.roundToInt()) } ?: IntOffset.Zero },
-    ) {
+    Box(modifier) {
         Box(
-            Modifier.fillMaxSize().clip(CardShape).background(palette.raised)
+            Modifier.fillMaxSize().alpha(if (held) 0.8f else 1f).clip(CardShape).background(palette.raised)
                 .border(if (selected) 2.dp else 1.dp, if (!fits) palette.danger else if (selected) palette.ink else palette.outline, CardShape)
                 .clickable(onClick = onSelect)
-                .pointerInput(cellWidth, cellHeight) {
-                    detectDragGestures(
-                        onDragStart = {
-                            onSelect()
-                            drag = Offset.Zero
-                        },
-                        onDragEnd = {
-                            drag?.let { moved(it, cellWidth.toPx(), cellHeight.toPx()) }?.let(onChange) ?: slate.notify("It does not fit there")
-                            drag = null
-                        },
-                        onDragCancel = { drag = null },
-                    ) { change, amount ->
-                        change.consume()
-                        drag = (drag ?: Offset.Zero) + amount
-                    }
-                },
+                .then(moves),
             Alignment.Center,
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -158,24 +237,11 @@ private fun EditableTile(page: Page, tile: Tile, selected: Boolean, cellWidth: D
             }
         }
         if (selected) {
-            Row(Modifier.align(Alignment.TopEnd)) {
+            if (!held) Row(Modifier.align(Alignment.TopEnd)) {
                 GlyphButton("settings", "Set up ${tile.kind.title}") { sheets.open(TileSheet(tile.id, tile.kind)) }
                 GlyphButton("trash", "Delete ${tile.kind.title}", onClick = onDelete)
             }
-            Box(
-                Modifier.align(Alignment.BottomEnd).size(48.dp).pointerInput(cellWidth, cellHeight) {
-                    detectDragGestures(onDragStart = { stretch = Offset.Zero }) { change, amount ->
-                        change.consume()
-                        stretch += amount
-                        val next = resized(stretch, cellWidth.toPx(), cellHeight.toPx())
-                        if (next != latestTile) {
-                            stretch -= Offset((next.w - latestTile.w) * cellWidth.toPx(), (next.h - latestTile.h) * cellHeight.toPx())
-                            onChange(latestPage.with(next))
-                        }
-                    }
-                },
-                Alignment.Center,
-            ) { ResizeMark(palette.ink) }
+            Box(Modifier.align(Alignment.BottomEnd).size(48.dp).then(resizes), Alignment.Center) { ResizeMark(palette.ink) }
         }
     }
 }
@@ -184,7 +250,8 @@ private fun EditableTile(page: Page, tile: Tile, selected: Boolean, cellWidth: D
 private fun ResizeMark(color: Color) = Box(
     Modifier.size(16.dp).drawBehind {
         val width = 3.dp.toPx()
-        drawLine(color, Offset(size.width, 0f), Offset(size.width, size.height), width)
+        val side = if (layoutDirection == LayoutDirection.Rtl) 0f else size.width
+        drawLine(color, Offset(side, 0f), Offset(side, size.height), width)
         drawLine(color, Offset(0f, size.height), Offset(size.width, size.height), width)
     },
 )
@@ -194,10 +261,11 @@ fun EditBar(board: Board, current: Int, goTo: (String) -> Unit, upright: Boolean
     val sheets = LocalSheets.current
     val store = LocalSlate.current.store
     val page = board.pages[current.coerceAtMost(board.pages.lastIndex)]
+    val named = !upright && LocalConfiguration.current.screenWidthDp >= 600
     DockBar(board, current, goTo, upright) {
-        if (board.undoable() != null) Bubble("Undo", "undo", named = !upright, onClick = store::undo)
-        Bubble("Page", "edit", named = !upright) { sheets.open(PageSheet(page.id)) }
-        Bubble("Widget", "plus", named = !upright) { sheets.open(AddTileSheet(page.id)) }
-        Bubble("Done", "check", named = !upright, active = true, onClick = onDone)
+        if (board.undoable() != null) Bubble("Undo", "undo", named = named, onClick = store::undo)
+        Bubble("Page", "edit", named = named) { sheets.open(PageSheet(page.id)) }
+        Bubble("Widget", "plus", named = named) { sheets.open(AddTileSheet(page.id)) }
+        Bubble("Done", "check", named = named, active = true, onClick = onDone)
     }
 }

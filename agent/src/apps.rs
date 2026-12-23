@@ -146,20 +146,31 @@ pub fn open(app: &str) -> std::result::Result<String, String> {
     )
 }
 
-pub fn open_link(url: &str) -> std::result::Result<String, String> {
+pub fn web_link(typed: &str) -> std::result::Result<String, String> {
+    let typed = typed.trim();
+    let bare = typed
+        .split('/')
+        .next()
+        .is_some_and(|host| host.contains('.') && !host.contains([':', ' ']));
+    let url = format!("{}{typed}", if bare { "https://" } else { "" });
     let lower = url.to_ascii_lowercase();
     if !(lower.starts_with("https://") || lower.starts_with("http://"))
         || url.len() > 2_048
         || url.contains(|letter: char| letter.is_control() || letter == '"')
     {
-        return Err("only web links can be opened".to_owned());
+        return Err("That is not a web link".to_owned());
     }
-    execute(url)?;
+    Ok(url)
+}
+
+pub fn open_link(url: &str) -> std::result::Result<String, String> {
+    let url = web_link(url)?;
+    execute(&url)?;
     Ok(format!(
         "Opened {}",
         url.split('/')
             .nth(2)
-            .unwrap_or(url)
+            .unwrap_or(&url)
             .trim_start_matches("www.")
     ))
 }
@@ -280,6 +291,16 @@ mod tests {
         assert_eq!(base64(b"Ma"), "TWE=");
         assert_eq!(base64(b"M"), "TQ==");
         assert_eq!(base64(b""), "");
+    }
+
+    #[test]
+    fn a_link_typed_without_its_start_is_a_web_link() {
+        let link = |typed: &str| web_link(typed).unwrap();
+        assert_eq!(link(" example.com/a b "), "https://example.com/a b");
+        assert_eq!(link("http://nas:5000/"), "http://nas:5000/");
+        for typed in ["", "not a link", "e.g. this", "javascript:alert(1)"] {
+            assert!(web_link(typed).is_err(), "{typed}");
+        }
     }
 
     #[test]

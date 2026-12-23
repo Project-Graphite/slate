@@ -181,7 +181,7 @@ fun PagesWidget(tile: Tile) {
                                 Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                                 Alignment.CenterVertically,
                             ) {
-                                if (labels != "names") Glyph(page.glyph(), tint = ink, size = 20.dp, description = page.name)
+                                if (labels != "names") Glyph(board.glyph(page), tint = ink, size = 20.dp, description = page.name)
                                 if (labels != "icons") Text(page.name, color = ink, style = Type.label, maxLines = 2, textAlign = TextAlign.Center)
                             }
                         }

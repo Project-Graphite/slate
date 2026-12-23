@@ -65,7 +65,7 @@ class ActionSheet(private val onPick: (String, String, KeyAction) -> Unit) : She
                 TextButton("Use it", Modifier.fillMaxWidth(), strong = true, enabled = written.isNotEmpty()) { choose(written, "link", KeyAction.Link(written)) }
             }
             Pick.PAGE -> Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) {
-                board.pages.forEach { page -> Choice(page.name, null, Modifier.fillMaxWidth()) { choose(page.name, page.glyph(), KeyAction.Page(page.id)) } }
+                board.pages.forEach { page -> Choice(page.name, null, Modifier.fillMaxWidth()) { choose(page.name, board.glyph(page), KeyAction.Page(page.id)) } }
             }
         }
     }

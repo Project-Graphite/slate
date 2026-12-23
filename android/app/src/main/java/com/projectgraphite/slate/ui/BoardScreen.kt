@@ -74,6 +74,7 @@ import com.projectgraphite.slate.board.Side
 import com.projectgraphite.slate.board.Theme
 import com.projectgraphite.slate.board.Tone
 import com.projectgraphite.slate.board.homeIndex
+import com.projectgraphite.slate.board.nearestTo
 import com.projectgraphite.slate.board.over
 import com.projectgraphite.slate.board.turnTo
 import kotlin.math.abs
@@ -135,8 +136,17 @@ private fun BoardScreen(board: Board, state: LinkState, power: Power, dimmed: Bo
     val scope = rememberCoroutineScope()
     val preferences = board.preferences
     val size = board.pages.size
-    var here by rememberSaveable { mutableStateOf(board.homeIndex()) }
-    val pager = rememberPagerState(board.origin + here) { slate.store.board.value.let { if (it.origin > 0) CENTRE * 2 else it.pages.size } }
+    val order = remember(board.pages) { board.pages.map(Page::id) }
+    var here by rememberSaveable { mutableStateOf(order[board.homeIndex()]) }
+    val pager = rememberPagerState { slate.store.board.value.let { if (it.origin > 0) CENTRE * 2 else it.pages.size } }
+    val known = remember { mutableListOf<String>() }
+    remember(board.origin, order) {
+        val index = board.nearestTo(here, known)
+        pager.requestScrollToPage(board.origin + index)
+        here = order[index]
+        known.clear()
+        known += order
+    }
     val place = { index: Int -> slate.store.board.value.let { Math.floorMod(index - it.origin, it.pages.size) } }
     val current = Math.floorMod(pager.currentPage - board.origin, size)
     var editing by rememberSaveable { mutableStateOf(false) }
@@ -175,14 +185,15 @@ private fun BoardScreen(board: Board, state: LinkState, power: Power, dimmed: Bo
     }
     val goTo = { id: String ->
         val index = slate.store.board.value.pages.indexOfFirst { it.id == id }
-        if (index >= 0) scope.launch {
-            snapshotFlow { pager.pageCount }.first { it > index }
-            turnTo(index)
+        if (index >= 0) {
+            here = id
+            scope.launch {
+                snapshotFlow { pager.pageCount }.first { it > index }
+                turnTo(index)
+            }
         }
-        Unit
     }
-    LaunchedEffect(board.origin) { pager.scrollToPage(board.origin + here.coerceAtMost(size - 1)) }
-    LaunchedEffect(pager, size) { snapshotFlow { pager.settledPage }.collect { here = place(it) } }
+    LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect { here = slate.store.board.value.pages[place(it)].id } }
     val turning by rememberUpdatedState(turnTo)
     LaunchedEffect(Unit) {
         slate.turns.collect { step ->

@@ -154,6 +154,24 @@ fn choices_and_keys_are_kept() {
 }
 
 #[test]
+fn a_key_that_can_never_work_is_not_saved() {
+    let board = board(json!({"pages": [{"id": "a", "name": "Home", "tiles": [
+        {"id": "k", "kind": "KEYS", "x": 0, "y": 0},
+    ]}]}));
+    let put = |action: Value| json!({"op": "key.put", "tile": "k", "key": {"label": "New", "action": action}});
+    for action in [
+        json!({"type": "keys", "keys": "ctrl+nope"}),
+        json!({"type": "keys", "keys": ""}),
+        json!({"type": "link", "url": "not a link"}),
+    ] {
+        assert!(refused(&board, put(action.clone())), "{action}");
+    }
+    let link = json!({"type": "link", "url": "example.com/page"});
+    let saved = after(&board, put(link.clone()));
+    assert_eq!(tile(&saved, "k").keys[0]["action"], link);
+}
+
+#[test]
 fn a_one_tap_look_is_one_change() {
     let next = after(
         &home(),
@@ -193,6 +211,25 @@ fn a_locked_layout_refuses_changes_but_not_settings() {
         json!({"op": "tile.copy", "tile": "c", "page": two}),
     );
     assert_eq!(pasted.pages[2].tiles.len(), 1);
+}
+
+#[test]
+fn a_widget_without_room_opens_on_a_page_of_its_own() {
+    let full = board(json!({"pages": [{"id": "a", "name": "Home", "tiles": [
+        {"id": "c", "kind": "CLOCK", "name": "Cairo", "x": 0, "y": 0, "w": 12, "h": 8},
+    ]}]}));
+    for (op, name) in [
+        (json!({"op": "add", "page": "a", "kind": "CLOCK"}), "Clock"),
+        (
+            json!({"op": "tile.copy", "page": "a", "tile": "c"}),
+            "Cairo",
+        ),
+    ] {
+        let next = after(&full, op);
+        assert_eq!(next.pages[0], full.pages[0]);
+        assert_eq!(next.pages[1].name, name);
+        assert_eq!(next.pages[1].tiles.len(), 1);
+    }
 }
 
 #[test]
@@ -401,6 +438,79 @@ fn a_tile_moves_only_where_it_fits() {
     .remove(0);
     assert_eq!(full.room_for("PROCESSES", &catalog).unwrap().w, 3);
     assert!(full.room_for("SONAR", &catalog).is_none());
+}
+
+#[test]
+fn a_dropped_widget_gets_its_place_and_the_others_make_room() {
+    let catalog = catalog();
+    let page = |tiles: Value| {
+        board(json!({"pages": [{"id": "p", "name": "P", "tiles": tiles}]}))
+            .pages
+            .remove(0)
+    };
+    let dropped = |page: &Page, (x, y, w, h): (i64, i64, i64, i64)| {
+        let wanted = Tile {
+            x,
+            y,
+            w,
+            h,
+            ..page.tiles[0].clone()
+        };
+        let next = page.making_room(&wanted, &catalog)?;
+        Some(["a", "b"].map(|id| {
+            let tile = next.tiles.iter().find(|tile| tile.id == id).unwrap();
+            (tile.x, tile.y, tile.w, tile.h)
+        }))
+    };
+    let free = page(json!([
+        {"id": "a", "kind": "CLOCK", "x": 0, "y": 0, "w": 4, "h": 3},
+        {"id": "b", "kind": "MEDIA", "x": 4, "y": 0, "w": 5, "h": 4},
+    ]));
+    for (wanted, given) in [
+        ((5, 0, 4, 3), Some([(5, 0, 4, 3), (4, 3, 5, 4)])),
+        ((0, 0, 5, 3), Some([(0, 0, 5, 3), (5, 0, 4, 4)])),
+        ((0, 0, 7, 3), Some([(0, 0, 7, 3), (7, 0, 5, 4)])),
+        ((0, 0, 12, 8), None),
+        ((11, 0, 4, 3), None),
+    ] {
+        assert_eq!(dropped(&free, wanted), given, "{wanted:?}");
+    }
+    let full = page(json!([
+        {"id": "a", "kind": "CLOCK", "x": 8, "y": 0, "w": 4, "h": 8},
+        {"id": "b", "kind": "WEATHER", "x": 0, "y": 0, "w": 8, "h": 8},
+    ]));
+    assert_eq!(
+        dropped(&full, (2, 0, 4, 8)),
+        Some([(0, 0, 8, 8), (8, 0, 4, 8)])
+    );
+}
+
+#[test]
+fn making_room_never_loses_or_covers_a_widget() {
+    let catalog = catalog();
+    for page in defaults(false) {
+        for tile in &page.tiles {
+            for (x, y) in (0..page.rows).flat_map(|y| (0..page.columns).map(move |x| (x, y))) {
+                let moved = Tile {
+                    x,
+                    y,
+                    ..tile.clone()
+                };
+                let sized = Tile {
+                    w: x + 1,
+                    h: y + 1,
+                    ..tile.clone()
+                };
+                for next in [moved, sized]
+                    .iter()
+                    .filter_map(|wanted| page.making_room(wanted, &catalog))
+                {
+                    assert_eq!(next.tiles.len(), page.tiles.len());
+                    assert!(next.tiles.iter().all(|tile| next.accepts(tile, &catalog)));
+                }
+            }
+        }
+    }
 }
 
 #[test]

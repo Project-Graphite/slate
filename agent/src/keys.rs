@@ -9,10 +9,10 @@ use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThre
 pub fn strokes(combo: &str, down: bool, up: bool) -> Result<Vec<INPUT>, String> {
     let keys = combo
         .split('+')
-        .map(|name| code(name.trim()).ok_or_else(|| format!("unknown key “{name}”")))
+        .map(|name| code(name.trim()).ok_or_else(|| format!("There is no key called “{name}”")))
         .collect::<Result<Vec<_>, _>>()?;
     if keys.is_empty() || keys.len() > 6 {
-        return Err("a hotkey has one to six keys".to_owned());
+        return Err("A hotkey has one to six keys".to_owned());
     }
     let pressed = keys.iter().filter(|_| down).map(|key| stroke(*key, false));
     let released = keys

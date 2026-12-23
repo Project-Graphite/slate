@@ -68,7 +68,7 @@ class SettingsSheet : Sheet("Settings") {
         rows.forEach { (title, detail, sheet) -> Choice(title, null, Modifier.fillMaxWidth(), detail) { sheets.open(sheet()) } }
         Heading("Layout")
         val phone = LocalConfiguration.current.smallestScreenWidthDp < 600
-        if (!preferences.locked) HoldButton("Hold to bring back the first layout", Modifier.fillMaxWidth(), "refresh") { slate.store.takeAway { it.copy(pages = defaultBoard(slate.abilities(), phone = phone).pages) } }
+        if (!preferences.locked) HoldButton("Hold to bring back the first layout", Modifier.fillMaxWidth(), "refresh") { slate.store.changeUndoably { it.copy(pages = defaultBoard(slate.abilities(), phone = phone).pages) } }
         UndoButton(board)
         Text("Slate ${BuildConfig.VERSION_NAME}. Weather by Open-Meteo.", color = LocalPalette.current.muted, style = Type.small)
     }

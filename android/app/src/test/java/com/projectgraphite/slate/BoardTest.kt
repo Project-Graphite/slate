@@ -1,5 +1,6 @@
 package com.projectgraphite.slate
 
+import com.projectgraphite.slate.board.Board
 import com.projectgraphite.slate.board.COLUMNS
 import com.projectgraphite.slate.board.Kind
 import com.projectgraphite.slate.board.Page
@@ -12,6 +13,7 @@ import com.projectgraphite.slate.board.decodeBoard
 import com.projectgraphite.slate.board.defaultBoard
 import com.projectgraphite.slate.board.encodeBoard
 import com.projectgraphite.slate.board.glance
+import com.projectgraphite.slate.board.nearestTo
 import com.projectgraphite.slate.board.plan
 import com.projectgraphite.slate.link.Topics
 import com.projectgraphite.slate.widgets.columnsFor
@@ -48,6 +50,17 @@ class BoardTest {
     }
 
     @Test
+    fun theShownPageIsFollowedWhenPagesComeGoOrMove() {
+        fun nearest(shown: String, before: String, now: String) = Board(now.map { Page(id = "$it", name = "") }).nearestTo(shown, before.map(Char::toString))
+        assertEquals(1, nearest("b", "", "abc"))
+        assertEquals(2, nearest("b", "abc", "acb"))
+        assertEquals(0, nearest("b", "abc", "ac"))
+        assertEquals(1, nearest("c", "abcd", "abd"))
+        assertEquals(0, nearest("a", "abc", "bc"))
+        assertEquals(0, nearest("b", "abc", "xyz"))
+    }
+
+    @Test
     fun aTileDroppedOnAnotherTradesPlaces() {
         val swapped = page.move(left, 4, 0)!!
         assertEquals(4, swapped.tiles.first { it.id == "left" }.x)
@@ -59,6 +72,31 @@ class BoardTest {
         assertNull(page.move(left, -1, 0))
         assertNull(page.move(left, COLUMNS - 2, 0))
         assertNull(page.move(left, 2, 0))
+    }
+
+    @Test
+    fun aDroppedWidgetGetsItsPlaceAndTheOthersMakeRoom() {
+        fun Page.dropped(x: Int, y: Int, w: Int, h: Int) = makeRoom(tiles.first().copy(x = x, y = y, w = w, h = h))?.let { next ->
+            listOf("a", "b").map { id -> next.tiles.first { it.id == id }.let { listOf(it.x, it.y, it.w, it.h) } }
+        }
+        val free = Page(name = "Free", tiles = listOf(Tile(id = "a", kind = Kind.CLOCK, x = 0, y = 0, w = 4, h = 3), Tile(id = "b", kind = Kind.MEDIA, x = 4, y = 0, w = 5, h = 4)))
+        assertEquals(listOf(listOf(5, 0, 4, 3), listOf(4, 3, 5, 4)), free.dropped(5, 0, 4, 3))
+        assertEquals(listOf(listOf(0, 0, 5, 3), listOf(5, 0, 4, 4)), free.dropped(0, 0, 5, 3))
+        assertEquals(listOf(listOf(0, 0, 7, 3), listOf(7, 0, 5, 4)), free.dropped(0, 0, 7, 3))
+        assertNull(free.dropped(0, 0, 12, 8))
+        assertNull(free.dropped(11, 0, 4, 3))
+        val full = Page(name = "Full", tiles = listOf(Tile(id = "a", kind = Kind.CLOCK, x = 8, y = 0, w = 4, h = 8), Tile(id = "b", kind = Kind.WEATHER, x = 0, y = 0, w = 8, h = 8)))
+        assertEquals(listOf(listOf(0, 0, 8, 8), listOf(8, 0, 4, 8)), full.dropped(2, 0, 4, 8))
+    }
+
+    @Test
+    fun makingRoomNeverLosesOrCoversAWidget() = defaultBoard().pages.forEach { page ->
+        page.tiles.forEach { tile ->
+            for (x in 0..<page.columns) for (y in 0..<page.rows) listOf(tile.copy(x = x, y = y), tile.copy(w = x + 1, h = y + 1)).mapNotNull(page::makeRoom).forEach { next ->
+                assertEquals(page.tiles.size, next.tiles.size)
+                assertTrue(next.tiles.all(next::accepts))
+            }
+        }
     }
 
     @Test

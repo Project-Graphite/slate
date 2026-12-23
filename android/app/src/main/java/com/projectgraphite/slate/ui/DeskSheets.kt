@@ -387,7 +387,7 @@ fun ColumnScope.StackContent(tile: Tile) {
             TextButton(child.name.ifEmpty { child.kind.title }, Modifier.weight(1f), child.kind.icon) { sheets.open(TileSheet(child.id, child.kind)) }
             GlyphButton("arrowUp", "Move ${child.kind.title} up", enabled = index > 0) { set(tile.stack.moved(index, -1)) }
             GlyphButton("arrowDown", "Move ${child.kind.title} down", enabled = index < tile.stack.lastIndex) { set(tile.stack.moved(index, 1)) }
-            GlyphButton("trash", "Delete ${child.kind.title}") { store.takeAway { board -> board.changeTile(tile.id) { it.copy(stack = it.stack - child) } } }
+            GlyphButton("trash", "Delete ${child.kind.title}") { store.changeUndoably { board -> board.changeTile(tile.id) { it.copy(stack = it.stack - child) } } }
         }
     }
     TextButton(if (adding) "Stop adding" else "Add a widget", Modifier.fillMaxWidth(), "plus", enabled = tile.stack.size < STACK_LIMIT) { adding = !adding }

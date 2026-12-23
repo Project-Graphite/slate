@@ -262,7 +262,7 @@ class LayoutsSheet : Sheet("Layouts and backup") {
                     val back = restored(text, store.board.value)
                     if (!slate.link.synced) return@launch slate.sync.away()
                     withContext(Dispatchers.IO) { back.files.forEach(slate.pictures::put) }
-                    if (store.takeAway { back.board }) slate.notify("The backup is back", true)
+                    if (store.changeUndoably { back.board }) slate.notify("The backup is back", true)
                 } catch (error: IOException) {
                     slate.notify("The file could not be read: ${error.message}", false)
                 } catch (refused: Refused) {
@@ -274,14 +274,14 @@ class LayoutsSheet : Sheet("Layouts and backup") {
         if (board.saved.isEmpty()) Text("Save the pages you have now under a name, and switch between them.", color = palette.muted)
         board.saved.forEach { layout ->
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                Choice(layout.name, layout.pages == board.pages, Modifier.weight(1f)) { store.takeAway { it.copy(pages = layout.pages) } }
-                GlyphButton("trash", "Delete ${layout.name}") { store.takeAway { it.copy(saved = it.saved - layout) } }
+                Choice(layout.name, layout.pages == board.pages, Modifier.weight(1f)) { store.changeUndoably { it.copy(pages = layout.pages) } }
+                GlyphButton("trash", "Delete ${layout.name}") { store.changeUndoably { it.copy(saved = it.saved - layout) } }
             }
         }
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             TextBox(name, "Name", Modifier.weight(1f)) { name = it }
             TextButton(if (board.saved.any { it.name == name.trim() }) "Replace" else "Save", enabled = name.isNotBlank()) {
-                store.takeAway { known -> known.copy(saved = known.saved.filter { it.name != name.trim() } + Layout(name.trim(), known.pages)) }
+                store.changeUndoably { known -> known.copy(saved = known.saved.filter { it.name != name.trim() } + Layout(name.trim(), known.pages)) }
                 name = ""
             }
         }
