@@ -6,7 +6,7 @@ mod tests;
 
 use crate::server::now_ms;
 use serde_json::{Value, json};
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
@@ -30,8 +30,10 @@ struct State {
     sessions: u64,
     pc: u64,
     desk: u64,
+    turned: u64,
     pictured: u64,
-    picture: Option<Arc<str>>,
+    unwatched: bool,
+    pictures: HashMap<String, Arc<str>>,
     pairing: Option<(String, String)>,
     done: VecDeque<Value>,
 }
@@ -44,7 +46,17 @@ impl Window {
 
     pub fn sharing(&self) -> bool {
         let state = self.state.lock().unwrap();
-        state.session.is_some() || state.closed.is_some_and(|at| at.elapsed() < LINGER)
+        !state.unwatched
+            && (state.session.is_some() || state.closed.is_some_and(|at| at.elapsed() < LINGER))
+    }
+
+    fn watching(&self, on: bool) -> bool {
+        let mut state = self.state.lock().unwrap();
+        let changed = state.session.is_some() && state.unwatched == on;
+        if changed {
+            state.unwatched = !on;
+        }
+        changed
     }
 
     pub fn tablets_changed(&self) {
@@ -54,8 +66,16 @@ impl Window {
         });
     }
 
+    pub fn boards_changed(&self) {
+        self.change(|state| state.desk += 1);
+    }
+
+    pub fn turned(&self) {
+        self.change(|state| state.turned += 1);
+    }
+
     pub fn left(&self) {
-        self.change(|state| state.picture = None);
+        self.change(|state| state.pictures.clear());
         self.tablets_changed();
     }
 
@@ -100,7 +120,9 @@ impl Window {
         }
         let picture = json!({"device": device, "jpeg": message["jpeg"].take()});
         self.change(|state| {
-            state.picture = Some(picture.to_string().into());
+            state
+                .pictures
+                .insert(device.to_owned(), picture.to_string().into());
             state.pictured += 1;
         });
     }

@@ -1,4 +1,6 @@
-import { store, h, glyph, redraw, field, pc, edit, current, toast } from "/app.js";
+import { tr } from "/lang.js";
+import { store, h, glyph, redraw, field, pc, edit, current, toast, devicePicker, slow, failure } from "/app.js";
+import { pictureInput } from "/board.js";
 
 function sheet(title, content) {
   const element = h("div", { class: "sheet" });
@@ -18,42 +20,54 @@ const toggle = (key, label, on, change, disabled) =>
 const button = (key, label, act, kind) => h("button", { type: "button", "data-key": key, class: kind, onclick: act }, label);
 
 export function tabletSettings() {
-  return sheet("Device settings", () => {
+  let query = "";
+  return sheet(tr("Device settings"), (draw) => {
     const tablet = current();
     const desk = tablet?.desk;
-    if (!desk) return h("p", { class: "hint" }, "These appear once the phone or tablet has connected.");
-    const groups = [...new Set(desk.settings.map((setting) => setting.group ?? ""))];
+    const chooser = store.desks.length > 1 ? h("div", { class: "chips", role: "group", "aria-label": tr("Settings for") }, h("span", null, tr("Settings for")), devicePicker()) : null;
+    if (!desk) return [chooser, h("p", { class: "hint" }, tr("These appear once the phone or tablet has connected."))];
+    const text = query.trim().toLowerCase();
+    const found = desk.settings.filter((setting) => [setting.title, setting.group ?? "", ...setting.choices.map(([, label]) => label)].some((said) => tr(said).toLowerCase().includes(text)));
+    const groups = [...new Set(found.map((setting) => setting.group ?? ""))];
     const set = (key, value) => edit({ op: "setting", key, value });
     return [
-      tablet.live ? null : h("div", { class: "notice" }, `${tablet.name} is not connected. Changes are kept on this PC and it gets them when it connects.`),
+      chooser,
+      tablet.live ? null : h("div", { class: "notice" }, tr("{name} is not connected. Changes are kept on this PC and it gets them when it connects.", { name: tablet.name })),
+      desk.locked ? h("div", { class: "notice" }, tr("The layout is locked."), " ", button("unlock", tr("Unlock"), () => set("locked", "false"))) : null,
+      h("div", { class: "find" }, h("input", { type: "search", "data-key": "find setting", "aria-label": tr("Search settings"), placeholder: tr("Search settings"), value: query, oninput: (event) => ((query = event.target.value), draw()) }),
+        h("div", { class: "chips", role: "group", "aria-label": tr("Jump to") }, groups.map((name) => button(`to ${name}`, tr(name), () => document.querySelector(`[data-group="${CSS.escape(name)}"]`).scrollIntoView({ block: "start" }), "quiet"))),
+      ),
+      groups.length ? null : h("p", { class: "hint" }, tr("No setting is called that.")),
       groups.map((name) =>
-        group(
-          name,
-          name === "Look" ? row(words("One tap looks"), h("div", null, desk.styles.map((style) => button(`style ${style.title}`, style.title, async () => {
-            for (const [key, value] of Object.entries(style.set)) await set(key, value);
-          })))) : null,
-          desk.settings
+        h("div", { "data-group": name }, group(
+          tr(name),
+          name === "Look" ? row(words(tr("One tap looks")), h("div", { class: "actions" }, desk.styles.map((style) => button(`style ${style.title}`, tr(style.title), () => edit({ op: "settings", values: style.set }))))) : null,
+          name === "Wallpaper" ? row(words(tr("Your own picture")), h("fieldset", { class: "all actions", disabled: desk.locked },
+            pictureInput(tr("Choose a picture from this PC"), 1920, (id) => edit({ op: "wallpaper", value: id })),
+            desk.wallpaper ? button("wallpaper none", tr("Remove the picture"), () => edit({ op: "wallpaper", value: "" })) : null,
+          )) : null,
+          found
             .filter((setting) => (setting.group ?? "") === name)
             .map((setting) => {
               const control = setting.typed !== undefined
-                ? h("input", { type: "text", "data-key": setting.key, "aria-label": setting.title, value: setting.value, defaultValue: setting.value, placeholder: setting.typed, onchange: (event) => set(setting.key, event.target.value) })
+                ? h("input", { type: "text", "data-key": setting.key, "aria-label": tr(setting.title), value: setting.value, placeholder: tr(setting.typed), onchange: (event) => set(setting.key, event.target.value) })
                 : h(
                 "select",
-                { "data-key": setting.key, "aria-label": setting.title, value: setting.value, onchange: (event) => set(setting.key, event.target.value) },
-                setting.choices.map(([value, label]) => h("option", { value }, label)),
+                { "data-key": setting.key, "aria-label": tr(setting.title), value: setting.value, onchange: (event) => set(setting.key, event.target.value) },
+                setting.choices.map(([value, label]) => h("option", { value }, tr(label))),
               );
-              return row(words(setting.title, setting.about), control);
+              return row(words(tr(setting.title)), control);
             }),
-        ),
+        )),
       ),
     ];
   });
 }
 
 const access = [
-  ["everything", "Everything"],
-  ["media", "Media and sound only"],
-  ["look", "Only look"],
+  ["everything", tr("Everything")],
+  ["media", tr("Media and sound only")],
+  ["look", tr("Only look")],
 ];
 
 export function usbPanel(draw) {
@@ -118,29 +132,31 @@ function usbSection(folder, draw) {
 
 export function tablets() {
   let renaming = null;
-  let asked = 0;
+  let asked;
+  let heard;
   let ticking;
-  return sheet("Devices", (draw) => {
+  return sheet(tr("Devices"), (draw) => {
     const { tablets: known, pairing } = store.pc;
     clearTimeout(ticking);
-    if (pairing.seconds > 0) {
-      asked ||= Date.now();
-      ticking = setTimeout(draw, 1000);
-    } else asked = 0;
+    if (heard !== pairing) {
+      heard = pairing;
+      asked = Date.now();
+    }
     const left = Math.max(0, pairing.seconds - Math.round((Date.now() - asked) / 1000));
+    if (left > 0) ticking = setTimeout(draw, 1000);
     return [
       pairing.code
         ? group(
-            "Waiting to pair",
+            tr("Waiting to pair"),
             row(
-              [h("strong", null, pairing.name), h("p", { class: "code" }, pairing.code), h("p", null, "Pair it only if the device shows this code.")],
-              button("accept", "Pair", () => pc({ do: "pairing.answer", accept: true }), "strong"),
-              button("decline", "Decline", () => pc({ do: "pairing.answer", accept: false })),
+              [h("strong", null, pairing.name), h("p", { class: "code" }, pairing.code), h("p", null, tr("Pair it only if the device shows this code."))],
+              button("accept", tr("Pair"), () => pc({ do: "pairing.answer", accept: true }), "strong"),
+              button("decline", tr("Decline"), () => pc({ do: "pairing.answer", accept: false })),
             ),
           )
         : null,
       group(
-        "Paired",
+        tr("Paired"),
         known.length
           ? known.map((tablet) =>
               renaming === tablet.id
@@ -154,34 +170,34 @@ export function tablets() {
                         draw();
                       },
                     },
-                    h("div", { class: "words" }, h("input", { type: "text", name: "name", "data-key": "rename", "aria-label": "Device name", maxlength: 40, value: tablet.name, defaultValue: tablet.name })),
-                    h("button", { type: "submit", class: "strong", "data-key": "rename save" }, "Save"),
-                    button("rename cancel", "Cancel", () => ((renaming = null), draw()), "quiet"),
+                    h("div", { class: "words" }, h("input", { type: "text", name: "name", "data-key": "rename", "aria-label": tr("Device name"), maxlength: 40, value: tablet.name })),
+                    h("button", { type: "submit", class: "strong", "data-key": "rename save" }, tr("Save")),
+                    button("rename cancel", tr("Cancel"), () => ((renaming = null), draw()), "quiet"),
                   )
                 : row(
-                    words(tablet.name, tablet.connected ? "Connected now" : "Not connected"),
+                    words(tablet.name, tablet.connected ? tr("Connected now") : tr("Not connected")),
                     h("span", { class: tablet.connected ? "dot on" : "dot" }),
                     h(
                       "select",
-                      { "data-key": `access ${tablet.id}`, "aria-label": `What ${tablet.name} may do`, value: tablet.access, onchange: (event) => pc({ do: "tablet.access", id: tablet.id, access: event.target.value }) },
+                      { "data-key": `access ${tablet.id}`, "aria-label": tr("What {name} may do", { name: tablet.name }), value: tablet.access, onchange: (event) => pc({ do: "tablet.access", id: tablet.id, access: event.target.value }) },
                       access.map(([value, label]) => h("option", { value }, label)),
                     ),
-                    button(`rename ${tablet.id}`, "Rename", () => ((renaming = tablet.id), draw())),
-                    button(`forget ${tablet.id}`, "Forget", () => pc({ do: "tablet.forget", id: tablet.id }), "danger"),
+                    button(`rename ${tablet.id}`, tr("Rename"), () => ((renaming = tablet.id), draw())),
+                    button(`forget ${tablet.id}`, tr("Forget"), () => confirm(tr('Forget "{name}"? It has to be paired again.', { name: tablet.name })) && pc({ do: "tablet.forget", id: tablet.id }), "danger"),
                   ),
             )
-          : h("p", { class: "empty" }, "No phone or tablet is paired yet."),
+          : h("p", { class: "empty" }, tr("No phone or tablet is paired yet.")),
       ),
       group(
         null,
         row(
           words(
-            "Pair a device",
-            pairing.seconds > 0 ? `Open Slate on the phone or tablet and choose this PC. Open for ${left} seconds more.` : known.length ? "Lets one more device ask to pair for three minutes." : "Open Slate on the phone or tablet and choose this PC.",
+            tr("Pair a device"),
+            left > 0 ? tr("Open Slate on the phone or tablet and choose this PC. Open for {seconds} seconds more.", { seconds: left }) : known.length ? tr("Lets one more device ask to pair for three minutes.") : tr("Choose Pair a device, then open Slate on the phone or tablet and choose this PC."),
           ),
-          button("pair", "Pair a device", () => pc({ do: "pair" }), "strong"),
+          button("pair", tr("Pair a device"), () => pc({ do: "pair" }), "strong"),
         ),
-        known.length ? row(words("Rest the screens", "Dims every connected device until it is touched."), button("rest devices", "Rest", () => pc({ do: "devices.rest" }))) : null,
+        known.length ? row(words(tr("Rest the screens"), tr("Dims every connected device until it is touched.")), button("rest devices", tr("Rest"), () => pc({ do: "devices.rest" }))) : null,
       ),
     ];
   });
@@ -189,42 +205,43 @@ export function tablets() {
 
 export function serviceForms(ids) {
   let open = null;
+  let saving = false;
   return (draw) => {
     const all = store.pc.services.filter((service) => ids.includes(service.id));
     const edit = (service, entry) => {
       open = { service: service.id, id: entry?.id ?? null, values: { ...entry?.values }, secrets: entry?.secrets ?? {} };
       draw();
     };
-    const state = (entry) => (entry.ok === null ? "Set up" : entry.said);
+    const state = (entry) => (entry.ok === null ? tr("Set up") : tr(entry.said));
     const line = (service, entry) =>
       open?.service === service.id && open.id === entry.id
         ? form(service)
         : row(
-            words(service.many ? `${service.name}: ${entry.title}` : service.name, state(entry), entry.ok === false),
+            words(service.many ? `${tr(service.name)}: ${entry.title}` : tr(service.name), state(entry), entry.ok === false),
             h("span", { class: entry.ok === false ? "dot bad" : "dot on" }),
-            button(`check ${entry.id}`, "Check", () => pc({ do: "service.check", service: service.id, id: entry.id })),
-            button(`edit ${entry.id}`, "Edit", () => edit(service, entry)),
-            button(`remove ${entry.id}`, "Remove", () => pc({ do: "service.remove", service: service.id, id: entry.id }), "danger"),
+            slow(`check ${entry.id}`, tr("Check"), tr("Checking"), () => pc({ do: "service.check", service: service.id, id: entry.id })),
+            button(`edit ${entry.id}`, tr("Edit"), () => edit(service, entry)),
+            button(`remove ${entry.id}`, tr("Remove"), () => confirm(tr('Remove "{name}"?', { name: service.many ? entry.title : tr(service.name) })) && pc({ do: "service.remove", service: service.id, id: entry.id }), "danger"),
           );
     const add = (service) =>
       open?.service === service.id && open.id === null
         ? form(service)
         : service.many || !service.entries.length
           ? row(
-              words(service.entries.length ? `Another ${service.name}` : service.name, service.about),
-              service.page ? button(`page ${service.id}`, "Where to get it", () => pc({ do: "service.page", service: service.id }), "quiet") : null,
-              button(`add ${service.id}`, service.many ? "Add" : "Set up", () => edit(service, null)),
+              words(service.entries.length ? tr("Another {name}", { name: tr(service.name) }) : tr(service.name), tr(service.about)),
+              service.page ? button(`page ${service.id}`, tr("Where to get it"), () => pc({ do: "service.page", service: service.id }), "quiet") : null,
+              button(`add ${service.id}`, service.many ? tr("Add") : tr("Set up"), () => edit(service, null)),
             )
           : null;
     const control = (service, one) => {
       const key = `${service.id} ${one.key}`;
       const value = open.values[one.key] ?? "";
       const typed = (event) => (open.values[one.key] = event.target.value);
-      const label = one.needed ? one.title : `${one.title} (optional)`;
-      if (one.kind === "switch") return h("label", { class: "field" }, h("span", null, one.title), toggle(key, one.title, value === "yes", (on) => (open.values[one.key] = on ? "yes" : "no")));
-      if (one.kind === "pick") return field(label, h("select", { "data-key": key, value, onchange: typed }, h("option", { value: "" }, "Choose"), one.choices.map(([id, name]) => h("option", { value: id }, name))));
-      if (one.kind === "lines") return field(label, h("textarea", { "data-key": key, placeholder: one.hint, value, oninput: typed }));
-      const hint = one.kind === "secret" && open.secrets[one.key] ? "Saved. Type to replace it" : one.hint;
+      const label = one.needed ? tr(one.title) : tr("{title} (optional)", { title: tr(one.title) });
+      if (one.kind === "switch") return h("label", { class: "field" }, h("span", null, tr(one.title)), toggle(key, tr(one.title), value === "yes", (on) => (open.values[one.key] = on ? "yes" : "no")));
+      if (one.kind === "pick") return field(label, h("select", { "data-key": key, value, onchange: typed }, h("option", { value: "" }, tr("Choose")), one.choices.map(([id, name]) => h("option", { value: id }, tr(name)))));
+      if (one.kind === "lines") return field(label, h("textarea", { "data-key": key, placeholder: tr(one.hint), value, oninput: typed }));
+      const hint = one.kind === "secret" && open.secrets[one.key] ? tr("Saved. Type to replace it") : tr(one.hint);
       return field(label, h("input", { type: one.kind === "secret" ? "password" : "text", "data-key": key, placeholder: hint, autocomplete: "off", value, oninput: typed }));
     };
     const form = (service) =>
@@ -234,15 +251,18 @@ export function serviceForms(ids) {
           class: "editor",
           onsubmit: async (event) => {
             event.preventDefault();
+            saving = true;
+            draw();
             const reply = await pc({ do: "service.save", service: service.id, id: open.id, values: open.values });
+            saving = false;
             if (reply.ok || reply.error?.startsWith("Saved")) open = null;
             draw();
           },
         },
-        h("h2", null, service.name),
-        service.help ? h("p", { class: "hint" }, service.help) : null,
+        h("h2", null, tr(service.name)),
+        service.help ? h("p", { class: "hint" }, tr(service.help)) : null,
         service.fields.map((one) => control(service, one)),
-        h("div", { class: "actions" }, h("button", { type: "submit", class: "strong", "data-key": "service save" }, "Save"), button("service cancel", "Cancel", () => ((open = null), draw()), "quiet")),
+        h("div", { class: "actions" }, h("button", { type: "submit", class: "strong", "data-key": "service save", disabled: saving }, saving ? tr("Saving") : tr("Save")), button("service cancel", tr("Cancel"), () => ((open = null), draw()), "quiet")),
       );
     return h("div", { class: "list" }, all.map((service) => [service.entries.map((entry) => line(service, entry)), add(service)]));
   };
@@ -260,8 +280,8 @@ export function discordPanel() {
         h(
           "div",
           { class: "words" },
-          h("strong", null, "Discord application"),
-          h("p", null, "Create an application and add the redirect http://127.0.0.1 under OAuth2, then paste its client ID and secret."),
+          h("strong", null, tr("Discord application")),
+          h("p", null, tr("Create an application and add the redirect http://127.0.0.1 under OAuth2, then paste its client ID and secret.")),
           h(
             "form",
             {
@@ -272,20 +292,21 @@ export function discordPanel() {
                 await pc({ do: "mods.check", id: "discord" });
               },
             },
-            h("input", { type: "password", "data-key": "secret", "aria-label": "Discord client ID and secret", placeholder: "Client ID, a space, then the secret", autocomplete: "off", value: secret, oninput: (event) => (secret = event.target.value) }),
-            h("button", { type: "submit", class: "strong", "data-key": "discord connect" }, "Connect"),
+            h("input", { type: "password", "data-key": "secret", "aria-label": tr("Discord client ID and secret"), placeholder: tr("Client ID, a space, then the secret"), autocomplete: "off", value: secret, oninput: (event) => (secret = event.target.value) }),
+            h("button", { type: "submit", class: "strong", "data-key": "discord connect" }, tr("Connect")),
           ),
         ),
-        button("discord page", "Get them", () => pc({ do: "discord.page" }), "quiet"),
-        button("discord disconnect", "Disconnect", () => pc({ do: "discord.disconnect" }), "danger"),
+        button("discord page", tr("Get them"), () => pc({ do: "discord.page" }), "quiet"),
+        button("discord disconnect", tr("Disconnect"), () => confirm(tr("Disconnect Discord?")) && pc({ do: "discord.disconnect" }), "danger"),
       ),
     );
 }
 
 export function approvalsPanel(draw) {
   let known = null;
+  let why = null;
   const content = () => {
-    if (!known) return h("p", { class: "hint" }, "Looking for agents");
+    if (!known) return why ? failure(why, load) : h("p", { class: "hint" }, tr("Looking for agents"));
     const change = async (body) => {
       await pc(body);
       load();
@@ -293,49 +314,50 @@ export function approvalsPanel(draw) {
     const card = (agent) => {
       const save = (values) => change({ do: "approvals.save", agent: agent.id, ...values });
       const check = (key, title, on) => row(words(title), toggle(`${agent.id} ${key}`, `${agent.name}: ${title}`, on, (value) => save({ [key]: value })));
-      const state = agent.beacon ? "Beacon answers these, so Slate leaves them to Beacon." : !agent.found && !agent.on ? "Not found on this PC." : `${agent.about}.`;
+      const state = agent.beacon ? tr("Beacon answers these, so Slate leaves them to Beacon.") : !agent.found && !agent.on ? tr("Not found on this PC.") : `${tr(agent.about)}.`;
       return group(
         null,
         row(
           words(agent.name, state),
           agent.on
-            ? button(`off ${agent.id}`, "Turn off", () => change({ do: "approvals.off", agent: agent.id }), "danger")
-            : h("button", { type: "button", "data-key": `on ${agent.id}`, class: "strong", disabled: agent.beacon || !agent.found, onclick: () => change({ do: "approvals.on", agent: agent.id }) }, "Turn on"),
+            ? button(`off ${agent.id}`, tr("Turn off"), () => change({ do: "approvals.off", agent: agent.id }), "danger")
+            : h("button", { type: "button", "data-key": `on ${agent.id}`, class: "strong", disabled: agent.beacon || !agent.found, onclick: () => change({ do: "approvals.on", agent: agent.id }) }, tr("Turn on")),
         ),
         agent.files.length
           ? row([
-              h("p", null, agent.on ? "Slate changed:" : "Turning it on changes:"),
+              h("p", null, agent.on ? tr("Slate changed:") : tr("Turning it on changes:")),
               agent.files.map((file) => h("p", { class: "hint" }, file)),
-              h("details", null, h("summary", null, "What Slate adds"), h("pre", null, agent.adds)),
+              h("details", null, h("summary", null, tr("What Slate adds")), h("pre", null, agent.adds)),
             ])
           : null,
         agent.on
           ? [
               row(
-                words("Seconds to answer", "After this the question goes back to the terminal."),
-                h("input", { type: "number", "data-key": `${agent.id} seconds`, "aria-label": `${agent.name}: seconds to answer`, min: 10, max: 3600, value: agent.seconds, onchange: (event) => save({ seconds: Number(event.target.value) }) }),
+                words(tr("Seconds to answer"), tr("After this the question goes back to the terminal.")),
+                h("input", { type: "number", "data-key": `${agent.id} seconds`, "aria-label": `${agent.name}: ${tr("Seconds to answer")}`, min: 10, max: 3600, value: agent.seconds, onchange: (event) => save({ seconds: Number(event.target.value) }) }),
               ),
-              check("away", "Only when I am away from the PC", agent.away),
-              agent.canReply ? check("reply", "Offer a reply when a turn ends", agent.reply) : null,
-              agent.canWsl ? check("wsl", "Also in running Linux distributions", agent.wsl) : null,
+              check("away", tr("Only when I am away from the PC"), agent.away),
+              agent.canReply ? check("reply", tr("Offer a reply when a turn ends"), agent.reply) : null,
+              agent.canWsl ? check("wsl", tr("Also in running Linux distributions"), agent.wsl) : null,
             ]
           : null,
       );
     };
     return [
-      h("p", { class: "hint" }, "Answer agents from a device. Everything is off until you turn it on, one agent at a time. Settings files are copied first, and turning an agent off removes only what Slate added."),
+      h("p", { class: "hint" }, tr("Answer agents from a device. Everything is off until you turn it on, one agent at a time. Settings files are copied first, and turning an agent off removes only what Slate added.")),
       known.agents.map(card),
       known.remembered.length
         ? group(
-            "Allowed without asking",
+            tr("Allowed without asking"),
             known.remembered.map(([folder, tool]) => row(words(tool, folder))),
-            row(words("Ask again for all of these"), button("forget remembered", "Forget", () => change({ do: "approvals.forget" }), "danger")),
+            row(words(tr("Ask again for all of these")), button("forget remembered", tr("Forget"), () => confirm(tr("Forget everything allowed without asking?")) && change({ do: "approvals.forget" }), "danger")),
           )
         : null,
     ];
   };
   async function load() {
     const reply = await pc({ do: "approvals.list" });
+    why = reply.ok ? null : reply.error;
     if (reply.ok) known = reply.v;
     draw();
   }
@@ -344,39 +366,39 @@ export function approvalsPanel(draw) {
 }
 
 const places = [
-  ["top-start", "Top left"],
-  ["top", "Top"],
-  ["top-end", "Top right"],
-  ["bottom-start", "Bottom left"],
-  ["bottom", "Bottom"],
-  ["bottom-end", "Bottom right"],
+  ["top-start", tr("Top left")],
+  ["top", tr("Top")],
+  ["top-end", tr("Top right")],
+  ["bottom-start", tr("Bottom left")],
+  ["bottom", tr("Bottom")],
+  ["bottom-end", tr("Bottom right")],
 ];
 
 const home = (place) => ({ place, across: place.includes("-") ? 16 : 0, down: 16 });
 
-const lengths = [2, 4, 8, 15].map((seconds) => [String(seconds), `${seconds} seconds`]);
+const lengths = [2, 4, 8, 15].map((seconds) => [String(seconds), tr("{seconds} seconds", { seconds })]);
 
 const actionNames = {
-  keys: "Key press",
-  link: "Open link",
-  command: "Command",
+  keys: tr("Key press"),
+  link: tr("Open link"),
+  command: tr("Command"),
   strata: "Strata",
-  calendar: "Calendars",
-  end: "End process",
-  place: "Weather place",
-  tablet: "Device",
+  calendar: tr("Calendars"),
+  end: tr("End process"),
+  place: tr("Weather place"),
+  tablet: tr("Device"),
 };
 
 const actionName = (act) => {
   const family = act.split(".")[0];
-  return actionNames[family] ?? store.pc.mods.find((one) => one.actions.includes(family))?.name ?? act;
+  return actionNames[family] ?? tr(store.pc.mods.find((one) => one.actions.includes(family))?.name ?? act);
 };
 
 export function actions() {
-  return sheet("Messages", () => {
+  return sheet(tr("Notifications"), () => {
     const { notify, overlay, screens, done } = store.pc;
-    const known = [["", "The one in use"], ["main", "The main one"], ...screens.map((screen) => [screen.id, `${screen.name} (${screen.detail})`])];
-    if (!known.some(([id]) => id === overlay.screen)) known.push([overlay.screen, "One that is not connected, so the main one"]);
+    const known = [["", tr("The one in use")], ["main", tr("The main one")], ...screens.map((screen) => [screen.id, `${screen.name} (${screen.detail})`])];
+    if (!known.some(([id]) => id === overlay.screen)) known.push([overlay.screen, tr("One that is not connected, so the main one")]);
     const start = home(overlay.place);
     const moved = overlay.across !== start.across || overlay.down !== start.down;
     const change = (part) => pc({ do: "overlay", overlay: { ...overlay, ...part } });
@@ -388,28 +410,28 @@ export function actions() {
     const clock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
     return [
       group(
-        "On this PC's screen",
-        row(words("Results", "Shows here whether what you did on the device really worked. The device setting “Say so” chooses which results."), toggle("notify", "Results", notify, (on) => pc({ do: "notify", on }))),
-        choice("overlay place", "Place", null, places, overlay.place, home),
-        choice("overlay screen", "Screen", null, known, overlay.screen, (screen) => ({ screen })),
-        choice("overlay seconds", "Stays for", "A click closes it sooner.", lengths, String(overlay.seconds), (seconds) => ({ seconds: Number(seconds) })),
-        row(words("Over full-screen games and videos"), toggle("overlay games", "Over full-screen games and videos", overlay.games, (games) => change({ games }))),
+        tr("On this PC's screen"),
+        row(words(tr("Results"), tr("Shows here whether what you did on the device really worked. The device setting “Say so” chooses which results.")), toggle("notify", tr("Results"), notify, (on) => pc({ do: "notify", on }))),
+        choice("overlay place", tr("Place"), null, places, overlay.place, home),
+        choice("overlay screen", tr("Screen"), null, known, overlay.screen, (screen) => ({ screen })),
+        choice("overlay seconds", tr("Stays for"), tr("A click closes it sooner."), lengths, String(overlay.seconds), (seconds) => ({ seconds: Number(seconds) })),
+        row(words(tr("Over full-screen games and videos")), toggle("overlay games", tr("Over full-screen games and videos"), overlay.games, (games) => change({ games }))),
         row(
-          words("Anywhere else", "Show a message and drag it to where you want them, also to another screen."),
-          moved ? button("overlay back", "Back to its corner", () => change(start)) : null,
-          button("overlay try", "Show one", () => change({})),
+          words(tr("Anywhere else"), tr("Show a message and drag it to where you want them, also to another screen.")),
+          moved ? button("overlay back", tr("Back to its corner"), () => change(start)) : null,
+          button("overlay try", tr("Show one"), () => change({})),
         ),
       ),
       group(
-        "Since Slate started",
+        tr("Since Slate started"),
         done.length
           ? done.map((entry) =>
               row(
-                words(entry.said, `${actionName(entry.act)}, ${clock.format(entry.at)}${entry.ok ? "" : ", did not happen"}`, !entry.ok),
+                words(tr(entry.said), `${actionName(entry.act)}, ${clock.format(entry.at)}${entry.ok ? "" : `, ${tr("did not happen")}`}`, !entry.ok),
                 h("span", { class: entry.ok ? "dot on" : "dot bad" }),
               ),
             )
-          : h("p", { class: "empty" }, "Nothing yet. Actions from your devices appear here with what happened."),
+          : h("p", { class: "empty" }, tr("Nothing yet. Actions from your devices appear here with what happened.")),
       ),
     ];
   });
@@ -422,15 +444,15 @@ function splitArguments(text) {
 const joinArguments = (args) => args.map((arg) => (/\s|^$/.test(arg) ? `"${arg}"` : arg)).join(" ");
 
 const commandSwitches = [
-  ["terminal", "Run in a terminal you can see"],
-  ["output", "Show its output on the device"],
-  ["value", "Show the last number it prints on its key"],
-  ["confirm", "Hold the key to run it"],
+  ["terminal", tr("Run in a terminal you can see")],
+  ["output", tr("Show its output on the device")],
+  ["value", tr("Show the last number it prints on its key")],
+  ["confirm", tr("Hold the key to run it")],
 ];
 
 export function commands() {
   let form = null;
-  return sheet("Commands", (draw) => {
+  return sheet(tr("Commands"), (draw) => {
     const all = Object.entries(store.pc.commands);
     const open = (name, command) => {
       form = {
@@ -447,6 +469,8 @@ export function commands() {
       };
       for (const [key] of commandSwitches) form[key] = command?.[key] ?? false;
       draw();
+      document.querySelector('[data-key="name"]')?.focus({ preventScroll: true });
+      document.querySelector("form.editor")?.scrollIntoView({ block: "start" });
     };
     const input = (label, key, placeholder) =>
       field(label, h("input", { type: "text", "data-key": key, placeholder, value: form[key], oninput: (event) => (form[key] = event.target.value) }));
@@ -464,19 +488,19 @@ export function commands() {
       };
     };
     return [
-      h("p", { class: "hint" }, "Programs and scripts a key on a device can run. The device only chooses from this list."),
+      h("p", { class: "hint" }, tr("Programs and scripts a key on a device can run. The device only chooses from this list.")),
       group(
         null,
         all.length
           ? all.map(([name, command]) =>
               row(
                 words(name, [command.path, joinArguments(command.args ?? [])].join(" ").trim()),
-                button(`test ${name}`, "Test", () => pc({ do: "command.test", name })),
-                button(`edit ${name}`, "Edit", () => open(name, command)),
-                button(`remove ${name}`, "Remove", () => pc({ do: "command.remove", name }), "danger"),
+                slow(`test ${name}`, tr("Test"), tr("Running"), () => pc({ do: "command.test", name })),
+                button(`edit ${name}`, tr("Edit"), () => open(name, command)),
+                button(`remove ${name}`, tr("Remove"), () => confirm(tr('Remove "{name}"?', { name })) && pc({ do: "command.remove", name }), "danger"),
               ),
             )
-          : h("p", { class: "empty" }, "No commands yet."),
+          : h("p", { class: "empty" }, tr("No commands yet.")),
       ),
       form
         ? h(
@@ -490,61 +514,63 @@ export function commands() {
                 draw();
               },
             },
-            h("h2", null, form.old ? `Edit ${form.old}` : "New command"),
-            input("Name", "name", "Backup"),
-            input("Program or script", "path", "C:\\Tools\\backup.exe"),
-            input("Arguments", "args", "--fast \"D:\\My files\""),
-            input("Working folder (optional)", "folder", ""),
+            h("h2", null, form.old ? tr("Edit {name}", { name: form.old }) : tr("New command")),
+            input(tr("Name"), "name", tr("Backup")),
+            input(tr("Program or script"), "path", "C:\\Tools\\backup.exe"),
+            input(tr("Arguments"), "args", "--fast \"D:\\My files\""),
+            input(tr("Working folder (optional)"), "folder", ""),
             commandSwitches.map(([key, label]) => h("label", null, h("input", { type: "checkbox", "data-key": key, checked: form[key], onchange: (event) => (form[key] = event.target.checked) }), ` ${label}`)),
-            input("Run again every so many seconds, while shown (optional)", "every", "30"),
-            input("Stop it after so many seconds (optional)", "limit", "60"),
-            input("On and off: a command that succeeds while it is on (optional)", "check", "tasklist /fi ..."),
-            input("On and off: arguments that switch it off (optional)", "off", "--off"),
-            input("Takes a number for {value}: lowest, highest, step (optional)", "range", "0 100 1"),
-            h("div", { class: "actions" }, h("button", { type: "submit", class: "strong", "data-key": "save" }, "Save command"), button("cancel", "Cancel", () => ((form = null), draw()), "quiet")),
+            input(tr("Run again every so many seconds, while shown (optional)"), "every", "30"),
+            input(tr("Stop it after so many seconds (optional)"), "limit", "60"),
+            input(tr("On and off: a command that succeeds while it is on (optional)"), "check", "tasklist /fi ..."),
+            input(tr("On and off: arguments that switch it off (optional)"), "off", "--off"),
+            input(tr("Takes a number for {value}: lowest, highest, step (optional)"), "range", "0 100 1"),
+            h("div", { class: "actions" }, h("button", { type: "submit", class: "strong", "data-key": "save" }, tr("Save command")), button("cancel", tr("Cancel"), () => ((form = null), draw()), "quiet")),
           )
-        : h("div", { class: "actions" }, button("add", "Add a command", () => open(undefined), "strong")),
+        : h("div", { class: "actions" }, button("add", tr("Add a command"), () => open(undefined), "strong")),
     ];
   });
 }
 
 const leads = [
-  [-1, "Off"],
-  [0, "At the start"],
-  [5, "5 minutes before"],
-  [10, "10 minutes before"],
-  [15, "15 minutes before"],
-  [30, "30 minutes before"],
-  [60, "1 hour before"],
+  [-1, tr("Off")],
+  [0, tr("At the start")],
+  [5, tr("5 minutes before")],
+  [10, tr("10 minutes before")],
+  [15, tr("15 minutes before")],
+  [30, tr("30 minutes before")],
+  [60, tr("1 hour before")],
 ];
 
-function calendarSection(known, change) {
-  if (!known) return group("Calendar", h("p", { class: "empty" }, "Reading the calendars."));
+function calendarSection(known, change, why, again) {
+  if (!known) return group(tr("Calendar"), why ? failure(why, again) : h("p", { class: "empty" }, tr("Reading the calendars.")));
   return group(
-    "Calendar",
+    tr("Calendar"),
     row(
-      words("Remind before an event", "Shown on the PC and on every connected device."),
-      h("select", { "data-key": "lead", "aria-label": "Remind before an event", value: String(known.lead), onchange: (event) => change({ act: "calendar.lead", minutes: Number(event.target.value) }) }, leads.map(([value, label]) => h("option", { value: String(value) }, label))),
+      words(tr("Remind before an event"), tr("Shown on the PC and on every connected device.")),
+      h("select", { "data-key": "lead", "aria-label": tr("Remind before an event"), value: String(known.lead), onchange: (event) => change({ act: "calendar.lead", minutes: Number(event.target.value) }) }, leads.map(([value, label]) => h("option", { value: String(value) }, label))),
     ),
-    row(words("Reminder sound", "Played by the device."), toggle("reminder sound", "Reminder sound", known.sound, (on) => change({ act: "calendar.sound", on }))),
+    row(words(tr("Reminder sound"), tr("Played by the device.")), toggle("reminder sound", tr("Reminder sound"), known.sound, (on) => change({ act: "calendar.sound", on }))),
     known.calendars.map((one) =>
       row(
-        words(one.name, one.about),
-        h("select", { "data-key": `colour ${one.id}`, "aria-label": `Colour of ${one.name}`, value: one.colour ?? "", onchange: (event) => change({ act: "calendar.colour", calendar: one.id, colour: event.target.value }) }, known.colours.map(([value, label]) => h("option", { value }, label))),
-        toggle(`shown ${one.id}`, `Show ${one.name}`, one.shown, (shown) => change({ act: "calendar.show", calendar: one.id, shown })),
+        words(one.name, tr(one.about)),
+        h("select", { "data-key": `colour ${one.id}`, "aria-label": tr("Colour of {name}", { name: one.name }), value: one.colour ?? "", onchange: (event) => change({ act: "calendar.colour", calendar: one.id, colour: event.target.value }) }, known.colours.map(([value, label]) => h("option", { value }, tr(label)))),
+        toggle(`shown ${one.id}`, tr("Show {name}", { name: one.name }), one.shown, (shown) => change({ act: "calendar.show", calendar: one.id, shown })),
       ),
     ),
-    known.problems.map((why) => row(words("Not read", why, true))),
-    known.calendars.length ? null : h("p", { class: "empty" }, "Add a calendar link below."),
+    known.problems.map((problem) => row(words(tr("Not read"), tr(problem), true))),
+    known.calendars.length ? null : h("p", { class: "empty" }, tr("Add a calendar link below.")),
   );
 }
 
 export function calendarPanel(draw) {
   let calendars = null;
+  let why = null;
   const calendar = (message) => pc({ do: "calendar", message });
   const load = async () => {
     const reply = await calendar({ act: "agenda.calendars" });
     calendars = reply.ok ? reply.v : null;
+    why = reply.ok ? null : reply.error;
     draw();
   };
   const change = async (message) => {
@@ -552,7 +578,7 @@ export function calendarPanel(draw) {
     await load();
   };
   load();
-  return () => calendarSection(calendars, change);
+  return () => calendarSection(calendars, change, why, load);
 }
 
 export function placePanel(draw) {
@@ -563,7 +589,7 @@ export function placePanel(draw) {
     return group(
       null,
       row([
-        words(weather ? weather.name : "No place yet", weather ? "Your devices show the weather for this place." : "Search for a place to show its weather on your devices."),
+        words(weather ? weather.name : tr("No place yet"), weather ? tr("Your devices show the weather for this place.") : tr("Search for a place to show its weather on your devices.")),
         h(
           "form",
           {
@@ -576,15 +602,15 @@ export function placePanel(draw) {
               draw();
             },
           },
-          h("input", { type: "search", "data-key": "query", "aria-label": "Search for a place", placeholder: "City or town", value: query, oninput: (event) => (query = event.target.value) }),
-          h("button", { type: "submit", "data-key": "search" }, "Search"),
+          h("input", { type: "search", "data-key": "query", "aria-label": tr("Search for a place"), placeholder: tr("City or town"), value: query, oninput: (event) => (query = event.target.value) }),
+          h("button", { type: "submit", "data-key": "search" }, tr("Search")),
         ),
       ]),
-      places && !places.length ? h("p", { class: "empty" }, "No place has that name.") : null,
+      places && !places.length ? h("p", { class: "empty" }, tr("No place has that name.")) : null,
       (places ?? []).map((place, index) =>
         row(
           words(place.name, place.region),
-          button(`place ${index}`, "Use", async () => {
+          button(`place ${index}`, tr("Use"), async () => {
             if ((await pc({ do: "place", place: { name: place.name, latitude: place.latitude, longitude: place.longitude } })).ok) places = null;
             await pc({ do: "mods.check", id: "weather" });
           }),
@@ -601,17 +627,17 @@ export function sensorsPanel() {
       null,
       row(
         words(
-          sensors.on ? "CPU temperature is on" : "CPU temperature is off",
+          sensors.on ? tr("CPU temperature is on") : tr("CPU temperature is off"),
           sensors.on
-            ? "A small helper with administrator rights reads it, only while something shows it."
+            ? tr("A small helper with administrator rights reads it, only while something shows it.")
             : sensors.driver
-              ? "Windows asks once for permission, then Slate reads it through a small helper."
-              : "First install the PawnIO driver, then switch this on. Not needed when LibreHardwareMonitor or MSI Afterburner already runs.",
+              ? tr("Windows asks once for permission, then Slate reads it through a small helper.")
+              : tr("First install the PawnIO driver, then switch this on. Not needed when LibreHardwareMonitor or MSI Afterburner already runs."),
         ),
-        sensors.on || sensors.driver ? null : button("driver page", "Get PawnIO", () => pc({ do: "sensors.driver" })),
+        sensors.on || sensors.driver ? null : button("driver page", tr("Get PawnIO"), () => pc({ do: "sensors.driver" })),
         sensors.on
-          ? button("sensors off", "Switch off", () => pc({ do: "sensors.switch", on: false }), "danger")
-          : button("sensors on", "Switch on", () => pc({ do: "sensors.switch", on: true }), "strong"),
+          ? button("sensors off", tr("Switch off"), () => pc({ do: "sensors.switch", on: false }), "danger")
+          : button("sensors on", tr("Switch on"), () => pc({ do: "sensors.switch", on: true }), "strong"),
       ),
     );
   };
@@ -619,21 +645,21 @@ export function sensorsPanel() {
 
 export function thisPc() {
   const updates = serviceForms(["updates"]);
-  return sheet("This PC", (draw) => {
+  return sheet(tr("This PC"), (draw) => {
     const { version, startup, update } = store.pc;
     return [
       group(
         "Slate",
-        row(words("Start with Windows", "Slate waits in the tray after you sign in."), toggle("startup", "Start with Windows", startup, (on) => pc({ do: "startup", on }))),
-        row(words("Log", "What went wrong, and when."), button("log", "Open the log", () => pc({ do: "log" }))),
-        row(words("Settings folder", "Devices, pages, timers, notes and commands."), button("folder", "Open the folder", () => pc({ do: "folder" }))),
+        row(words(tr("Start with Windows"), tr("Slate waits in the tray after you sign in.")), toggle("startup", tr("Start with Windows"), startup, (on) => pc({ do: "startup", on }))),
+        row(words(tr("Log"), tr("What went wrong, and when.")), button("log", tr("Open the log"), () => pc({ do: "log" }))),
+        row(words(tr("Settings folder"), tr("Devices, pages, timers, notes and commands.")), button("folder", tr("Open the folder"), () => pc({ do: "folder" }))),
         row(
-          words("Version", update ? `${version}. Version ${update} is available.` : version),
-          button("update check", "Check", () => pc({ do: "update.check" })),
-          update ? button("update install", "Install", () => pc({ do: "update.install" }), "strong") : null,
+          words(tr("Version"), update ? tr("{version}. Version {update} is available.", { version, update }) : version),
+          slow("update check", tr("Check"), tr("Checking"), () => pc({ do: "update.check" })),
+          update ? slow("update install", tr("Install"), tr("Installing"), () => pc({ do: "update.install" }), "strong") : null,
         ),
       ),
-      h("section", { class: "group" }, h("h3", null, "Updates"), updates(draw)),
+      h("section", { class: "group" }, h("h3", null, tr("Updates")), updates(draw)),
     ];
   });
 }

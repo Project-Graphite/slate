@@ -1,3 +1,4 @@
+use super::{SHARE, UNSHARE};
 use crate::collect::assistants::approvals;
 use crate::collect::bridge::{updates, usb};
 use crate::collect::sensors::helper;
@@ -69,6 +70,15 @@ pub fn act(server: &Server, body: &Value) -> Result<Value, String> {
                 .mods
                 .check(&server.actions, body["id"].as_str())?;
             String::new()
+        }
+        "screen.watch" => {
+            let on = body["on"] == true;
+            if server.window.watching(on) {
+                server
+                    .hub
+                    .broadcast(if on { SHARE } else { UNSHARE }.into());
+            }
+            return Ok(Value::Null);
         }
         "mods.get" => apps::open_link(server.actions.mods.link(text("id")?)?)?,
         "webhooks.show" | "webhooks.token" | "webhooks.folder" | "pushed.remove" => {
@@ -156,8 +166,7 @@ pub fn act(server: &Server, body: &Value) -> Result<Value, String> {
         }
         "mod" => {
             server.actions.turn(text("id")?, body["on"] == true)?;
-            server.window.change(|state| state.desk += 1);
-            server.window.change(|state| state.desk += 1);
+            server.window.boards_changed();
             String::new()
         }
         "startup" => {

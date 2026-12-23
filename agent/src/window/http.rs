@@ -26,6 +26,10 @@ impl Request {
 }
 
 pub fn read(from: &mut impl Read) -> io::Result<Request> {
+    read_keeping(from, BODY)
+}
+
+pub fn read_keeping(from: &mut impl Read, most: usize) -> io::Result<Request> {
     let mut bytes = Vec::new();
     let mut chunk = [0; 4096];
     let mut more = |bytes: &mut Vec<u8>| -> io::Result<()> {
@@ -68,10 +72,10 @@ pub fn read(from: &mut impl Read) -> io::Result<Request> {
         return Err(io::Error::other("the request body is not accepted"));
     }
     let mut body = bytes.split_off(end + 4);
-    while body.len() < length {
+    while body.len() < length.min(most) {
         more(&mut body)?;
     }
-    body.truncate(length);
+    body.truncate(length.min(most));
     request.body = body;
     Ok(request)
 }
@@ -114,6 +118,12 @@ mod tests {
         );
         assert_eq!(request.header("host"), Some("a"));
         assert_eq!(request.body, b"body");
+    }
+
+    #[test]
+    fn no_more_of_a_body_is_read_than_is_kept() {
+        let mut unfinished = &b"POST / HTTP/1.1\r\nContent-Length: 1000000\r\n\r\n0123456789"[..];
+        assert_eq!(read_keeping(&mut unfinished, 4).unwrap().body, b"0123");
     }
 
     #[test]
