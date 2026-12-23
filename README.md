@@ -26,6 +26,8 @@ You need Windows 10 or 11, an Android 8 or newer phone or tablet on the same net
 
 3. Open Slate on the phone or tablet and choose your PC. Both screens show a six-digit code. If they match, choose OK on the PC.
 
+While no device is paired, starting Slate on the PC opens its window on **Devices**, which says how to pair.
+
 To add another device later, choose **Pair a device** from the tray icon first. **Start with Windows** and **Forget** are in the same menu.
 
 ## The window on the PC
@@ -44,11 +46,13 @@ Every integration is a mod: one row under **Mods** with its state in plain words
 
 Settings on a device also has **Mods**, to see each state and switch one on or off. That needs full access for the device. Accounts are set up on the PC. Approval hooks change how other programs behave, so that mod is off until you switch it on. Mods that need an account show **Not set up** until they have one.
 
+**Lattice**, **Beacon**, **Strata** and **Stagehand** each have a mod of their own, off at first on a new install. Each says whether it is off, not installed, needs setting up, working or has a problem, with a button to get what is missing. An update keeps what you had: whoever had **Coding agents** or **Calendar** switched off does not get Lattice and Beacon, or Strata, switched back on.
+
 ## Widgets
 
 | Widget | What it does |
 | --- | --- |
-| Now playing | Cover, draggable position, controls, the player's own volume and a picker when several apps play. With [Stagehand](https://github.com/Project-Graphite/stagehand), Spotify's own volume, like, a checklist of the playlists a song is in, queue, search, playlists, albums, artists, devices and radio |
+| Now playing | Cover, draggable position, controls, the player's own volume and a picker when several apps play. With the [Stagehand](https://github.com/Project-Graphite/stagehand) mod on, Spotify's own volume, like, a checklist of the playlists a song is in, queue, search, playlists, albums, artists, devices and radio |
 | Lyrics | The words of what is playing, following the song. Tap a line to jump there |
 | Windows mixer | A fader, mute and live meter per app from every output. Tap an app to solo it, move it to another output or hide it; tap a device to change it |
 | Sonar mixer, Sonar routing | SteelSeries Sonar's channels with their apps, which drag between channels. Sheets hold chat mix, a draggable equaliser, smart volume, microphone processing, presets with search, outputs, Media and Aux, and streamer mode. Changes are saved into the selected preset |
@@ -115,9 +119,9 @@ Slate copies itself into Program Files and adds a scheduled task that runs that 
 
 ### Spotify and lyrics
 
-Spotify control beyond play, pause and skip goes through Stagehand on the same PC. A Stagehand without it still shows the next songs and likes the current one; what it cannot do is not shown.
+Spotify control beyond play, pause and skip goes through Stagehand on the same PC, with the **Stagehand** mod on. A Stagehand without it still shows the next songs and likes the current one; what it cannot do is not shown.
 
-Without Stagehand, set up Spotify in the PC window, under Mods with the client ID of your own app from the Spotify developer dashboard. Slate then uses the Spotify Web API for volume, like, playlists, queue and search, signs in with PKCE and keeps the token in Windows Credential Manager. Spotify allows some of these only with Premium.
+Without Stagehand, or with its mod off, set up Spotify in the PC window, under Mods with the client ID of your own app from the Spotify developer dashboard. Slate then uses the Spotify Web API for volume, like, playlists, queue and search, signs in with PKCE and keeps the token in Windows Credential Manager. Spotify allows some of these only with Premium.
 
 Lyrics come from [LRCLIB](https://lrclib.net). The PC asks only while a device shows lyrics, sends the song's title, artist, album and length, and names itself `Slate`, nothing else.
 
@@ -125,7 +129,7 @@ Lyrics come from [LRCLIB](https://lrclib.net). The PC asks only while a device s
 
 The PC is the only source. The device shows what the PC reads and asks the PC to change it; it uses none of its own calendars and asks for no calendar permission.
 
-- **Strata** is added in the window on the PC, under Mods, Calendar. Make an access token in Strata under Settings, Developer, with `items:read` to show calendars and tasks and `items:write` to change them. Windows Credential Manager keeps the token. An address is needed only for your own Strata server.
+- **Strata** is switched on and added in the window on the PC, under Mods, Strata. Make an access token in Strata under Settings, Developer, with `items:read` to show calendars and tasks and `items:write` to change them. Windows Credential Manager keeps the token. An address is needed only for your own Strata server.
 - **Google Calendar** is connected inside Strata. New events are copied to the Google calendar chosen there, which **Calendars and reminders** can change.
 - **Any other calendar** (Google, Outlook, iCloud and others) comes from its private ICS link, added under Mods, Calendar. These are read only, as are the calendars Strata follows.
 
@@ -139,15 +143,15 @@ An event that is in two calendars is shown once.
 
 ### Stagehand
 
-When [Stagehand](https://github.com/Project-Graphite/stagehand) runs on the PC, its shortcuts are offered as keys: **Lights**, **Screens** and **Everything off**. They light up with what is really on. Without Stagehand they are not shown.
+With the **Stagehand** mod on and [Stagehand](https://github.com/Project-Graphite/stagehand) running on the PC, its shortcuts are offered as keys: **Lights**, **Screens** and **Everything off**. They light up with what is really on. Otherwise they are not shown.
 
 ### Lattice and Beacon
 
-Slate finds [Lattice](https://github.com/Project-Graphite/lattice) and [Beacon](https://github.com/Project-Graphite/beacon) by themselves when they run on the PC. Lattice brings the sessions, tokens and limits, Beacon the live states and approvals. Each works without the other.
+Slate reads coding agent sessions from each agent's own files. The **Lattice** and **Beacon** mods add what [Lattice](https://github.com/Project-Graphite/lattice) and [Beacon](https://github.com/Project-Graphite/beacon) know when they run on the PC: Lattice the stored sessions, tokens and limits, Beacon the live states and approvals. Each works without the other, and switching one off leaves the sessions Slate finds itself. The **Sessions**, **AI quotas** and **Deep work** pages are offered when Slate finds a coding agent.
 
 Approvals and prompts work for Claude Code sessions, because that is what Beacon can answer. Codex and Antigravity sessions can be followed, snoozed, dismissed, opened, continued and started. Antigravity limits come from its `agy` command, which Slate runs at most every 15 minutes while a device shows them.
 
-Keys can approve the next request (held), show how many agents wait, snooze them, clear finished ones and start a session.
+Keys can approve the next request (held) and show how many agents wait. With Beacon running they can also snooze agents and clear finished ones, and with Lattice running start a session.
 
 ### Your own commands
 
@@ -191,7 +195,7 @@ Without the NVIDIA app, Record, Save clip and Screenshot use the Windows Game Ba
 - **Typing.** What you type on the device goes to the PC's front window, with arrows, latching modifiers, media keys and a number pad.
 - **Keys** can also type a saved text, run several steps with waits between them, alternate between two actions, hold a key down for as long as your finger stays, or open a folder of more keys. A run of steps stops at the first one that fails and says which.
 - **Power.** A delayed sleep, restart, shut down or sign out shows a countdown on every page, with a way to cancel it. A planned restart or shutdown does not force apps to close.
-- **Time and notes.** Pomodoro, stopwatch, countdowns to a date, alarms, several timers that can run a PC action when they end, meeting timers, notes and checklists, habits, water, counters and prayer times. All of it lives on the PC, which also rings: it shows a notification and plays a sound, and every connected device shows the same ring with Stop, Snooze and Start again. The device sets no Android alarms and rings only while Slate is open and connected. An alarm can wake a sleeping PC if Windows allows wake timers. While the PC is away, widgets show the last known state. **Time and notes** in the window on the PC changes everything with no device connected, and can keep notes and habits in Strata too.
+- **Time and notes.** Pomodoro, stopwatch, countdowns to a date, alarms, several timers that can run a PC action when they end, meeting timers, notes and checklists, habits, water, counters and prayer times. All of it lives on the PC, which also rings: it shows a notification and plays a sound, and every connected device shows the same ring with Stop, Snooze and Start again. The device sets no Android alarms and rings only while Slate is open and connected. An alarm can wake a sleeping PC if Windows allows wake timers. While the PC is away, widgets show the last known state. **Time and notes** in the window on the PC changes everything with no device connected, and, with the Strata mod on, can keep notes and habits in Strata too.
 - **Pages that follow the PC.** In Settings, show a chosen page while an app or any full-screen game is in front, and go back afterwards.
 
 The PC releases held keys and mouse buttons when the device disconnects or stops answering.
