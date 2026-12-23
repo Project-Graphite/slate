@@ -1,0 +1,39 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+jobs:
+  quality:
+    uses: ./.github/workflows/quality.yml
+
+  release:
+    needs: quality
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    uses: Project-Graphite/actions/.github/workflows/reusable-release.yml@main
+    secrets:
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+    with:
+      artifacts: >-
+        [
+        {
+        "name": "windows",
+        "runs-on": "windows-2025",
+        "setup": "gradle",
+        "build": "rustup toolchain install 1.100 --profile minimal\n
+        rustup default 1.100\n
+        if (-not (Test-Path \"${env:ProgramFiles(x86)}\\Inno Setup 6\\ISCC.exe\")) {\n
+        choco install innosetup --no-progress -y\n
+        if ($LASTEXITCODE) { throw \"Inno Setup installation failed.\" }\n
+        }\n
+        ./scripts/setup.ps1 -Version $env:VERSION",
+        "path": "dist/*"
+        }
+        ]
