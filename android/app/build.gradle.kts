@@ -62,6 +62,11 @@ gradle.taskGraph.whenReady {
     }
 }
 
+tasks.withType<Test>().configureEach {
+    inputs.dir("src/main/assets/lang")
+    inputs.file("../../agent/src/board/catalogue.test.json")
+}
+
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
