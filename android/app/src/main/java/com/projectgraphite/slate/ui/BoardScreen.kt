@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -247,6 +248,7 @@ private fun BoardScreen(board: Board, state: LinkState, power: Power, dimmed: Bo
                             Modifier.fillMaxSize(),
                             pageSpacing = 12.dp,
                             beyondViewportPageCount = 1,
+                            flingBehavior = PagerDefaults.flingBehavior(pager, snapPositionalThreshold = 0.2f),
                             userScrollEnabled = preferences.swipes,
                             key = { index -> slate.store.board.value.let { "${Math.floorDiv(index - it.origin, it.pages.size)}:${it.pages[place(index)].id}" } },
                         ) { index ->
