@@ -67,12 +67,12 @@ end;
 function Stopped(): Boolean;
 var
   Window: HWND;
-  Try: Integer;
+  Attempt: Integer;
 begin
   Window := FindWindowByClassName('SlateAgent{#Variant}');
   if Window <> 0 then
     PostMessage(Window, 16, 0, 0);
-  for Try := 1 to 50 do
+  for Attempt := 1 to 50 do
     if Running() then
       Sleep(200);
   Result := not Running();
@@ -85,7 +85,7 @@ end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
-  Program: String;
+  Target: String;
 begin
   Result := '';
   WasRunning := Running();
@@ -94,12 +94,12 @@ begin
     Result := 'Slate is still running. Choose Quit from its tray icon, then try again.';
     Exit;
   end;
-  Program := ExpandConstant('{app}\Slate.exe');
+  Target := ExpandConstant('{app}\Slate.exe');
   DelTree(ExpandConstant('{app}\Slate.previous-*'), False, True, False);
-  if FileExists(Program) then
+  if FileExists(Target) then
   begin
     Previous := ExpandConstant('{app}\Slate.previous-') + GetDateTimeString('yyyymmddhhnnss', #0, #0) + '.exe';
-    if not RenameFile(Program, Previous) then
+    if not RenameFile(Target, Previous) then
     begin
       Previous := '';
       Result := 'Slate.exe could not be replaced. Close it, then try again.';
