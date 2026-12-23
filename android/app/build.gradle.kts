@@ -38,7 +38,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.findByName("release")
+            signingConfig = signingConfigs.findByName(if (hasProperty("debugKey")) "debug" else "release")
         }
     }
 
@@ -54,10 +54,10 @@ android {
 }
 
 gradle.taskGraph.whenReady {
-    if (keystorePath == null && allTasks.any { it.path in setOf(":app:packageRelease", ":app:packageReleaseBundle") }) {
+    if (keystorePath == null && !hasProperty("debugKey") && allTasks.any { it.path in setOf(":app:packageRelease", ":app:packageReleaseBundle") }) {
         throw GradleException(
             "A release build needs a signing key. Set ANDROID_KEYSTORE_PATH, ANDROID_KEYSTORE_PASSWORD, " +
-                "ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD, or build the debug app with assembleDebug.",
+                "ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD, or add -PdebugKey to sign it with this computer's debug key.",
         )
     }
 }
