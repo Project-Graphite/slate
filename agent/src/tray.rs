@@ -173,7 +173,7 @@ pub fn run(server: Arc<Server>) -> windows::core::Result<()> {
 
 fn greet(config: &Config, open: impl FnOnce()) {
     if config.read(|settings| settings.devices.is_empty()) {
-        crate::log::write("no device is paired yet, so pairing is open");
+        crate::log::write("no device is paired yet, so the window opens");
         open();
     }
 }

@@ -104,7 +104,7 @@ fun SessionRow(row: AgentRow, compact: Boolean, now: Long, onOpen: () -> Unit) =
     Glyph(stateIcon(row), tint = if (row.standing == Standing.EARLIER) palette.muted else palette.ink)
     Column(Modifier.weight(1f)) {
         Line(row.title, style = Type.strong)
-        if (!compact && !row.detail.isNullOrEmpty()) Line(row.detail, style = Type.small, color = palette.muted)
+        if (!compact && !row.detail.isNullOrEmpty()) Text(row.detail, color = palette.muted, style = Type.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
     Column(horizontalAlignment = Alignment.End) {
         Line(state, style = Type.small, color = if (row.state == "Failed") palette.danger else if (row.standing == Standing.EARLIER) palette.muted else palette.ink)

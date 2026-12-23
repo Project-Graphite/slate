@@ -94,6 +94,7 @@ import com.projectgraphite.slate.widgets.allBatteries
 import com.projectgraphite.slate.link.isLow
 import com.projectgraphite.slate.widgets.glyph
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -110,6 +111,7 @@ private val drift = listOf(0 to 0, 1 to 0, 1 to 1, 0 to 1, -1 to 1, -1 to 0, -1 
 private const val CENTRE = 50_000
 private const val DOCK_PEEK = 8_000L
 private const val SLOW_LINK = 1_000L
+private const val LONG_TEXT_REST = 60_000L
 
 private val Board.origin get() = if (preferences.loop && pages.size > 1) CENTRE else 0
 
@@ -213,11 +215,17 @@ private fun BoardScreen(board: Board, state: LinkState, power: Power, dimmed: Bo
 
     DeskShare(desk, board, board.pages[current].id)
     WebEvents(board.pages, board.pages[current].id, goTo)
-    val turns = if (preferences.theme == Theme.EINK) 0 else when (preferences.longText) {
-        LongText.SCROLL -> if (slow) 1 else Int.MAX_VALUE
-        LongText.ONCE -> 1
-        LongText.CUT -> 0
+    val repeats = preferences.longText == LongText.SCROLL && !slow
+    var rounds by remember { mutableIntStateOf(1) }
+    LaunchedEffect(repeats) {
+        if (repeats) snapshotFlow { pager.settledPage }.collectLatest {
+            while (true) {
+                delay(LONG_TEXT_REST)
+                rounds++
+            }
+        }
     }
+    val round = if (preferences.theme == Theme.EINK || preferences.longText == LongText.CUT) 0 else rounds
     CompositionLocalProvider(LocalSheets provides sheets, LocalGoTo provides goTo) {
         RuleDriver(board, board.pages[current].id, editing, goTo)
         if (night) NightClock(preferences, shift)
@@ -246,7 +254,7 @@ private fun BoardScreen(board: Board, state: LinkState, power: Power, dimmed: Bo
                             val own = remember(preferences, page.look) { preferences.over(page.look) }
                             val inView by remember(index) { derivedStateOf { index in seen } }
                             val shown = index == pager.settledPage && sheets.stack.isEmpty()
-                            CompositionLocalProvider(LocalTurns provides if (shown) turns else 0, LocalShown provides shown, LocalInView provides (inView && sheets.stack.isEmpty())) {
+                            CompositionLocalProvider(LocalRound provides if (shown) round else 0, LocalShown provides shown, LocalInView provides (inView && sheets.stack.isEmpty())) {
                                 Looked(own) {
                                     Box(Modifier.fillMaxSize().turning(preferences.motion) { pager.currentPage - index + pager.currentPageOffsetFraction }.padding(start = own.margin.dp, end = own.margin.dp, top = own.margin.dp)) {
                                         PageView(page, own, power, state is LinkState.Away, remember { index == pager.settledPage }) { inView || !pager.isScrollInProgress }
@@ -283,7 +291,7 @@ private fun BoardScreen(board: Board, state: LinkState, power: Power, dimmed: Bo
                 }
             }
         }
-        CompositionLocalProvider(LocalTurns provides turns) { SheetStack(night || aod) }
+        CompositionLocalProvider(LocalRound provides round) { SheetStack(night || aod) }
         if (!night && !aod) {
             Notice(preferences)
             RuleDim()

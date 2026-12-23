@@ -86,8 +86,8 @@ fun DockBar(board: Board, current: Int, goTo: (String) -> Unit, upright: Boolean
 @Composable
 fun Capsule(modifier: Modifier = Modifier, upright: Boolean = false, content: @Composable () -> Unit) {
     val palette = LocalPalette.current
-    val look = modifier.then(if (LocalStyle.current.edges == Edges.BORDER) Modifier else Modifier.shadow(12.dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black))
-        .clip(CircleShape).background(palette.raised).border(1.dp, palette.outline, CircleShape).padding(5.dp)
+    val look = modifier.then(if (LocalStyle.current.edges == Edges.BORDER) Modifier.clip(CircleShape) else Modifier.shadow(12.dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black))
+        .background(palette.raised).border(1.dp, palette.outline, CircleShape).padding(5.dp)
     if (upright) Column(look, Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) { content() }
     else Row(look, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) { content() }
 }
