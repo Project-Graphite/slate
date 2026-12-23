@@ -63,6 +63,7 @@ private const val HELD = "held"
 private val WORDED = setOf("on", "=", "!=")
 
 private var dimming by mutableStateOf<Set<String>>(emptySet())
+private var hiding by mutableStateOf<Set<String>>(emptySet())
 private var woken by mutableStateOf<Set<String>>(emptySet())
 
 private class Acted(val held: Holding, val rule: PcRule)
@@ -78,6 +79,35 @@ private fun Slate.perform(steps: List<PcStep>, detail: String, goTo: (String) ->
         "message" -> announce(step.text.replace("{detail}", detail), step.level)
         "sound" -> chime()
         "key" -> step.key?.let { run(wire.decodeFromJsonElement(KeyAction.serializer(), it), goTo) }
+    }
+}
+
+private fun Slate.follow(holding: List<Holding>, held: List<PcRule>, acted: MutableMap<String, Acted>, goTo: (String) -> Unit) {
+    val now = holding.associateBy { it.id }
+    acted.entries.filter { now[it.key]?.since != it.value.held.since }.toList().forEach { (id, was) ->
+        acted.remove(id)
+        perform(was.rule.after, was.held.detail, goTo)
+        was.rule.after.lastOrNull { it.kind == "page" && mine(it) }?.let { goTo(it.page) }
+    }
+    held.forEach { rule ->
+        val holds = now.getValue(rule.id)
+        if (acted.put(rule.id, Acted(holds, rule))?.held?.fired != holds.fired && link.pcNow() - holds.fired < FRESH) perform(rule.then, holds.detail, goTo)
+    }
+}
+
+private fun Slate.dimmed(holding: List<Holding>, held: List<PcRule>) =
+    held.filter { rule -> rule.then.any { it.kind == "dim" && mine(it) } }.map { rule -> "${rule.id} ${holding.firstOrNull { it.id == rule.id }?.since}" }.toSet()
+
+@Composable
+fun SenseDriver(editing: Boolean, goTo: (String) -> Unit) {
+    val slate = LocalSlate.current
+    val sensing by slate.link.topics.senses.sensing.value.collectAsStateWithLifecycle()
+    val acted = remember { mutableMapOf<String, Acted>() }
+    LaunchedEffect(sensing?.holding, editing) {
+        if (editing) return@LaunchedEffect
+        val (holding, held) = sensing?.holding.orEmpty() to sensing?.rules.orEmpty()
+        slate.follow(holding, held, acted, goTo)
+        hiding = slate.dimmed(holding, held)
     }
 }
 
@@ -148,16 +178,8 @@ fun RuleDriver(board: Board, here: String, editing: Boolean, goTo: (String) -> U
         val known = state ?: return@LaunchedEffect
         if (editing) return@LaunchedEffect
         val holding = known.holding.associateBy { it.id }
-        acted.entries.filter { holding[it.key]?.since != it.value.held.since }.toList().forEach { (id, was) ->
-            acted.remove(id)
-            slate.perform(was.rule.after, was.held.detail, goTo)
-            was.rule.after.lastOrNull { it.kind == "page" && slate.mine(it) }?.let { goTo(it.page) }
-        }
-        known.held.forEach { rule ->
-            val held = holding.getValue(rule.id)
-            if (acted.put(rule.id, Acted(held, rule))?.held?.fired != held.fired && slate.link.pcNow() - held.fired < FRESH) slate.perform(rule.then, held.detail, goTo)
-        }
-        dimming = known.held.filter { rule -> rule.then.any { it.kind == "dim" && slate.mine(it) } }.map { "${it.id} ${holding[it.id]?.since}" }.toSet()
+        slate.follow(known.holding, known.held, acted, goTo)
+        dimming = slate.dimmed(known.holding, known.held)
         val turning = known.held.firstNotNullOfOrNull { rule -> rule.then.firstOrNull { it.kind == "page" && slate.mine(it) }?.let { rule to it.page } }
             ?.takeIf { (rule, target) -> board.pages.any { it.id == target } && "${rule.id} ${holding[rule.id]?.since}" != released }
         turning?.let {
@@ -181,8 +203,9 @@ fun RuleDim() {
             }
         }
     }
-    if (dimming.isEmpty() || woken.containsAll(dimming)) return
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.88f)).clickable(remember { MutableInteractionSource() }, null) { woken = dimming })
+    val dark = dimming + hiding
+    if (dark.isEmpty() || woken.containsAll(dark)) return
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.88f)).clickable(remember { MutableInteractionSource() }, null) { woken = dark })
 }
 
 class RulesSheet : Sheet("Rules", wide = true) {

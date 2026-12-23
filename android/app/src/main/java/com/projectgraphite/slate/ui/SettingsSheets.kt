@@ -61,6 +61,7 @@ class SettingsSheet : Sheet("Settings") {
         } + into("Mods", "What Slate uses on the PC, on or off") { ModsSheet() } +
             into("Layouts and backup", if (board.saved.isEmpty()) "Save, switch, back up" else board.saved.joinToString(", ") { it.name }) { LayoutsSheet() } +
             into("Rules", "When this happens, do that") { RulesSheet() } +
+            into("Senses", "What this device sees, hears and feels starts things") { SensesSheet() } +
             into("This device's notifications", if (preferences.tabletNoticesAll) "All apps" else "${preferences.tabletNoticeApps.size} chosen") { TabletNoticesSheet() } +
             into("Lock to Slate", if (preferences.kiosk) "On" else "Off") { KioskSheet() } +
             into("What was done", notices.lastOrNull()?.text ?: "Nothing yet") { DoneSheet() } +

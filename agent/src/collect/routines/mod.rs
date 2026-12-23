@@ -24,7 +24,9 @@ use serde_json::{Value, json};
 use std::time::Duration;
 
 pub use commands::{clean, output, run as run_command};
-pub use runner::run;
+pub use rules::{Condition, Rule, Step};
+pub use runner::{ask, attempt, run, track, trouble};
+pub use world::{clock, epoch_ms};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Arrangement {

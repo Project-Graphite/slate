@@ -34,6 +34,7 @@ pub mod process;
 pub mod processes;
 pub mod quotas;
 pub mod routines;
+pub mod senses;
 pub mod sensors;
 pub mod shadowplay;
 mod sleeptimer;
@@ -70,6 +71,7 @@ pub fn register(registry: &mut Registry) {
     assistants::register(registry);
     quotas::register(registry);
     routines::register(registry);
+    senses::register(registry);
     pad::register(registry);
     bridge::register(registry);
     stagehand::register(registry);

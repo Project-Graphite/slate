@@ -585,6 +585,56 @@ fn a_feature_that_is_off_is_quiet_and_refuses() {
 }
 
 #[test]
+fn senses_start_off_and_show_what_a_device_notices() {
+    let bench = Bench::with("senses", crate::collect::senses::register);
+    let server = &bench.server;
+    let _lines = bench.connect();
+    let ask = |message: Value| server.actions.run(&message, &mut Held::default());
+    let on = |state: &Value| {
+        let all = state["automations"].as_array().unwrap();
+        all.iter()
+            .filter(|one| one["on"] == true)
+            .map(|one| one["id"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+
+    assert!(ask(json!({"act": "senses.state"})).is_err());
+    assert_eq!(
+        server.actions.carry_out(
+            &json!({"act": "senses.hush", "on": false}),
+            &mut Held::default()
+        ),
+        Ok(Value::Null)
+    );
+
+    pc::act(server, &json!({"do": "mod", "id": "senses", "on": true})).unwrap();
+    assert!(on(&ask(json!({"act": "senses.state"})).unwrap()).is_empty());
+    ask(json!({"act": "senses.enable", "id": "clap", "on": true})).unwrap();
+    assert!(ask(json!({"act": "senses.enable", "id": "nonsense", "on": true})).is_err());
+    ask(json!({"act": "senses.tune", "sensor": "mic", "value": 5})).unwrap();
+    assert!(ask(json!({"act": "senses.tune", "sensor": "mic", "value": 6})).is_err());
+    ask(json!({
+        "act": "senses.report",
+        "client": 1,
+        "states": ["held"],
+        "watching": ["motion"],
+        "missing": {"mic": "Allow the microphone on the device, under Senses"},
+    }))
+    .unwrap();
+    ask(json!({"act": "senses.heard", "name": "double clap"})).unwrap();
+    assert!(ask(json!({"act": "senses.heard", "name": "held"})).is_err());
+
+    let state = ask(json!({"act": "senses.state"})).unwrap();
+    assert_eq!(on(&state), ["clap"]);
+    assert_eq!(state["heard"][0]["title"], "Two claps");
+    assert_eq!(state["devices"][0]["watching"], json!(["motion"]));
+    assert_eq!(state["sensors"][1]["tuned"], 5);
+
+    ask(json!({"act": "senses.none"})).unwrap();
+    assert!(on(&ask(json!({"act": "senses.state"})).unwrap()).is_empty());
+}
+
+#[test]
 fn only_what_happened_is_logged() {
     let bench = Bench::new("log");
     let window = &bench.server.window;

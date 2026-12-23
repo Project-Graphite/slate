@@ -30,9 +30,12 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -456,6 +459,26 @@ fun Choice(text: String, selected: Boolean?, modifier: Modifier = Modifier, deta
         Column {
             Text(text, color = if (on) palette.onInk else palette.ink, style = Type.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (detail != null) Text(detail, color = if (on) palette.onInk else palette.muted, style = Type.small, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+fun SwitchRow(title: String, words: String, on: Boolean, modifier: Modifier = Modifier, trouble: Boolean = false, turn: (Boolean) -> Unit) {
+    val palette = LocalPalette.current
+    Row(
+        modifier.heightIn(min = 56.dp).clip(ControlShape).background(palette.raised)
+            .toggleable(on, role = Role.Switch, onValueChange = turn)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        Arrangement.spacedBy(12.dp),
+        Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Line(title, style = Type.label)
+            Text(words, color = if (trouble) palette.danger else palette.muted, style = Type.small)
+        }
+        Box(Modifier.size(40.dp, 24.dp).clip(CircleShape).background(if (on) palette.accent else palette.surface).padding(3.dp), if (on) Alignment.CenterEnd else Alignment.CenterStart) {
+            Box(Modifier.size(18.dp).clip(CircleShape).background(if (on) palette.onInk else palette.muted))
         }
     }
 }

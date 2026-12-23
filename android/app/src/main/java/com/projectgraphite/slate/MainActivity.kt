@@ -27,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -81,7 +82,17 @@ class MainActivity : ComponentActivity() {
             val pcResting = pc?.resting == true || state is LinkState.Away
             val chargerOff by slate.bridge.chargerOff.collectAsStateWithLifecycle()
             LaunchedEffect(Unit) {
-                slate.link.calls.collect { if (it["t"]?.jsonPrimitive?.contentOrNull == "rest") resting = true }
+                slate.link.calls.collect {
+                    val kind = it["t"]?.jsonPrimitive?.contentOrNull
+                    if (kind == "rest") resting = true
+                    if (kind == "sense" && it["do"]?.jsonPrimitive?.contentOrNull == "wake") wake(SystemClock.uptimeMillis())
+                }
+            }
+            LaunchedEffect(Unit) {
+                repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    launch { slate.senses.follow(this) }
+                    slate.senses.run { ContextCompat.getDisplayOrDefault(this@MainActivity).rotation }
+                }
             }
 
             val away = state is LinkState.Away

@@ -329,8 +329,8 @@ fn holds(
             } else {
                 latched.remove(path);
             }
-            if condition.kind == "soon" && !condition.not {
-                events.extend(world.upcoming(condition).map(|(key, _)| key));
+            if !condition.not {
+                events.extend(world.again(condition));
             }
             now
         }

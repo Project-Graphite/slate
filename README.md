@@ -79,6 +79,7 @@ Settings on a device also has **Mods**, to see each state and switch one on or o
 | App keys | Keys and a dial that follow the app in front on the PC, with ready-made sets for common programs that you can change |
 | PC notifications | What your Windows apps tell you, with dismiss, open, hide an app and one-tap login codes. Off until you turn it on in the window on the PC |
 | Weather | Current weather, sunrise, sunset and rain, with hours, days, air quality and saved places behind it |
+| Senses | What the device notices right now and which of its automations are on. See **Senses** |
 | Plex, Jellyfin | What plays where, with position, controls, volume, audio and subtitle tracks and the queue, and continue watching, new items and the libraries to start on a chosen player |
 | Photo frame | Pictures from folders on the PC or an Immich album, shrunk on the PC before they are sent |
 | Camera | An IP camera over RTSP, MJPEG or snapshots, with ONVIF pan, tilt and zoom, or a PC screen or window you allow |
@@ -212,6 +213,21 @@ Each of these is off until you turn it on.
 The PC checks that an action really happened before it says so. The device then shows the result, such as “Recording saved” or the reason it failed, and Settings keeps the list under **What was done**. Choose there whether results show on the device, on the PC, on both, or only when something goes wrong.
 
 On the PC, results, reminders and other news from Slate show as a small card over your windows, not as a Windows notification. Drag one to where you want them, or click it away. The window on the PC also chooses the place, the screen, how long they stay and whether they show over full-screen games and videos, under **Notifications**. What arrives while the PC is locked or its screens are off shows when you are back.
+
+## Senses
+
+A device on your desk can see, hear and feel. **Senses** in the window on the PC, or in a device's settings, lists 45 ready automations in groups: when you sit down or leave, looking after you, hands in the air, knocks and touches, what it hears, light in the room, and keeping watch. The mod is off until you switch it on, and then every automation starts off too.
+
+- **Try** does an automation once, at once and for real.
+- **Look without doing anything** shows what the chosen sensors notice for five minutes, to see whether a clap or a knock is recognised before you switch anything on.
+- **How easily a sensor reacts** goes from 1 to 5 for each sensor.
+- A sensor is used only while an automation that is on needs it, or while you look. It works while Slate is on the device's screen. The camera and the microphone each need Android's permission, asked for on the Senses page of the device.
+
+The device finds faces, movement and sounds itself and sends only what it noticed, such as “two claps” or “somebody is there”. Pictures leave it in three cases: when something moves the device or the light goes on while you are away and those automations are on, when you scan, and in a time-lapse. The PC keeps them in **Pictures, Slate**; a scan is read and not kept. For spoken commands, short clips of speech go to the PC, which understands them itself and does not keep them. Time at the desk is kept in `desk.json` on the PC.
+
+**Scan** in a device's Senses page reads text with the back camera, in English or Arabic when Windows has that language, into the clipboard or a note, finds the total of a receipt, or looks up a book or film in Graphite Tracker. It can also take a time-lapse.
+
+What the sensors notice can start your own rules as well: choose **A device senses something**, **You are at the desk**, **Light in the room** and the others as the condition.
 
 ## Lock the device
 

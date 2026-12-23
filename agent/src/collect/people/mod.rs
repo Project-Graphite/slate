@@ -3,7 +3,7 @@ mod gitea;
 mod ics;
 mod imap;
 mod mail;
-mod mime;
+pub mod mime;
 pub mod rest;
 mod slack;
 mod stars;
