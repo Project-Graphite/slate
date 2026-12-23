@@ -5,8 +5,11 @@ $root = Split-Path $PSScriptRoot
 $folder = Join-Path $env:LOCALAPPDATA 'Programs\Slate'
 $target = Join-Path $folder 'Slate.exe'
 
-cargo build --release --locked --manifest-path (Join-Path $root 'agent\Cargo.toml')
-if ($LASTEXITCODE -ne 0) { throw 'The build failed.' }
+Push-Location $root
+try {
+    cargo build --release --locked --manifest-path agent\Cargo.toml
+    if ($LASTEXITCODE -ne 0) { throw 'The build failed.' }
+} finally { Pop-Location }
 
 $running = Get-Process Slate -ErrorAction SilentlyContinue | Where-Object Path -eq $target
 if ($running) {
