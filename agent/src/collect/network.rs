@@ -1,6 +1,7 @@
 use crate::config::{Config, Wake};
 use crate::hub::Hub;
 use crate::server::is_local;
+use crate::wait;
 use serde_json::{Value, json};
 use std::collections::{HashMap, VecDeque};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4, ToSocketAddrs, UdpSocket};
@@ -25,6 +26,7 @@ const DEFAULT_TARGETS: [&str; 2] = ["1.1.1.1", "8.8.8.8"];
 const MOST_TARGETS: usize = 8;
 const SAMPLES: usize = 60;
 const WEB_EVERY: Duration = Duration::from_secs(30);
+const PATIENCE: Duration = Duration::from_millis(1_500);
 const FORGET_AFTER: Duration = Duration::from_secs(90);
 
 struct Series {
@@ -193,47 +195,26 @@ fn state(history: &mut HashMap<String, Series>, targets: &[String], wake: &[Wake
         .into_iter()
         .filter(|adapter| adapter.gateway.is_some())
         .min_by_key(|adapter| adapter.metric);
-    let answered = history
-        .iter_mut()
-        .filter_map(|(target, series)| {
-            let probe = series.pending.take_if(|probe| probe.is_finished())?;
-            Some((target.clone(), probe.join().ok()?))
-        })
-        .collect::<Vec<_>>();
-    for (target, probe) in answered {
-        record(history, &target, probe);
-    }
-    for target in targets.iter().filter(|target| is_web(target)) {
+    collect_answers(history);
+    for target in targets {
         let series = series(history, target);
         if series.pending.is_none()
-            && (series.samples.is_empty() || series.at.elapsed() >= WEB_EVERY)
+            && (!is_web(target) || series.samples.is_empty() || series.at.elapsed() >= WEB_EVERY)
         {
             let target = target.clone();
             series.at = Instant::now();
             series.pending = Some(std::thread::spawn(move || probe(&target)));
         }
     }
-    let due = targets
-        .iter()
-        .filter(|target| !is_web(target))
-        .collect::<Vec<_>>();
-    let (router, probes) = std::thread::scope(|scope| {
-        let router = scope.spawn(|| link.as_ref()?.gateway.and_then(ping));
-        let probes = due
+    let router = link.as_ref().and_then(|link| link.gateway).and_then(ping);
+    wait::until(PATIENCE, || {
+        history
             .iter()
-            .map(|target| (*target, scope.spawn(move || probe(target))))
-            .collect::<Vec<_>>();
-        (
-            router.join().unwrap_or_default(),
-            probes
-                .into_iter()
-                .filter_map(|(target, probe)| Some((target, probe.join().ok()?)))
-                .collect::<Vec<_>>(),
-        )
+            .filter(|(target, _)| !is_web(target))
+            .filter_map(|(_, series)| series.pending.as_ref())
+            .all(JoinHandle::is_finished)
     });
-    for (target, probe) in probes {
-        record(history, target, probe);
-    }
+    collect_answers(history);
     let reached = targets
         .iter()
         .filter_map(|target| history.get(target))
@@ -263,6 +244,19 @@ fn state(history: &mut HashMap<String, Series>, targets: &[String], wake: &[Wake
             .collect::<Vec<_>>(),
         "wake": wake,
     })
+}
+
+fn collect_answers(history: &mut HashMap<String, Series>) {
+    let answered = history
+        .iter_mut()
+        .filter_map(|(target, series)| {
+            let probe = series.pending.take_if(|probe| probe.is_finished())?;
+            Some((target.clone(), probe.join().ok()?))
+        })
+        .collect::<Vec<_>>();
+    for (target, probe) in answered {
+        record(history, &target, probe);
+    }
 }
 
 fn series<'a>(history: &'a mut HashMap<String, Series>, target: &str) -> &'a mut Series {
@@ -614,6 +608,22 @@ mod tests {
         state(&mut history, &targets, &[]);
         assert!(started.elapsed() < Duration::from_secs(4));
         assert!(history[&targets[0]].pending.is_some());
+    }
+
+    #[test]
+    fn a_host_name_that_is_looked_up_for_long_does_not_hold_up_the_rest() {
+        let targets = ["nas", "127.0.0.1"].map(str::to_owned);
+        let mut history = HashMap::new();
+        series(&mut history, "nas").pending = Some(std::thread::spawn(|| {
+            std::thread::sleep(Duration::from_secs(8));
+            probe("127.0.0.1")
+        }));
+        let started = Instant::now();
+        let state = state(&mut history, &targets, &[]);
+        assert!(started.elapsed() < Duration::from_secs(5));
+        assert_eq!(state["targets"].as_array().unwrap().len(), 1);
+        assert_eq!(state["targets"][0]["name"], "127.0.0.1");
+        assert!(history["nas"].pending.is_some());
     }
 
     #[test]
