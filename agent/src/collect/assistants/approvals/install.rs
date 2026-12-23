@@ -418,6 +418,43 @@ pub fn take(agent: &str, path: &Path) -> Result<(), String> {
     Ok(())
 }
 
+fn take_if_reached(agent: &str, path: &Path) -> Result<(), String> {
+    if in_linux(path) && !path.parent().is_some_and(Path::is_dir) {
+        return Err(format!(
+            "Start the Linux distribution first, so Slate can reach {}",
+            path.display()
+        ));
+    }
+    take(agent, path)
+}
+
+pub fn disconnect(folder_of_slate: &Path) -> Vec<String> {
+    let mut settings = match Settings::read(folder_of_slate) {
+        Ok(settings) => settings,
+        Err(error) => return vec![format!("Slate's approval hooks were not removed: {error}")],
+    };
+    if settings.agents.is_empty() {
+        return Vec::new();
+    }
+    let mut left = Vec::new();
+    for (id, agent) in &mut settings.agents {
+        agent.on = false;
+        agent
+            .files
+            .retain(|path| match take_if_reached(id, Path::new(path)) {
+                Ok(()) => false,
+                Err(why) => {
+                    left.push(format!("A Slate approval hook stays. {why}"));
+                    true
+                }
+            });
+    }
+    if let Err(error) = settings.write(folder_of_slate) {
+        left.push(format!("Slate's approval settings were not saved: {error}"));
+    }
+    left
+}
+
 fn beacon_in(folder: &Path, agent: &str) -> bool {
     let has = |path: &Path| fs::read_to_string(path).is_ok_and(|text| text.contains("beacon-hook"));
     match agent {
@@ -573,13 +610,7 @@ pub fn act(folder_of_slate: &Path, body: &Value) -> Result<Value, String> {
         }
         for path in &agent.files {
             let path = Path::new(path);
-            if in_linux(path) && !path.parent().is_some_and(Path::is_dir) {
-                return Err(format!(
-                    "Start the Linux distribution first, so Slate can reach {}",
-                    path.display()
-                ));
-            }
-            take(id, path)?;
+            take_if_reached(id, path)?;
             changed.push(path.display().to_string());
         }
         agent.files.clear();

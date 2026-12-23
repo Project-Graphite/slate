@@ -15,7 +15,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-pub use install::act as window;
+pub use install::{act as window, disconnect};
 
 pub fn register(registry: &mut Registry) {
     let gate = Arc::new(Gate::new(

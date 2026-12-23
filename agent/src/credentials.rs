@@ -1,6 +1,6 @@
 use windows::Win32::Security::Credentials::{
-    CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC, CREDENTIALW, CredDeleteW, CredFree, CredReadW,
-    CredWriteW,
+    CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC, CREDENTIALW, CredDeleteW, CredEnumerateW,
+    CredFree, CredReadW, CredWriteW,
 };
 use windows::core::{HSTRING, PCWSTR, PWSTR, Result, w};
 
@@ -47,4 +47,50 @@ pub fn write_named(entry: &str, secret: &str) -> Result<()> {
 
 pub fn delete_named(entry: &str) -> Result<()> {
     delete(PCWSTR(HSTRING::from(entry).as_ptr()))
+}
+
+fn named(prefix: &str) -> Vec<String> {
+    let filter = HSTRING::from(format!("{prefix}*"));
+    let (mut count, mut found) = (0, std::ptr::null_mut());
+    unsafe {
+        if CredEnumerateW(&filter, None, &mut count, &mut found).is_err() {
+            return Vec::new();
+        }
+        let names = std::slice::from_raw_parts(found, count as usize)
+            .iter()
+            .filter_map(|credential| (**credential).TargetName.to_string().ok())
+            .collect();
+        CredFree(found.cast());
+        names
+    }
+}
+
+pub fn forget(prefix: &str) -> Result<()> {
+    named(prefix)
+        .iter()
+        .try_for_each(|entry| delete_named(entry))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn forgetting_takes_every_entry_under_the_prefix_and_no_other() {
+        let ours = format!("SlateTest-{}/", std::process::id());
+        let other = format!("SlateTestOther-{}", std::process::id());
+        for entry in [
+            format!("{ours}one"),
+            format!("{ours}two/token"),
+            other.clone(),
+        ] {
+            write_named(&entry, "made-up").unwrap();
+        }
+        forget(&ours).unwrap();
+        assert_eq!(read_named(&format!("{ours}one")), None);
+        assert_eq!(read_named(&format!("{ours}two/token")), None);
+        assert_eq!(read_named(&other).as_deref(), Some("made-up"));
+        delete_named(&other).unwrap();
+        forget(&ours).unwrap();
+    }
 }

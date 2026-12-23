@@ -54,6 +54,7 @@ pub fn run(arguments: &[String]) -> Option<i32> {
         "--sensor-helper" => serve_readings,
         "--sensor-install" => install,
         "--sensor-remove" => remove,
+        "--uninstall-as-admin" => uninstall_as_admin,
         _ => return None,
     };
     let user_is_a_sid = user.starts_with("S-1-")
@@ -138,16 +139,20 @@ pub fn driver() -> bool {
     .is_ok()
 }
 
-fn schtasks(arguments: &[&str]) -> Result<(), String> {
+fn system(tool: &str) -> Command {
     let mut folder = [0; 260];
     let length = unsafe { GetSystemDirectoryW(Some(&mut folder)) } as usize;
-    let done = Command::new(
-        PathBuf::from(String::from_utf16_lossy(&folder[..length])).join("schtasks.exe"),
-    )
-    .args(arguments)
-    .creation_flags(CREATE_NO_WINDOW)
-    .output()
-    .map_err(|error| format!("The Windows task tool did not start: {error}"))?;
+    let mut command =
+        Command::new(PathBuf::from(String::from_utf16_lossy(&folder[..length])).join(tool));
+    command.creation_flags(CREATE_NO_WINDOW);
+    command
+}
+
+fn schtasks(arguments: &[&str]) -> Result<(), String> {
+    let done = system("schtasks.exe")
+        .args(arguments)
+        .output()
+        .map_err(|error| format!("The Windows task tool did not start: {error}"))?;
     done.status.success().then_some(()).ok_or_else(|| {
         String::from_utf8_lossy(&done.stderr)
             .trim()
@@ -241,6 +246,23 @@ fn remove(asked_by: &str) -> Result<i32, String> {
         }
     }
     Ok(0)
+}
+
+fn uninstall_as_admin(asked_by: &str) -> Result<i32, String> {
+    let program = std::env::current_exe().map_err(|error| error.to_string())?;
+    let removed = remove(asked_by);
+    system("netsh.exe")
+        .args(["advfirewall", "firewall", "delete", "rule", "name=all"])
+        .raw_arg(format!("program=\"{}\"", program.display()))
+        .status()
+        .map_err(|error| error.to_string())?;
+    removed
+}
+
+pub fn uninstall() {
+    if let Err(error) = elevate("--uninstall-as-admin") {
+        crate::log::write(&format!("uninstall: {error}"));
+    }
 }
 
 fn elevate(mode: &str) -> Result<u32, String> {

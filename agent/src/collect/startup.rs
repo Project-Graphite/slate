@@ -109,7 +109,7 @@ pub fn keys(hive: HKEY, key: &str) -> Vec<String> {
     names
 }
 
-fn values(hive: HKEY, key: &str) -> Vec<String> {
+pub fn values(hive: HKEY, key: &str) -> Vec<String> {
     let Some(handle) = open(hive, key) else {
         return Vec::new();
     };

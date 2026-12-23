@@ -1,6 +1,6 @@
 use super::gate::{Decision, Gate};
 use super::hooks::{request, response};
-use super::install::{added, put, removed, take};
+use super::install::{added, disconnect, put, removed, take};
 use super::settings::{Agent, Settings};
 use super::{pipe, tool_server};
 use crate::hub::Hub;
@@ -275,4 +275,29 @@ fn what_a_stopped_slate_left_behind_closes_without_an_error() {
     std::fs::write(&endpoint, "\\\\.\\pipe\\slate-hooks-gone\ntoken\n").unwrap();
     pipe::close(&folder).unwrap();
     assert!(!endpoint.exists());
+}
+
+#[test]
+fn uninstalling_takes_slates_hooks_out_of_every_recorded_file_and_leaves_the_rest() {
+    let folder = temp("disconnect");
+    let path = folder.join("settings.json");
+    let before = "{\"hooks\": {\"Stop\": [{\"hooks\": [{\"type\": \"command\", \"command\": \"beacon-hook.exe\"}]}]}}\n";
+    std::fs::write(&path, before).unwrap();
+    put("claude", &path, EXE, 90).unwrap();
+    let mut settings = Settings::default();
+    settings.agents.insert(
+        "claude".to_owned(),
+        Agent {
+            on: true,
+            files: vec![path.display().to_string()],
+            ..Agent::default()
+        },
+    );
+    settings.write(&folder).unwrap();
+    assert!(disconnect(&folder).is_empty());
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), before);
+    let kept = Settings::read(&folder).unwrap();
+    assert!(!kept.agents["claude"].on);
+    assert!(kept.agents["claude"].files.is_empty());
+    std::fs::remove_dir_all(folder).unwrap();
 }

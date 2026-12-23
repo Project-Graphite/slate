@@ -23,6 +23,7 @@ mod services;
 mod socket;
 mod tls;
 mod tray;
+mod uninstall;
 mod wait;
 mod window;
 
@@ -51,6 +52,11 @@ fn run() -> Result<(), Box<dyn Error>> {
         match arg.as_str() {
             "hook" => {
                 collect::assistants::approvals::hook(args.next());
+                return Ok(());
+            }
+            "--uninstall" => {
+                let report = args.next().ok_or("--uninstall needs a file")?;
+                uninstall::run(report.as_ref(), args.next().as_deref() == Some("--forget"))?;
                 return Ok(());
             }
             "--bind" => address = args.next().ok_or("--bind needs an address")?.parse()?,
