@@ -419,6 +419,24 @@ fn a_page_turned_on_the_device_leaves_the_rest_of_the_window_alone() {
 }
 
 #[test]
+fn a_setting_the_device_has_no_sensor_for_is_not_offered() {
+    let paired = Paired::new("sensors");
+    let offered = || {
+        let shown = paired.shown(TABLET);
+        let settings = shown["settings"].as_array().unwrap();
+        settings.iter().any(|setting| setting["key"] == "nightNear")
+    };
+    assert!(offered());
+    paired.send(
+        TABLET,
+        json!({"t": "board.join", "board": layout(), "lacks": ["nightNear"], "screen": {"width": 1333, "height": 800}}),
+    );
+    assert!(!offered());
+    paired.join(TABLET, layout());
+    assert!(offered());
+}
+
+#[test]
 fn only_the_boards_that_changed_are_sent_again() {
     let mut sent = Vec::new();
     let desks = |second: &str| {

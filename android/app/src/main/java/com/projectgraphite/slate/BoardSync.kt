@@ -17,12 +17,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import kotlin.math.roundToInt
 
@@ -33,7 +35,7 @@ class BoardSync(private val context: Context, private val slate: Slate) {
     private var pending = 0
     private var unconfirmed: Board? = null
 
-    private val described by lazy { catalogue(zoneIds(), deskSettings.filter(context::offers)).let { hex(sha256(it.toString().toByteArray())) to it } }
+    private val described by lazy { catalogue(zoneIds()).let { hex(sha256(it.toString().toByteArray())) to it } }
 
     fun put(board: Board): Boolean {
         if (!slate.link.synced) {
@@ -95,6 +97,7 @@ class BoardSync(private val context: Context, private val slate: Slate) {
             put("board", sent(board))
             put("fresh", board.fresh)
             put("phone", context.resources.configuration.smallestScreenWidthDp < 600)
+            putJsonArray("lacks") { deskSettings.filterNot(context::offers).forEach { add(it.key) } }
             putJsonObject("screen") {
                 put("width", (screen.widthPixels / screen.density).roundToInt())
                 put("height", (screen.heightPixels / screen.density).roundToInt())
