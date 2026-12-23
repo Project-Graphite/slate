@@ -6,7 +6,7 @@ plugins {
 
 val appVersionName = (findProperty("versionName") as String?) ?: "0.1.0"
 val appVersionCode = appVersionName.split(".").map { it.toInt() }.let { (major, minor, patch) -> major * 1_000_000 + minor * 1_000 + patch }
-val keystorePath: String? = System.getenv("ANDROID_KEYSTORE_PATH")
+val keystorePath: String? = System.getenv("ANDROID_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
 
 android {
     namespace = "com.projectgraphite.slate"
@@ -38,7 +38,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName(if (keystorePath != null) "release" else "debug")
+            signingConfig = signingConfigs.findByName("release")
         }
     }
 
@@ -50,6 +50,15 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+}
+
+gradle.taskGraph.whenReady {
+    if (keystorePath == null && allTasks.any { it.path in setOf(":app:packageRelease", ":app:packageReleaseBundle") }) {
+        throw GradleException(
+            "A release build needs a signing key. Set ANDROID_KEYSTORE_PATH, ANDROID_KEYSTORE_PASSWORD, " +
+                "ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD, or build the debug app with assembleDebug.",
+        )
     }
 }
 
