@@ -26,11 +26,11 @@ To remove Slate, use **Installed apps** in Windows Settings. Uninstalling closes
 
 ## The window on the PC
 
-Click the tray icon, or start Slate again from the Start menu, to open its window. It shows the device's screen live, or draws any page at another screen size, and you can move, resize, add and set up widgets there, edit pages and keys, undo and redo (Ctrl+Z and Ctrl+Y, also for changes made on the device), and export or import the whole layout. It works with no device connected too, and the device gets your changes when it connects. It also pairs, renames and forgets devices, holds every integration under **Mods**, shows what the last actions did, edits your own commands, and sets the weather place and start with Windows.
+Click the tray icon, or start Slate again from the Start menu, to open its window. It shows the device's screen live, or draws any page at another screen size, and you can move, resize, add and set up widgets there, copy and paste them (Ctrl+C and Ctrl+V), edit pages and keys, undo and redo (Ctrl+Z and Ctrl+Y, also for changes made on the device), and back up or restore the whole layout. It works with no device connected too, and the device gets your changes when it connects. It also pairs, renames and forgets devices, holds every integration under **Mods**, shows what the last actions did, edits your own commands, and sets the weather place and start with Windows.
 
 **Screen sizes.** The grid follows the window. On a screen too small or the wrong way round for a page, Slate arranges its widgets into fewer or more columns and scrolls when needed. The saved page stays as it is until you edit it at that size, and that arrangement is then kept beside it. A phone starts with its own first layout. The size picker in the window shows and edits these arrangements.
 
-The window is a Microsoft Edge app window on a page that Slate serves to this PC only, and only while the window is open. The device sends pictures of its screen only during that time.
+The window is a Microsoft Edge app window on a page that Slate serves to this PC only, and only while the window is open. The device sends pictures of its screen only while you look at **Board** there.
 
 **Where the board lives.** The PC keeps the board of every paired device: pages, widgets, keys, settings, saved layouts, pictures and your own font, in the `boards`, `pictures` and `fonts` folders of the settings folder, with the previous version of each board beside it. A device sends its board the first time it connects, shows the PC's board from then on, and takes the PC's version when both changed. While the PC is away the device shows the last board it got and does not change it: turning pages, timers, notes, counters and unlocking with the PIN still work. A newly paired device can start from the layout of another, under **Copy the layout of** in the window. The PC and the app must be the same version.
 
@@ -86,7 +86,7 @@ Settings on a device also has **Mods**, to see each state and switch one on or o
 | Clock, World clock | World clock compares hours across cities |
 | Timer, Note, Prayer times, Water, Counter, Habits, Focus history | Kept and run on the PC, the same on every device. See **Time and notes** |
 
-Tap a widget to open what is behind it. Tap the pencil to edit a page, or hold a page's bubble in the dock to rename it and choose its icon. Drag a widget to move it, drop it on another to swap them, and pull its corner to resize it.
+Tap a widget to open what is behind it. Tap the pencil to edit a page, or hold a page's bubble in the dock to rename it and choose its icon. Drag a widget to move it and pull its corner to resize it. The others make room while you drag, an outline shows where it will land, and a red edge means that it does not fit there. On a page that scrolls, hold a widget for a moment before you drag it. **Undo** in the dock takes back the last changes to your pages.
 
 Sideways swipes turn the page. Only a mixer with more faders than fit scrolls first. Faders move up and down from where they are, and approving an agent, ending a process, sleeping, restarting or shutting down the PC and forgetting it all need a hold.
 
