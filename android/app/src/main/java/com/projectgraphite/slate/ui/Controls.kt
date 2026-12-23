@@ -10,6 +10,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.MarqueeSpacing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
@@ -43,6 +44,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -105,6 +107,9 @@ val LocalShown = compositionLocalOf { true }
 val LocalInView = compositionLocalOf { false }
 val LocalTile = staticCompositionLocalOf<Tile?> { null }
 private const val HOLD_MILLIS = 650
+private const val ROLL_AFTER = 2_500
+private val ROLL_GAP = 48.dp
+private val ROLL_SPEED = 40.dp
 private const val AT_REST = 60_000L
 private const val MARK_SIDE = 384
 private val GRIP = 26.dp
@@ -128,14 +133,23 @@ fun Line(text: String, modifier: Modifier = Modifier, style: TextStyle = Type.bo
     var cut by remember(text) { mutableStateOf(false) }
     val round = if (cut) LocalRound.current else 0
     key(round) {
+        var rolls by remember(text) { mutableStateOf(round != 0) }
+        var length by remember(text) { mutableIntStateOf(0) }
+        if (rolls && length > 0) {
+            val rolling = with(LocalDensity.current) { ROLL_AFTER + ((length.toDp() + ROLL_GAP) / ROLL_SPEED * 1_000).toLong() }
+            LaunchedEffect(text) {
+                delay(rolling)
+                rolls = false
+            }
+        }
         Text(
             text,
-            if (round == 0) modifier else modifier.graphicsLayer().basicMarquee(1, initialDelayMillis = 2_500, velocity = 40.dp),
+            if (rolls) modifier.graphicsLayer().basicMarquee(1, initialDelayMillis = ROLL_AFTER, spacing = MarqueeSpacing(ROLL_GAP), velocity = ROLL_SPEED) else modifier,
             color = color,
             style = style,
             maxLines = 1,
-            overflow = if (round == 0) TextOverflow.Ellipsis else TextOverflow.Clip,
-            onTextLayout = { if (round == 0) cut = it.hasVisualOverflow },
+            overflow = if (rolls) TextOverflow.Clip else TextOverflow.Ellipsis,
+            onTextLayout = { if (rolls) length = it.size.width else cut = it.hasVisualOverflow },
         )
     }
 }
