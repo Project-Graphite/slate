@@ -15,11 +15,13 @@ use serde_json::{Value, json};
 use std::collections::{HashMap, VecDeque};
 use std::io::{self, Read, Write};
 use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream};
+use std::os::windows::io::AsRawSocket;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use windows::Win32::Networking::WinSock::{IPPROTO_TCP, SOCKET, TCP_MAXRT, setsockopt};
 
 pub const PORT: u16 = 47830;
 pub const VERSION: u64 = 2;
@@ -27,6 +29,7 @@ const STRANGERS: usize = 8;
 const GREETING: Duration = Duration::from_secs(10);
 const SILENCE: Duration = Duration::from_secs(50);
 const HELD_PATIENCE: Duration = Duration::from_secs(3);
+const STREAM_LOST_SECONDS: u32 = 5;
 const LINE_LIMIT: usize = 128 * 1024;
 const PAIRED_LINE_LIMIT: usize = 24 * 1024 * 1024;
 
@@ -165,7 +168,12 @@ impl Server {
                         .cloned()
                 });
                 match device {
-                    Some(device) => Ok(Some((line, device, hello))),
+                    Some(device) => {
+                        if hello["t"] == "stream" {
+                            notice_a_lost_device(&line.writer.socket)?;
+                        }
+                        Ok(Some((line, device, hello)))
+                    }
                     None => {
                         line.write(&json!({"t": "denied", "why": "unpaired"}))?;
                         Ok(None)
@@ -583,6 +591,22 @@ impl Line {
     }
 }
 
+fn notice_a_lost_device(socket: &TcpStream) -> io::Result<()> {
+    let set = unsafe {
+        setsockopt(
+            SOCKET(socket.as_raw_socket() as usize),
+            IPPROTO_TCP.0,
+            TCP_MAXRT,
+            Some(&STREAM_LOST_SECONDS.to_ne_bytes()),
+        )
+    };
+    if set == 0 {
+        Ok(())
+    } else {
+        Err(io::Error::last_os_error())
+    }
+}
+
 pub fn is_local(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(ip) => {
@@ -645,6 +669,8 @@ pub fn unhex(text: &str) -> Option<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use windows::Win32::Networking::WinSock::getsockopt;
+    use windows::core::PSTR;
 
     #[test]
     fn only_nearby_addresses_are_answered() {
@@ -662,6 +688,27 @@ mod tests {
         for far in ["8.8.8.8", "100.10.2.3", "172.32.0.1", "2606:4700::1111"] {
             assert!(!is_local(far.parse().unwrap()), "{far}");
         }
+    }
+
+    #[test]
+    fn windows_gives_a_stream_up_soon_after_its_device_is_gone() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let socket = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        notice_a_lost_device(&socket).unwrap();
+        let (mut seconds, mut length) = ([0; 4], 4);
+        let read = unsafe {
+            getsockopt(
+                SOCKET(socket.as_raw_socket() as usize),
+                IPPROTO_TCP.0,
+                TCP_MAXRT,
+                PSTR(seconds.as_mut_ptr()),
+                &mut length,
+            )
+        };
+        assert_eq!(
+            (read, u32::from_ne_bytes(seconds)),
+            (0, STREAM_LOST_SECONDS)
+        );
     }
 
     #[test]
