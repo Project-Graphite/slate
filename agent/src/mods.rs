@@ -503,13 +503,8 @@ fn github(_: &Actions) -> Health {
     }
 }
 
-pub fn usb_health(actions: &Actions) -> Health {
-    let known = usb::state(actions.config());
-    match (known["serial"].as_str(), known["status"].as_str()) {
-        (Some(""), _) => Health::Setup("No device chosen".to_owned()),
-        (_, Some(status @ ("" | usb::CONNECTED))) => Health::Ready(status.to_owned()),
-        (_, status) => Health::Trouble(status.unwrap_or_default().to_owned()),
-    }
+pub fn usb_health(_: &Actions) -> Health {
+    usb::health().map_or_else(Health::Setup, Health::Ready)
 }
 
 pub fn approvals_health(actions: &Actions) -> Health {

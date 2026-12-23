@@ -265,6 +265,8 @@ enum class LongText(val title: String) { SCROLL("Scrolls"), ONCE("Scrolls once")
 
 enum class Dock(val title: String) { BUBBLES("Bubbles"), NAMES("Names"), ICONS("Icons") }
 
+enum class Connection(val title: String) { NAMED("Icon and name"), ICON("Icon"), HIDDEN("Hide") }
+
 enum class Side(val title: String) { BOTTOM("Bottom"), TOP("Top"), LEFT("Left"), RIGHT("Right"), HIDDEN("Hidden") }
 
 enum class Motion(val title: String) { SLIDE("Slide"), FADE("Fade"), ZOOM("Zoom"), NONE("None") }
@@ -316,6 +318,7 @@ data class Preferences(
     val longText: LongText = LongText.SCROLL,
     val dock: Dock = Dock.BUBBLES,
     val side: Side = Side.BOTTOM,
+    val connection: Connection = Connection.NAMED,
     val swipes: Boolean = true,
     val loop: Boolean = false,
     val volumeTurns: Boolean = false,

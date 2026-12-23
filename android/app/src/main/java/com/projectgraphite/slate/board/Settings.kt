@@ -105,6 +105,7 @@ val settings = listOf(
     toggle(AROUND, "fullScreen", "Android's bars", "Hidden", "Shown", { it.fullScreen }) { copy(fullScreen = it) },
     choice(DOCK, "dock", "Pages as", Dock.entries, { it.title }, { it.dock }) { copy(dock = it) },
     choice(DOCK, "side", "Dock at", Side.entries, { it.title }, { it.side }) { copy(side = it) },
+    choice(DOCK, "connection", "Cable or Wi-Fi", Connection.entries, { it.title }, { it.connection }) { copy(connection = it) },
     choice(DONE, "results", "Say so", Results.entries, { it.title }, { it.results }) { copy(results = it) },
     number(DONE, "resultSeconds", "For", listOf(2 to "2 s", 3 to "3 s", 6 to "6 s", 10 to "10 s"), { it.resultSeconds }) { copy(resultSeconds = it) },
     toggle(DONE, "resultSound", "Sound when done or failed", "On", "Off", { it.resultSound }) { copy(resultSound = it) },

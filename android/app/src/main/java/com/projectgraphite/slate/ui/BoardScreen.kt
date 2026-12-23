@@ -52,6 +52,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
@@ -62,6 +63,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.rememberUpdatedState
 import com.projectgraphite.slate.board.Board
 import com.projectgraphite.slate.board.Buzz
+import com.projectgraphite.slate.board.Connection
 import com.projectgraphite.slate.board.Motion
 import com.projectgraphite.slate.board.columnsFor
 import com.projectgraphite.slate.board.rowHeight
@@ -225,7 +227,7 @@ private fun BoardScreen(board: Board, state: LinkState, power: Power, dimmed: Bo
             Backdrop(look)
             val dock: @Composable (Boolean) -> Unit = { upright ->
                 if (editing) EditBar(board, current, goTo, upright) { editing = false }
-                else DockBar(board, Math.floorMod(pager.targetPage - board.origin, size), goTo, upright) { DockTools(board, state, power, goTo, onRest) { editing = true } }
+                else DockBar(board, Math.floorMod(pager.targetPage - board.origin, size), goTo, upright) { DockTools(board, state, power, upright, goTo, onRest) { editing = true } }
             }
             val pages: @Composable (Modifier) -> Unit = { modifier ->
                 Column(modifier) {
@@ -332,7 +334,7 @@ fun Modifier.cell(x: Int, y: Int, w: Int, h: Int, cellWidth: Dp, cellHeight: Dp)
     offset(cellWidth * x, cellHeight * y).size(cellWidth * w - GAP, cellHeight * h - GAP)
 
 @Composable
-private fun DockTools(board: Board, state: LinkState, power: Power, goTo: (String) -> Unit, onRest: () -> Unit, onEdit: () -> Unit) {
+private fun DockTools(board: Board, state: LinkState, power: Power, upright: Boolean, goTo: (String) -> Unit, onRest: () -> Unit, onEdit: () -> Unit) {
     val slate = LocalSlate.current
     val palette = LocalPalette.current
     val sheets = LocalSheets.current
@@ -348,6 +350,11 @@ private fun DockTools(board: Board, state: LinkState, power: Power, goTo: (Strin
             Bubble("${state.pc} is away", "refresh", named = true, tint = palette.danger, onClick = slate.link::retry)
             if (slate.link.trust.macs.isNotEmpty()) Bubble("Wake the PC", "power", onClick = slate.bridge::wakeThePc)
         }
+        is LinkState.Connected -> if (board.preferences.connection != Connection.HIDDEN) Bubble(
+            state.route.title,
+            state.route.icon,
+            named = !upright && board.preferences.connection == Connection.NAMED && LocalConfiguration.current.screenWidthDp >= 600,
+        ) { sheets.open(PcSheet()) }
         is LinkState.Connecting -> {
             val late by produceState(false) {
                 delay(SLOW_LINK)

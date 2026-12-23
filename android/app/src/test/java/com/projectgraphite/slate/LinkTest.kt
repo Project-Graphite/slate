@@ -6,11 +6,17 @@ import com.projectgraphite.slate.link.Topics
 import com.projectgraphite.slate.link.hex
 import com.projectgraphite.slate.link.pairingCode
 import com.projectgraphite.slate.link.unhex
+import com.projectgraphite.slate.link.unreached
 import com.projectgraphite.slate.link.wire
 import com.projectgraphite.slate.widgets.resetsAt
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.io.IOException
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import java.security.cert.CertificateException
+import javax.net.ssl.SSLHandshakeException
 
 class LinkTest {
     @Test
@@ -19,6 +25,15 @@ class LinkTest {
 
     @Test
     fun hexRoundTrips() = byteArrayOf(0, 15, -1).let { assertArrayEquals(it, unhex(hex(it))) }
+
+    @Test
+    fun aFailedConnectionIsToldInPlainWords() {
+        assertEquals("The PC closed the connection", unreached(IOException("The PC closed the connection"), false))
+        assertEquals("This device has no network", unreached(ConnectException("ENETUNREACH"), false))
+        assertEquals("Slate is not running on the PC", unreached(ConnectException("ECONNREFUSED"), true))
+        assertEquals("The PC did not answer. It may be off, asleep or on another network", unreached(SocketTimeoutException(), true))
+        assertEquals("Another PC answered at that address", unreached(SSLHandshakeException("").apply { initCause(CertificateException()) }, true))
+    }
 
     @Test
     fun aTopicIsReadAndClearedByTheWire() {

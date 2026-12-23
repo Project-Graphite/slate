@@ -203,7 +203,7 @@ fun HomeVoiceWidget(tile: Tile) {
             } catch (error: ActionFailed) {
                 reply = error.message.orEmpty()
             } catch (error: IOException) {
-                reply = error.message ?: "The PC could not be reached"
+                reply = slate.link.why(error)
             } finally {
                 listening = null
             }

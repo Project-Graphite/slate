@@ -219,7 +219,15 @@ fn status() -> String {
     if connected.is_empty() {
         "no device connected".to_owned()
     } else {
-        format!("{} connected", connected.join(", "))
+        connected
+            .iter()
+            .map(|(name, by)| match *by {
+                "usb" => format!("{name} connected by USB cable"),
+                "wifi" => format!("{name} connected over Wi-Fi"),
+                _ => format!("{name} connected"),
+            })
+            .collect::<Vec<_>>()
+            .join(", ")
     }
 }
 

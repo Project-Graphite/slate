@@ -22,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -35,6 +36,9 @@ import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.link.Found
 import com.projectgraphite.slate.link.PC_PORT
 import com.projectgraphite.slate.link.PairState
+import kotlinx.coroutines.delay
+
+private const val CLOSED = "Choose “Pair a device” from Slate's tray icon first"
 
 @Composable
 fun PairScreen() {
@@ -84,10 +88,20 @@ private fun Search() {
     }
     LaunchedEffect(allowed) { link.finder.search().collect { found[it.fingerprint] = it } }
     Text("Pair with your PC", style = Type.title)
-    Text("Start Slate on the PC and keep this device on the same Wi-Fi.", color = palette.muted)
-    if (found.isEmpty()) Line("Looking for a PC", color = palette.muted)
-    found.values.sortedBy { it.name }.forEach { pc ->
-        Choice(pc.name, false, Modifier.fillMaxWidth(), if (pc.pairing) pc.host else "Choose “Pair a device” from Slate's tray icon first") { link.pair(pc) }
+    Text("Start Slate on the PC. Use the same Wi-Fi, or a USB cable with USB cable switched on in Slate's window.", color = palette.muted)
+    val cable by produceState<Found?>(null) {
+        while (true) {
+            value = link.onCable()
+            delay(2_000)
+        }
+    }
+    if (found.isEmpty() && cable == null) Line("Looking for a PC", color = palette.muted)
+    cable?.let { pc ->
+        val known = found[pc.fingerprint]
+        Choice(known?.name ?: pc.name, null, Modifier.fillMaxWidth(), if (known?.pairing != false) "USB cable" else CLOSED) { link.pair(pc.copy(name = known?.name ?: pc.name)) }
+    }
+    found.values.filter { it.fingerprint != cable?.fingerprint }.sortedBy { it.name }.forEach { pc ->
+        Choice(pc.name, null, Modifier.fillMaxWidth(), if (pc.pairing) "Wi-Fi, ${pc.host}" else CLOSED) { link.pair(pc) }
     }
     Heading("Or enter the PC's address")
     TextBox(address, "192.168.1.20", keyboard = KeyboardType.Uri) { address = it }

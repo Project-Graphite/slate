@@ -70,19 +70,37 @@ const access = [
   ["look", tr("Only look")],
 ];
 
-export function usbPanel(draw) {
+export function usbPanel() {
   const folder = {};
-  return () => usbSection(folder, draw);
+  return () => usbSection(folder);
 }
 
-function usbSection(folder, draw) {
+const cabled = (found) => `${found.model || found.serial}: ${tr(found.said)}`;
+
+function usbSection(folder) {
   const { usb } = store.pc;
   return group(
     null,
-    row(words(usb.status || "Looking for the device", "Works without Wi-Fi when USB debugging is allowed on the device.")),
-    row(
-      [
-        words("Folder with adb", "Leave empty to use PATH or the Android SDK."),
+    usb.status
+      ? row(words(tr("Not working"), tr(usb.status), true))
+      : usb.found.length
+        ? usb.found.map((found) =>
+            row(
+              words(found.model || found.serial, tr(found.said)),
+              h("span", { class: found.linked ? "dot on" : "dot" }),
+              found.missing && usb.package ? slow(`install ${found.serial}`, tr("Install Slate"), tr("Installing"), () => pc({ do: "usb.install", serial: found.serial }), "strong") : null,
+              button(`ignore ${found.serial}`, tr("Ignore"), () => pc({ do: "usb.ignore", serial: found.serial })),
+            ),
+          )
+        : row(words(tr("Plug the device in"), unplugged)),
+    usb.ignored.map((serial) => row(words(serial, tr("Ignored")), button(`heed ${serial}`, tr("Use again"), () => pc({ do: "usb.heed", serial })))),
+    row(words(tr("Open Slate when the cable connects"), tr("Brings Slate to the front on the device.")), toggle("usb open", tr("Open Slate when the cable connects"), usb.open, (open) => pc({ do: "usb.open", open }))),
+    h(
+      "details",
+      { open: folder.shown, ontoggle: (event) => (folder.shown = event.target.open) },
+      h("summary", null, tr("More")),
+      row(
+        words(tr("Folder with adb"), tr("Leave empty to use PATH or the Android SDK.")),
         h(
           "form",
           {
@@ -92,43 +110,32 @@ function usbSection(folder, draw) {
               pc({ do: "usb.adb", folder: folder.text ?? usb.adb });
             },
           },
-          h("input", { type: "text", "data-key": "adb folder", "aria-label": "Folder with adb", value: folder.text ?? usb.adb, oninput: (event) => (folder.text = event.target.value) }),
-          h("button", { type: "submit", "data-key": "adb save" }, "Save"),
+          h("input", { type: "text", "data-key": "adb folder", "aria-label": tr("Folder with adb"), value: folder.text ?? usb.adb, oninput: (event) => (folder.text = event.target.value) }),
+          h("button", { type: "submit", "data-key": "adb save" }, tr("Save")),
         ),
-      ],
-      button("usb find", "Look for devices", async () => {
-        await pc({ do: "usb.find" });
-        draw();
-      }),
-    ),
-    usb.found.map((found) =>
+      ),
       row(
-        words(found.model || found.serial, found.state === "device" ? found.serial : "Allow USB debugging on it"),
-        usb.serial === found.serial ? h("span", { class: "dot on" }) : button(`use ${found.serial}`, "Use this one", () => pc({ do: "usb.choose", serial: found.serial })),
-        button(`ignore ${found.serial}`, "Ignore", () => pc({ do: "usb.ignore", serial: found.serial })),
-      ),
-    ),
-    usb.ignored.map((serial) => row(words(serial, "Ignored"), button(`heed ${serial}`, "Show again", () => pc({ do: "usb.heed", serial })))),
-    row(words("Open Slate when the cable connects", "Brings Slate to the front on the chosen device."), toggle("usb open", "Open Slate when the cable connects", usb.open, (open) => pc({ do: "usb.open", open }))),
-    row(
-      words("Without a cable", "On the device open Developer options, then Wireless debugging. Pair once with the address and code under Pair device with pairing code, then connect with the address on the first screen."),
-      h(
-        "form",
-        {
-          class: "entry",
-          onsubmit: (event) => {
-            event.preventDefault();
-            pc(folder.code ? { do: "usb.pair", address: folder.address ?? "", code: folder.code } : { do: "usb.connect", address: folder.address ?? "" });
+        words(tr("Wireless debugging"), tr("On the device open Developer options, then Wireless debugging. Pair once with the address and code under Pair device with pairing code, then connect with the address on the first screen.")),
+        h(
+          "form",
+          {
+            class: "entry",
+            onsubmit: (event) => {
+              event.preventDefault();
+              pc(folder.code ? { do: "usb.pair", address: folder.address ?? "", code: folder.code } : { do: "usb.connect", address: folder.address ?? "" });
+            },
           },
-        },
-        h("input", { type: "text", "data-key": "adb address", "aria-label": "Address and port", placeholder: "192.168.1.5:41234", value: folder.address ?? "", oninput: (event) => (folder.address = event.target.value) }),
-        h("input", { type: "text", "data-key": "adb code", "aria-label": "Pairing code", placeholder: "Code, when pairing", value: folder.code ?? "", oninput: (event) => (folder.code = event.target.value) }),
-        h("button", { type: "submit", "data-key": "adb connect" }, "Pair or connect"),
+          h("input", { type: "text", "data-key": "adb address", "aria-label": tr("Address and port"), placeholder: "192.168.1.5:41234", value: folder.address ?? "", oninput: (event) => (folder.address = event.target.value) }),
+          h("input", { type: "text", "data-key": "adb code", "aria-label": tr("Pairing code"), placeholder: tr("Code, when pairing"), value: folder.code ?? "", oninput: (event) => (folder.code = event.target.value) }),
+          h("button", { type: "submit", "data-key": "adb connect" }, tr("Pair or connect")),
+        ),
       ),
     ),
-    usb.serial ? row(words("Install Slate on the chosen device", "Installs or updates the app that came with this program."), button("usb install", "Install", () => pc({ do: "usb.install" }), "strong")) : null,
   );
 }
+
+const unplugged = tr("Slate uses the cable by itself as soon as the device is plugged into this PC. The first time, allow USB debugging on it: in its settings tap Build number seven times, then switch on USB debugging under Developer options.");
+const routes = { usb: tr("Connected by USB cable"), wifi: tr("Connected over Wi-Fi"), adb: tr("Connected through adb") };
 
 export function tablets() {
   let renaming = null;
@@ -136,7 +143,7 @@ export function tablets() {
   let heard;
   let ticking;
   return sheet(tr("Devices"), (draw) => {
-    const { tablets: known, pairing } = store.pc;
+    const { tablets: known, pairing, usb } = store.pc;
     clearTimeout(ticking);
     if (heard !== pairing) {
       heard = pairing;
@@ -175,7 +182,7 @@ export function tablets() {
                     button("rename cancel", tr("Cancel"), () => ((renaming = null), draw()), "quiet"),
                   )
                 : row(
-                    words(tablet.name, tablet.connected ? tr("Connected now") : tr("Not connected")),
+                    words(tablet.name, tablet.connected ? routes[tablet.by] : tr("Not connected")),
                     h("span", { class: tablet.connected ? "dot on" : "dot" }),
                     h(
                       "select",
@@ -196,6 +203,10 @@ export function tablets() {
             left > 0 ? tr("Open Slate on the phone or tablet and choose this PC. Open for {seconds} seconds more.", { seconds: left }) : known.length ? tr("Lets one more device ask to pair for three minutes.") : tr("Choose Pair a device, then open Slate on the phone or tablet and choose this PC."),
           ),
           button("pair", tr("Pair a device"), () => pc({ do: "pair" }), "strong"),
+        ),
+        row(
+          words(tr("USB cable"), !usb.on ? tr("Uses the cable as soon as a device is plugged into this PC, and Wi-Fi when it is not.") : usb.status ? tr(usb.status) : usb.found.map(cabled).join(". ") || unplugged, Boolean(usb.status)),
+          toggle("usb on", tr("USB cable"), usb.on, (on) => pc({ do: "mod", id: "usb", on })),
         ),
         known.length ? row(words(tr("Rest the screens"), tr("Dims every connected device until it is touched.")), button("rest devices", tr("Rest"), () => pc({ do: "devices.rest" }))) : null,
       ),
