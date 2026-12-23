@@ -6,24 +6,27 @@ use crate::registry::Registry;
 use crate::server::PORT;
 use crate::wait::until;
 use serde_json::{Value, json};
-use std::env;
-use std::io::{Read, Write};
-use std::net::SocketAddrV4;
+use std::collections::HashMap;
+use std::io::{self, Read, Write};
+use std::net::{Ipv4Addr, Shutdown, SocketAddrV4, TcpStream};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
+use std::{env, thread};
 
 const EVERY: Duration = Duration::from_secs(10);
+const RARELY: Duration = Duration::from_secs(60);
 const PACKAGE: &str = "Slate.apk";
-pub const CONNECTED: &str = "Connected through adb";
+const APP: &str = "com.projectgraphite.slate";
+const TRACK: &[u8] = b"0014host:track-devices-l";
 
 static USB: Mod = Mod::new(
     DEVICES,
     "usb",
     "USB cable",
-    "Connects a device by cable, without Wi-Fi",
+    "Uses the cable of a device as soon as it is plugged in",
     icons::LINK,
     &[],
     &[],
@@ -34,13 +37,17 @@ type Adb<'a> = dyn Fn(&[&str]) -> Result<String, String> + 'a;
 
 struct State {
     status: String,
+    listing: Option<String>,
     found: Vec<Value>,
+    again: bool,
     changes: u64,
 }
 
 static STATE: Mutex<State> = Mutex::new(State {
     status: String::new(),
+    listing: None,
     found: Vec::new(),
+    again: false,
     changes: 0,
 });
 static CHANGED: Condvar = Condvar::new();
@@ -181,10 +188,31 @@ fn started(config: &Config) -> Result<PathBuf, String> {
     Ok(path)
 }
 
+#[derive(Clone, PartialEq)]
 struct Tablet {
     serial: String,
     state: String,
     model: String,
+    visit: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum Outcome {
+    Linked,
+    Missing,
+    Waiting,
+    Failed(String),
+}
+
+impl Outcome {
+    fn words(&self) -> &str {
+        match self {
+            Self::Linked => "On the USB cable",
+            Self::Missing => "Slate is not installed on it",
+            Self::Waiting => "Unlock it and allow USB debugging",
+            Self::Failed(why) => why,
+        }
+    }
 }
 
 fn listed(listing: &str) -> Vec<Tablet> {
@@ -196,14 +224,16 @@ fn listed(listing: &str) -> Vec<Tablet> {
             let mut parts = line.split_whitespace();
             let serial = parts.next()?.to_owned();
             let state = parts.next()?.to_owned();
-            let model = parts
-                .find_map(|part| part.strip_prefix("model:"))
-                .unwrap_or_default()
-                .replace('_', " ");
+            let mut named = |name: &str| {
+                parts
+                    .find_map(|part| part.strip_prefix(name))
+                    .unwrap_or_default()
+            };
             Some(Tablet {
                 serial,
                 state,
-                model,
+                model: named("model:").replace('_', " "),
+                visit: named("transport_id:").to_owned(),
             })
         })
         .collect()
@@ -295,7 +325,7 @@ fn open(adb: &Adb, serial: &str) -> Result<(), String> {
         "am",
         "start",
         "-n",
-        "com.projectgraphite.slate/.MainActivity",
+        &format!("{APP}/.MainActivity"),
     ])
     .map(drop)
 }
@@ -309,51 +339,253 @@ fn pause(changes: u64, time: Option<Duration>) {
     }
 }
 
-fn keep(config: &Config) -> ! {
-    let mut linked = None::<(PathBuf, String)>;
-    loop {
-        let changes = STATE.lock().unwrap().changes;
-        let usb = config.read(|settings| settings.usb.clone());
-        if let Some((path, serial)) = &linked
-            && (!usb.on || *serial != usb.serial)
-        {
-            let adb = |arguments: &[&str]| run(path, arguments, EVERY);
-            if let Err(why) = unlink(&adb, serial) {
+fn told(from: &mut impl Read) -> io::Result<String> {
+    let mut length = [0; 4];
+    from.read_exact(&mut length)?;
+    let length =
+        usize::from_str_radix(&String::from_utf8_lossy(&length), 16).map_err(io::Error::other)?;
+    let mut text = vec![0; length];
+    from.read_exact(&mut text)?;
+    Ok(format!(
+        "List of devices\n{}",
+        String::from_utf8_lossy(&text)
+    ))
+}
+
+fn hear(listing: Option<String>) {
+    STATE.lock().unwrap().listing = listing;
+    changed();
+}
+
+fn track() -> io::Result<TcpStream> {
+    let port = env::var("ANDROID_ADB_SERVER_PORT")
+        .ok()
+        .and_then(|port| port.parse().ok())
+        .unwrap_or(5037);
+    let mut server = TcpStream::connect_timeout(
+        &SocketAddrV4::new(Ipv4Addr::LOCALHOST, port).into(),
+        Duration::from_secs(1),
+    )?;
+    server.set_read_timeout(Some(EVERY))?;
+    server.write_all(TRACK)?;
+    let mut answer = [0; 4];
+    server.read_exact(&mut answer)?;
+    if answer != *b"OKAY" {
+        return Err(io::Error::other(
+            "This adb is too old. Update Android platform-tools",
+        ));
+    }
+    let first = told(&mut server)?;
+    server.set_read_timeout(None)?;
+    let ours = server.try_clone()?;
+    hear(Some(first));
+    thread::spawn(move || {
+        while let Ok(listing) = told(&mut server) {
+            hear(Some(listing));
+        }
+        thread::sleep(Duration::from_secs(2));
+        hear(None);
+    });
+    Ok(ours)
+}
+
+fn settle(adb: &Adb, tablet: &Tablet) -> Outcome {
+    match tablet.state.as_str() {
+        "device" => {}
+        "unauthorized" | "authorizing" => return Outcome::Waiting,
+        state => return Outcome::Failed(format!("It is {state}")),
+    }
+    if !adb(&["-s", &tablet.serial, "shell", "pm", "path", APP])
+        .is_ok_and(|path| path.starts_with("package:"))
+    {
+        return Outcome::Missing;
+    }
+    match link(adb, &tablet.serial) {
+        Ok(()) => Outcome::Linked,
+        Err(why) => Outcome::Failed(why),
+    }
+}
+
+fn wanted(listing: &str, usb: &Usb) -> Vec<Tablet> {
+    cabled(listing)
+        .into_iter()
+        .filter(|tablet| !usb.ignored.contains(&tablet.serial))
+        .chain(
+            listed(listing)
+                .into_iter()
+                .filter(|tablet| wireless(&usb.serial).is_ok() && tablet.serial == usb.serial),
+        )
+        .collect()
+}
+
+struct Cable {
+    path: PathBuf,
+    server: TcpStream,
+    known: HashMap<String, (Tablet, Outcome)>,
+}
+
+impl Cable {
+    fn plug(config: &Config) -> Result<Self, String> {
+        let path = started(config)?;
+        Ok(Self {
+            path,
+            server: track().map_err(|error| format!("adb did not answer: {error}"))?,
+            known: HashMap::new(),
+        })
+    }
+
+    fn follow(&mut self, usb: &Usb, listing: &str, again: bool) {
+        let adb = |arguments: &[&str]| run(&self.path, arguments, EVERY);
+        let now = wanted(listing, usb);
+        self.known.retain(|_, (tablet, _)| now.contains(tablet));
+        for tablet in now {
+            let before = self.known.get(&tablet.serial).map(|(_, outcome)| outcome);
+            let linked = before == Some(&Outcome::Linked);
+            if !again && (linked || before == Some(&Outcome::Waiting)) {
+                continue;
+            }
+            let outcome = settle(&adb, &tablet);
+            if outcome == Outcome::Linked
+                && !linked
+                && usb.open
+                && let Err(why) = open(&adb, &tablet.serial)
+            {
                 crate::log::write(&format!("usb: {why}"));
             }
-            linked = None;
+            self.known.insert(tablet.serial.clone(), (tablet, outcome));
         }
-        let status = if !usb.on {
-            String::new()
-        } else {
-            let done = started(config).and_then(|path| {
-                if wireless(&usb.serial).is_ok() {
-                    connect(
-                        &|arguments: &[&str]| run(&path, arguments, EVERY),
-                        &usb.serial,
-                    )?;
-                }
-                link(
-                    &|arguments: &[&str]| run(&path, arguments, EVERY),
-                    &usb.serial,
-                )?;
-                if usb.open && linked.is_none() {
-                    open(
-                        &|arguments: &[&str]| run(&path, arguments, EVERY),
-                        &usb.serial,
-                    )?;
-                }
-                linked = Some((path, usb.serial.clone()));
-                Ok(())
-            });
-            if done.is_err() {
-                linked = None;
-            }
-            done.map_or_else(|why| why, |()| CONNECTED.to_owned())
-        };
-        STATE.lock().unwrap().status = status;
-        pause(changes, usb.on.then_some(EVERY));
+        if wireless(&usb.serial).is_ok() && !self.known.contains_key(&usb.serial) {
+            let _ = connect(&adb, &usb.serial);
+        }
     }
+
+    fn patience(&self, usb: &Usb) -> Option<Duration> {
+        let any =
+            |test: fn(&Outcome) -> bool| self.known.values().any(|(_, outcome)| test(outcome));
+        if any(|outcome| matches!(outcome, Outcome::Failed(_)))
+            || wireless(&usb.serial).is_ok() && !self.known.contains_key(&usb.serial)
+        {
+            Some(EVERY)
+        } else {
+            any(|outcome| *outcome == Outcome::Missing).then_some(RARELY)
+        }
+    }
+
+    fn unplug(self) {
+        let adb = |arguments: &[&str]| run(&self.path, arguments, EVERY);
+        for (serial, (_, outcome)) in &self.known {
+            if *outcome == Outcome::Linked
+                && let Err(why) = unlink(&adb, serial)
+            {
+                crate::log::write(&format!("usb: {why}"));
+            }
+        }
+        let _ = self.server.shutdown(Shutdown::Both);
+    }
+}
+
+fn keep(config: &Config, shown: impl Fn()) -> ! {
+    let mut cable = None::<Cable>;
+    loop {
+        let (changes, again, listing) = {
+            let mut state = STATE.lock().unwrap();
+            (
+                state.changes,
+                std::mem::take(&mut state.again),
+                state.listing.clone(),
+            )
+        };
+        let usb = config.read(|settings| settings.usb.clone());
+        let mut status = String::new();
+        let mut patience = None;
+        if !usb.on {
+            if let Some(cable) = cable.take() {
+                cable.unplug();
+            }
+        } else if let (Some(cable), Some(listing)) = (&mut cable, &listing) {
+            cable.follow(&usb, listing, again);
+            patience = cable.patience(&usb);
+        } else {
+            match Cable::plug(config) {
+                Ok(plugged) => cable = Some(plugged),
+                Err(why) => {
+                    cable = None;
+                    status = why;
+                    patience = Some(EVERY);
+                }
+            }
+        }
+        let mut found = cable
+            .iter()
+            .flat_map(|cable| cable.known.values())
+            .map(|(tablet, outcome)| {
+                json!({
+                    "serial": tablet.serial,
+                    "model": tablet.model,
+                    "linked": *outcome == Outcome::Linked,
+                    "missing": *outcome == Outcome::Missing,
+                    "said": outcome.words(),
+                })
+            })
+            .collect::<Vec<_>>();
+        found.sort_by_key(|found| found["serial"].to_string());
+        let mut state = STATE.lock().unwrap();
+        let new = state.status != status || state.found != found;
+        state.status = status;
+        state.found = found;
+        drop(state);
+        if new {
+            shown();
+        }
+        pause(changes, patience);
+    }
+}
+
+pub fn by() -> &'static str {
+    let state = STATE.lock().unwrap();
+    if state.listing.as_ref().is_some_and(|listing| {
+        cabled(listing)
+            .iter()
+            .any(|tablet| tablet.state == "device")
+    }) {
+        "usb"
+    } else {
+        "adb"
+    }
+}
+
+pub fn health() -> Result<String, String> {
+    let state = STATE.lock().unwrap();
+    if !state.status.is_empty() {
+        return Err(state.status.clone());
+    }
+    let said = |linked: bool| {
+        state
+            .found
+            .iter()
+            .filter(|found| found["linked"] == linked)
+            .map(|found| {
+                format!(
+                    "{}: {}",
+                    found["model"].as_str().unwrap_or_default(),
+                    found["said"].as_str().unwrap_or_default()
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(". ")
+    };
+    match (said(true), said(false)) {
+        (linked, other) if linked.is_empty() && other.is_empty() => {
+            Ok("Waiting for a cable".to_owned())
+        }
+        (linked, other) if linked.is_empty() => Err(other),
+        (linked, _) => Ok(linked),
+    }
+}
+
+pub fn check_again() {
+    STATE.lock().unwrap().again = true;
+    changed();
 }
 
 fn changed() {
@@ -369,13 +601,9 @@ pub fn state(config: &Config) -> Value {
         ignored,
         open,
     } = config.read(|settings| settings.usb.clone());
+    let package = env::current_exe().is_ok_and(|program| program.with_file_name(PACKAGE).is_file());
     let state = STATE.lock().unwrap();
-    let found = state
-        .found
-        .iter()
-        .filter(|found| !ignored.iter().any(|serial| found["serial"] == **serial))
-        .collect::<Vec<_>>();
-    json!({"on": on, "adb": adb, "serial": serial, "ignored": ignored, "open": open, "status": state.status, "found": found})
+    json!({"on": on, "adb": adb, "serial": serial, "ignored": ignored, "open": open, "package": package, "status": state.status, "found": state.found})
 }
 
 pub fn window(config: &Config, body: &Value) -> Result<String, String> {
@@ -396,11 +624,6 @@ pub fn window(config: &Config, body: &Value) -> Result<String, String> {
             save(&|usb| usb.adb.clone_from(&folder))?;
             Ok("Saved".to_owned())
         }
-        "usb.choose" => {
-            let serial = body["serial"].as_str().unwrap_or_default().to_owned();
-            save(&|usb| usb.serial.clone_from(&serial))?;
-            Ok("Chosen".to_owned())
-        }
         "usb.ignore" => {
             let serial = body["serial"].as_str().ok_or("usb.ignore needs serial")?;
             save(&|usb| ignore(usb, serial, true))?;
@@ -415,20 +638,6 @@ pub fn window(config: &Config, body: &Value) -> Result<String, String> {
             let wanted = body["open"].as_bool().ok_or("usb.open needs open")?;
             save(&|usb| usb.open = wanted)?;
             Ok("Saved".to_owned())
-        }
-        "usb.find" => {
-            let path = started(config)?;
-            let found = cabled(&run(&path, &["devices", "-l"], EVERY)?)
-                .iter()
-                .map(|tablet| json!({"serial": tablet.serial, "model": tablet.model, "state": tablet.state}))
-                .collect::<Vec<_>>();
-            let said = if found.is_empty() {
-                "No device is connected by USB. Turn on USB debugging on it".to_owned()
-            } else {
-                format!("Found {}", found.len())
-            };
-            STATE.lock().unwrap().found = found;
-            Ok(said)
         }
         "usb.pair" => {
             let path = started(config)?;
@@ -456,18 +665,21 @@ pub fn window(config: &Config, body: &Value) -> Result<String, String> {
             let program = env::current_exe().map_err(|error| error.to_string())?;
             install(
                 &|arguments: &[&str]| run(&path, arguments, Duration::from_secs(180)),
-                &config.read(|settings| settings.usb.serial.clone()),
+                body["serial"].as_str().ok_or("usb.install needs serial")?,
                 &program.with_file_name(PACKAGE),
             )?;
+            check_again();
             Ok("Slate is installed on the device".to_owned())
         }
         other => Err(format!("unknown USB request {other}")),
     }
 }
 
+pub fn start(config: Arc<Config>, shown: impl Fn() + Send + 'static) {
+    thread::spawn(move || keep(&config, shown));
+}
+
 pub fn register(registry: &mut Registry) {
-    let config: Arc<Config> = registry.config.clone();
-    registry.always("usb", move |_| keep(&config));
     registry.integration(&USB);
     registry.switched("usb", |_| changed());
 }
@@ -629,5 +841,52 @@ mod tests {
         );
         assert_eq!(locate(r"C:\no\such\folder", at), None);
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_device_is_used_when_slate_is_on_it_and_debugging_is_allowed() {
+        let tablets = cabled(LISTING);
+        let with = Fake::new();
+        let there = |arguments: &[&str]| match arguments {
+            ["-s", "TAB1", "shell", "pm", "path", APP] => Ok("package:/data/app/base.apk".into()),
+            _ => with.answer(arguments),
+        };
+        assert_eq!(settle(&there, &tablets[0]), Outcome::Linked);
+        assert!(with.rules.borrow().contains(&rule()));
+        assert_eq!(settle(&there, &tablets[1]), Outcome::Waiting);
+        let without = Fake::new();
+        let missing = |arguments: &[&str]| without.answer(arguments);
+        assert_eq!(settle(&missing, &tablets[0]), Outcome::Missing);
+        assert!(without.rules.borrow().is_empty());
+    }
+
+    #[test]
+    fn ignored_devices_and_emulators_are_left_alone() {
+        let serials = |usb: &Usb| {
+            wanted(LISTING, usb)
+                .into_iter()
+                .map(|tablet| tablet.serial)
+                .collect::<Vec<_>>()
+        };
+        let mut usb = Usb::default();
+        assert_eq!(serials(&usb), ["TAB1", "PHONE"]);
+        usb.ignored.push("PHONE".to_owned());
+        usb.serial = "192.168.1.5:5555".to_owned();
+        assert_eq!(serials(&usb), ["TAB1", "192.168.1.5:5555"]);
+    }
+
+    #[test]
+    fn a_device_plugged_in_again_is_a_new_visit() {
+        let again = LISTING.replace("transport_id:1", "transport_id:9");
+        assert!(cabled(LISTING)[0] != cabled(&again)[0]);
+        assert!(cabled(LISTING)[1] == cabled(&again)[1]);
+    }
+
+    #[test]
+    fn what_adb_announces_is_read_by_its_length() {
+        let mut said = &b"0005TAB1\n0000"[..];
+        assert_eq!(told(&mut said).unwrap(), "List of devices\nTAB1\n");
+        assert_eq!(told(&mut said).unwrap(), "List of devices\n");
+        assert!(told(&mut said).is_err());
     }
 }

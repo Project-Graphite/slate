@@ -126,6 +126,9 @@ main:focus { outline: none; }
 .list { display: flex; flex-direction: column; border: 1px solid var(--outline); border-radius: var(--card); background: var(--surface); }
 .row { display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 11px 16px; }
 .row + .row { border-top: 1px solid var(--outline); }
+.list > details { border-top: 1px solid var(--outline); }
+.list > details > summary { padding: 14px 16px; color: var(--muted); cursor: pointer; }
+.list > details[open] > summary { border-bottom: 1px solid var(--outline); }
 .row > .words { flex: 1; min-width: 0; }
 .row .words p { color: var(--muted); font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }
 .row .words p.bad { color: var(--danger); }

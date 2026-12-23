@@ -6,6 +6,7 @@ import android.app.Application
 import android.content.Context
 import android.media.AudioAttributes
 import com.projectgraphite.slate.link.LinkState
+import com.projectgraphite.slate.link.Route
 import com.projectgraphite.slate.link.keepPad
 import com.projectgraphite.slate.tools.padAdopted
 import com.projectgraphite.slate.tools.padOffer
@@ -48,6 +49,7 @@ import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -152,6 +154,13 @@ class Slate(context: Context, val scope: CoroutineScope) {
             }
         }
         bridge.start()
+        scope.launch {
+            var before: Route? = null
+            link.state.filterIsInstance<LinkState.Connected>().collect {
+                if (before != null && it.route != before) notify("Now connected ${it.route.how}", true, sound = false)
+                before = it.route
+            }
+        }
         scope.launch {
             link.topics.pc.value.mapNotNull { it?.region }.distinctUntilChanged().collect {
                 region.value = it

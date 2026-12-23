@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.util.Log
+import com.projectgraphite.slate.power
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -19,7 +20,10 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
@@ -53,10 +57,16 @@ import javax.net.ssl.SSLSocket
 
 private const val CABLE = "127.0.0.1"
 
+enum class Route(val title: String, val how: String, val icon: String) {
+    WIFI("Wi-Fi", "over Wi-Fi", "wifi"),
+    USB("USB cable", "by USB cable", "usb"),
+    ADB("adb", "through adb", "link"),
+}
+
 sealed interface LinkState {
     data object Unpaired : LinkState
     data class Connecting(val pc: String) : LinkState
-    data class Connected(val pc: String) : LinkState
+    data class Connected(val pc: String, val route: Route) : LinkState
     data class Away(val pc: String, val reason: String) : LinkState
 }
 
@@ -91,6 +101,7 @@ class Link(context: Context, private val scope: CoroutineScope) {
     val trust = Trust(context)
     val finder = Finder(context)
     private val networks = context.getSystemService(ConnectivityManager::class.java)
+    private val plugged = context.power().map { it.plugged }.distinctUntilChanged()
 
     private val currentState = MutableStateFlow<LinkState>(trust.load()?.let { LinkState.Connecting(it.name) } ?: LinkState.Unpaired)
     val state: StateFlow<LinkState> = currentState
@@ -186,7 +197,7 @@ class Link(context: Context, private val scope: CoroutineScope) {
 
     suspend fun stream(of: String, build: JsonObjectBuilder.() -> Unit = {}): Streamed {
         val pc = trust.load() ?: throw ActionFailed("The PC is not connected")
-        val socket = connect(pc.host, pc.port, Pin(pc.fingerprint))
+        val socket = overCable(pc) ?: connect(pc.host, pc.port, Pin(pc.fingerprint))
         try {
             return withContext(Dispatchers.IO) {
                 val hello = buildJsonObject {
@@ -325,7 +336,8 @@ class Link(context: Context, private val scope: CoroutineScope) {
                 wake.receive()
                 continue
             }
-            if (failures == 0) currentState.value = LinkState.Connecting(pc.name)
+            if (failures == 0 && !switching) currentState.value = LinkState.Connecting(pc.name)
+            switching = false
             val reason = try {
                 converse(pc) { failures = 0 }
                 "The PC closed the connection"
@@ -343,10 +355,7 @@ class Link(context: Context, private val scope: CoroutineScope) {
                 error.message.orEmpty()
             }
             currentCoroutineContext().ensureActive()
-            if (switching) {
-                switching = false
-                continue
-            }
+            if (switching) continue
             Log.i("Slate", "disconnected: $reason")
             if (trust.load()?.fingerprint != pc.fingerprint) {
                 failures = 0
@@ -383,19 +392,35 @@ class Link(context: Context, private val scope: CoroutineScope) {
             val welcome = open.read(10_000)
             if (welcome["why"]?.jsonPrimitive?.contentOrNull == "unpaired") throw NotKnown()
             clockSkew = expect(welcome, "welcome")["now"]?.jsonPrimitive?.longOrNull?.let { System.currentTimeMillis() - it } ?: 0
+            val name = welcome["pc"]?.jsonPrimitive?.contentOrNull ?: pc.name
+            if (name != pc.name) trust.named(name)
             connected()
             open.watch(watched)
             session = open
             if (open.asked != watched) open.watch(watched)
-            currentState.value = LinkState.Connected(pc.name)
+            currentState.value = LinkState.Connected(
+                name,
+                when {
+                    cable == null -> Route.WIFI
+                    welcome["by"]?.jsonPrimitive?.contentOrNull == "adb" -> Route.ADB
+                    else -> Route.USB
+                },
+            )
             launch {
                 while (isActive) {
                     delay(20_000)
                     open.send(buildJsonObject { put("t", "ping") })
-                    if (cable == null) overCable(pc)?.let {
-                        it.close()
-                        switching = true
-                        open.close()
+                }
+            }
+            if (cable == null) launch {
+                plugged.collectLatest { on ->
+                    while (on) {
+                        overCable(pc)?.let {
+                            it.close()
+                            switching = true
+                            open.close()
+                        }
+                        delay(2_000)
                     }
                 }
             }
@@ -440,6 +465,14 @@ class Link(context: Context, private val scope: CoroutineScope) {
 
     private suspend fun overCable(pc: Pc): SSLSocket? = try {
         connect(CABLE, pc.port, Pin(pc.fingerprint))
+    } catch (_: IOException) {
+        null
+    }
+
+    suspend fun onCable(): Found? = try {
+        val pin = Pin(null)
+        connect(CABLE, PC_PORT, pin).close()
+        Found("This PC", CABLE, PC_PORT, hex(pin.seen), true)
     } catch (_: IOException) {
         null
     }

@@ -1,5 +1,6 @@
 use crate::actions::{Actions, family, permit, superseded};
 use crate::board::Boards;
+use crate::collect::bridge::usb;
 use crate::config::{Access, Config, Device};
 use crate::hub::Hub;
 use crate::identity::{Identity, pairing_code, sha256, tls_config};
@@ -285,11 +286,22 @@ impl Server {
         let client = self
             .hub
             .join(device.id.clone(), device.name.clone(), out.clone());
+        let by = if writer
+            .socket
+            .peer_addr()
+            .is_ok_and(|peer| peer.ip().is_loopback())
+        {
+            usb::by()
+        } else {
+            usb::check_again();
+            "wifi"
+        };
+        self.hub.came(client, by);
         tray::refresh();
         let _ = out.send(
             format!(
                 "{}\n",
-                json!({"t": "welcome", "pc": computer_name(), "v": VERSION, "now": now_ms()})
+                json!({"t": "welcome", "pc": computer_name(), "v": VERSION, "now": now_ms(), "by": by})
             )
             .into(),
         );

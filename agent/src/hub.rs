@@ -50,6 +50,7 @@ pub struct Client {
     pub id: u64,
     pub device: String,
     pub name: String,
+    by: &'static str,
     watch: HashMap<&'static str, u32>,
     out: Sender<Arc<str>>,
 }
@@ -107,10 +108,29 @@ impl Hub {
             id,
             device,
             name,
+            by: "",
             watch: HashMap::new(),
             out,
         });
         id
+    }
+
+    pub fn came(&self, id: u64, by: &'static str) {
+        for client in &mut self.state.lock().unwrap().clients {
+            if client.id == id {
+                client.by = by;
+            }
+        }
+    }
+
+    pub fn routes(&self) -> HashMap<String, &'static str> {
+        self.state
+            .lock()
+            .unwrap()
+            .clients
+            .iter()
+            .map(|client| (client.device.clone(), client.by))
+            .collect()
     }
 
     pub fn leave(&self, id: u64) {
@@ -131,14 +151,14 @@ impl Hub {
         self.changed.notify_all();
     }
 
-    pub fn connected(&self) -> Vec<String> {
+    pub fn connected(&self) -> Vec<(String, &'static str)> {
         self.state
             .lock()
             .unwrap()
             .clients
             .iter()
             .filter(|client| !client.device.is_empty())
-            .map(|client| client.name.clone())
+            .map(|client| (client.name.clone(), client.by))
             .collect()
     }
 

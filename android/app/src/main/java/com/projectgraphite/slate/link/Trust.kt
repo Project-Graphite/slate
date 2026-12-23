@@ -96,6 +96,8 @@ class Trust(context: Context) {
         putString("others", wire.encodeToString(paired.others.map { it.copy(token = seal(it.token)) }))
     }
 
+    fun named(name: String) = store.edit { putString("name", name) }
+
     fun moved(host: String, port: Int) = store.edit {
         putString("host", host)
         putInt("port", port)

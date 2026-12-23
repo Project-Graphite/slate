@@ -25,13 +25,14 @@ import com.projectgraphite.slate.board.SAFETY
 import com.projectgraphite.slate.board.WALLPAPER
 import com.projectgraphite.slate.board.settings
 import com.projectgraphite.slate.link.LinkState
+import com.projectgraphite.slate.link.Route
 import com.projectgraphite.slate.widgets.ago
 
 private val groups = settings.groupBy { it.group }
 
 @Composable
 private fun linkText(state: LinkState) = when (state) {
-    is LinkState.Connected -> "Connected to ${state.pc}"
+    is LinkState.Connected -> "Connected to ${state.pc} ${state.route.how}"
     is LinkState.Away -> "${state.pc} is away. ${state.reason}"
     is LinkState.Connecting -> "Connecting to ${state.pc}"
     LinkState.Unpaired -> "No PC is paired"
@@ -96,6 +97,7 @@ class PcSheet : Sheet("PC") {
         val link = slate.link
         val state by link.state.collectAsStateWithLifecycle()
         Text(linkText(state))
+        if ((state as? LinkState.Connected)?.route == Route.WIFI) Text("Slate changes to the USB cable by itself when this device is plugged into the PC. Switch USB cable on in Slate's window on the PC, under Devices.", color = LocalPalette.current.muted)
         if (state is LinkState.Away && link.trust.macs.isNotEmpty()) TextButton("Wake the PC", Modifier.fillMaxWidth(), "power", onClick = slate.bridge::wakeThePc)
         if (state is LinkState.Away) TextButton("Try again", Modifier.fillMaxWidth(), "refresh", onClick = link::retry)
         HoldButton("Hold to forget this PC", Modifier.fillMaxWidth(), "trash", link::forget)

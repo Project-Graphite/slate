@@ -9,7 +9,7 @@ use crate::{actions, apps, tray};
 use serde_json::{Value, json};
 
 pub fn state(server: &Server) -> Value {
-    let connected = server.hub.devices();
+    let routes = server.hub.routes();
     let (devices, weather, commands, quiet, overlay) = server.config.read(|settings| {
         (
             settings.devices.clone(),
@@ -33,7 +33,7 @@ pub fn state(server: &Server) -> Value {
         "mods": server.actions.mods.state(&server.actions.services),
         "tablets": devices
             .iter()
-            .map(|device| json!({"id": device.id, "name": device.name, "access": device.access, "connected": connected.contains(&device.id)}))
+            .map(|device| json!({"id": device.id, "name": device.name, "access": device.access, "connected": routes.contains_key(&device.id), "by": routes.get(&device.id)}))
             .collect::<Vec<_>>(),
         "pairing": {
             "seconds": server.pairing_left(),
