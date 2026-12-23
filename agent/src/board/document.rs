@@ -142,6 +142,7 @@ pub struct Shown<'a> {
     pub undo: bool,
     pub redo: bool,
     pub ready: Option<&'a Value>,
+    pub lacks: &'a [String],
 }
 
 pub fn document(shown: &Shown, context: &Context) -> Value {
@@ -209,6 +210,7 @@ pub fn document(shown: &Shown, context: &Context) -> Value {
     let settings: Vec<Value> = catalog
         .settings
         .iter()
+        .filter(|setting| !shown.lacks.contains(&setting.key))
         .map(|setting| {
             let mut shown = json!(setting);
             shown["value"] = read_setting(catalog, &board.preferences, &setting.key).into();

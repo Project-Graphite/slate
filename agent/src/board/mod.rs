@@ -38,6 +38,7 @@ struct Stored {
     phone: bool,
     screen: Screen,
     ready: Option<Value>,
+    lacks: Vec<String>,
     board: Board,
 }
 
@@ -323,6 +324,7 @@ impl Boards {
             message["screen"]["width"].as_f64().unwrap_or(1333.0),
             message["screen"]["height"].as_f64().unwrap_or(800.0),
         );
+        let lacks = Vec::<String>::deserialize(&message["lacks"]).unwrap_or_default();
         let fresh = message["fresh"] == true;
         let apps = (fresh && !self.state.lock().unwrap().devices.contains_key(&device.id))
             .then(installed)
@@ -355,10 +357,15 @@ impl Boards {
                 }
             }
         };
-        if new || stored.name != device.name || stored.phone != phone || stored.screen.width == 0.0
+        if new
+            || stored.name != device.name
+            || stored.phone != phone
+            || stored.lacks != lacks
+            || stored.screen.width == 0.0
         {
             stored.name.clone_from(&device.name);
             stored.phone = phone;
+            stored.lacks = lacks;
             if stored.screen.width == 0.0 {
                 stored.screen = screen;
             }
@@ -477,6 +484,7 @@ impl Boards {
                 .and_then(|steps| steps.last())
                 .is_some_and(|step| step.0 == stored.board),
             ready: stored.ready.as_ref(),
+            lacks: &stored.lacks,
         };
         document(&shown, &context)
     }
