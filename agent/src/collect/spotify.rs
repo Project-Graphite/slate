@@ -6,6 +6,7 @@ use serde_json::{Map, Value, json};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+const SIGN_IN_FIRST: &str = "Sign in to Spotify in Slate on the PC, under Mods";
 const SETTLES: Duration = Duration::from_secs(3);
 const BROWSING: [&str; 10] = [
     "queue",
@@ -91,7 +92,7 @@ impl Spotify {
 
     fn ask(&self, request: Map<String, Value>) -> Result<Value, String> {
         if !self.allows("stagehand") {
-            return Err("Stagehand is switched off in Slate on the PC".to_owned());
+            return Err(SIGN_IN_FIRST.to_owned());
         }
         self.stagehand
             .ask("spotify-request", Value::Object(request).to_string())
@@ -153,7 +154,12 @@ impl Spotify {
     fn like(&self, wanted: Option<bool>) -> Result<String, String> {
         let state = self.state();
         if state.is_null() {
-            return Err("Spotify is not playing anything Stagehand can see".to_owned());
+            return Err(if self.allows("stagehand") {
+                "Spotify is not playing anything Stagehand can see"
+            } else {
+                SIGN_IN_FIRST
+            }
+            .to_owned());
         }
         let wanted = wanted.unwrap_or(state["liked"] != true);
         let said = if wanted {
@@ -206,6 +212,7 @@ fn reduce(remote: &Value) -> Value {
 mod tests {
     use super::*;
     use crate::collect::stagehand::tests::stagehand_that;
+    use crate::config::Config;
     use std::sync::mpsc::Receiver;
 
     fn spotify_that(replies: &'static [(&str, u16, &str)]) -> (Spotify, Receiver<String>) {
@@ -308,6 +315,29 @@ mod tests {
         assert_eq!(spotify.like(None).unwrap(), "Added to Liked songs");
         assert_eq!(heard.recv().unwrap(), "GET /spotify-remote ");
         assert_eq!(heard.recv().unwrap(), "POST /spotify-command like");
+    }
+
+    #[test]
+    fn with_stagehand_off_spotify_asks_for_its_own_sign_in() {
+        let folder = std::env::temp_dir().join(format!("slate-spotify-ask-{}", std::process::id()));
+        let config = Arc::new(Config::at(folder.clone()).unwrap());
+        config
+            .update(|settings| settings.switch("stagehand", false))
+            .unwrap();
+        let spotify = Spotify::with(Web::new(config));
+        for act in [
+            "spotify.play",
+            "spotify.like",
+            "spotify.volume",
+            "spotify.queue",
+        ] {
+            assert_eq!(
+                spotify.act(&json!({"act": act, "value": 1})),
+                Err("Sign in to Spotify in Slate on the PC, under Mods".to_owned()),
+                "{act}"
+            );
+        }
+        std::fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]

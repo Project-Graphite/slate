@@ -32,7 +32,7 @@ static SIGNING_IN: AtomicBool = AtomicBool::new(false);
 pub static SERVICE: Service = Service {
     id: "spotify",
     name: "Spotify",
-    about: "Queue, playlists and search from your own Spotify app, for a PC without Stagehand",
+    about: "Queue, playlists and search from your own Spotify app",
     group: "Media",
     help: "Create an app on the Spotify developer page and add http://127.0.0.1:47833/spotify as a redirect address. Save its client ID here, sign in on the page that opens, then press Check. Changing playback needs Spotify Premium.",
     page: "https://developer.spotify.com/dashboard",
@@ -893,7 +893,12 @@ impl Web {
                 "Moved the music".to_owned()
             }
             "remove" | "radio" => {
-                return Err("Spotify does not let other apps do this without Stagehand".to_owned());
+                let without = if self.allows("stagehand") {
+                    " without Stagehand"
+                } else {
+                    ""
+                };
+                return Err(format!("Spotify does not let other apps do this{without}"));
             }
             _ => return Err(format!("unknown spotify action {name}")),
         };
