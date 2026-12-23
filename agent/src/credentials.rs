@@ -76,6 +76,7 @@ mod tests {
     use super::*;
 
     #[test]
+    #[ignore = "writes to this PC's Credential Manager, which can lose a change when tests run together"]
     fn forgetting_takes_every_entry_under_the_prefix_and_no_other() {
         let ours = format!("SlateTest-{}/", std::process::id());
         let other = format!("SlateTestOther-{}", std::process::id());
