@@ -1,4 +1,5 @@
 use crate::collect::audio::{self, process_path};
+use crate::collect::listener::{base, listener};
 use crate::collect::openwindows;
 use crate::hub::Hub;
 use serde_json::{Value, json};
@@ -6,7 +7,7 @@ use std::collections::HashMap;
 use std::ffi::c_void;
 use std::sync::Mutex;
 use std::time::Duration;
-use windows::Win32::Foundation::{E_NOINTERFACE, S_OK};
+use windows::Win32::Foundation::S_OK;
 use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
 use windows::Win32::Media::Audio::{
     AudioSessionStateActive, DEVICE_STATE_ACTIVE, IAudioSessionControl2, IAudioSessionManager2,
@@ -18,7 +19,7 @@ use windows::Win32::Media::MediaFoundation::{
     MFCreateSensorActivityMonitor, MFSTARTUP_LITE, MFShutdown, MFStartup,
 };
 use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance};
-use windows::core::{GUID, HRESULT, IUnknown, IUnknown_Vtbl, Interface, Result};
+use windows::core::{HRESULT, Interface, Result};
 
 #[derive(Default)]
 pub struct Privacy {
@@ -132,33 +133,9 @@ static STREAMING: Mutex<Vec<u32>> = Mutex::new(Vec::new());
 
 static LISTENER: &IMFSensorActivitiesReportCallback_Vtbl =
     &IMFSensorActivitiesReportCallback_Vtbl {
-        base__: IUnknown_Vtbl {
-            QueryInterface: query,
-            AddRef: held,
-            Release: held,
-        },
+        base__: base::<IMFSensorActivitiesReportCallback>(),
         OnActivitiesReport: reported,
     };
-
-unsafe extern "system" fn query(
-    this: *mut c_void,
-    wanted: *const GUID,
-    found: *mut *mut c_void,
-) -> HRESULT {
-    unsafe {
-        if *wanted == IUnknown::IID || *wanted == IMFSensorActivitiesReportCallback::IID {
-            *found = this;
-            S_OK
-        } else {
-            *found = std::ptr::null_mut();
-            E_NOINTERFACE
-        }
-    }
-}
-
-unsafe extern "system" fn held(_: *mut c_void) -> u32 {
-    1
-}
 
 unsafe extern "system" fn reported(_: *mut c_void, report: *mut c_void) -> HRESULT {
     match unsafe { IMFSensorActivitiesReport::from_raw_borrowed(&report) }.map(streaming) {
@@ -192,14 +169,12 @@ impl Camera {
         STREAMING.lock().unwrap().clear();
         unsafe {
             MFStartup(MF_VERSION, MFSTARTUP_LITE)?;
-            let listener = (&raw const LISTENER).cast_mut().cast::<c_void>();
-            let monitor = IMFSensorActivitiesReportCallback::from_raw_borrowed(&listener)
-                .ok_or_else(windows::core::Error::from_thread)
-                .and_then(|listener| MFCreateSensorActivityMonitor(listener))
-                .and_then(|monitor| monitor.Start().map(|()| monitor));
-            monitor.map(Self).inspect_err(|_| {
-                let _ = MFShutdown();
-            })
+            let callback: IMFSensorActivitiesReportCallback = listener(&LISTENER);
+            MFCreateSensorActivityMonitor(&callback)
+                .and_then(|monitor| monitor.Start().map(|()| Self(monitor)))
+                .inspect_err(|_| {
+                    let _ = MFShutdown();
+                })
         }
     }
 }

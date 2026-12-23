@@ -1,10 +1,12 @@
 use crate::collect::policy::Policy;
+use crate::collect::soundevents::{self, FollowedSession, FollowedVolume, SoundEvents};
 use crate::hub::Hub;
 use serde_json::{Value, json};
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::c_void;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
+use std::thread::sleep;
 use std::time::Duration;
 use windows::Win32::Devices::Properties::DEVPKEY_Device_FriendlyName;
 use windows::Win32::Foundation::{CloseHandle, PROPERTYKEY};
@@ -29,6 +31,7 @@ const POLICY_CLIENT: GUID = GUID::from_u128(0x870af99c_171d_4f9e_af0d_e63df40c2b
 const POLICY: GUID = GUID::from_u128(0xf8679f50_850a_41cf_9c72_430f290290c8);
 const SYSTEM_SOUNDS: &str = "System sounds";
 const PLUMBING: [&str; 2] = [r"\SteelSeriesSonar.exe", r"\audiodg.exe"];
+const SETTLING: Duration = Duration::from_millis(150);
 
 static SOLO: Mutex<Option<Solo>> = Mutex::new(None);
 
@@ -57,7 +60,22 @@ pub struct AppSession {
 struct Meters {
     output: IAudioMeterInformation,
     input: Option<IAudioMeterInformation>,
-    apps: Vec<(String, IAudioMeterInformation)>,
+    apps: Vec<(String, IAudioMeterInformation, FollowedSession)>,
+    _events: SoundEvents,
+}
+
+struct Side {
+    id: String,
+    volume: FollowedVolume,
+    devices: Vec<Value>,
+}
+
+struct Mixer {
+    policy: Option<Policy>,
+    output: Option<Side>,
+    input: Option<Side>,
+    apps: Vec<(AppSession, FollowedSession)>,
+    _events: SoundEvents,
 }
 
 pub fn prepare() {
@@ -66,39 +84,62 @@ pub fn prepare() {
     }
 }
 
-pub fn run(hub: &Hub) -> ! {
+pub fn run(hub: Arc<Hub>) -> ! {
     prepare();
-    hub.collect("audio", Duration::from_millis(400), || match state() {
-        Ok(state) => Some(state),
-        Err(error) => {
+    soundevents::tell(hub.clone());
+    loop {
+        hub.wait_watched("audio");
+        let round = soundevents::round();
+        if let Err(error) = follow(&hub, round) {
             crate::log::write(&format!("audio: {}", error.message()));
-            None
+            hub.rest("audio", Duration::from_secs(1));
         }
-    })
+        sleep(SETTLING);
+    }
+}
+
+fn follow(hub: &Hub, round: u32) -> Result<()> {
+    let mixer = Mixer::open()?;
+    while hub.watched("audio") && soundevents::round() == round {
+        let interval = hub.wait_watched("audio");
+        hub.publish("audio", &mixer.state()?);
+        sleep(interval.min(Duration::from_millis(500)));
+        hub.rest("audio", Duration::from_secs(3));
+    }
+    Ok(())
 }
 
 pub fn run_peaks(hub: &Hub) -> ! {
     prepare();
     loop {
-        let interval = hub.wait_watched("peaks");
+        hub.wait_watched("peaks");
+        let round = soundevents::round();
         let Ok(Meters {
             output,
             input,
             apps,
+            _events,
         }) = meters()
         else {
             hub.rest("peaks", Duration::from_secs(2));
             continue;
         };
-        for _ in 0..25 {
-            if !hub.watched("peaks") {
-                break;
+        let mut heard = None;
+        let mut playing = Vec::new();
+        while hub.watched("peaks") && soundevents::round() == round {
+            let interval = hub.wait_watched("peaks");
+            let states = soundevents::states();
+            if heard.replace(states) != Some(states) {
+                playing = apps
+                    .iter()
+                    .filter(|(_, _, session)| session.state() == Ok(AudioSessionStateActive))
+                    .collect();
             }
             let peak = |meter: &IAudioMeterInformation| {
                 (unsafe { meter.GetPeakValue() }.unwrap_or_default() * 100.).round() as u32
             };
             let mut levels = BTreeMap::<&str, u32>::new();
-            for (name, meter) in &apps {
+            for (name, meter, _) in &playing {
                 let level = levels.entry(name).or_default();
                 *level = peak(meter).max(*level);
             }
@@ -108,18 +149,27 @@ pub fn run_peaks(hub: &Hub) -> ! {
             );
             hub.rest("peaks", interval.max(Duration::from_millis(66)));
         }
+        sleep(SETTLING);
     }
 }
 
 fn meters() -> Result<Meters> {
     let meter = |flow| unsafe { default_device(flow)?.Activate(CLSCTX_ALL, None) };
+    let events = SoundEvents::open()?;
+    let mut apps = Vec::new();
+    for manager in events.managers() {
+        for session in sessions(manager)? {
+            if let Some(meter) = session.meter {
+                let followed = FollowedSession::follow(session.volume.cast()?)?;
+                apps.push((session.name, meter, followed));
+            }
+        }
+    }
     Ok(Meters {
         output: meter(eRender)?,
         input: meter(eCapture).ok(),
-        apps: all_sessions()?
-            .into_iter()
-            .filter_map(|session| Some((session.name, session.meter?)))
-            .collect(),
+        apps,
+        _events: events,
     })
 }
 
@@ -166,15 +216,24 @@ pub fn devices(flow: EDataFlow) -> Result<Vec<Value>> {
         .collect()
 }
 
-fn side(flow: EDataFlow) -> Option<Value> {
-    let device = default_device(flow).ok()?;
-    let volume: IAudioEndpointVolume = unsafe { device.Activate(CLSCTX_ALL, None) }.ok()?;
-    unsafe {
-        Some(json!({
-            "id": take(device.GetId().ok()?),
-            "volume": percent(volume.GetMasterVolumeLevelScalar().ok()?),
-            "muted": volume.GetMute().ok()?.as_bool(),
-            "devices": devices(flow).ok()?,
+impl Side {
+    fn open(flow: EDataFlow) -> Option<Self> {
+        let device = default_device(flow).ok()?;
+        Some(Self {
+            id: take(unsafe { device.GetId() }.ok()?),
+            volume: FollowedVolume::follow(unsafe { device.Activate(CLSCTX_ALL, None) }.ok()?)
+                .ok()?,
+            devices: devices(flow).ok()?,
+        })
+    }
+
+    fn state(&self) -> Result<Value> {
+        let (level, muted) = self.volume.read()?;
+        Ok(json!({
+            "id": self.id,
+            "volume": percent(level),
+            "muted": muted,
+            "devices": self.devices,
         }))
     }
 }
@@ -187,9 +246,8 @@ pub fn scalar(value: f64) -> f32 {
     (value.clamp(0., 100.) / 100.) as f32
 }
 
-fn sessions(device: &IMMDevice) -> Result<Vec<AppSession>> {
+fn sessions(manager: &IAudioSessionManager2) -> Result<Vec<AppSession>> {
     unsafe {
-        let manager: IAudioSessionManager2 = device.Activate(CLSCTX_ALL, None)?;
         let list = manager.GetSessionEnumerator()?;
         let mut found = Vec::new();
         for index in 0..list.GetCount()? {
@@ -226,7 +284,8 @@ fn sessions(device: &IMMDevice) -> Result<Vec<AppSession>> {
 pub fn sounding() -> Result<Vec<IMMDevice>> {
     let mut found = Vec::new();
     for device in endpoints(eRender)? {
-        if sessions(&device)?.iter().any(|session| session.active) {
+        let manager = unsafe { device.Activate(CLSCTX_ALL, None) }?;
+        if sessions(&manager)?.iter().any(|session| session.active) {
             found.push(device);
         }
     }
@@ -236,7 +295,7 @@ pub fn sounding() -> Result<Vec<IMMDevice>> {
 pub fn all_sessions() -> Result<Vec<AppSession>> {
     let mut found = Vec::new();
     for device in endpoints(eRender)? {
-        found.extend(sessions(&device)?);
+        found.extend(sessions(&unsafe { device.Activate(CLSCTX_ALL, None) }?)?);
     }
     found.sort_by_key(|session| !session.active);
     Ok(found)
@@ -259,36 +318,68 @@ pub fn process_path(id: u32) -> Option<String> {
     }
 }
 
-fn state() -> Result<Value> {
-    let policy = Policy::new().ok();
-    let mut apps = BTreeMap::<String, Value>::new();
-    for session in all_sessions()? {
-        let (volume, muted) = unsafe {
-            (
-                percent(session.volume.GetMasterVolume()?),
-                session.volume.GetMute()?.as_bool(),
-            )
-        };
-        crate::apps::remember_program(&session.name, &session.path);
-        apps.entry(session.name.clone()).or_insert_with(|| {
-            let moves = !session.path.is_empty();
-            json!({
-                "name": session.name,
-                "volume": volume,
-                "muted": muted,
-                "icon": moves,
-                "active": session.active,
-                "moves": moves && policy.is_some(),
-                "output": policy.as_ref().filter(|_| moves).and_then(|policy| policy.output(session.process)),
-            })
-        });
+impl Mixer {
+    fn open() -> Result<Self> {
+        let events = SoundEvents::open()?;
+        let mut apps = Vec::new();
+        for manager in events.managers() {
+            for session in sessions(manager)? {
+                crate::apps::remember_program(&session.name, &session.path);
+                let followed = FollowedSession::follow(session.volume.cast()?)?;
+                apps.push((session, followed));
+            }
+        }
+        Ok(Self {
+            policy: Policy::new().ok(),
+            output: Side::open(eRender),
+            input: Side::open(eCapture),
+            apps,
+            _events: events,
+        })
     }
-    Ok(json!({
-        "output": side(eRender),
-        "input": side(eCapture),
-        "apps": apps.into_values().collect::<Vec<_>>(),
-        "solo": SOLO.lock().unwrap().as_ref().map(|solo| solo.app.clone()),
-    }))
+
+    fn state(&self) -> Result<Value> {
+        let mut sessions = Vec::new();
+        for (session, followed) in &self.apps {
+            let state = followed.state()?;
+            if state != AudioSessionStateExpired {
+                sessions.push((session, state == AudioSessionStateActive));
+            }
+        }
+        sessions.sort_by_key(|(_, active)| !active);
+        let mut apps = BTreeMap::<&str, Value>::new();
+        for (session, active) in sessions {
+            if apps.contains_key(session.name.as_str()) {
+                continue;
+            }
+            let moves = !session.path.is_empty();
+            let policy = self.policy.as_ref().filter(|_| moves);
+            let (volume, muted) = unsafe {
+                (
+                    percent(session.volume.GetMasterVolume()?),
+                    session.volume.GetMute()?.as_bool(),
+                )
+            };
+            apps.insert(
+                &session.name,
+                json!({
+                    "name": session.name,
+                    "volume": volume,
+                    "muted": muted,
+                    "icon": moves,
+                    "active": active,
+                    "moves": policy.is_some(),
+                    "output": policy.and_then(|policy| policy.output(session.process)),
+                }),
+            );
+        }
+        Ok(json!({
+            "output": self.output.as_ref().map(Side::state).transpose()?,
+            "input": self.input.as_ref().map(Side::state).transpose()?,
+            "apps": apps.into_values().collect::<Vec<_>>(),
+            "solo": SOLO.lock().unwrap().as_ref().map(|solo| solo.app.clone()),
+        }))
+    }
 }
 
 pub fn act(message: &Value) -> std::result::Result<Value, String> {
@@ -376,7 +467,7 @@ fn failed(error: windows::core::Error) -> String {
     error.message()
 }
 
-fn current(flow: EDataFlow) -> Result<String> {
+pub fn current(flow: EDataFlow) -> Result<String> {
     Ok(take(unsafe { default_device(flow)?.GetId()? }))
 }
 
@@ -581,7 +672,7 @@ mod tests {
     #[ignore]
     fn show_the_mixer() {
         prepare();
-        println!("{:#}", state().unwrap());
+        println!("{:#}", Mixer::open().unwrap().state().unwrap());
     }
 
     #[test]
@@ -593,7 +684,7 @@ mod tests {
     #[test]
     fn the_mixer_can_be_read() {
         prepare();
-        let state = state().unwrap();
+        let state = Mixer::open().unwrap().state().unwrap();
         assert!(state["apps"].is_array());
         assert!(state["output"]["volume"].as_u64().unwrap() <= 100);
     }

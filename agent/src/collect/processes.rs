@@ -1,9 +1,12 @@
 use super::pdh::{FIRST_SAMPLE, STALE};
 use serde_json::{Value, json};
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::time::Instant;
 use windows::Wdk::System::SystemInformation::{NtQuerySystemInformation, SystemProcessInformation};
 use windows::Win32::Foundation::{STATUS_INFO_LENGTH_MISMATCH, UNICODE_STRING};
+
+static ROOM: AtomicUsize = AtomicUsize::new(128 * 1024);
 
 const SHOWN: usize = 40;
 const BUSY_ON_DISK: usize = 8;
@@ -153,7 +156,7 @@ fn shown(mut groups: Vec<(String, Group)>) -> Vec<(String, Group)> {
 
 fn query(buffer: &mut Vec<u64>) -> Option<()> {
     if buffer.is_empty() {
-        buffer.resize(128 * 1024, 0);
+        *buffer = vec![0; ROOM.load(Relaxed)];
     }
     loop {
         let mut needed = 0;
@@ -166,7 +169,8 @@ fn query(buffer: &mut Vec<u64>) -> Option<()> {
             )
         };
         if status == STATUS_INFO_LENGTH_MISMATCH {
-            buffer.resize(needed as usize / 8 + 8 * 1024, 0);
+            *buffer = vec![0; needed as usize / 8 + 8 * 1024];
+            ROOM.store(buffer.len(), Relaxed);
             continue;
         }
         return status.is_ok().then_some(());

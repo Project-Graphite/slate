@@ -17,6 +17,7 @@ pub mod graphics;
 pub mod house;
 pub mod lattice;
 pub mod library;
+mod listener;
 pub mod looks;
 pub mod lyrics;
 pub mod media;
@@ -37,6 +38,7 @@ pub mod sensors;
 pub mod shadowplay;
 mod sleeptimer;
 pub mod sonar;
+mod soundevents;
 pub mod spotify;
 pub mod stagehand;
 pub mod startup;
@@ -167,7 +169,7 @@ pub fn start(
             })
         }),
     );
-    spawn("audio", Box::new(|hub| audio::run(&hub)));
+    spawn("audio", Box::new(|hub| audio::run(hub)));
     spawn("peaks", Box::new(|hub| audio::run_peaks(&hub)));
     let store = actions.batteries.clone();
     lazy(

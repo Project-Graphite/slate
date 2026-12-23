@@ -67,7 +67,7 @@ fun Topics.plan(tiles: List<Tile>, slow: Boolean, opened: List<String> = emptyLi
         paces[key]?.let { return@associateWith if (slow) it * 3 else it }
         when (key) {
             peaks.key -> 66
-            sound.key -> if (slow) 3_000 else if (seen.any { it.kind == Kind.MIXER }) 500 else 1_000
+            sound.key -> if (slow) 3_000 else 50
             weather.key -> 900_000
             calendar.key -> 300_000
             batteries.key, drives.key, plans.key -> if (slow) 180_000 else 60_000

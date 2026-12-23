@@ -87,6 +87,7 @@ pub struct Games {
     library: Mutex<Option<Library>>,
     played: Mutex<Option<BTreeMap<String, u64>>>,
     since: Mutex<Option<(String, u64)>>,
+    paths: Mutex<HashMap<(u32, i64), Option<String>>>,
 }
 
 impl Games {
@@ -100,6 +101,7 @@ impl Games {
             library: Mutex::default(),
             played: Mutex::default(),
             since: Mutex::default(),
+            paths: Mutex::default(),
         }
     }
 
@@ -236,7 +238,7 @@ impl Games {
 
     fn state(&self, scanning: bool) -> Value {
         let mut games = self.listed();
-        let running = running(&games, steam_running(), &programs());
+        let running = running(&games, steam_running(), &self.programs());
         if let Some((id, ..)) = &running {
             self.remember(id);
             if let Some(game) = games.iter_mut().find(|game| game.id == *id) {
@@ -271,13 +273,43 @@ impl Games {
         })
     }
 
+    fn programs(&self) -> Vec<(u32, String)> {
+        let mut paths = self.paths.lock().unwrap();
+        let mut before = std::mem::take(&mut *paths);
+        *paths = processes::snapshot()
+            .into_iter()
+            .map(|process| {
+                let key = (process.id, process.born);
+                let path = before.remove(&key).unwrap_or_else(|| {
+                    if programs::helper(&process.name) {
+                        None
+                    } else {
+                        Some(process_path(process.id)?.to_lowercase())
+                    }
+                });
+                (key, path)
+            })
+            .collect();
+        paths
+            .iter()
+            .filter_map(|((id, _), path)| Some((*id, path.clone()?)))
+            .collect()
+    }
+
     fn launch(&self, game: &Game) -> Result<String, String> {
         let name = &game.name;
         let app = game
             .id
             .strip_prefix("steam:")
             .and_then(|app| app.parse::<u32>().ok());
-        let seen = || running(std::slice::from_ref(game), steam_running(), &programs()).is_some();
+        let seen = || {
+            running(
+                std::slice::from_ref(game),
+                steam_running(),
+                &self.programs(),
+            )
+            .is_some()
+        };
         if seen() {
             return Ok(format!("{name} is already running"));
         }
@@ -482,26 +514,37 @@ fn installed(games: Vec<Game>) -> Vec<Game> {
 fn library() -> Vec<Game> {
     let mut games = merge(installed(stores::all()));
     games.extend(nvidia::games(&games));
-    for ran in programs::ran() {
-        let program = ran.program.display().to_string().to_lowercase();
-        if let Some(owner) = owner(&games, &program) {
-            games[owner].played = games[owner].played.max(ran.played);
-        }
+    let played = {
+        let owner = owners(&games);
+        programs::ran()
+            .into_iter()
+            .filter_map(|ran| {
+                let program = ran.program.display().to_string().to_lowercase();
+                Some((owner(&program)?, ran.played))
+            })
+            .collect::<Vec<_>>()
+    };
+    for (owner, played) in played {
+        games[owner].played = games[owner].played.max(played);
     }
     games
 }
 
-fn owner(games: &[Game], program: &str) -> Option<usize> {
-    games
+fn owners(games: &[Game]) -> impl Fn(&str) -> Option<usize> {
+    let proofs = games
         .iter()
-        .position(|game| folder(&game.proof) == folder(Path::new(program)))
-        .or_else(|| {
+        .map(|game| folder(&game.proof))
+        .collect::<Vec<_>>();
+    move |program| {
+        let own = folder(Path::new(program));
+        proofs.iter().position(|proof| *proof == own).or_else(|| {
             games.iter().position(|game| {
                 game.folders
                     .iter()
                     .any(|folder| program.starts_with(folder))
             })
         })
+    }
 }
 
 fn chosen(games: Vec<Game>, hidden: &[String], renamed: &[String]) -> Vec<Game> {
@@ -523,14 +566,6 @@ fn chosen(games: Vec<Game>, hidden: &[String], renamed: &[String]) -> Vec<Game> 
         .collect()
 }
 
-fn programs() -> Vec<(u32, String)> {
-    processes::names()
-        .into_iter()
-        .filter(|(_, name)| !programs::helper(name))
-        .filter_map(|(id, _)| Some((id, process_path(id)?.to_lowercase())))
-        .collect()
-}
-
 fn running(
     games: &[Game],
     steam: Option<u32>,
@@ -542,8 +577,9 @@ fn running(
     }) {
         return Some((game.id.clone(), game.name.clone(), None));
     }
+    let owner = owners(games);
     programs.iter().find_map(|(pid, path)| {
-        let game = &games[owner(games, path)?];
+        let game = &games[owner(path)?];
         (game.start != Start::Steam).then(|| (game.id.clone(), game.name.clone(), Some(*pid)))
     })
 }
