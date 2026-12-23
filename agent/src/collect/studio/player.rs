@@ -4,10 +4,10 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use windows::Win32::Media::Audio::{
     AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM,
-    AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY, IAudioClient, IAudioRenderClient, eConsole, eRender,
+    AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY, IAudioClient, IAudioRenderClient, eRender,
 };
 use windows::Win32::Media::MediaFoundation::{
     IMFSourceReader, MF_MT_AUDIO_NUM_CHANNELS, MF_MT_AUDIO_SAMPLES_PER_SECOND, MF_MT_MAJOR_TYPE,
@@ -105,6 +105,8 @@ impl Source {
 }
 
 struct Speaker {
+    follows: Option<String>,
+    checked: Instant,
     client: IAudioClient,
     render: IAudioRenderClient,
     room: u32,
@@ -114,11 +116,10 @@ struct Speaker {
 impl Speaker {
     fn open(output: &str, source: &Source) -> Result<Self> {
         unsafe {
-            let enumerator = audio::enumerator()?;
             let device = if output.is_empty() {
-                enumerator.GetDefaultAudioEndpoint(eRender, eConsole)?
+                audio::default_device(eRender)?
             } else {
-                enumerator.GetDevice(PCWSTR(HSTRING::from(output).as_ptr()))?
+                audio::enumerator()?.GetDevice(PCWSTR(HSTRING::from(output).as_ptr()))?
             };
             let client: IAudioClient = device.Activate(CLSCTX_ALL, None)?;
             client.Initialize(
@@ -129,13 +130,30 @@ impl Speaker {
                 &format(source.rate, source.channels),
                 None,
             )?;
+            client.Start()?;
             Ok(Self {
+                follows: output
+                    .is_empty()
+                    .then(|| device.GetId().map(audio::take))
+                    .transpose()?,
+                checked: Instant::now(),
                 room: client.GetBufferSize()?,
                 render: client.GetService()?,
                 client,
                 channels: source.channels,
             })
         }
+    }
+
+    fn left_behind(&mut self) -> bool {
+        let Some(device) = &self.follows else {
+            return false;
+        };
+        if self.checked.elapsed() < Duration::from_secs(1) {
+            return false;
+        }
+        self.checked = Instant::now();
+        audio::current(eRender).is_ok_and(|now| now != *device)
     }
 
     fn free(&self) -> Result<u32> {
@@ -192,12 +210,9 @@ fn play(
     playing: &Playing,
     started: &Sender<std::result::Result<Option<u64>, String>>,
 ) -> Result<()> {
-    let ready = Source::open(&wanted.source).and_then(|source| {
-        let speaker = Speaker::open(&wanted.output, &source)?;
-        unsafe { speaker.client.Start() }?;
-        Ok((source, speaker))
-    });
-    let (source, speaker) = match ready {
+    let ready = Source::open(&wanted.source)
+        .and_then(|source| Ok((Speaker::open(&wanted.output, &source)?, source)));
+    let (mut speaker, source) = match ready {
         Ok(ready) => ready,
         Err(error) => {
             let _ = started.send(Err(error.message()));
@@ -212,7 +227,10 @@ fn play(
             }
             break;
         };
-        speaker.write(&samples, playing)?;
+        if speaker.left_behind() || speaker.write(&samples, playing).is_err() {
+            std::thread::sleep(Duration::from_millis(500));
+            speaker = Speaker::open(&wanted.output, &source)?;
+        }
     }
     unsafe { speaker.client.Stop() }
 }
