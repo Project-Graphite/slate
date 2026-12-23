@@ -173,7 +173,9 @@ events.onerror = () => {
   lost = setTimeout(() => (curtain.hidden = false), 3000);
 };
 events.addEventListener("pc", (event) => {
+  const first = !store.pc;
   store.pc = JSON.parse(event.data);
+  if (first && !location.hash && !store.pc.tablets.length) location.hash = "tablets";
   render();
 });
 events.addEventListener("desk", (event) => {

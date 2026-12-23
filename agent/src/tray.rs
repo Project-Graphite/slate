@@ -1,5 +1,6 @@
 use crate::clipboard;
 use crate::collect::{discord, pad};
+use crate::config::Config;
 use crate::overlay;
 use crate::server::Server;
 use crate::window;
@@ -125,7 +126,7 @@ fn post(message: u32) {
 }
 
 pub fn run(server: Arc<Server>) -> windows::core::Result<()> {
-    let first_run = server.config.read(|settings| settings.devices.is_empty());
+    let config = server.config.clone();
     let _ = SERVER.set(server);
     unsafe {
         let module = GetModuleHandleW(None)?;
@@ -158,9 +159,7 @@ pub fn run(server: Arc<Server>) -> windows::core::Result<()> {
             DEVICE_NOTIFY_WINDOW_HANDLE,
         );
         notify_icon(window, NIM_ADD);
-        if first_run {
-            crate::log::write("no device is paired yet, so pairing is open");
-        }
+        greet(&config, open_window);
         let mut message = MSG::default();
         while GetMessageW(&mut message, None, 0, 0).as_bool() {
             let _ = TranslateMessage(&message);
@@ -169,6 +168,13 @@ pub fn run(server: Arc<Server>) -> windows::core::Result<()> {
         notify_icon(window, NIM_DELETE);
     }
     Ok(())
+}
+
+fn greet(config: &Config, open: impl FnOnce()) {
+    if config.read(|settings| settings.devices.is_empty()) {
+        crate::log::write("no device is paired yet, so pairing is open");
+        open();
+    }
 }
 
 unsafe fn notify_icon(window: HWND, action: NOTIFY_ICON_MESSAGE) {
@@ -500,5 +506,33 @@ fn toggle_startup() -> windows::core::Result<()> {
             (value.len() as u32 + 1) * 2,
         )
         .ok()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::Device;
+
+    #[test]
+    fn the_window_opens_at_the_start_only_while_no_device_is_paired() {
+        let folder = std::env::temp_dir().join(format!("slate-greet-{}", std::process::id()));
+        let config = Config::at(folder.clone()).unwrap();
+        let mut opened = 0;
+        greet(&config, || opened += 1);
+        assert_eq!(opened, 1);
+        config
+            .update(|settings| {
+                settings.devices.push(Device {
+                    id: "tablet".to_owned(),
+                    name: "Tablet".to_owned(),
+                    token_hash: String::new(),
+                    access: Default::default(),
+                });
+            })
+            .unwrap();
+        greet(&config, || opened += 1);
+        assert_eq!(opened, 1);
+        std::fs::remove_dir_all(folder).unwrap();
     }
 }
