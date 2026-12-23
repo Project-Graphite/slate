@@ -9,7 +9,9 @@ import com.projectgraphite.slate.Slate
 import com.projectgraphite.slate.board.KeyAction
 import com.projectgraphite.slate.board.offers
 import com.projectgraphite.slate.link.ActionFailed
+import com.projectgraphite.slate.link.Agents
 import com.projectgraphite.slate.link.Capture
+import com.projectgraphite.slate.link.Lattice
 import com.projectgraphite.slate.link.Stagehand
 import com.projectgraphite.slate.link.Topic
 import com.projectgraphite.slate.link.Topics
@@ -135,6 +137,12 @@ val stagehandKeys = listOf(
     stagehandKey("Everything off", "power", "everything") { if (it.everythingOff) Face(on = true, label = "Wake everything", note = "Everything is off") else null },
 )
 
+fun appThere(action: KeyAction, agents: Agents?, lattice: Lattice?) = when (action.request()?.act) {
+    "agents.snooze", "agents.clear" -> agents?.running == true
+    "agents.new" -> lattice?.running == true
+    else -> true
+}
+
 suspend inline fun <reified T> Slate.offered(action: String): List<T> = try {
     wire.decodeFromJsonElement(link.act(action))
 } catch (_: ActionFailed) {
@@ -145,13 +153,15 @@ suspend inline fun <reified T> Slate.offered(action: String): List<T> = try {
 fun offeredKeys(): List<Ready> {
     val slate = LocalSlate.current
     val topics = slate.link.topics
-    Watching(3_000) { listOf(stagehand) }
+    Watching(3_000) { listOf(stagehand, agents, lattice) }
     val off by topics.off.value.collectAsStateWithLifecycle()
     val stagehand by topics.stagehand.value.collectAsStateWithLifecycle()
     val asked by produceState(emptyList<Ready>()) { value = slate.discordChoices() + slate.houseChoices() }
     val ready = (if (stagehand == null) catalogue - stagehandKeys else catalogue) + routineChoices() + soundChoices() + studioChoices() + playlistKeys() + workflowKeys() + asked
     val pc by topics.pc.value.collectAsStateWithLifecycle()
-    return ready.filter { topics.offers(it, off) && (it.action != KeyAction.System("hibernate") || "hibernate" in pc?.abilities.orEmpty()) }
+    val agents by topics.agents.value.collectAsStateWithLifecycle()
+    val lattice by topics.lattice.value.collectAsStateWithLifecycle()
+    return ready.filter { topics.offers(it, off) && appThere(it.action, agents, lattice) && (it.action != KeyAction.System("hibernate") || "hibernate" in pc?.abilities.orEmpty()) }
 }
 
 val catalogue by lazy {

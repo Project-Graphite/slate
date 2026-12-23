@@ -2,11 +2,13 @@ package com.projectgraphite.slate.board
 
 import com.projectgraphite.slate.link.PcApp
 
+private val ANY_AGENT = setOf("agents", "lattice", "beacon")
+
 fun needs(kind: Kind): Set<String> = when (kind) {
     Kind.SONAR, Kind.ROUTING -> setOf("sonar")
     Kind.DISCORD -> setOf("discord")
     Kind.DOCKER -> setOf("docker")
-    Kind.AGENTS, Kind.LIMITS -> setOf("lattice", "beacon")
+    Kind.AGENTS, Kind.LIMITS -> ANY_AGENT
     Kind.TOKENS -> setOf("lattice")
     Kind.OBS -> setOf("obs")
     Kind.HERMES -> setOf("hermes")
@@ -81,9 +83,9 @@ val templates by lazy {
         Template("capture", "Recording", "NVIDIA recording and clips", "record", listOf(at(Kind.KEYS, 0, 0, 12, 4, keys = listOf(does("Record", "record", "capture.record"), does("Save clip", "download", "capture.clip"), does("Instant replay", "refresh", "capture.replay"), does("Screenshot", "image", "capture.screenshot"))), at(Kind.MIXER, 0, 4, 12, 4)), setOf("nvidia")),
         Template("games", "Games", "Your games and who is online", "game", listOf(at(Kind.GAMES, 0, 0, 8, 8), at(Kind.FRIENDS, 8, 0, 4, 8))),
         Template("discord", "Discord", "Your call and channels", "message", listOf(at(Kind.DISCORD, 0, 0, 6, 8), at(Kind.VOICE, 6, 0, 6, 4), at(Kind.ON_AIR, 6, 4, 6, 4)), setOf("discord")),
-        Template("sessions", "Sessions", "AI coding sessions and GitHub", "sparkle", listOf(at(Kind.AGENTS, 0, 0, 7, 8), at(Kind.GITHUB, 7, 0, 5, 8)), setOf("lattice", "beacon")),
-        Template("quotas", "AI quotas", "How much of each plan is used", "sparkle", listOf(at(Kind.LIMITS, 0, 0, 7, 8), at(Kind.TOKENS, 7, 0, 5, 8)), setOf("lattice", "beacon")),
-        Template("deepwork", "Deep work", "Focus timer, next event and agents", "clock", listOf(at(Kind.TIMER, 0, 0, 4, 5), at(Kind.NEXT_UP, 0, 5, 4, 3), at(Kind.AGENTS, 4, 0, 5, 8), at(Kind.FOCUS, 9, 0, 3, 4), at(Kind.LIMITS, 9, 4, 3, 4)), setOf("lattice", "beacon")),
+        Template("sessions", "Sessions", "AI coding sessions and GitHub", "sparkle", listOf(at(Kind.AGENTS, 0, 0, 7, 8), at(Kind.GITHUB, 7, 0, 5, 8)), ANY_AGENT),
+        Template("quotas", "AI quotas", "How much of each plan is used", "sparkle", listOf(at(Kind.LIMITS, 0, 0, 7, 8), at(Kind.TOKENS, 7, 0, 5, 8)), ANY_AGENT),
+        Template("deepwork", "Deep work", "Focus timer, next event and agents", "clock", listOf(at(Kind.TIMER, 0, 0, 4, 5), at(Kind.NEXT_UP, 0, 5, 4, 3), at(Kind.AGENTS, 4, 0, 5, 8), at(Kind.FOCUS, 9, 0, 3, 4), at(Kind.LIMITS, 9, 4, 3, 4)), ANY_AGENT),
         Template("development", "Development", "Jobs, commands, containers and GitHub", "keyboard", listOf(at(Kind.JOBS, 0, 0, 4, 8), at(Kind.DOCKER, 4, 0, 4, 8), at(Kind.GITHUB, 8, 0, 4, 8))),
         Template("docker", "Docker", "Containers by project", "docker", listOf(at(Kind.DOCKER, 0, 0, 8, 8), at(Kind.GRAPH, 8, 0, 4, 4, Reading.CPU), at(Kind.GRAPH, 8, 4, 4, 4, Reading.RAM)), setOf("docker")),
         Template("devops", "DevOps", "Containers, websites, disks and sessions", "docker", listOf(at(Kind.DOCKER, 0, 0, 5, 5), at(Kind.WEBSITES, 5, 0, 4, 5), at(Kind.STAT, 9, 0, 3, 2, Reading.CPU), at(Kind.STAT, 9, 2, 3, 3, Reading.RAM), at(Kind.OUTPUT, 0, 5, 5, 3), at(Kind.GITHUB, 5, 5, 7, 3))),
