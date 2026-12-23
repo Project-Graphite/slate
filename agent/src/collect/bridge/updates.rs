@@ -191,6 +191,15 @@ fn put(folder: &Path, name: &str, bytes: &[u8]) -> std::io::Result<()> {
     })
 }
 
+fn save(folder: &Path, name: &str, program: &[u8], package: Option<&[u8]>) -> std::io::Result<()> {
+    match package {
+        Some(package) => put(folder, PACKAGE, package)?,
+        None if folder.join(PACKAGE).exists() => fs::remove_file(folder.join(PACKAGE))?,
+        None => {}
+    }
+    put(folder, name, program)
+}
+
 pub fn install() -> Result<String, String> {
     let release = FOUND
         .lock()
@@ -205,11 +214,8 @@ pub fn install() -> Result<String, String> {
         .ok_or("Slate's file name cannot be read")?;
     let bytes = fetch(&release.program)?;
     let package = release.package.as_ref().map(fetch).transpose()?;
-    let failed = |error: std::io::Error| format!("The new version was not saved: {error}");
-    if let Some(package) = package {
-        put(folder, PACKAGE, &package).map_err(failed)?;
-    }
-    put(folder, name, &bytes).map_err(failed)?;
+    save(folder, name, &bytes, package.as_deref())
+        .map_err(|error| format!("The new version was not saved: {error}"))?;
     std::process::Command::new(&program)
         .args(["--after", &std::process::id().to_string()])
         .creation_flags(DETACHED)
@@ -290,6 +296,19 @@ mod tests {
         );
         assert_eq!(latest_address(""), None);
         assert_eq!(latest_address("https://example.com/owner/name"), None);
+    }
+
+    #[test]
+    fn the_app_beside_the_program_is_replaced_with_it_or_taken_away() {
+        let folder = env::temp_dir().join(format!("slate-paired-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        save(&folder, "Slate.exe", b"one", Some(b"first app")).unwrap();
+        save(&folder, "Slate.exe", b"two", Some(b"second app")).unwrap();
+        assert_eq!(fs::read(folder.join(PACKAGE)).unwrap(), b"second app");
+        save(&folder, "Slate.exe", b"three", None).unwrap();
+        assert!(!folder.join(PACKAGE).exists());
+        assert_eq!(fs::read(folder.join("Slate.exe")).unwrap(), b"three");
+        fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]
