@@ -23,46 +23,15 @@ const fn lasting(name: &'static str, title: &'static str, sensor: &'static str) 
     }
 }
 
-pub const SENSORS: [(&str, &str); 7] = [
-    ("camera", "Front camera"),
-    ("mic", "Microphone"),
-    ("voice", "Spoken commands"),
-    ("light", "Light sensor"),
-    ("motion", "Motion sensor"),
-    ("magnet", "Magnet sensor"),
-    ("touch", "Grip and cover sensors"),
-];
+pub const SENSORS: [(&str, &str); 2] = [("camera", "Front camera"), ("motion", "Motion sensor")];
 
 pub const SIGNS: &[Sign] = &[
-    moment("double clap", "Two claps", "mic"),
-    moment("door knock", "A knock on the door", "mic"),
-    moment("smoke alarm", "A smoke alarm", "mic"),
-    moment("beeps", "An appliance beeps", "mic"),
-    moment("whistle up", "A rising whistle", "mic"),
-    moment("whistle down", "A falling whistle", "mic"),
-    moment("spoken command", "A spoken command", "voice"),
     moment("double knock", "Two knocks on the desk", "motion"),
     moment("triple knock", "Three knocks on the desk", "motion"),
     moment("moved", "The device was moved", "motion"),
-    moment("wave", "A hand waved over the device", "light"),
-    moment("hover", "A hand held over the device", "light"),
-    moment("lights on", "The lights went on", "light"),
-    moment("lights off", "The lights went off", "light"),
-    moment("swipe left", "A swipe left in the air", "camera"),
-    moment("swipe right", "A swipe right in the air", "camera"),
-    lasting("talking", "Somebody talks", "mic"),
-    lasting("loud", "The room is loud", "mic"),
     lasting("face down", "The device lies face down", "motion"),
-    lasting("flat", "The device lies flat", "motion"),
     lasting("held", "The device is in your hands", "motion"),
-    lasting("dark", "The room is dark", "light"),
-    lasting("second person", "A second face is there", "camera"),
-    lasting("too close", "Your face is close to the screen", "camera"),
-    lasting("covered", "The camera is covered", "camera"),
-    lasting("magnet a", "A magnet touches it, side A", "magnet"),
-    lasting("magnet b", "A magnet touches it, side B", "magnet"),
-    lasting("gripped", "A hand is on the frame", "touch"),
-    lasting("closed", "The cover is closed", "touch"),
+    lasting("looking", "You look at the device", "camera"),
 ];
 
 pub fn sign(name: &str) -> Option<&'static Sign> {
@@ -91,8 +60,6 @@ pub fn unknown(condition: &Condition) -> Option<String> {
 pub fn sensors(condition: &Condition) -> Vec<&'static str> {
     match condition.kind.as_str() {
         "here" | "gone" | "seated" => vec!["camera"],
-        "light" => vec!["light"],
-        "noise" => vec!["mic"],
         "sense" | "state" => names(&condition.name)
             .filter_map(sign)
             .map(|sign| sign.sensor)

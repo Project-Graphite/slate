@@ -16,14 +16,11 @@ import android.hardware.camera2.CameraDevice
 import android.hardware.camera2.CameraManager
 import android.hardware.camera2.CameraMetadata
 import android.hardware.camera2.CaptureRequest
-import android.hardware.camera2.CaptureResult
-import android.hardware.camera2.TotalCaptureResult
 import android.media.FaceDetector
 import android.media.Image
 import android.media.ImageReader
 import android.os.Handler
 import android.os.HandlerThread
-import android.os.SystemClock
 import android.util.Size
 import android.view.Surface
 import android.view.SurfaceHolder
@@ -40,10 +37,8 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.math.abs
-import kotlin.math.max
 
-private const val LOOK_WIDTH = 160
-private const val LOOK_EVERY = 500L
+private const val LOOK_WIDTH = 320
 private const val PREVIEW_WIDTH = 1_280
 private const val SCAN_WIDTH = 2_000
 
@@ -155,20 +150,26 @@ fun Image.brightness(): Picture {
 private fun Image.small(degrees: Int): Bitmap {
     val plane = planes[0]
     val step = width / LOOK_WIDTH
-    val (across, down) = LOOK_WIDTH to height / step
-    val pixels = IntArray(across * down) { at ->
-        val light = plane.buffer.get(at / across * step * plane.rowStride + at % across * step * plane.pixelStride).toInt() and 0xff
-        Color.rgb(light, light, light)
+    val (across, down) = width / step to height / step
+    val pixels = IntArray(across * down)
+    val line = ByteArray(width)
+    for (row in 0 until down) {
+        plane.buffer.position(row * step * plane.rowStride)
+        plane.buffer.get(line)
+        for (column in 0 until across) {
+            val light = line[column * step].toInt() and 0xff
+            pixels[row * across + column] = Color.rgb(light, light, light)
+        }
     }
     val flat = Bitmap.createBitmap(pixels, across, down, Bitmap.Config.RGB_565)
     return Bitmap.createBitmap(flat, 0, 0, across and 1.inv(), down and 1.inv(), Matrix().apply { postRotate(degrees.toFloat()) }, false).copy(Bitmap.Config.RGB_565, false)
 }
 
-private fun Image.look(degrees: Int): List<Float> {
+fun Image.face(degrees: Int): Boolean {
     val picture = small(degrees)
-    val found = arrayOfNulls<FaceDetector.Face>(3)
-    val count = FaceDetector(picture.width, picture.height, found.size).findFaces(picture, found)
-    return found.take(count).filterNotNull().filter { it.confidence() > 0.45f }.map { it.eyesDistance() / picture.width }
+    val found = arrayOfNulls<FaceDetector.Face>(1)
+    FaceDetector(picture.width, picture.height, found.size).findFaces(picture, found)
+    return found.single()?.let { it.confidence() > 0.45f } == true
 }
 
 fun Image.jpeg(degrees: Int): ByteArray {
@@ -193,32 +194,16 @@ fun ByteArray.turned(degrees: Int): ByteArray {
     return out.toByteArray()
 }
 
-suspend fun Context.watch(wide: Int, rotation: () -> Int, see: (Image, List<Float>, Int) -> Unit) = camera(front = true) { lens ->
+suspend fun Context.watch(wide: Int, rotation: () -> Int, see: (Image, Int) -> Unit) = camera(front = true) { lens ->
     val able = lens.about[CameraCharacteristics.STATISTICS_INFO_AVAILABLE_FACE_DETECT_MODES]?.contains(CameraMetadata.STATISTICS_FACE_DETECT_MODE_SIMPLE) == true
-    val field = lens.about[CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE]
-    var faces = emptyList<Float>()
-    var looked = 0L
-    val reader = lens.reader(ImageFormat.YUV_420_888, wide) { image ->
-        val degrees = upright(lens.sensor, rotation(), front = true)
-        val now = SystemClock.elapsedRealtime()
-        if (!able && now - looked > LOOK_EVERY) {
-            looked = now
-            faces = image.look(degrees)
-        }
-        see(image, faces, degrees)
-    }
+    val reader = lens.reader(ImageFormat.YUV_420_888, wide) { see(it, upright(lens.sensor, rotation(), front = true)) }
     val slow = lens.about[CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES]?.filter { it.upper in 10..15 }?.minByOrNull { it.lower }
     val request = lens.device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
         addTarget(reader.surface)
         slow?.let { set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, it) }
         if (able) set(CaptureRequest.STATISTICS_FACE_DETECT_MODE, CameraMetadata.STATISTICS_FACE_DETECT_MODE_SIMPLE)
     }
-    val results = object : CameraCaptureSession.CaptureCallback() {
-        override fun onCaptureCompleted(session: CameraCaptureSession, request: CaptureRequest, result: TotalCaptureResult) {
-            if (able && field != null) faces = result[CaptureResult.STATISTICS_FACES].orEmpty().filter { it.score >= 50 }.map { max(it.bounds.width(), it.bounds.height()) / field.width().toFloat() }
-        }
-    }
-    lens.session(listOf(reader.surface)).setRepeatingRequest(request.build(), results, lens.handler)
+    lens.session(listOf(reader.surface)).setRepeatingRequest(request.build(), null, lens.handler)
     lens.stay()
 }
 

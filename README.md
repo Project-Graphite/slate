@@ -216,18 +216,22 @@ On the PC, results, reminders and other news from Slate show as a small card ove
 
 ## Senses
 
-A device on your desk can see, hear and feel. **Senses** in the window on the PC, or in a device's settings, lists 45 ready automations in groups: when you sit down or leave, looking after you, hands in the air, knocks and touches, what it hears, light in the room, and keeping watch. The mod is off until you switch it on, and then every automation starts off too.
+A device on your desk can see and feel. **Senses** in the window on the PC, or in a device's settings, lists 15 ready automations in groups: when you leave and come back, looking after you, what you do at the desk, and keeping watch. The mod is off until you switch it on, and then every automation starts off too. None of them listens, so music and shows on your speakers start nothing.
 
 - **Try** does an automation once, at once and for real.
-- **Look without doing anything** shows what the chosen sensors notice for five minutes, to see whether a clap or a knock is recognised before you switch anything on.
+- **Look without doing anything** shows what the chosen sensors notice for five minutes, to see whether your knock is recognised before you switch anything on.
 - **How easily a sensor reacts** goes from 1 to 5 for each sensor.
-- A sensor is used only while an automation that is on needs it, or while you look. It works while Slate is on the device's screen. The camera and the microphone each need Android's permission, asked for on the Senses page of the device.
+- A sensor is used only while an automation that is on needs it, or while you look. It works while Slate is on the device's screen. The camera needs Android's permission, asked for on the Senses page of the device.
 
-The device finds faces, movement and sounds itself and sends only what it noticed, such as “two claps” or “somebody is there”. Pictures leave it in three cases: when something moves the device or the light goes on while you are away and those automations are on, when you scan, and in a time-lapse. The PC keeps them in **Pictures, Slate**; a scan is read and not kept. For spoken commands, short clips of speech go to the PC, which understands them itself and does not keep them. Time at the desk is kept in `desk.json` on the PC.
+You count as being at the desk while you use the PC or touch the device, or while its camera sees you move, so you can turn away from it to watch something. A light that goes on or off is no movement. In a room that is almost dark the camera cannot tell, and nothing changes until it can or you use the PC.
+
+The device can also wake from its dimmed page or its clock when you look at it, and it stays lit while you look. It needs to see your face turned to it, so a glance with only your eyes is not enough, and it cannot wake a screen that is switched off. Knocks do not count while you touch the device, hold it or type on it.
+
+The device finds faces and movement itself and sends only what it noticed, such as “two knocks” or “somebody is there”. Pictures leave it in three cases: when somebody moves the device while the PC is locked and that automation is on, when you scan, and in a time-lapse. The PC keeps them in **Pictures, Slate**; a scan is read and not kept. Time at the desk is kept in `desk.json` on the PC.
 
 **Scan** in a device's Senses page reads text with the back camera, in English or Arabic when Windows has that language, into the clipboard or a note, finds the total of a receipt, or looks up a book or film in Graphite Tracker. It can also take a time-lapse.
 
-What the sensors notice can start your own rules as well: choose **A device senses something**, **You are at the desk**, **Light in the room** and the others as the condition.
+What the sensors notice can start your own rules as well: choose **A device senses something**, **You are at the desk** and the others as the condition.
 
 ## Lock the device
 

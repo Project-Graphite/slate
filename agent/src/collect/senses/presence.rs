@@ -14,6 +14,7 @@ pub struct Presence {
     seen: Option<u64>,
     sat: Option<u64>,
     began: Option<u64>,
+    away: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -24,19 +25,19 @@ pub struct Found {
 }
 
 impl Presence {
-    pub fn step(&mut self, now: u64, camera: Option<bool>, idle: u64) -> Found {
+    pub fn step(&mut self, now: u64, camera: Option<bool>, used: u64) -> Found {
         self.began.get_or_insert(now);
-        let used = now.saturating_sub(idle * 1_000);
         if camera == Some(true) {
             self.seen = Some(now);
         }
         let last = self.seen.map_or(used, |seen| seen.max(used));
-        let gone = now - last;
+        let gone = now.saturating_sub(last);
         let here = if gone < LINGER {
             Some(true)
         } else {
-            camera.map(|_| false)
+            (camera.is_some() || self.away).then_some(false)
         };
+        self.away = here == Some(false);
         if gone >= BREAK {
             self.sat = None;
         } else if here == Some(true) {
@@ -44,8 +45,8 @@ impl Presence {
         }
         Found {
             here,
-            gone: gone.min(now - self.began.unwrap_or(now)) / 1_000,
-            seated: self.sat.map_or(0, |sat| (now - sat) / 1_000),
+            gone: gone.min(now.saturating_sub(self.began.unwrap_or(now))) / 1_000,
+            seated: self.sat.map_or(0, |sat| now.saturating_sub(sat) / 1_000),
         }
     }
 }
@@ -80,7 +81,7 @@ impl Desk {
 
     fn bank(&mut self, now: u64) {
         if let Some((day, since)) = self.since {
-            self.days.entry(day).or_default().seconds += (now - since) / 1_000;
+            self.days.entry(day).or_default().seconds += now.saturating_sub(since) / 1_000;
         }
     }
 
@@ -96,7 +97,10 @@ impl Desk {
     }
 
     pub fn keep(&mut self, day: u32, now: u64, path: &Path) -> Result<(), String> {
-        if self.since.is_none_or(|(_, since)| now - since < SAVED) {
+        if self
+            .since
+            .is_none_or(|(_, since)| now.saturating_sub(since) < SAVED)
+        {
             return Ok(());
         }
         self.bank(now);
@@ -116,7 +120,7 @@ impl Desk {
     pub fn counted(&self, now: u64) -> BTreeMap<u32, Day> {
         let mut days = self.days.clone();
         if let Some((day, since)) = self.since {
-            days.entry(day).or_default().seconds += (now - since) / 1_000;
+            days.entry(day).or_default().seconds += now.saturating_sub(since) / 1_000;
         }
         days
     }
@@ -134,40 +138,61 @@ mod tests {
         let mut presence = Presence::default();
         let mut found = Found::default();
         for minute in 0..30 {
-            found = presence.step(START + minute * MINUTE, Some(true), minute * 60);
+            found = presence.step(START + minute * MINUTE, Some(true), START);
         }
         assert_eq!(found.here, Some(true));
         assert_eq!(found.seated, 29 * 60);
         let left = START + 29 * MINUTE;
         assert_eq!(
-            presence.step(left + 10_000, Some(false), 1_800).here,
+            presence.step(left + 10_000, Some(false), START).here,
             Some(true)
         );
-        let away = presence.step(left + 2 * MINUTE, Some(false), 1_900);
+        let away = presence.step(left + 2 * MINUTE, Some(false), START);
         assert_eq!((away.here, away.gone), (Some(false), 120));
         assert_eq!(away.seated, 31 * 60);
         assert_eq!(
-            presence.step(left + 4 * MINUTE, Some(false), 2_100).seated,
+            presence.step(left + 4 * MINUTE, Some(false), START).seated,
             0
         );
-        let back = presence.step(left + 5 * MINUTE, Some(true), 2_200);
+        let back = presence.step(left + 5 * MINUTE, Some(true), START);
         assert_eq!((back.here, back.seated), (Some(true), 0));
     }
 
     #[test]
     fn without_a_camera_nobody_is_ever_called_away() {
         let mut presence = Presence::default();
-        assert_eq!(presence.step(START, None, 3).here, Some(true));
-        let quiet = presence.step(START + 60 * MINUTE, None, 3_600);
+        assert_eq!(presence.step(START, None, START - 3_000).here, Some(true));
+        let quiet = presence.step(START + 60 * MINUTE, None, START);
         assert_eq!(quiet.here, None);
+    }
+
+    #[test]
+    fn you_stay_away_while_the_camera_cannot_tell() {
+        let mut presence = Presence::default();
+        presence.step(START, Some(true), START);
+        let left = presence.step(START + 5 * MINUTE, Some(false), START);
+        assert_eq!((left.here, left.gone), (Some(false), 300));
+        let blind = presence.step(START + 6 * MINUTE, None, START);
+        assert_eq!((blind.here, blind.gone), (Some(false), 360));
+        let used = START + 7 * MINUTE;
+        assert_eq!(presence.step(used, None, used).here, Some(true));
+        assert_eq!(presence.step(used + MINUTE, None, used).here, None);
+    }
+
+    #[test]
+    fn a_touch_newer_than_the_clock_reading_is_no_absence() {
+        let mut presence = Presence::default();
+        presence.step(START, Some(true), START);
+        let found = presence.step(START + 60 * MINUTE, Some(false), START + 60 * MINUTE + 5);
+        assert_eq!((found.here, found.gone), (Some(true), 0));
     }
 
     #[test]
     fn time_before_slate_started_does_not_count_as_away() {
         let mut presence = Presence::default();
-        let found = presence.step(START, Some(false), 7_200);
+        let found = presence.step(START, Some(false), 0);
         assert_eq!((found.here, found.gone), (Some(false), 0));
-        assert_eq!(presence.step(START + MINUTE, Some(false), 7_260).gone, 60);
+        assert_eq!(presence.step(START + MINUTE, Some(false), 0).gone, 60);
     }
 
     #[test]

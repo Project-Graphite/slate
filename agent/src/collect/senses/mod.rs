@@ -3,7 +3,6 @@ mod doing;
 mod paper;
 mod presence;
 mod signs;
-mod voice;
 
 use crate::actions::Actions;
 use crate::collect::people::mime;
@@ -23,7 +22,6 @@ use serde_json::{Value, json};
 use signs::{SENSORS, sensors, unknown};
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::sync::{Arc, LazyLock, Mutex};
-use std::thread;
 use std::time::Duration;
 
 pub use signs::{names, sign};
@@ -33,7 +31,6 @@ const HEARD: u64 = 2_000;
 const LOOKING: u64 = 300_000;
 const OPEN: u64 = 30_000;
 const REMEMBERED: usize = 30;
-const LIGHT_STEP: i64 = 10;
 const DESK: &str = "desk.json";
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -47,9 +44,8 @@ pub struct Kept {
 #[serde(default)]
 struct Report {
     states: BTreeSet<String>,
-    lux: Option<f64>,
-    noise: Option<f64>,
     present: Option<bool>,
+    touched: Option<u64>,
     watching: BTreeSet<String>,
     missing: BTreeMap<String, String>,
 }
@@ -57,7 +53,6 @@ struct Report {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Signal {
     pub name: String,
-    pub detail: String,
     pub at: u64,
 }
 
@@ -65,9 +60,6 @@ pub struct Signal {
 pub struct Now {
     pub found: Found,
     pub states: BTreeSet<String>,
-    pub lux: Option<f64>,
-    pub shifted: u64,
-    pub noise: Option<f64>,
     pub signals: Vec<Signal>,
 }
 
@@ -77,7 +69,6 @@ struct Room {
     heard: VecDeque<Signal>,
     presence: Presence,
     now: Now,
-    level: Option<i64>,
     looking: (u64, BTreeSet<String>),
     open: u64,
     desk: Option<Desk>,
@@ -96,7 +87,7 @@ static MOD: Mod = Mod::new(
     DEVICES,
     "senses",
     "Senses",
-    "What a device sees, hears and feels starts things on the PC",
+    "What a device sees and feels starts things on the PC",
     icons::SPARKLE,
     &["senses", "sensing"],
     &["senses"],
@@ -132,38 +123,22 @@ impl Room {
         self.fresh(now).filter_map(|report| report.present).max()
     }
 
+    fn touched(&self) -> u64 {
+        self.reports
+            .values()
+            .filter_map(|(at, report)| Some(at.saturating_sub(report.touched?)))
+            .max()
+            .unwrap_or_default()
+    }
+
     fn step(&mut self, now: u64, idle: u64) -> Now {
         let camera = self.camera(now);
-        self.now.found = self.presence.step(now, camera, idle);
+        let used = now.saturating_sub(idle * 1_000).max(self.touched());
+        self.now.found = self.presence.step(now, camera, used);
         self.now.states = self
             .fresh(now)
             .flat_map(|report| report.states.clone())
             .collect();
-        let hidden = |report: &&Report| {
-            !["face down", "closed"]
-                .iter()
-                .any(|state| report.states.contains(*state))
-        };
-        let brightest = |read: fn(&Report) -> Option<f64>| {
-            self.fresh(now)
-                .filter(hidden)
-                .filter_map(read)
-                .max_by(f64::total_cmp)
-        };
-        let (lux, noise) = (
-            brightest(|report| report.lux),
-            brightest(|report| report.noise),
-        );
-        self.now.lux = lux;
-        self.now.noise = noise;
-        if let Some(level) = lux.map(doing::suited)
-            && self
-                .level
-                .is_none_or(|before| (before - level).abs() >= LIGHT_STEP)
-        {
-            self.level = Some(level);
-            self.now.shifted = now;
-        }
         self.now.signals = self
             .heard
             .iter()
@@ -173,19 +148,13 @@ impl Room {
         self.now.clone()
     }
 
-    fn hear(&mut self, name: &str, detail: &str, at: u64) {
+    fn hear(&mut self, name: &str, at: u64) {
         self.heard.truncate(REMEMBERED - 1);
         self.heard.push_front(Signal {
             name: name.to_owned(),
-            detail: detail.to_owned(),
             at,
         });
     }
-}
-
-fn hear(name: &str, detail: &str) {
-    SHARED.room.lock().unwrap().hear(name, detail, now_ms());
-    routines::wake_rules();
 }
 
 fn known(id: &str) -> Result<&'static Automation, String> {
@@ -195,7 +164,11 @@ fn known(id: &str) -> Result<&'static Automation, String> {
 }
 
 fn enabled(config: &Config) -> BTreeSet<String> {
-    config.read(|settings| settings.senses.on.clone())
+    config.read(|settings| {
+        let mut on = settings.senses.on.clone();
+        on.retain(|id| known(id).is_ok());
+        on
+    })
 }
 
 pub fn rules(config: &Config) -> Vec<Rule> {
@@ -337,8 +310,7 @@ fn state(hub: &Hub, config: &Config) -> Value {
             .heard
             .iter()
             .map(|signal| json!({
-                "title": sign(&signal.name).map_or(signal.name.as_str(), |sign| sign.title),
-                "detail": signal.detail,
+                "title": sign(&signal.name).map(|sign| sign.title),
                 "at": signal.at,
             }))
             .collect::<Vec<_>>(),
@@ -346,8 +318,6 @@ fn state(hub: &Hub, config: &Config) -> Value {
             "here": room.now.found.here,
             "gone": room.now.found.gone,
             "seated": room.now.found.seated,
-            "lux": room.now.lux,
-            "noise": room.now.noise,
             "states": room.now.states.iter().filter_map(|name| sign(name)).map(|sign| sign.title).collect::<Vec<_>>(),
         },
         "looking": room.looked(now),
@@ -365,7 +335,6 @@ fn state(hub: &Hub, config: &Config) -> Value {
             })
             .collect::<Vec<_>>(),
         "desk": days,
-        "commands": doing::commands().iter().map(|(phrase, _)| *phrase).collect::<Vec<_>>(),
     })
 }
 
@@ -389,19 +358,6 @@ fn look(message: &Value) -> Result<Value, String> {
     SHARED.room.lock().unwrap().looking = (now_ms() + LOOKING, wanted);
     routines::wake_rules();
     Ok(Value::Null)
-}
-
-fn listen(sound: &[u8]) {
-    let commands = doing::commands();
-    let phrases = commands
-        .iter()
-        .map(|(phrase, _)| *phrase)
-        .collect::<Vec<_>>();
-    match voice::understood(sound, &phrases) {
-        Ok(Some(command)) => hear("spoken command", &command),
-        Ok(None) => hear("Words that are no command", ""),
-        Err(why) => crate::log::write(&format!("senses: {why}")),
-    }
 }
 
 fn bytes(message: &Value, key: &str) -> Result<Vec<u8>, String> {
@@ -485,13 +441,9 @@ fn act(hub: &Hub, config: &Config, message: &Value) -> Result<Value, String> {
             let name = text("name");
             sign(name)
                 .filter(|sign| !sign.lasting)
-                .ok_or_else(|| format!("“{name}” is not something a device can hear"))?;
-            hear(name, text("detail"));
-            Ok(Value::Null)
-        }
-        "senses.clip" => {
-            let sound = bytes(message, "sound")?;
-            thread::spawn(move || listen(&sound));
+                .ok_or_else(|| format!("“{name}” is not something a device notices"))?;
+            SHARED.room.lock().unwrap().hear(name, now_ms());
+            routines::wake_rules();
             Ok(Value::Null)
         }
         "senses.frame" => {
@@ -514,11 +466,8 @@ fn act(hub: &Hub, config: &Config, message: &Value) -> Result<Value, String> {
             }
             Ok(Value::Null)
         }
-        other => {
-            let lux = SHARED.room.lock().unwrap().now.lux;
-            doing::act(hub, message, lux)
-                .unwrap_or_else(|| Err(format!("unknown senses action {other}")))
-        }
+        other => doing::act(hub, message)
+            .unwrap_or_else(|| Err(format!("unknown senses action {other}"))),
     }
 }
 
@@ -550,11 +499,11 @@ pub fn register(registry: &mut Registry) {
 mod tests {
     use super::*;
 
-    fn report(states: &[&str], lux: Option<f64>, present: Option<bool>) -> Report {
+    fn report(states: &[&str], present: Option<bool>, touched: Option<u64>) -> Report {
         Report {
             states: states.iter().map(|state| (*state).to_owned()).collect(),
-            lux,
             present,
+            touched,
             ..Report::default()
         }
     }
@@ -564,56 +513,43 @@ mod tests {
         let mut room = Room::default();
         room.reports.insert(
             "a".to_owned(),
-            (100_000, report(&["held"], Some(40.0), Some(true))),
+            (100_000, report(&["held"], Some(true), None)),
         );
         let now = room.step(101_000, 600);
         assert_eq!(now.found.here, Some(true));
         assert!(now.states.contains("held"));
-        assert_eq!(now.lux, Some(40.0));
         let later = room.step(101_000 + STALE, 700);
-        assert!(later.states.is_empty() && later.lux.is_none());
+        assert!(later.states.is_empty());
         assert_eq!(later.found.here, None);
     }
 
     #[test]
-    fn a_device_on_its_face_does_not_call_the_room_dark() {
+    fn a_touch_on_the_device_counts_as_being_there() {
         let mut room = Room::default();
-        room.reports.insert(
-            "a".to_owned(),
-            (1_000, report(&["face down"], Some(0.0), None)),
-        );
-        assert_eq!(room.step(1_000, 0).lux, None);
-        room.reports
-            .insert("b".to_owned(), (1_000, report(&[], Some(120.0), None)));
-        assert_eq!(room.step(1_000, 0).lux, Some(120.0));
-    }
-
-    #[test]
-    fn only_a_real_change_of_light_counts_as_one() {
-        let mut room = Room::default();
-        let mut lit = |now: u64, lux: f64| {
+        room.step(1_000, 0);
+        let mut told = |now: u64, touched: Option<u64>| {
             room.reports
-                .insert("a".to_owned(), (now, report(&[], Some(lux), None)));
-            room.step(now, 0).shifted
+                .insert("a".to_owned(), (now, report(&[], Some(false), touched)));
+            room.step(now, now / 1_000).found
         };
-        assert_eq!(lit(1_000, 50.0), 1_000);
-        assert_eq!(lit(2_000, 60.0), 1_000);
-        assert_eq!(lit(3_000, 400.0), 3_000);
-        assert_eq!(lit(4_000, 380.0), 3_000);
+        assert_eq!(told(200_000, None).here, Some(false));
+        assert_eq!(told(205_000, Some(2_000)).here, Some(true));
+        let later = told(300_000, Some(97_000));
+        assert_eq!((later.here, later.gone), (Some(false), 97));
     }
 
     #[test]
     fn a_signal_is_heard_once_and_then_only_remembered() {
         let mut room = Room::default();
         for at in 0..40 {
-            room.hear("beeps", &format!("{at}"), 1_000 + at);
+            room.hear("moved", 1_000 + at);
         }
-        room.hear("double clap", "", 5_000);
+        room.hear("double knock", 5_000);
         let now = room.step(5_500, 0);
-        assert_eq!(now.heard("double knock|double clap").count(), 1);
-        assert_eq!(now.heard("beeps").count(), 0);
+        assert_eq!(now.heard("double knock|triple knock").count(), 1);
+        assert_eq!(now.heard("moved").count(), 0);
         assert_eq!(room.heard.len(), REMEMBERED);
-        assert_eq!(room.heard[0].name, "double clap");
+        assert_eq!(room.heard[0].name, "double knock");
         assert!(room.step(9_000, 0).signals.is_empty());
     }
 }

@@ -447,14 +447,14 @@ pub const KINDS: &[Kind] = &[
         "sense",
         "A device senses something",
         "a device senses {name}",
-        "double clap|wave",
+        "double knock|triple knock",
         &["senses"],
     ),
     named(
         "state",
         "A device is in some state",
         "a device senses {name}",
-        "face down|held",
+        "looking|face down|held",
         &["senses"],
     ),
     named(
@@ -482,22 +482,6 @@ pub const KINDS: &[Kind] = &[
         topics: &["senses"],
         ..PLAIN
     },
-    level(
-        "light",
-        "Light in the room",
-        "the light in the room is {op} {value} lux",
-        "lux",
-        50.0,
-        &["senses"],
-    ),
-    level(
-        "noise",
-        "Noise in the room",
-        "the noise in the room is {op} {value} dB",
-        "dB",
-        70.0,
-        &["senses"],
-    ),
 ];
 
 pub fn kind(id: &str) -> Option<&'static Kind> {

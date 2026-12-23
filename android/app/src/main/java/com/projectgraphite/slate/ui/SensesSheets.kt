@@ -51,7 +51,7 @@ import java.util.Base64
 private enum class Which(val title: String, val fits: (Automation) -> Boolean) {
     ALL("All", { true }),
     ON("On", { it.on }),
-    PLAIN("No camera or microphone", { one -> one.needs.none { it in setOf("camera", "mic", "voice") } }),
+    PLAIN("No camera", { "camera" !in it.needs }),
     RAN("Has run", { it.ran != null }),
     STUCK("Has a problem", { it.blocked != null || it.ran?.failed != null }),
 }
@@ -83,7 +83,7 @@ class SensesSheet : Sheet("Senses", wide = true) {
         val state by slate.link.topics.senses.state.value.collectAsStateWithLifecycle()
         val off by slate.link.topics.off.value.collectAsStateWithLifecycle()
         if (off?.topics?.contains("senses") == true) {
-            Text("Senses is switched off: no sensor, camera or microphone is used.", color = palette.muted)
+            Text("Senses is switched off: no sensor or camera is used.", color = palette.muted)
             return TextButton("Switch Senses on", Modifier.fillMaxWidth(), strong = true) {
                 slate.act("mods.turn") {
                     put("id", "senses")
@@ -95,7 +95,6 @@ class SensesSheet : Sheet("Senses", wide = true) {
         Text("Switch on what you like. The play button does the real thing at once, so trying “Lock the PC” locks it.", color = palette.muted)
         Text((listOf(known.now.words) + known.now.states).joinToString(", "))
         allowed(Manifest.permission.CAMERA, "Allow the camera")
-        allowed(Manifest.permission.RECORD_AUDIO, "Allow the microphone")
         if (context.backCamera() != null) TextButton("Scan text, a receipt or a cover", Modifier.fillMaxWidth(), "camera") { sheets.open(ScanSheet()) }
         Heading("Watch what the sensors notice for five minutes, without doing anything")
         FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
@@ -108,7 +107,7 @@ class SensesSheet : Sheet("Senses", wide = true) {
             }
         }
         known.heard.take(8).forEach { one ->
-            Line(listOf(DateUtils.formatDateTime(context, one.at, DateUtils.FORMAT_SHOW_TIME), one.title, one.detail).filter { it.isNotEmpty() }.joinToString("  "), color = palette.muted, style = Type.small)
+            Line("${DateUtils.formatDateTime(context, one.at, DateUtils.FORMAT_SHOW_TIME)}  ${one.title}", color = palette.muted, style = Type.small)
         }
         Heading("Automations")
         Options(Which.entries, which, { "${it.title} ${known.automations.count(it.fits)}" }) { which = it }
@@ -129,7 +128,7 @@ class SensesSheet : Sheet("Senses", wide = true) {
         }
         if (known.automations.any { it.on }) HoldButton("Hold to switch every automation off", Modifier.fillMaxWidth()) { slate.act("senses.none") }
         Heading("How easily a sensor reacts, 5 is the most")
-        known.sensors.filter { it.id !in setOf("voice", "touch") }.forEach { sensor ->
+        known.sensors.forEach { sensor ->
             Line(sensor.title)
             Options((1..5).toList(), sensor.tuned, { "$it" }) { value ->
                 slate.act("senses.tune") {

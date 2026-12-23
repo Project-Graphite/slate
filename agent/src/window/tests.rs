@@ -609,24 +609,24 @@ fn senses_start_off_and_show_what_a_device_notices() {
 
     pc::act(server, &json!({"do": "mod", "id": "senses", "on": true})).unwrap();
     assert!(on(&ask(json!({"act": "senses.state"})).unwrap()).is_empty());
-    ask(json!({"act": "senses.enable", "id": "clap", "on": true})).unwrap();
+    ask(json!({"act": "senses.enable", "id": "pick-up", "on": true})).unwrap();
     assert!(ask(json!({"act": "senses.enable", "id": "nonsense", "on": true})).is_err());
-    ask(json!({"act": "senses.tune", "sensor": "mic", "value": 5})).unwrap();
-    assert!(ask(json!({"act": "senses.tune", "sensor": "mic", "value": 6})).is_err());
+    ask(json!({"act": "senses.tune", "sensor": "motion", "value": 5})).unwrap();
+    assert!(ask(json!({"act": "senses.tune", "sensor": "motion", "value": 6})).is_err());
     ask(json!({
         "act": "senses.report",
         "client": 1,
         "states": ["held"],
         "watching": ["motion"],
-        "missing": {"mic": "Allow the microphone on the device, under Senses"},
+        "missing": {"camera": "Allow the camera on the device, under Senses"},
     }))
     .unwrap();
-    ask(json!({"act": "senses.heard", "name": "double clap"})).unwrap();
+    ask(json!({"act": "senses.heard", "name": "double knock"})).unwrap();
     assert!(ask(json!({"act": "senses.heard", "name": "held"})).is_err());
 
     let state = ask(json!({"act": "senses.state"})).unwrap();
-    assert_eq!(on(&state), ["clap"]);
-    assert_eq!(state["heard"][0]["title"], "Two claps");
+    assert_eq!(on(&state), ["pick-up"]);
+    assert_eq!(state["heard"][0]["title"], "Two knocks on the desk");
     assert_eq!(state["devices"][0]["watching"], json!(["motion"]));
     assert_eq!(state["sensors"][1]["tuned"], 5);
 

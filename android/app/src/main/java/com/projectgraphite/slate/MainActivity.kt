@@ -28,6 +28,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -44,6 +45,7 @@ import com.projectgraphite.slate.ui.SlateTheme
 import com.projectgraphite.slate.ui.rememberRequests
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlin.math.roundToInt
@@ -55,6 +57,7 @@ class MainActivity : ComponentActivity() {
     private var touched by mutableLongStateOf(0L)
     private var dimmed by mutableStateOf(false)
     private var resting by mutableStateOf(false)
+    private var watched by mutableStateOf(false)
     private var swallowing = false
     private var woke by mutableLongStateOf(0L)
     private var night by mutableStateOf(false)
@@ -85,20 +88,26 @@ class MainActivity : ComponentActivity() {
                 slate.link.calls.collect {
                     val kind = it["t"]?.jsonPrimitive?.contentOrNull
                     if (kind == "rest") resting = true
-                    if (kind == "sense" && it["do"]?.jsonPrimitive?.contentOrNull == "wake") wake(SystemClock.uptimeMillis())
+                    if (kind == "sense" && it["do"]?.jsonPrimitive?.contentOrNull == "wake") {
+                        it["on"]?.jsonPrimitive?.booleanOrNull?.let { on -> watched = on }
+                        wake(SystemClock.uptimeMillis())
+                    }
                 }
             }
             LaunchedEffect(Unit) {
                 repeatOnLifecycle(Lifecycle.State.STARTED) {
                     launch { slate.senses.follow(this) }
-                    slate.senses.run { ContextCompat.getDisplayOrDefault(this@MainActivity).rotation }
+                    slate.senses.run({ ContextCompat.getDisplayOrDefault(this@MainActivity).rotation }) {
+                        !hasWindowFocus() || ViewCompat.getRootWindowInsets(window.decorView)?.isVisible(WindowInsetsCompat.Type.ime()) == true
+                    }
                 }
             }
 
             val away = state is LinkState.Away
-            LaunchedEffect(touched, preferences.dimAfter, pcResting, resting) {
+            LaunchedEffect(state is LinkState.Connected) { watched = false }
+            LaunchedEffect(touched, preferences.dimAfter, pcResting, resting, watched) {
                 if (resting || !pcResting) dimmed = resting
-                if (!resting && preferences.dimAfter > 0) {
+                if (!resting && !watched && preferences.dimAfter > 0) {
                     delay(if (pcResting) 20_000 else preferences.dimAfter * 60_000L)
                     dimmed = true
                 }
@@ -113,7 +122,7 @@ class MainActivity : ComponentActivity() {
                     return@LaunchedEffect
                 }
                 while (true) {
-                    night = !ringing && SystemClock.uptimeMillis() - woke > WOKEN_FOR && wanted()
+                    night = !ringing && !watched && SystemClock.uptimeMillis() - woke > WOKEN_FOR && wanted()
                     delay(5_000)
                 }
             }
@@ -213,6 +222,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        slate.pressedAt = event.eventTime
         if (night && (slate.lamp || slate.lampButton.contains(Offset(event.x, event.y)))) return super.dispatchTouchEvent(event)
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
             swallowing = dimmed || night
@@ -223,6 +233,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        slate.pressedAt = event.eventTime
         val step = when (event.keyCode) {
             KeyEvent.KEYCODE_VOLUME_UP -> -1
             KeyEvent.KEYCODE_VOLUME_DOWN -> 1

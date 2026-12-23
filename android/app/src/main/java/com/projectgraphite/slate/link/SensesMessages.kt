@@ -28,15 +28,13 @@ data class Automation(
 data class SenseSensor(val id: String, val title: String, val tuned: Int = 3)
 
 @Serializable
-data class SenseHeard(val title: String, val detail: String = "", val at: Long)
+data class SenseHeard(val title: String, val at: Long)
 
 @Serializable
 data class SenseNow(
     val here: Boolean? = null,
     val gone: Long = 0,
     val seated: Long = 0,
-    val lux: Double? = null,
-    val noise: Double? = null,
     val states: List<String> = emptyList(),
 ) {
     val words get() = when (here) {

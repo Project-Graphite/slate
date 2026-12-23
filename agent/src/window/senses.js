@@ -3,11 +3,10 @@ import { store, h, redraw, pc } from "/app.js";
 
 const run = (message) => pc({ do: "routine", message });
 const EVERY = 2000;
-const personal = ["camera", "mic", "voice"];
 const filters = [
   ["all", tr("All"), () => true],
   ["on", tr("On"), (one) => one.on],
-  ["plain", tr("No camera or microphone"), (one) => !one.needs.some((sensor) => personal.includes(sensor))],
+  ["plain", tr("No camera"), (one) => !one.needs.includes("camera")],
   ["ran", tr("Has run"), (one) => one.ran],
   ["stuck", tr("Has a problem"), (one) => one.blocked || one.ran?.failed],
 ];
@@ -54,20 +53,19 @@ export function senses() {
   }
 
   function now() {
-    const { here, gone, seated, lux, noise, states } = state.now;
+    const { here, gone, seated, states } = state.now;
     const place = here === null ? tr("Nobody has touched the PC for a while, and no camera is looking") : here ? tr("You are at the desk, seated for {time}", { time: span(seated) }) : tr("Nobody is at the desk, for {time}", { time: span(gone) });
-    const measured = [lux === null ? null : `${Math.round(lux)} lux`, noise === null ? null : `${Math.round(noise)} dB`, ...states.map((one) => tr(one))].filter((one) => one !== null);
     const watching = (device) => {
       const missing = Object.entries(device.missing).map(([sensor, why]) => `${titled(sensor)}: ${tr(why)}`);
       return h("div", { class: "row" }, h("span", { class: missing.length ? "dot warn" : device.watching.length ? "dot on" : "dot" }), words(device.name, h("p", null, device.watching.length ? tr("Watching: {sensors}", { sensors: device.watching.map(titled).join(", ") }) : tr("No sensor is in use")), missing.map((why) => h("p", { class: "bad" }, why))));
     };
-    return group(tr("Right now"), h("div", { class: "row" }, words(place, measured.length ? h("p", null, measured.join(", ")) : null)), state.devices.length ? state.devices.map(watching) : h("p", { class: "empty" }, tr("No device is connected. Open Slate on one.")));
+    return group(tr("Right now"), h("div", { class: "row" }, words(place, states.length ? h("p", null, states.map((one) => tr(one)).join(", ")) : null)), state.devices.length ? state.devices.map(watching) : h("p", { class: "empty" }, tr("No device is connected. Open Slate on one.")));
   }
 
   function look() {
     return group(
       tr("Look without doing anything"),
-      h("div", { class: "row" }, words(tr("Watch what the sensors notice for five minutes"), h("p", null, tr("Choose sensors, then clap, knock or wave. What is noticed is listed below. No automation needs to be on.")))),
+      h("div", { class: "row" }, words(tr("Watch what the sensors notice for five minutes"), h("p", null, tr("Choose sensors, then knock on the desk or lift the device. What is noticed is listed below. No automation needs to be on.")))),
       h(
         "div",
         { class: "entry chips", role: "group", "aria-label": tr("Sensors to watch") },
@@ -76,7 +74,7 @@ export function senses() {
           return h("button", { type: "button", "data-key": `look ${sensor.id}`, "aria-pressed": String(on), onclick: () => send({ act: "senses.look", sensors: on ? state.looking.filter((id) => id !== sensor.id) : [...state.looking, sensor.id] }) }, tr(sensor.title));
         }),
       ),
-      state.heard.slice(0, 12).map((one) => h("div", { class: "row" }, words(tr(one.title), one.detail ? h("p", null, tr(one.detail)) : null), h("span", { class: "hint" }, clock(one.at)))),
+      state.heard.slice(0, 12).map((one) => h("div", { class: "row" }, words(tr(one.title)), h("span", { class: "hint" }, clock(one.at)))),
     );
   }
 
@@ -121,19 +119,16 @@ export function senses() {
     return [
       group(
         tr("How easily a sensor reacts"),
-        state.sensors
-          .filter((sensor) => !["voice", "touch"].includes(sensor.id))
-          .map((sensor) =>
-            h(
-              "div",
-              { class: "row" },
-              words(tr(sensor.title)),
-              h("select", { "data-key": `tune ${sensor.id}`, "aria-label": tr(sensor.title), value: String(sensor.tuned), onchange: (event) => send({ act: "senses.tune", sensor: sensor.id, value: Number(event.target.value) }) }, levels.map((level, at) => h("option", { value: String(at + 1) }, level))),
-            ),
+        state.sensors.map((sensor) =>
+          h(
+            "div",
+            { class: "row" },
+            words(tr(sensor.title)),
+            h("select", { "data-key": `tune ${sensor.id}`, "aria-label": tr(sensor.title), value: String(sensor.tuned), onchange: (event) => send({ act: "senses.tune", sensor: sensor.id, value: Number(event.target.value) }) }, levels.map((level, at) => h("option", { value: String(at + 1) }, level))),
           ),
+        ),
       ),
       group(tr("Time at the desk"), state.desk.map((day) => h("div", { class: "row" }, words(date(day.day), h("p", null, tr("{time}, breaks: {count}", { time: span(day.seconds), count: day.stands })))))),
-      group(tr("What you can say after “Slate”"), h("div", { class: "row" }, h("div", { class: "words" }, h("p", null, state.commands.join(", "))))),
     ];
   }
 
@@ -146,15 +141,15 @@ export function senses() {
         "p",
         { class: "hint" },
         one.on
-          ? tr("What a device sees, hears and feels starts things on the PC, while Slate is on its screen. Every automation starts switched off. “Try” does the real thing at once, so trying “Lock the PC” locks it.")
-          : tr("Senses is switched off: no sensor, camera or microphone is used. Switch it on to choose automations."),
+          ? tr("What a device sees and feels starts things on the PC, while Slate is on its screen. Every automation starts switched off. “Try” does the real thing at once, so trying “Lock the PC” locks it.")
+          : tr("Senses is switched off: no sensor or camera is used. Switch it on to choose automations."),
       ),
     ]);
     const known = one.on ? state : null;
     part(live, known && [known.now, known.devices], () => (known ? now() : []));
     part(looks, known && [known.looking, known.heard], () => (known ? look() : []));
     part(list, known && [known.automations, query, filter], () => (known ? automations() : []));
-    part(more, known && [known.sensors, known.desk, known.commands], () => (known ? rest() : []));
+    part(more, known && [known.sensors, known.desk], () => (known ? rest() : []));
   }
 
   const timer = setInterval(() => (element.isConnected ? refresh() : clearInterval(timer)), EVERY);

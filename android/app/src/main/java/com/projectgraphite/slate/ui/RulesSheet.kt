@@ -63,7 +63,6 @@ private const val HELD = "held"
 private val WORDED = setOf("on", "=", "!=")
 
 private var dimming by mutableStateOf<Set<String>>(emptySet())
-private var hiding by mutableStateOf<Set<String>>(emptySet())
 private var woken by mutableStateOf<Set<String>>(emptySet())
 
 private class Acted(val held: Holding, val rule: PcRule)
@@ -95,9 +94,6 @@ private fun Slate.follow(holding: List<Holding>, held: List<PcRule>, acted: Muta
     }
 }
 
-private fun Slate.dimmed(holding: List<Holding>, held: List<PcRule>) =
-    held.filter { rule -> rule.then.any { it.kind == "dim" && mine(it) } }.map { rule -> "${rule.id} ${holding.firstOrNull { it.id == rule.id }?.since}" }.toSet()
-
 @Composable
 fun SenseDriver(editing: Boolean, goTo: (String) -> Unit) {
     val slate = LocalSlate.current
@@ -105,9 +101,7 @@ fun SenseDriver(editing: Boolean, goTo: (String) -> Unit) {
     val acted = remember { mutableMapOf<String, Acted>() }
     LaunchedEffect(sensing?.holding, editing) {
         if (editing) return@LaunchedEffect
-        val (holding, held) = sensing?.holding.orEmpty() to sensing?.rules.orEmpty()
-        slate.follow(holding, held, acted, goTo)
-        hiding = slate.dimmed(holding, held)
+        slate.follow(sensing?.holding.orEmpty(), sensing?.rules.orEmpty(), acted, goTo)
     }
 }
 
@@ -179,7 +173,7 @@ fun RuleDriver(board: Board, here: String, editing: Boolean, goTo: (String) -> U
         if (editing) return@LaunchedEffect
         val holding = known.holding.associateBy { it.id }
         slate.follow(known.holding, known.held, acted, goTo)
-        dimming = slate.dimmed(known.holding, known.held)
+        dimming = known.held.filter { rule -> rule.then.any { it.kind == "dim" && slate.mine(it) } }.map { "${it.id} ${holding[it.id]?.since}" }.toSet()
         val turning = known.held.firstNotNullOfOrNull { rule -> rule.then.firstOrNull { it.kind == "page" && slate.mine(it) }?.let { rule to it.page } }
             ?.takeIf { (rule, target) -> board.pages.any { it.id == target } && "${rule.id} ${holding[rule.id]?.since}" != released }
         turning?.let {
@@ -203,9 +197,8 @@ fun RuleDim() {
             }
         }
     }
-    val dark = dimming + hiding
-    if (dark.isEmpty() || woken.containsAll(dark)) return
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.88f)).clickable(remember { MutableInteractionSource() }, null) { woken = dark })
+    if (dimming.isEmpty() || woken.containsAll(dimming)) return
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.88f)).clickable(remember { MutableInteractionSource() }, null) { woken = dimming })
 }
 
 class RulesSheet : Sheet("Rules", wide = true) {

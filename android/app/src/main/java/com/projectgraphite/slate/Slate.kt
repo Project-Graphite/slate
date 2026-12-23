@@ -101,6 +101,7 @@ class Slate(context: Context, val scope: CoroutineScope) {
     val sync = BoardSync(context, this)
     val turns = MutableSharedFlow<Int>(extraBufferCapacity = 4)
     var touchedAt = SystemClock.uptimeMillis()
+    @Volatile var pressedAt = 0L
     var unlockedAt = 0L
     var lamp by mutableStateOf(false)
     var lampButton = Rect.Zero

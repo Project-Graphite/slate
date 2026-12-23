@@ -3,7 +3,7 @@ use crate::collect::audio::process_path;
 use crate::collect::people::when;
 use crate::collect::senses::{self, sign};
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::collections::HashMap;
 use windows::Networking::Connectivity::{NetworkConnectivityLevel, NetworkInformation};
 use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
@@ -176,7 +176,6 @@ impl World {
                     (self.senses.found.seated as f64 / every) as u64
                 )]
             }
-            "light" => vec![format!("light@{}", self.senses.shifted)],
             _ => Vec::new(),
         }
     }
@@ -496,11 +495,7 @@ impl World {
                     .collect::<Vec<_>>();
                 said(!titles.is_empty(), || titles.join(" · "))
             }
-            "sense" => self
-                .senses
-                .heard(name)
-                .next()
-                .map(|signal| signal.detail.clone()),
+            "sense" => quiet(self.senses.heard(name).next().is_some()),
             "state" => senses::names(name)
                 .find(|name| self.senses.states.contains(*name))
                 .and_then(sign)
@@ -516,8 +511,6 @@ impl World {
                     format!("You have sat for {} min", seated / 60)
                 })
             }
-            "light" => load(&json!(self.senses.lux), "Light", "lux"),
-            "noise" => load(&json!(self.senses.noise), "Noise", "dB"),
             _ => None,
         }
     }
@@ -584,6 +577,7 @@ pub fn programs() -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     fn asked(kind: &str, name: &str, op: &str, value: Option<f64>, arg: &str) -> Condition {
         Condition {
