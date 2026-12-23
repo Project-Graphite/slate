@@ -238,6 +238,7 @@ pub fn act(server: &Server, body: &Value) -> Result<Value, String> {
             server.window.record("command", &done);
             return done;
         }
+        "command.output" => return Ok(routines::output(text("name")?)),
         "routine" => {
             let message = &body["message"];
             let done = server.actions.run(message, &mut Default::default());

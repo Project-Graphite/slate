@@ -1,5 +1,5 @@
 import { tr } from "/lang.js";
-import { store, h, glyph, redraw, field, pc, edit, current, toast, devicePicker, slow, failure } from "/app.js";
+import { store, h, redraw, field, toggle, picker, pc, edit, current, devicePicker, slow, failure } from "/app.js";
 import { pictureInput } from "/board.js";
 
 function sheet(title, content) {
@@ -13,9 +13,6 @@ const group = (title, ...rows) => h("section", { class: "group" }, title ? h("h3
 const row = (words, ...controls) => h("div", { class: "row" }, h("div", { class: "words" }, words), controls);
 
 const words = (title, detail, bad) => [h("strong", null, title), detail ? h("p", { class: bad ? "bad" : null }, detail) : null];
-
-const toggle = (key, label, on, change, disabled) =>
-  h("input", { type: "checkbox", class: "switch", role: "switch", "data-key": key, "aria-label": label, checked: on, disabled, onchange: (event) => change(event.target.checked) });
 
 const button = (key, label, act, kind) => h("button", { type: "button", "data-key": key, class: kind, onclick: act }, label);
 
@@ -49,14 +46,13 @@ export function tabletSettings() {
           found
             .filter((setting) => (setting.group ?? "") === name)
             .map((setting) => {
-              const control = setting.typed !== undefined
-                ? h("input", { type: "text", "data-key": setting.key, "aria-label": tr(setting.title), value: setting.value, placeholder: tr(setting.typed), onchange: (event) => set(setting.key, event.target.value) })
-                : h(
-                "select",
-                { "data-key": setting.key, "aria-label": tr(setting.title), value: setting.value, onchange: (event) => set(setting.key, event.target.value) },
-                setting.choices.map(([value, label]) => h("option", { value }, tr(label))),
+              const title = tr(setting.title);
+              return row(
+                words(title),
+                setting.typed === undefined
+                  ? picker(setting.key, title, setting.choices, setting.value, (value) => set(setting.key, value))
+                  : h("input", { type: "text", "data-key": setting.key, "aria-label": title, value: setting.value, placeholder: tr(setting.typed), onchange: (event) => set(setting.key, event.target.value) }),
               );
-              return row(words(tr(setting.title)), control);
             }),
         )),
       ),
@@ -189,7 +185,11 @@ export function tablets() {
                       { "data-key": `access ${tablet.id}`, "aria-label": tr("What {name} may do", { name: tablet.name }), value: tablet.access, onchange: (event) => pc({ do: "tablet.access", id: tablet.id, access: event.target.value }) },
                       access.map(([value, label]) => h("option", { value }, label)),
                     ),
-                    button(`rename ${tablet.id}`, tr("Rename"), () => ((renaming = tablet.id), draw())),
+                    button(`rename ${tablet.id}`, tr("Rename"), () => {
+                      renaming = tablet.id;
+                      draw();
+                      document.querySelector('[data-key="rename"]').select();
+                    }),
                     button(`forget ${tablet.id}`, tr("Forget"), () => confirm(tr('Forget "{name}"? It has to be paired again.', { name: tablet.name })) && pc({ do: "tablet.forget", id: tablet.id }), "danger"),
                   ),
             )
@@ -463,7 +463,19 @@ const commandSwitches = [
 
 export function commands() {
   let form = null;
+  const said = {};
   return sheet(tr("Commands"), (draw) => {
+    const follow = async (name) => {
+      const reply = await pc({ do: "command.output", name });
+      if (!reply.ok) return;
+      said[name] = reply.v.lines.join("\n");
+      draw();
+      if (reply.v.running && location.hash === "#commands") setTimeout(() => follow(name), 1000);
+    };
+    const test = async (name) => {
+      await pc({ do: "command.test", name });
+      follow(name);
+    };
     const all = Object.entries(store.pc.commands);
     const open = (name, command) => {
       form = {
@@ -506,9 +518,10 @@ export function commands() {
           ? all.map(([name, command]) =>
               row(
                 words(name, [command.path, joinArguments(command.args ?? [])].join(" ").trim()),
-                slow(`test ${name}`, tr("Test"), tr("Running"), () => pc({ do: "command.test", name })),
+                slow(`test ${name}`, tr("Test"), tr("Running"), () => test(name)),
                 button(`edit ${name}`, tr("Edit"), () => open(name, command)),
                 button(`remove ${name}`, tr("Remove"), () => confirm(tr('Remove "{name}"?', { name })) && pc({ do: "command.remove", name }), "danger"),
+                said[name] ? h("pre", null, said[name]) : null,
               ),
             )
           : h("p", { class: "empty" }, tr("No commands yet.")),

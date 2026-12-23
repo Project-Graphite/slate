@@ -1,5 +1,5 @@
 import { tr } from "/lang.js";
-import { h, pc, toast, failure } from "/app.js";
+import { h, toggle, pc, toast, failure } from "/app.js";
 
 const group = (title, ...rows) => h("section", { class: "group" }, title ? h("h3", null, title) : null, h("div", { class: "list" }, rows));
 
@@ -46,8 +46,7 @@ export function scriptsPanel(draw) {
     load();
   }
 
-  const toggle = (key, label, on) =>
-    h("input", { type: "checkbox", class: "switch", role: "switch", "data-key": key, "aria-label": label, checked: on, onchange: (event) => set(key, event.target.checked) });
+  const accept = (key, label) => toggle(key, label, shown[key], (on) => set(key, on));
 
   function content() {
     if (!shown) return trouble ? failure(trouble, load) : h("p", { class: "hint" }, tr("Reading the settings."));
@@ -59,8 +58,8 @@ export function scriptsPanel(draw) {
       shown.trouble ? h("div", { class: "notice" }, tr(shown.trouble)) : null,
       group(
         tr("Webhooks"),
-        row(tr("On this PC"), shown.local, toggle("on", tr("Accept requests from this PC"), shown.on)),
-        row(tr("On the home network"), tr("Over HTTPS with Slate's own certificate. Windows may ask to allow it"), toggle("network", tr("Accept requests from the home network"), shown.network)),
+        row(tr("On this PC"), shown.local, accept("on", tr("Accept requests from this PC"))),
+        row(tr("On the home network"), tr("Over HTTPS with Slate's own certificate. Windows may ask to allow it"), accept("network", tr("Accept requests from the home network"))),
       ),
       shown.on
         ? [

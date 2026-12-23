@@ -1,15 +1,13 @@
 import { tr } from "/lang.js";
-import { store, h, redraw, field, arrow, pc } from "/app.js";
+import { store, h, redraw, field, arrow, toggle, pc } from "/app.js";
 
 const DAY = 86400000;
 const WEEKDAYS = [["MONDAY", tr("Mon")], ["TUESDAY", tr("Tue")], ["WEDNESDAY", tr("Wed")], ["THURSDAY", tr("Thu")], ["FRIDAY", tr("Fri")], ["SATURDAY", tr("Sat")], ["SUNDAY", tr("Sun")]];
 
-const span = (millis) => {
-  const seconds = Math.ceil(millis / 1000);
-  const two = (value) => String(value).padStart(2, "0");
-  return `${seconds >= 3600 ? `${Math.floor(seconds / 3600)}:` : ""}${two(Math.floor(seconds / 60) % 60)}:${two(seconds % 60)}`;
-};
 const two = (value) => String(value).padStart(2, "0");
+const clock = (seconds) => `${seconds >= 3600 ? `${Math.floor(seconds / 3600)}:` : ""}${two(Math.floor(seconds / 60) % 60)}:${two(seconds % 60)}`;
+const left = (millis) => clock(Math.ceil(millis / 1000));
+const passed = (millis) => clock(Math.floor(millis / 1000));
 const moment = (at) => new Date(at).toLocaleString(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit" });
 const short = (at) => new Date(at).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
 
@@ -39,14 +37,13 @@ export function pad() {
   }
 
   function tick() {
-    for (const one of element.querySelectorAll("[data-until]")) one.textContent = span(Math.max(0, one.dataset.until - Date.now()));
-    for (const one of element.querySelectorAll("[data-from]")) one.textContent = span(Date.now() - one.dataset.from);
+    for (const one of element.querySelectorAll("[data-until]")) one.textContent = left(Math.max(0, one.dataset.until - Date.now()));
+    for (const one of element.querySelectorAll("[data-from]")) one.textContent = passed(Date.now() - one.dataset.from);
   }
 
   const group = (title, ...rows) => h("section", { class: "group" }, h("h3", null, title), h("div", { class: "list" }, rows));
   const row = (title, detail, ...controls) => h("div", { class: "row" }, h("div", { class: "words" }, h("strong", null, title), detail ? h("p", null, detail) : null), controls);
   const button = (key, label, act, kind) => h("button", { type: "button", "data-key": key, class: kind, onclick: act }, label);
-  const toggle = (key, label, on, change) => h("input", { type: "checkbox", class: "switch", role: "switch", "data-key": key, "aria-label": label, checked: on, onchange: (event) => change(event.target.checked) });
   const select = (key, label, value, options, change) =>
     h("select", { "data-key": key, "aria-label": label, value, onchange: (event) => change(event.target.value) }, options.map(([id, name]) => h("option", { value: id }, name)));
   const input = (key, label, value, change, type) =>
@@ -156,16 +153,15 @@ export function pad() {
       tr("Timers"),
       timers.map((timer) => {
         const running = timer.endsAt > 0;
-        const left = running ? Math.max(0, timer.endsAt - Date.now()) : timer.left || timer.millis;
         return h(
           "div",
           { class: "row" },
           h("div", { class: "words" }, input(`timer ${timer.id} name`, tr("Name"), timer.name, (name) => send("pad.timer.save", { id: timer.id, name }))),
-          h("strong", { "data-until": running ? timer.endsAt : null }, span(left)),
+          h("strong", { "data-until": running ? timer.endsAt : null }, left(running ? Math.max(0, timer.endsAt - Date.now()) : timer.left || timer.millis)),
           number(`timer ${timer.id} minutes`, tr("Minutes"), timer.millis / 60000, (minutes) => send("pad.timer.save", { id: timer.id, millis: Math.round(minutes * 60000) })),
           button(`timer ${timer.id} run`, running ? tr("Pause") : tr("Start"), () => send(running ? "pad.timer.pause" : "pad.timer.start", { id: timer.id }), "strong"),
           button(`timer ${timer.id} reset`, tr("Reset"), () => send("pad.timer.reset", { id: timer.id })),
-          button(`timer ${timer.id} remove`, tr("Delete"), () => remove(timer.name || span(timer.millis), "pad.timer.remove", timer.id), "danger"),
+          button(`timer ${timer.id} remove`, tr("Delete"), () => remove(timer.name || left(timer.millis), "pad.timer.remove", timer.id), "danger"),
         );
       }),
       adder("timer", [["name", tr("Name")], ["minutes", tr("Minutes"), "number"]], ({ name, minutes }) =>
@@ -176,20 +172,19 @@ export function pad() {
 
   function clocks({ pomodoro, stopwatch, meetings }) {
     const running = pomodoro.endsAt > 0;
-    const left = running ? Math.max(0, pomodoro.endsAt - Date.now()) : pomodoro.left || pomodoro.length;
     const total = (watch) => watch.before + (watch.since > 0 ? Date.now() - watch.since : 0);
     const set = (key, value) => send("pad.pomodoro.set", { [key]: value });
     return group(
       tr("Pomodoro, stopwatch and meetings"),
       row(
-        [tr(pomodoro.title), ", ", h("span", { "data-until": running ? pomodoro.endsAt : null }, span(left))],
+        [tr(pomodoro.title), ", ", h("span", { "data-until": running ? pomodoro.endsAt : null }, left(running ? Math.max(0, pomodoro.endsAt - Date.now()) : pomodoro.left || pomodoro.length))],
         null,
         button("pomodoro toggle", running ? tr("Pause") : tr("Start"), () => send("pad.pomodoro.toggle"), "strong"),
         button("pomodoro skip", tr("Skip"), () => send("pad.pomodoro.skip")),
         button("pomodoro reset", tr("Reset"), () => send("pad.pomodoro.reset")),
       ),
       row(
-        tr("Focus, short break, long break, rounds"),
+        tr("Focus and breaks"),
         tr("Minutes, then how many rounds"),
         [["work", tr("Focus")], ["pause", tr("Short break")], ["rest", tr("Long break")], ["rounds", tr("Rounds")]].map(([key, label]) =>
           field(label, number(`pomodoro ${key}`, label, pomodoro[key], (value) => set(key, value))),
@@ -197,8 +192,8 @@ export function pad() {
       ),
       row(tr("Own sequence"), tr("Like 25, 5, 50, 10"), input("pomodoro sequence", tr("Sequence"), pomodoro.sequence, (sequence) => set("sequence", sequence))),
       row(
-        [tr("Stopwatch"), ", ", h("span", { "data-from": stopwatch.since > 0 ? stopwatch.since - stopwatch.before : null }, span(total(stopwatch)))],
-        stopwatch.laps.length ? stopwatch.laps.map(span).join(", ") : null,
+        [tr("Stopwatch"), ", ", h("span", { "data-from": stopwatch.since > 0 ? stopwatch.since - stopwatch.before : null }, passed(total(stopwatch)))],
+        stopwatch.laps.length ? stopwatch.laps.map(passed).join(", ") : null,
         button("stopwatch toggle", stopwatch.since > 0 ? tr("Stop") : tr("Start"), () => send("pad.stopwatch.toggle"), "strong"),
         button("stopwatch lap", tr("Lap"), () => send("pad.stopwatch.lap")),
         button("stopwatch reset", tr("Reset"), () => send("pad.stopwatch.reset")),
@@ -208,7 +203,7 @@ export function pad() {
           [
             meeting.name || tr("Meeting"),
             ", ",
-            h("span", { "data-from": meeting.since > 0 ? meeting.since - meeting.before : null }, span(total(meeting))),
+            h("span", { "data-from": meeting.since > 0 ? meeting.since - meeting.before : null }, passed(total(meeting))),
             " / ",
             tr("{minutes} min", { minutes: meeting.minutes }),
           ],
@@ -274,11 +269,20 @@ export function pad() {
     );
   }
 
+  async function start(fields) {
+    const had = new Set(state.notes.notes.map((one) => one.id));
+    if (!(await send("pad.note.save", fields))) return;
+    element.querySelector(`[data-key="note ${state.notes.notes.find((one) => !had.has(one.id)).id} name"]`).select();
+  }
+
   function notes({ notes, strata }) {
-    return [
-      h("h2", null, tr("Notes and checklists")),
-      strata && group(
-        tr("Where they are kept"),
+    return h(
+      "section",
+      { class: "group notes" },
+      h("h3", null, tr("Notes and checklists")),
+      strata && h(
+        "div",
+        { class: "list" },
         row(
           tr("Keep notes and habits in Strata too"),
           strata.problem ? tr(strata.problem) : strata.connected ? null : tr("Add your Strata access token under Mods first"),
@@ -289,10 +293,10 @@ export function pad() {
       h(
         "div",
         { class: "actions" },
-        button("note new", tr("New note"), () => send("pad.note.save", { name: tr("Note") })),
-        button("list new", tr("New checklist"), () => send("pad.note.save", { name: tr("List"), checklist: true })),
+        button("note new", tr("New note"), () => start({ name: tr("Note") })),
+        button("list new", tr("New checklist"), () => start({ name: tr("List"), checklist: true })),
       ),
-    ];
+    );
   }
 
   function habits({ water, habits, counts }) {

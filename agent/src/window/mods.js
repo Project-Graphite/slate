@@ -1,5 +1,5 @@
 import { tr } from "/lang.js";
-import { store, h, glyph, redraw, pc, current } from "/app.js";
+import { store, h, glyph, redraw, toggle, pc, current } from "/app.js";
 import { serviceForms, approvalsPanel, calendarPanel, discordPanel, placePanel, sensorsPanel, usbPanel } from "/pc.js";
 import { scriptsPanel, widgetsPanel } from "/web.js";
 
@@ -115,7 +115,7 @@ export function mods() {
           h("span", { class: "words" }, h("strong", null, tr(one.name)), h("span", null, tr(one.about))),
           h("span", { class: `state ${one.state}` }, h("span", { class: dots[one.state] }), h("span", null, tr(one.words))),
         ),
-        h("input", { type: "checkbox", class: "switch", role: "switch", "data-key": `mod ${one.id}`, "aria-label": tr(one.name), checked: one.on, onchange: (event) => pc({ do: "mod", id: one.id, on: event.target.checked }) }),
+        toggle(`mod ${one.id}`, tr(one.name), one.on, (on) => pc({ do: "mod", id: one.id, on })),
       ),
       expanded ? details(one) : null,
     );

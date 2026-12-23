@@ -67,6 +67,17 @@ export function field(label, control) {
   return h("label", { class: "field" }, h("span", null, label), control);
 }
 
+export const toggle = (key, label, on, change) =>
+  h("input", { type: "checkbox", class: "switch", role: "switch", "data-key": key, "aria-label": label, checked: on, onchange: (event) => change(event.target.checked) });
+
+const OPPOSITES = { On: "Off", Show: "Hide", Shown: "Hidden", Yes: "No" };
+
+export function picker(key, label, choices, value, change) {
+  const on = choices.length === 2 && choices.find(([, said]) => choices.some(([, other]) => other === OPPOSITES[said]));
+  if (on) return toggle(key, label, value === on[0], (chosen) => change(choices.find((one) => (one === on) === chosen)[0]));
+  return h("select", { "data-key": key, "aria-label": label, value, onchange: (event) => change(event.target.value) }, choices.map(([id, said]) => h("option", { value: id }, tr(said))));
+}
+
 const toastBox = document.querySelector(".toast");
 let fading;
 
@@ -168,7 +179,7 @@ function drawRail() {
     sections.map(([id, title, icon]) =>
       h("button", { "data-key": id, title, "aria-current": id === section()[0] ? "page" : null, onclick: () => (location.hash = id) }, glyph(icon), h("span", null, title)),
     ),
-    h("div", { class: "foot" }, h("span", { class: live.length ? "dot on" : "dot" }), h("span", null, live.length ? live.map((desk) => desk.name).join(", ") : tr("No device connected"))),
+    h("div", { class: "foot" }, h("span", { class: live.length ? "dot on" : "dot" }), h("span", { dir: "auto" }, live.length ? live.map((desk) => desk.name).join(", ") : tr("No device connected"))),
   );
 }
 
@@ -215,12 +226,12 @@ let lost;
 
 events.onopen = () => {
   clearTimeout(lost);
+  lost = undefined;
   curtain.hidden = true;
   watched();
 };
 events.onerror = () => {
-  clearTimeout(lost);
-  lost = setTimeout(() => (curtain.hidden = false), 3000);
+  lost ??= setTimeout(() => (curtain.hidden = false), 3000);
 };
 events.addEventListener("pc", (event) => {
   const first = !store.pc;

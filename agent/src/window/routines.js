@@ -1,5 +1,5 @@
 import { tr } from "/lang.js";
-import { store, h, redraw, field, arrow, pc, current } from "/app.js";
+import { store, h, redraw, field, arrow, toggle, pc, current } from "/app.js";
 
 const run = async (message) => pc({ do: "routine", message });
 const comparisons = { ">": tr("Above"), "<": tr("Below"), ">=": tr("At least"), "<=": tr("At most"), "=": tr("Equal to"), "!=": tr("Not equal to"), on: tr("On"), stale: tr("Not updated for") };
@@ -217,7 +217,7 @@ export function routines() {
         holding.has(rule.id) ? tr("{name}, on now", { name: rule.name }) : rule.name,
         [tr(rule.says), tr(rule.blocked), last(rule)].filter(Boolean).join(". "),
         rule.when
-          ? h("input", { type: "checkbox", class: "switch", role: "switch", "data-key": `on ${rule.id}`, "aria-label": rule.name, checked: rule.on, onchange: (event) => send({ act: "rules.enable", id: rule.id, on: event.target.checked }) })
+          ? toggle(`on ${rule.id}`, rule.name, rule.on, (on) => send({ act: "rules.enable", id: rule.id, on }))
           : button(`toggle ${rule.id}`, holding.has(rule.id) ? tr("Switch off") : tr("Switch on"), () => send({ act: "rules.toggle", id: rule.id })),
         button(`test ${rule.id}`, tr("Test"), () => send({ act: "rules.test", id: rule.id })),
         arrow(`up ${rule.id}`, tr("Move up"), true, () => send({ act: "rules.move", id: rule.id, by: -1 })),
@@ -267,7 +267,7 @@ export function routines() {
         : null,
       group(
         tr("Computer time"),
-        row(tr("Record how long each app is used"), tr("Kept only on this PC. Time without the keyboard or mouse is left out."), h("input", { type: "checkbox", class: "switch", role: "switch", "data-key": "time on", "aria-label": tr("Computer time"), checked: time.on, onchange: (event) => send({ act: "screentime.settings", on: event.target.checked }) })),
+        row(tr("Record how long each app is used"), tr("Kept only on this PC. Time without the keyboard or mouse is left out."), toggle("time on", tr("Computer time"), time.on, (on) => send({ act: "screentime.settings", on }))),
         row(tr("Idle after"), null, select("idle", tr("Idle after"), String(time.idle), [1, 2, 5, 10, 15, 30, 60].map((minutes) => [String(minutes), tr("{minutes} min", { minutes })]), (idle) => send({ act: "screentime.settings", idle: Number(idle) }))),
         h("div", { class: "editor" }, field(tr("Apps to leave out, one on each line"), h("textarea", { "data-key": "ignore", value: ignore, oninput: (event) => (names.ignore = event.target.value) })), h("div", { class: "actions" }, button("ignore save", tr("Save the list"), async () => {
           await send({ act: "screentime.settings", ignore: ignore.split("\n") });

@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::time::Duration;
 
-pub use commands::{clean, run as run_command};
+pub use commands::{clean, output, run as run_command};
 pub use runner::run;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

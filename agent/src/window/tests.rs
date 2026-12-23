@@ -405,6 +405,19 @@ fn a_change_made_on_the_device_can_be_undone_and_redone() {
 }
 
 #[test]
+fn a_place_is_tried_without_changing_the_board() {
+    let paired = Paired::new("try");
+    let before = paired.shown(TABLET);
+    let tried = |x: i64| {
+        let op = json!({"op": "move", "page": "a", "tile": "c", "x": x, "y": 0, "push": true, "try": true});
+        paired.window(op).unwrap()
+    };
+    assert_eq!(tried(2), json!({"c": {"x": 2, "y": 0, "w": 4, "h": 3}}));
+    assert_eq!(tried(9), Value::Null);
+    assert_eq!(paired.shown(TABLET), before);
+}
+
+#[test]
 fn a_page_turned_on_the_device_leaves_the_rest_of_the_window_alone() {
     let paired = Paired::new("turn");
     let counts = || {

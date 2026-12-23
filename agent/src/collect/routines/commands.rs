@@ -125,8 +125,15 @@ fn start(
     command: &Command,
     parts: &[String],
 ) -> Result<Arc<Mutex<Option<ExitStatus>>>, String> {
-    let mut running = Running::start(program(parts), &command.folder)
-        .map_err(|why| format!("{name} did not start: {why}"))?;
+    let mut running = Running::start(program(parts), &command.folder).map_err(|why| {
+        let why = format!("{name} did not start: {why}");
+        note(name, |seen| {
+            seen.lines = vec![why.clone()];
+            seen.ok = Some(false);
+            seen.at = now_ms();
+        });
+        why
+    })?;
     note(name, |seen| {
         seen.running = true;
         seen.lines.clear();
@@ -231,6 +238,11 @@ fn due(command: &Command, seen: &Seen, now: u64) -> (bool, bool) {
     (output, state)
 }
 
+pub fn output(name: &str) -> Value {
+    let seen = SEEN.lock().unwrap().get(name).cloned().unwrap_or_default();
+    json!({"lines": seen.lines, "running": seen.running})
+}
+
 pub fn state(config: &Config) -> Value {
     let commands = config.read(|settings| settings.commands.clone());
     let now = now_ms();
@@ -249,13 +261,7 @@ pub fn state(config: &Config) -> Value {
                     },
                     ..command.clone()
                 };
-                if let Err(why) = start(name, &command, &asked) {
-                    note(name, |seen| {
-                        seen.lines = vec![why];
-                        seen.ok = Some(false);
-                        seen.at = now;
-                    });
-                }
+                let _ = start(name, &command, &asked);
             }
             if state {
                 note(name, |seen| seen.checked = now);
@@ -343,6 +349,19 @@ mod tests {
         let seen = SEEN.lock().unwrap()["slate echo"].clone();
         assert_eq!((seen.value, seen.ok), (Some(42.0), Some(true)));
         assert_eq!(seen.lines, ["42 degrees"]);
+        assert_eq!(
+            output("slate echo"),
+            json!({"lines": ["42 degrees"], "running": false})
+        );
+        let gone = Command {
+            path: "no such program".to_owned(),
+            ..Command::default()
+        };
+        let why = run("slate gone", &gone, None).unwrap_err();
+        assert_eq!(
+            output("slate gone"),
+            json!({"lines": [why], "running": false})
+        );
         let slow = Command {
             limit: 2,
             ..cmd(&["/d", "/c", "ping -n 20 127.0.0.1"])
