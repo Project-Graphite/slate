@@ -203,7 +203,7 @@ Each of these is off until you turn it on.
 - **PC notifications** are switched on in the window on the PC, under **Mods**, where you can also hide apps or show titles only. Dismissing on the device dismisses on the PC.
 - **The device's notifications on the PC.** In the device's settings, under **PC and device**. Android asks you to allow Slate to read them, you choose the apps, and login codes can go to the PC's clipboard.
 - **Clipboard.** Send either way by button, or by itself when switched on. What an app marks as private is not sent.
-- **Following the PC.** The device can turn its screen off or dim when the PC locks, sleeps or is idle, come back with it, and wake a sleeping PC over the network.
+- **Following the PC.** The device dims when the PC locks, sleeps or is idle, and can wake a sleeping PC over the network. **Screen off when the PC**, under **Screen and battery** in its settings, turns the screen off at once when the PC shuts down, restarts or sleeps, or also when it is locked, and on again when Slate is back on the PC. Android asks once to let Slate lock the screen. It works while Slate is on the screen, comes back by itself while the device is charging, and a device with a PIN asks for it. When the PC disappears without a word, the screen goes off after a minute without a touch.
 - **USB cable.** Switch on **USB cable** in the window on the PC, under **Mods**. With `adb` installed and USB debugging on, Slate forwards the connection over the cable, falls back to Wi-Fi by itself, and can install `Slate.apk` from the folder of `Slate.exe` on the chosen device.
 - **Charging.** For a device that is always plugged in, Slate reminds you to unplug and plug it in at the levels you choose, or switches a smart charger through two web addresses or commands set on the PC.
 - **What a device may do.** Under **Devices**, each one may do everything, control only media and sound, or only look.
@@ -211,7 +211,9 @@ Each of these is off until you turn it on.
 
 ## Results
 
-The PC checks that an action really happened before it says so. The device then shows the result, such as “Recording saved” or the reason it failed, and Settings keeps the list under **What was done**. Choose there whether results show on the device, as a Windows notification, on both, or only when something goes wrong.
+The PC checks that an action really happened before it says so. The device then shows the result, such as “Recording saved” or the reason it failed, and Settings keeps the list under **What was done**. Choose there whether results show on the device, on the PC, on both, or only when something goes wrong.
+
+On the PC, results, reminders and other news from Slate show as a small card over your windows, not as a Windows notification. Drag one to where you want them, or click it away. The window on the PC also chooses the place, the screen, how long they stay and whether they show over full-screen games and videos, under **Messages**. What arrives while the PC is locked or its screens are off shows when you are back.
 
 ## Lock the device
 

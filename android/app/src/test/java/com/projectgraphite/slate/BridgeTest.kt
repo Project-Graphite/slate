@@ -2,12 +2,14 @@ package com.projectgraphite.slate
 
 import com.projectgraphite.slate.board.DeckKey
 import com.projectgraphite.slate.board.KeyAction
+import com.projectgraphite.slate.board.ScreenOff
 import com.projectgraphite.slate.board.customised
 import com.projectgraphite.slate.board.defaultKeySet
 import com.projectgraphite.slate.board.keySetOf
 import com.projectgraphite.slate.board.keySets
 import com.projectgraphite.slate.board.keysOf
 import com.projectgraphite.slate.link.PcNotice
+import com.projectgraphite.slate.link.PcState
 import com.projectgraphite.slate.link.arrivals
 import com.projectgraphite.slate.ui.moved
 import com.projectgraphite.slate.widgets.aimed
@@ -58,6 +60,16 @@ class BridgeTest {
         val action = aimed(DeckKey(label = "Save", action = KeyAction.Hotkey("ctrl+s")), "code.exe").action as KeyAction.Do
         assertEquals("code.exe", action.with["program"]?.jsonPrimitive?.content)
         assertEquals("keys", action.act)
+    }
+
+    @Test
+    fun theScreenFollowsThePcOnlyAsFarAsChosen() {
+        val locked = PcState(locked = true)
+        val asleep = PcState(asleep = true)
+        fun follows(choice: ScreenOff) = listOf(choice.follows(false, PcState()), choice.follows(false, locked), choice.follows(false, asleep), choice.follows(true, null))
+        assertEquals(listOf(false, false, false, false), follows(ScreenOff.NEVER))
+        assertEquals(listOf(false, false, true, true), follows(ScreenOff.SLEEPS))
+        assertEquals(listOf(false, true, true, true), follows(ScreenOff.LOCKS))
     }
 
     @Test

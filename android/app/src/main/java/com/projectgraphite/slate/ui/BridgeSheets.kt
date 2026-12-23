@@ -136,7 +136,7 @@ class TabletNoticesSheet : Sheet("This device's notifications", scrolls = true) 
         val board by slate.store.board.collectAsStateWithLifecycle()
         val preferences = board.preferences
         rememberTick(1_000)
-        Text("Slate can show this device's notifications as Windows notifications on the PC. Android asks you to allow Slate to read them, and Slate reads only the apps you choose.", color = palette.muted)
+        Text("Slate can show this device's notifications on the PC's screen. Android asks you to allow Slate to read them, and Slate reads only the apps you choose.", color = palette.muted)
         if (!context.mayListen()) {
             TextButton("Allow in Android's settings", Modifier.fillMaxWidth(), "bell", strong = true) {
                 context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

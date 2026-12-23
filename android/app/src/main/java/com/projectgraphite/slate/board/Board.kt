@@ -275,6 +275,8 @@ enum class Pace(val title: String) { AUTO("Slower on battery"), FAST("Always fas
 
 enum class Awake(val title: String) { ALWAYS("Always"), CHARGING("While charging"), NEVER("Follow Android") }
 
+enum class ScreenOff(val title: String) { NEVER("Never, only dims"), SLEEPS("Shuts down or sleeps"), LOCKS("Shuts down, sleeps or is locked") }
+
 enum class NightInk(val title: String) { RED("Red"), GREY("Grey") }
 
 enum class Tone(val title: String) { OFF("Off"), RISING("Rising"), FALLING("Falling"), BEEPS("Beeps"), DINGDONG("Ding dong"), BELL("Bell") }
@@ -290,7 +292,7 @@ data class Preferences(
     val dimAfter: Int = 5,
     val dimTo: Int = 8,
     val aod: Boolean = true,
-    val sleepWithPc: Boolean = false,
+    val screenOff: ScreenOff = ScreenOff.NEVER,
     val lowBattery: Int = 20,
     val colour: Boolean = false,
     val accent: Accent = Accent.INK,

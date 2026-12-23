@@ -7,6 +7,7 @@ import android.view.KeyEvent
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalView
 import com.projectgraphite.slate.board.Hold
+import com.projectgraphite.slate.board.ScreenOff
 import com.projectgraphite.slate.board.nightNow
 import com.projectgraphite.slate.board.roomBrightness
 import com.projectgraphite.slate.ui.Spoken
@@ -16,8 +17,10 @@ import android.os.Bundle
 import android.view.MotionEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -30,12 +33,14 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.ui.geometry.Offset
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.projectgraphite.slate.board.Awake
 import com.projectgraphite.slate.link.LinkState
 import com.projectgraphite.slate.ui.Root
 import com.projectgraphite.slate.ui.SlateTheme
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
@@ -127,10 +132,9 @@ class MainActivity : ComponentActivity() {
                     Hold.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
                 }
             }
-            LaunchedEffect(preferences, power, pcResting, resting, chargerOff) {
+            LaunchedEffect(preferences, power, resting, chargerOff) {
                 val wanted = when {
                     resting -> power.plugged || power.level > preferences.lowBattery
-                    preferences.sleepWithPc && pcResting -> false
                     else -> when (preferences.awake) {
                         Awake.ALWAYS -> true
                         Awake.CHARGING -> power.plugged || chargerOff
@@ -139,6 +143,16 @@ class MainActivity : ComponentActivity() {
                 }
                 if (wanted) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
+            val keeper = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+                if (!slate.kiosk.mayDarken) lifecycleScope.launch {
+                    while (!slate.link.synced) delay(500)
+                    slate.store.change { it.copy(preferences = it.preferences.copy(screenOff = ScreenOff.NEVER)) }
+                }
+            }
+            LaunchedEffect(preferences.screenOff) {
+                if (preferences.screenOff == ScreenOff.NEVER) slate.kiosk.letGo()
+                else if (!slate.kiosk.mayDarken) keeper.launch(slate.kiosk.asking())
             }
             LaunchedEffect(preferences.kiosk) {
                 repeatOnLifecycle(Lifecycle.State.RESUMED) {

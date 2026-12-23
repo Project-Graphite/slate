@@ -4,16 +4,22 @@ import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.os.PowerManager
 import android.os.PersistableBundle
+import android.os.SystemClock
 import com.projectgraphite.slate.board.NoticeAlert
 import com.projectgraphite.slate.board.Preferences
+import com.projectgraphite.slate.board.ScreenOff
 import com.projectgraphite.slate.link.ActionFailed
 import com.projectgraphite.slate.link.LinkState
+import com.projectgraphite.slate.link.PcState
 import com.projectgraphite.slate.link.SNIPPET_TEXT
 import com.projectgraphite.slate.link.arrivals
 import com.projectgraphite.slate.link.fitsSnippet
 import com.projectgraphite.slate.ui.TabletNoticesSheet
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -32,6 +38,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
 private const val PLUG_EVERY = 300_000L
+private const val UNTOUCHED = 60_000L
 
 data class TabletNotice(val key: String, val packageName: String, val app: String, val title: String, val text: String, val passing: Boolean)
 
@@ -44,13 +51,20 @@ fun reminder(level: Int, plugged: Boolean, low: Int, high: Int): String? = when 
     else -> null
 }
 
+fun ScreenOff.follows(away: Boolean, pc: PcState?) = when (this) {
+    ScreenOff.NEVER -> false
+    ScreenOff.SLEEPS -> away || pc?.asleep == true
+    ScreenOff.LOCKS -> away || pc?.resting == true
+}
+
 class Bridge(private val context: Context, private val slate: Slate) {
     private val clipboard = context.getSystemService(ClipboardManager::class.java)
     private val screen = context.getSystemService(PowerManager::class.java)
+    private val awake = screen.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "slate:waiting")
     private var fromPc: String? = null
     private var sent: String? = null
     private var windows = 0
-    private var kept = false
+    private val kept = MutableStateFlow(false)
     private var slept = false
     private var listening = false
     private val forwarded = object : LinkedHashMap<String, Int>() {
@@ -63,8 +77,8 @@ class Bridge(private val context: Context, private val slate: Slate) {
 
     private fun <T> preference(pick: (Preferences) -> T) = slate.store.board.map { pick(it.preferences) }.distinctUntilChanged()
 
-    private val resting
-        get() = slate.link.state.value is LinkState.Away || slate.link.topics.pc.value.value?.resting == true
+    private val gone
+        get() = preferences.screenOff.follows(slate.link.state.value is LinkState.Away, slate.link.topics.pc.value.value)
 
     fun start() {
         val link = slate.link
@@ -73,13 +87,7 @@ class Bridge(private val context: Context, private val slate: Slate) {
         slate.scope.launch {
             link.topics.pc.value.filterNotNull().collect { if (it.macs.isNotEmpty()) link.trust.macs = it.macs }
         }
-        slate.scope.launch {
-            var before = false
-            combine(link.state, link.topics.pc.value) { state, pc -> state is LinkState.Away || pc?.resting == true }.collect { now ->
-                if (before && !now && slept && preferences.sleepWithPc) light()
-                before = now
-            }
-        }
+        slate.scope.launch { preference { it.screenOff }.collectLatest { if (it != ScreenOff.NEVER) followScreen() } }
         slate.scope.launch { preference { it.clipFromPc }.collectLatest { if (it) followClipboard() } }
         slate.scope.launch { preference { it.noticeAlert }.collectLatest { if (it != NoticeAlert.NONE) alert() } }
         slate.scope.launch { preference { Triple(it.chargeCare, it.chargeLow, it.chargeHigh) }.collectLatest { (on, low, high) -> if (on) care(low, high) else paused.value = false } }
@@ -93,9 +101,10 @@ class Bridge(private val context: Context, private val slate: Slate) {
 
     fun shown() {
         if (windows++ > 0) return
-        if (!kept) slate.link.start()
-        kept = false
+        if (kept.value) context.stopService(Intent(context, Waiting::class.java)) else slate.link.start()
+        kept.value = false
         slept = false
+        slate.touchedAt = SystemClock.uptimeMillis()
         slate.link.quiet(false)
         listen()
     }
@@ -104,9 +113,10 @@ class Bridge(private val context: Context, private val slate: Slate) {
         if (--windows > 0) return
         slate.tabletSound.stop()
         slate.link.quiet(true)
-        if (preferences.sleepWithPc && !screen.isInteractive) {
-            kept = true
-            slept = resting
+        if (preferences.screenOff != ScreenOff.NEVER && !screen.isInteractive) {
+            kept.value = true
+            slept = gone
+            context.startService(Intent(context, Waiting::class.java))
         } else slate.link.stop()
     }
 
@@ -165,6 +175,33 @@ class Bridge(private val context: Context, private val slate: Slate) {
     fun wakeThePc() {
         val pc = slate.link.trust.load() ?: return
         slate.tell { wakePc(slate.link.trust.macs, pc.host) }
+    }
+
+    private suspend fun followScreen() = coroutineScope {
+        val away = combine(slate.link.state, slate.link.topics.pc.value) { _, _ -> gone }.distinctUntilChanged()
+        launch { away.collectLatest { if (it) darken() else if (slept) light() } }
+        combine(away, kept, context.power()) { away, kept, power -> away && kept && power.plugged }.distinctUntilChanged().collectLatest { waiting ->
+            if (!waiting) return@collectLatest
+            awake.acquire()
+            try {
+                awaitCancellation()
+            } finally {
+                awake.release()
+            }
+        }
+    }
+
+    private suspend fun darken() {
+        if (slate.link.state.value !is LinkState.Away) off()
+        while (true) {
+            val left = slate.touchedAt + UNTOUCHED - SystemClock.uptimeMillis()
+            if (left <= 0) off()
+            delay(if (left > 0) left else UNTOUCHED)
+        }
+    }
+
+    private fun off() {
+        if (windows > 0 && slate.kiosk.mayDarken) slate.kiosk.darken()
     }
 
     @Suppress("DEPRECATION")

@@ -29,6 +29,18 @@ class Kiosk(private val context: Context) {
 
     val complete get() = policy.isProfileOwnerApp(context.packageName) || policy.isDeviceOwnerApp(context.packageName)
 
+    val mayDarken get() = policy.isAdminActive(keeper)
+
+    fun asking(): Intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
+        .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, keeper)
+        .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "Slate turns this screen off when the PC shuts down, and on again when it is back. It asks for nothing else.")
+
+    fun darken() = policy.lockNow()
+
+    fun letGo() {
+        if (mayDarken && !complete) policy.removeActiveAdmin(keeper)
+    }
+
     fun apply(activity: Activity, on: Boolean) {
         if (on == (context.getSystemService(ActivityManager::class.java).lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE)) return
         context.packageManager.setComponentEnabledSetting(
