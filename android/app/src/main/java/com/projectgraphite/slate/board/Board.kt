@@ -306,7 +306,7 @@ enum class Dock(val title: String) { BUBBLES("Bubbles"), NAMES("Names"), ICONS("
 
 enum class Connection(val title: String) { NAMED("Icon and name"), ICON("Icon"), HIDDEN("Hide") }
 
-enum class Side(val title: String) { BOTTOM("Bottom"), TOP("Top"), LEFT("Left"), RIGHT("Right"), HIDDEN("Hidden") }
+enum class Side(val title: String) { BOTTOM("Bottom"), TOP("Top"), LEFT("Left"), RIGHT("Right"), FLOATING("Floating"), HIDDEN("Hidden") }
 
 enum class Motion(val title: String) { SLIDE("Slide"), FADE("Fade"), ZOOM("Zoom"), NONE("None") }
 

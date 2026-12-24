@@ -11,7 +11,9 @@ use windows::Win32::UI::Input::Pointer::{
     InjectSyntheticPointerInput, POINTER_FLAG_DOWN, POINTER_FLAG_INCONTACT, POINTER_FLAG_INRANGE,
     POINTER_FLAG_UP, POINTER_FLAG_UPDATE, POINTER_FLAGS, POINTER_INFO, POINTER_TOUCH_INFO,
 };
-use windows::Win32::UI::WindowsAndMessaging::PT_TOUCH;
+use windows::Win32::UI::WindowsAndMessaging::{
+    GetSystemMetrics, PT_TOUCH, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
+};
 
 const MOST: u32 = 10;
 
@@ -85,6 +87,12 @@ impl Fingers {
     }
 
     fn move_to(&mut self, now: Vec<Finger>) {
+        let (left, top) = unsafe {
+            (
+                GetSystemMetrics(SM_XVIRTUALSCREEN),
+                GetSystemMetrics(SM_YVIRTUALSCREEN),
+            )
+        };
         let input = steps(&self.down, &now)
             .into_iter()
             .map(|(finger, flags)| POINTER_TYPE_INFO {
@@ -96,8 +104,8 @@ impl Fingers {
                             pointerId: finger.id,
                             pointerFlags: flags,
                             ptPixelLocation: POINT {
-                                x: finger.x,
-                                y: finger.y,
+                                x: finger.x - left,
+                                y: finger.y - top,
                             },
                             ..Default::default()
                         },

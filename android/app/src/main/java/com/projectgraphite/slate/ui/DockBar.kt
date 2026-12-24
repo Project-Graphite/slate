@@ -2,6 +2,8 @@ package com.projectgraphite.slate.ui
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -40,8 +42,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
@@ -52,43 +57,89 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.projectgraphite.slate.board.Board
 import com.projectgraphite.slate.board.Dock
+import com.projectgraphite.slate.board.Sign
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.sin
+
+private const val BEAT = 1_400
+private const val BEATS_AT_FIRST = 20
 
 @Composable
-fun DockBar(board: Board, current: Int, goTo: (String) -> Unit, upright: Boolean, tools: @Composable () -> Unit) {
+private fun rememberBeat(signs: Map<String, Sign>, moves: Boolean): () -> Float {
+    val beat = remember { Animatable(0f) }
+    LaunchedEffect(signs, moves) {
+        beat.snapTo(0f)
+        if (signs.isEmpty() || !moves) return@LaunchedEffect
+        var beats = 0
+        while (true) {
+            beat.animateTo(1f, tween(BEAT, easing = LinearEasing))
+            beat.snapTo(0f)
+            delay(if (beats++ < BEATS_AT_FIRST) 1_600 else 15_000)
+        }
+    }
+    return beat::value
+}
+
+@Composable
+fun DockBar(
+    board: Board,
+    current: Int,
+    goTo: (String) -> Unit,
+    upright: Boolean,
+    small: Boolean = false,
+    signs: Map<String, Sign> = emptyMap(),
+    moves: Boolean = false,
+    turning: Modifier = Modifier,
+    tools: @Composable () -> Unit,
+) {
     val sheets = LocalSheets.current
     val guarded = rememberGuard()
     val window = LocalConfiguration.current
     val scroll = rememberScrollState()
+    val along = rememberScrollState()
     val here = remember { BringIntoViewRequester() }
+    val beat = rememberBeat(signs, moves)
+    val turns = if (scroll.maxValue == 0) turning else Modifier
     LaunchedEffect(current) { snapshotFlow { scroll.viewportSize to scroll.maxValue }.collectLatest { here.bringIntoView() } }
     val pages = @Composable {
         board.pages.forEachIndexed { index, page ->
             val dock = board.preferences.dock
             Bubble(
                 page.name,
-                board.glyph(page).takeIf { upright || dock != Dock.NAMES },
+                board.glyph(page).takeIf { upright || small || dock != Dock.NAMES },
                 if (index == current) Modifier.bringIntoViewRequester(here) else Modifier,
-                named = !upright && (dock == Dock.NAMES || dock == Dock.BUBBLES && index == current && window.screenWidthDp >= 400),
+                named = !upright && !small && (dock == Dock.NAMES || dock == Dock.BUBBLES && index == current && window.screenWidthDp >= 400),
                 active = index == current,
+                small = small,
+                sign = signs[page.id].takeIf { index != current },
+                beat = beat,
                 onHold = { if (!board.preferences.locked) guarded { sheets.open(PageSheet(page.id)) } },
             ) { goTo(page.id) }
         }
     }
-    if (upright) Column(Modifier.fillMaxHeight().width(74.dp).padding(vertical = 8.dp), Arrangement.spacedBy(10.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-        Capsule(Modifier.weight(1f, fill = false), true) {
-            Column(Modifier.verticalScroll(scroll), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) { pages() }
-        }
-        Capsule(Modifier.heightIn(max = window.screenHeightDp.dp - 120.dp), true) {
-            Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) { tools() }
+    if (small) Capsule(Modifier.padding(bottom = 6.dp).widthIn(max = window.screenWidthDp.dp - 32.dp).alpha(0.9f).then(turns)) {
+        Row(Modifier.horizontalScroll(scroll, scroll.maxValue > 0), Arrangement.spacedBy(2.dp)) {
+            pages()
+            tools()
         }
     }
-    else Row(Modifier.fillMaxWidth().height(74.dp).padding(horizontal = 8.dp), Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+    else if (upright) Column(turns.fillMaxHeight().width(74.dp).padding(vertical = 8.dp), Arrangement.spacedBy(10.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+        Capsule(Modifier.weight(1f, fill = false), true) {
+            Column(Modifier.verticalScroll(scroll, scroll.maxValue > 0), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) { pages() }
+        }
+        Capsule(Modifier.heightIn(max = window.screenHeightDp.dp - 120.dp), true) {
+            Column(Modifier.verticalScroll(along, along.maxValue > 0), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) { tools() }
+        }
+    }
+    else Row(turns.fillMaxWidth().height(74.dp).padding(horizontal = 8.dp), Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
         Capsule(Modifier.weight(1f, fill = false)) {
-            Row(Modifier.horizontalScroll(scroll), Arrangement.spacedBy(4.dp)) { pages() }
+            Row(Modifier.horizontalScroll(scroll, scroll.maxValue > 0), Arrangement.spacedBy(4.dp)) { pages() }
         }
         Capsule(Modifier.widthIn(max = window.screenWidthDp.dp - 120.dp)) {
-            Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(4.dp)) { tools() }
+            Row(Modifier.horizontalScroll(along, along.maxValue > 0), Arrangement.spacedBy(4.dp)) { tools() }
         }
     }
 }
@@ -102,6 +153,18 @@ fun Capsule(modifier: Modifier = Modifier, upright: Boolean = false, content: @C
     else Row(look, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) { content() }
 }
 
+private fun Modifier.signed(sign: Sign?, beat: () -> Float, palette: Palette) = if (sign == null) this else drawBehind {
+    val now = beat()
+    when (sign) {
+        Sign.ON -> drawRect(palette.positive.copy(alpha = 0.2f + 0.25f * sin(PI.toFloat() * now)))
+        Sign.WORKS -> repeat(3) { dot ->
+            val swell = sin(PI.toFloat() * (now * 1.6f - dot * 0.3f).coerceIn(0f, 1f))
+            drawCircle(palette.accent.copy(alpha = 0.45f + 0.55f * swell), (1.5f + swell).dp.toPx(), Offset(center.x + ((dot - 1) * 7).dp.toPx(), size.height - 5.dp.toPx()))
+        }
+        Sign.CALLS -> drawCircle(palette.warning, 4.dp.toPx(), center + Offset(size.height, -size.height) * 0.22f)
+    }
+}
+
 @Composable
 fun Bubble(
     name: String,
@@ -110,6 +173,9 @@ fun Bubble(
     named: Boolean = false,
     active: Boolean = false,
     tint: Color = LocalPalette.current.ink,
+    small: Boolean = false,
+    sign: Sign? = null,
+    beat: () -> Float = { 0f },
     onHold: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
@@ -118,15 +184,21 @@ fun Bubble(
     val pressed by touch.collectIsPressedAsState()
     val size by animateFloatAsState(if (pressed) 0.9f else 1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium))
     val back by animateColorAsState(if (active) palette.accent else palette.accent.copy(alpha = 0f), tween(200))
-    val ink by animateColorAsState(if (active) palette.onInk else tint, tween(200))
+    val ink by animateColorAsState(if (active) palette.onInk else if (sign == Sign.ON) palette.positive else tint, tween(200))
+    val tall = if (small) 36.dp else 48.dp
+    val spoken = listOfNotNull(name, sign?.caption?.let { tr(it) }).joinToString()
     Row(
-        modifier.graphicsLayer { scaleX = size; scaleY = size }.height(48.dp).defaultMinSize(minWidth = 48.dp).clip(CircleShape).background(back)
+        modifier.graphicsLayer {
+            scaleX = size
+            scaleY = size
+            if (sign == Sign.CALLS) translationY = beat().let { abs(sin(2 * PI.toFloat() * it)) * (it - 1) } * 7.dp.toPx()
+        }.height(tall).defaultMinSize(minWidth = tall).clip(CircleShape).background(back).signed(sign, beat, palette)
             .combinedClickable(touch, null, role = Role.Tab, onLongClick = onHold, onClick = rememberPress(onClick))
-            .semantics { contentDescription = name; selected = active }.padding(horizontal = 13.dp),
+            .semantics { contentDescription = spoken; selected = active }.padding(horizontal = if (small) 9.dp else 13.dp),
         Arrangement.Center,
         Alignment.CenterVertically,
     ) {
-        if (icon != null) Glyph(icon, tint = ink)
+        if (icon != null) Glyph(icon, tint = ink, size = if (small) 18.dp else 22.dp)
         AnimatedVisibility(
             named,
             enter = expandHorizontally(spring(stiffness = Spring.StiffnessMediumLow)) + fadeIn(tween(200)),

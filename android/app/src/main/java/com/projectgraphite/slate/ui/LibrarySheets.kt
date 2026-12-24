@@ -44,7 +44,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.projectgraphite.slate.LocalSlate
-import com.projectgraphite.slate.library.Extra
 import com.projectgraphite.slate.link.ActionFailed
 import com.projectgraphite.slate.link.CameraSource
 import com.projectgraphite.slate.link.MediaServer
@@ -405,11 +404,7 @@ fun SoundSigns() {
     val listening by sound.listening.collectAsStateWithLifecycle()
     val speaking by sound.speaking.collectAsStateWithLifecycle()
     val muted by sound.muted.collectAsStateWithLifecycle()
-    val extra = LocalSlate.current.extraScreen
-    val screen by extra.state.collectAsStateWithLifecycle()
-    val inSight by extra.inSight.collectAsStateWithLifecycle()
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
-        if (screen is Extra.On && !inSight) TextButton("Extra screen on. Stop", icon = "monitor", strong = true, onClick = extra::stop)
         if (listening) TextButton("Listening to the PC. Stop", icon = "headphones", strong = true, onClick = sound::stopListening)
         if (speaking) TextButton(if (muted) "Microphone muted. Stop" else "Microphone on. Stop", icon = if (muted) "micOff" else "mic", strong = true, onClick = sound::stopSpeaking)
     }

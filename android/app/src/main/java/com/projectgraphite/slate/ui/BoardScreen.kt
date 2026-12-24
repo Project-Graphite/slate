@@ -3,6 +3,7 @@ package com.projectgraphite.slate.ui
 import com.projectgraphite.slate.widgets.WebEvents
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -14,6 +15,9 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.ScrollableDefaults
+import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,6 +58,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
@@ -89,6 +94,8 @@ import com.projectgraphite.slate.board.always
 import com.projectgraphite.slate.board.arrange
 import com.projectgraphite.slate.board.glance
 import com.projectgraphite.slate.board.plan
+import com.projectgraphite.slate.board.signals
+import com.projectgraphite.slate.board.signs
 import com.projectgraphite.slate.link.LinkState
 import com.projectgraphite.slate.widgets.FullExtraScreen
 import com.projectgraphite.slate.widgets.PowerBubble
@@ -162,6 +169,7 @@ private fun BoardScreen(board: Board, state: LinkState, power: Power, dimmed: Bo
         Pace.FAST -> false
         Pace.SAVER -> true
     }
+    val signs by remember(board.pages) { slate.signs(board.pages) }.collectAsStateWithLifecycle(emptyMap())
     val seen by remember { derivedStateOf { pager.layoutInfo.visiblePagesInfo.map { it.index } } }
     val watched by remember(board.pages, board.tools, preferences.artTint, preferences.wallpaper, preferences.toneApproval, preferences.buzz, slow, aod, night) {
         derivedStateOf {
@@ -173,7 +181,8 @@ private fun BoardScreen(board: Board, state: LinkState, power: Power, dimmed: Bo
                     val pages = slate.store.board.value.pages
                     val shown = (seen + pager.currentPage + pager.targetPage).map(place).toSet().flatMap { pages[it].tiles }
                     val tint = if (preferences.artTint && preferences.wallpaper.isEmpty()) mapOf(slate.link.topics.art.key to 3_000, slate.link.topics.media.key to 3_000) else emptyMap()
-                    tint + slate.link.topics.plan(shown, slow, sheets.stack.flatMap(Sheet::topics)) + slate.link.topics.always()
+                    val told = slate.store.board.value.tiles.flatMap { slate.link.topics.signals(it.kind) }.mapNotNull { it.topic }.associateWith { if (slow) 15_000 else 5_000 }
+                    tint + told + slate.link.topics.plan(shown, slow, sheets.stack.flatMap(Sheet::topics)) + slate.link.topics.always()
                 }
             }
         }
@@ -219,6 +228,8 @@ private fun BoardScreen(board: Board, state: LinkState, power: Power, dimmed: Bo
         }
     }
     LaunchedEffect(preferences.locked) { if (preferences.locked) editing = false }
+    val screenless = board.tiles.none { it.kind == Kind.EXTRA_SCREEN }
+    LaunchedEffect(screenless) { if (screenless) slate.extraScreen.stop() }
     LaunchedEffect(peek, slate.touchedAt) {
         if (!peek) return@LaunchedEffect
         delay(DOCK_PEEK)
@@ -248,9 +259,16 @@ private fun BoardScreen(board: Board, state: LinkState, power: Power, dimmed: Bo
         else {
             val look = board.pages[current].look.let { remember(preferences, it) { preferences.over(it) } }
             Backdrop(look)
+            val fling = PagerDefaults.flingBehavior(pager, snapPositionalThreshold = 0.2f)
+            val moves = !slow && preferences.motion != Motion.NONE && preferences.theme != Theme.EINK
+            val bar: @Composable (Boolean, Boolean, @Composable () -> Unit) -> Unit = { upright, small, tools ->
+                val along = if (upright) Orientation.Vertical else Orientation.Horizontal
+                val turns = Modifier.scrollable(pager, along, preferences.swipes, ScrollableDefaults.reverseDirection(LocalLayoutDirection.current, along, false), fling)
+                DockBar(board, Math.floorMod(pager.targetPage - board.origin, size), goTo, upright, small, signs, moves, turns, tools)
+            }
             val dock: @Composable (Boolean) -> Unit = { upright ->
                 if (editing) EditBar(board, current, goTo, upright) { editing = false }
-                else DockBar(board, Math.floorMod(pager.targetPage - board.origin, size), goTo, upright) { DockTools(board, state, power, upright, goTo, onRest) { editing = true } }
+                else bar(upright, false) { DockTools(board, state, power, upright, goTo, onRest) { editing = true } }
             }
             val pages: @Composable (Modifier) -> Unit = { modifier ->
                 Column(modifier) {
@@ -262,7 +280,7 @@ private fun BoardScreen(board: Board, state: LinkState, power: Power, dimmed: Bo
                             Modifier.fillMaxSize(),
                             pageSpacing = 12.dp,
                             beyondViewportPageCount = 1,
-                            flingBehavior = PagerDefaults.flingBehavior(pager, snapPositionalThreshold = 0.2f),
+                            flingBehavior = fling,
                             userScrollEnabled = preferences.swipes,
                             key = { index -> slate.store.board.value.let { "${Math.floorDiv(index - it.origin, it.pages.size)}:${it.pages[place(index)].id}" } },
                         ) { index ->
@@ -299,10 +317,16 @@ private fun BoardScreen(board: Board, state: LinkState, power: Power, dimmed: Bo
                         pages(Modifier.weight(1f).padding(bottom = preferences.margin.dp))
                         dock(true)
                     }
+                    Side.FLOATING -> {
+                        pages(Modifier.fillMaxSize().padding(bottom = preferences.margin.dp))
+                        AnimatedContent(peek || editing, Modifier.align(Alignment.BottomCenter), contentAlignment = Alignment.BottomCenter) { whole ->
+                            if (whole) dock(false) else bar(false, true) { Bubble("Show the dock", "more", small = true) { peek = true } }
+                        }
+                    }
                     Side.HIDDEN -> {
                         pages(Modifier.fillMaxSize().padding(bottom = preferences.margin.dp))
                         if (peek || editing) Box(Modifier.align(Alignment.BottomCenter)) { dock(false) }
-                        else GlyphButton("more", "Show the dock", Modifier.align(Alignment.BottomEnd)) { peek = true }
+                        else GlyphButton("more", "Show the dock", Modifier.align(Alignment.BottomEnd), active = signs.isNotEmpty()) { peek = true }
                     }
                 }
             }

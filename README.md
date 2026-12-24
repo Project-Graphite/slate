@@ -92,6 +92,10 @@ Tap a widget to open what is behind it. Tap the pencil to edit a page, or hold a
 
 Sideways swipes turn the page. Only a mixer with more faders than fit scrolls first. Faders move up and down from where they are, and approving an agent, ending a process, sleeping, restarting or shutting down the PC and forgetting it all need a hold.
 
+The dock also shows what happens on the other pages. A page that glows green has something on, such as the extra screen, music or a call. Three moving dots mean that something works there, such as an agent, a timer or a print. An orange dot means that something needs you: an agent that waits, a timer that rings, a paused print, a processor at 90 °C or a graphics card at 85 °C.
+
+Swipe along the dock to turn the page, also where the page itself takes your swipes. When not all pages fit in the dock, a swipe scrolls it instead. **Dock at**, in the device's settings, chooses the edge. **Floating** gives the page the whole screen, with a small bar over it whose last button brings the full dock for a few seconds. **Hidden** leaves only that button.
+
 ### Batteries
 
 Slate reads:
@@ -205,7 +209,7 @@ The device becomes one more screen of the PC. Drag windows onto it and use them 
 
 Slate picks the resolution and text size that fit the device, and leaves your other screens as they are. The new screen appears to the right of them the first time. Move it in the display settings of Windows, and it comes back to that place.
 
-**Full screen** fills the device with the picture; the small tab at the left edge or Back leaves it. The screen stays on when you turn to another page, where a sign lets you stop it. The device does not dim while it shows the picture, unless the PC is locked or asleep. When you press **Stop**, or the device is gone for 15 seconds, Windows takes the screen away and moves its windows to the others.
+**Full screen** fills the device with the picture; the small tab at the left edge or Back leaves it. The screen stays on when you turn to another page, and its page glows green in the dock meanwhile. It stops when you remove the last extra screen from your pages. The device does not dim while it shows the picture, unless the PC is locked or asleep. When you press **Stop**, or the device is gone for 15 seconds, Windows takes the screen away and moves its windows to the others.
 
 One device at a time can be the extra screen. **Remove** in the same place takes the driver away again.
 
@@ -230,8 +234,9 @@ On the PC, results, reminders and other news from Slate show as a small card ove
 
 ## Senses
 
-A device on your desk can see and feel. **Senses** in the window on the PC, or in a device's settings, lists 15 ready automations in groups: when you leave and come back, looking after you, what you do at the desk, and keeping watch. The mod is off until you switch it on, and then every automation starts off too. None of them listens, so music and shows on your speakers start nothing.
+A device on your desk can see and feel. **Senses** in the window on the PC, or in a device's settings, lists 20 ready automations in groups: when you leave and come back, looking after you, what you do at the desk, and keeping watch. The mod is off until you switch it on, and then every automation starts off too. None of them listens, so music and shows on your speakers start nothing.
 
+- **Your own times and choices** are on the PC under each automation, and on the device behind the button beside it: how long you must be away before the PC locks or the displays go off, what two or three knocks do, whether it waits while an app fills the screen, and whether it is undone when you are back.
 - **Try** does an automation once, at once and for real.
 - **Look without doing anything** shows what the chosen sensors notice for five minutes, to see whether your knock is recognised before you switch anything on.
 - **How easily a sensor reacts** goes from 1 to 5 for each sensor.
@@ -239,9 +244,9 @@ A device on your desk can see and feel. **Senses** in the window on the PC, or i
 
 You count as being at the desk while you use the PC or touch the device, or while its camera sees you move, so you can turn away from it to watch something. A light that goes on or off is no movement. In a room that is almost dark the camera cannot tell, and nothing changes until it can or you use the PC.
 
-The device can also wake from its dimmed page or its clock when you look at it. It stays lit until 15 seconds after you look away and then goes back, unless you touched it. It needs to see your face turned to it for about half a second, so a glance with only your eyes is not enough, and it cannot wake a screen that is switched off. Knocks do not count while you touch the device, hold it or type on it.
+The device can also wake from its dimmed page or its clock when you look at it. It stays lit until 15 seconds after you look away, or up to two minutes if you choose so, and then goes back, unless you touched it. It needs to see your face turned to it for about half a second, so a glance with only your eyes is not enough, and it cannot wake a screen that is switched off. Knocks do not count while you touch the device, hold it or type on it.
 
-The device finds faces and movement itself and sends only what it noticed, such as “two knocks” or “somebody is there”. Pictures leave it in three cases: when somebody moves the device while the PC is locked and that automation is on, when you scan, and in a time-lapse. The PC keeps them in **Pictures, Slate**; a scan is read and not kept. Time at the desk is kept in `desk.json` on the PC.
+The device finds faces and movement itself and sends only what it noticed, such as “two knocks” or “somebody is there”. Pictures leave it in three cases: when somebody moves the device while the PC is locked and that automation is on, when you scan, and in a time-lapse. The PC keeps them in **Pictures, Slate**; a scan is read and not kept. Time at the desk is kept in `desk.json` on the PC, and when it last saw you in `seen.txt`, so that it knows after a restart how long you were away.
 
 **Scan** in a device's Senses page reads text with the back camera, in English or Arabic when Windows has that language, into the clipboard or a note, finds the total of a receipt, or looks up a book or film in Graphite Tracker. It can also take a time-lapse.
 
