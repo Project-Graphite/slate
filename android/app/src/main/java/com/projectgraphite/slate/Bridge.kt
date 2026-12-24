@@ -19,7 +19,6 @@ import com.projectgraphite.slate.link.arrivals
 import com.projectgraphite.slate.link.fitsSnippet
 import com.projectgraphite.slate.ui.TabletNoticesSheet
 import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -90,6 +89,7 @@ class Bridge(private val context: Context, private val slate: Slate) {
             link.topics.pc.value.filterNotNull().collect { if (it.macs.isNotEmpty()) link.trust.macs = it.macs }
         }
         slate.scope.launch { preference { it.screenOff }.collectLatest { if (it != ScreenOff.NEVER) followScreen() } }
+        slate.scope.launch { stayUp() }
         slate.scope.launch { preference { it.clipFromPc }.collectLatest { if (it) followClipboard() } }
         slate.scope.launch { preference { it.noticeAlert }.collectLatest { if (it != NoticeAlert.NONE) alert() } }
         slate.scope.launch { preference { Triple(it.chargeCare, it.chargeLow, it.chargeHigh) }.collectLatest { (on, low, high) -> if (on) care(low, high) else paused.value = false } }
@@ -103,6 +103,7 @@ class Bridge(private val context: Context, private val slate: Slate) {
 
     fun shown() {
         if (windows++ > 0) return
+        slate.link.hold(kept, null)
         if (kept.value) context.stopService(Intent(context, Waiting::class.java)) else slate.link.start()
         kept.value = false
         slept = false
@@ -118,7 +119,8 @@ class Bridge(private val context: Context, private val slate: Slate) {
         slate.tabletSound.stop()
         slate.extraScreen.pause()
         slate.link.quiet(true)
-        if (preferences.screenOff != ScreenOff.NEVER && !screen.isInteractive) {
+        if (preferences.turnsOff && !screen.isInteractive) {
+            slate.link.hold(kept, mapOf(slate.link.topics.pad.timers.key to 1_000))
             kept.value = true
             slept = gone
             context.startService(Intent(context, Waiting::class.java))
@@ -186,11 +188,11 @@ class Bridge(private val context: Context, private val slate: Slate) {
         slate.tell { wakePc(slate.link.trust.macs, pc.host) }
     }
 
-    private suspend fun followScreen() = coroutineScope {
-        val away = combine(slate.link.state, slate.link.topics.pc.value) { _, _ -> gone }.distinctUntilChanged()
-        launch { away.collectLatest { if (it) darken() else if (slept) light() } }
-        combine(away, kept, context.power()) { away, kept, power -> away && kept && power.plugged }.distinctUntilChanged().collectLatest { waiting ->
-            if (!waiting) return@collectLatest
+    private suspend fun followScreen() = combine(slate.link.state, slate.link.topics.pc.value) { _, _ -> gone }.distinctUntilChanged().collectLatest { if (it) darken() else if (slept) light() }
+
+    private suspend fun stayUp(): Nothing = kept.collectLatest { dark ->
+        if (dark) context.power().map { it.plugged }.distinctUntilChanged().collectLatest { plugged ->
+            if (!plugged) return@collectLatest
             awake.acquire()
             try {
                 awaitCancellation()
@@ -217,8 +219,9 @@ class Bridge(private val context: Context, private val slate: Slate) {
     }
 
     @Suppress("DEPRECATION")
-    private fun light() {
+    fun light() {
         slept = false
+        if (screen.isInteractive) return
         screen.newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP, "slate:pc").acquire(3_000)
     }
 

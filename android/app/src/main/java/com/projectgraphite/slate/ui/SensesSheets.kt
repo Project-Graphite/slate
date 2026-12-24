@@ -181,6 +181,7 @@ class ScanSheet : Sheet("Scan with the camera", wide = true) {
     private var into by mutableStateOf(Scan.CLIPBOARD)
     private var language by mutableStateOf("")
     private var every by mutableIntStateOf(0)
+    val lapsing get() = every != 0
     private var taken by mutableIntStateOf(0)
     private var surface by mutableStateOf<Surface?>(null)
     private val shots = Channel<CompletableDeferred<ByteArray>>()

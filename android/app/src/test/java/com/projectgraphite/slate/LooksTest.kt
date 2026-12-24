@@ -6,6 +6,7 @@ import com.projectgraphite.slate.board.Kind
 import com.projectgraphite.slate.board.Layout
 import com.projectgraphite.slate.board.Page
 import com.projectgraphite.slate.board.Preferences
+import com.projectgraphite.slate.board.ScreenOff
 import com.projectgraphite.slate.board.Refused
 import com.projectgraphite.slate.board.Theme
 import com.projectgraphite.slate.board.Tile
@@ -81,6 +82,16 @@ class LooksTest {
         val after = settings.first { it.key == "dimAfter" }
         val waits = after.choices.associate { (value, name) -> name to after.write(Preferences(), value).dimMillis / 1_000 }
         assertEquals(mapOf("10 s" to 10L, "30 s" to 30L, "1 min" to 60L, "5 min" to 300L, "15 min" to 900L, "Never" to 0L), waits)
+    }
+
+    @Test
+    fun theScreenGoesOffAfterMinutesOrWithThePc() {
+        val after = settings.first { it.key == "offAfter" }
+        val waits = after.choices.associate { (value, name) -> name to after.write(Preferences(), value).offAfter }
+        assertEquals(mapOf("5 min" to 5, "10 min" to 10, "30 min" to 30, "1 hour" to 60, "Never" to 0), waits)
+        assertEquals(false, Preferences().turnsOff)
+        assertEquals(true, Preferences(offAfter = 10).turnsOff)
+        assertEquals(true, Preferences(screenOff = ScreenOff.SLEEPS).turnsOff)
     }
 
     @Test

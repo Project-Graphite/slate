@@ -332,6 +332,7 @@ data class Preferences(
     val awake: Awake = Awake.CHARGING,
     val dimAfter: Int = 5,
     val dimTo: Int = 8,
+    val offAfter: Int = 0,
     val aod: Boolean = true,
     val screenOff: ScreenOff = ScreenOff.NEVER,
     val sleepWithPc: Boolean = false,
@@ -420,6 +421,8 @@ data class Preferences(
     val units: Units = Units(),
     val language: String = "auto",
 ) {
+    val turnsOff get() = screenOff != ScreenOff.NEVER || offAfter != 0
+
     val dimMillis get() = if (dimAfter < 0) dimAfter * -1_000L else dimAfter * 60_000L
 }
 

@@ -42,6 +42,7 @@ import com.projectgraphite.slate.link.LinkState
 import com.projectgraphite.slate.ui.EDGE
 import com.projectgraphite.slate.ui.RingSheet
 import com.projectgraphite.slate.ui.Root
+import com.projectgraphite.slate.ui.ScanSheet
 import com.projectgraphite.slate.ui.SlateTheme
 import com.projectgraphite.slate.ui.rememberRequests
 import kotlinx.coroutines.delay
@@ -122,6 +123,17 @@ class MainActivity : ComponentActivity() {
             }
             val ringing = slate.sheets.stack.lastOrNull() is RingSheet
             LaunchedEffect(ringing) { if (ringing) wake(SystemClock.uptimeMillis()) }
+            val listening by slate.tabletSound.listening.collectAsStateWithLifecycle()
+            val speaking by slate.tabletSound.speaking.collectAsStateWithLifecycle()
+            val lapsing = (slate.sheets.stack.lastOrNull() as? ScanSheet)?.lapsing == true
+            val busy = watched || ringing || screening || listening || speaking || lapsing
+            LaunchedEffect(touched, busy, preferences.offAfter) {
+                if (busy || preferences.offAfter == 0) return@LaunchedEffect
+                repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                    delay(preferences.offAfter * 60_000L)
+                    slate.kiosk.darken()
+                }
+            }
             val awaySince = remember(away) { if (away) SystemClock.elapsedRealtime() else null }
             LaunchedEffect(preferences, lux, awaySince, woke, ringing, screening) {
                 val wanted = { preferences.nightNow(LocalTime.now().let { it.hour * 60 + it.minute }, lux, awaySince?.let { SystemClock.elapsedRealtime() - it } ?: 0) }
@@ -181,11 +193,11 @@ class MainActivity : ComponentActivity() {
             val keeper = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
                 if (!slate.kiosk.mayDarken) lifecycleScope.launch {
                     while (!slate.link.synced) delay(500)
-                    slate.store.change { it.copy(preferences = it.preferences.copy(screenOff = ScreenOff.NEVER)) }
+                    slate.store.change { it.copy(preferences = it.preferences.copy(screenOff = ScreenOff.NEVER, offAfter = 0)) }
                 }
             }
-            LaunchedEffect(preferences.screenOff) {
-                if (preferences.screenOff != ScreenOff.NEVER && !slate.kiosk.mayDarken) keeper.launch(slate.kiosk.asking())
+            LaunchedEffect(preferences.turnsOff) {
+                if (preferences.turnsOff && !slate.kiosk.mayDarken) keeper.launch(slate.kiosk.asking())
             }
             LaunchedEffect(preferences.kiosk) {
                 repeatOnLifecycle(Lifecycle.State.RESUMED) {

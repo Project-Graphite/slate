@@ -134,6 +134,7 @@ class Slate(context: Context, val scope: CoroutineScope) {
                     it.then?.takeIf { then -> then.runs() == null }?.let { then -> attempt(then) {} }
                     app.buzz(store.board.value.preferences.buzz)
                     sheets.open(RingSheet(it))
+                    bridge.light()
                 }
                 known = rings.map { it.id }.toSet()
             }

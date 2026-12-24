@@ -112,6 +112,7 @@ val settings: List<Setting> = listOf(
     setting(REST, "aod", "Show", listOf("true" to "Always-on display", "false" to "The page, dimmed"), { "${it.aod}" }) { copy(aod = it.toBoolean()) },
     number(REST, "dimAfter", "Dim after", listOf(-10 to "10 s", -30 to "30 s", 1 to "1 min", 5 to "5 min", 15 to "15 min", 0 to "Never"), { it.dimAfter }) { copy(dimAfter = it) },
     number(REST, "dimTo", "Brightness when dimmed", listOf(1 to "1%", 8 to "8%", 25 to "25%"), { it.dimTo }) { copy(dimTo = it) },
+    number(REST, "offAfter", "Screen off after", listOf(5 to "5 min", 10 to "10 min", 30 to "30 min", 60 to "1 hour", 0 to "Never"), { it.offAfter }) { copy(offAfter = it) },
     number(REST, "aodSize", "Size of the clock", listOf(70 to "Small", 100 to "Normal", 130 to "Large"), { it.aodSize }) { copy(aodSize = it) }.onlyFor("aod=true"),
     toggle(REST, "aodMusic", "Music", { it.aodMusic }) { copy(aodMusic = it) }.togetherAs("With the clock").onlyFor("aod=true"),
     toggle(REST, "aodWeather", "Weather", { it.aodWeather }) { copy(aodWeather = it) }.togetherAs("With the clock").onlyFor("aod=true"),
