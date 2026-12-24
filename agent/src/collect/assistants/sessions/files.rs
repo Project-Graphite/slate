@@ -1,3 +1,4 @@
+use graphite_usage_limits::iso_ms;
 use serde_json::Value;
 use std::any::Any;
 use std::collections::{HashMap, HashSet};
@@ -205,37 +206,9 @@ pub fn millis(value: &Value) -> Option<u64> {
                 number as u64
             }
         }),
-        Value::String(text) => iso(text),
+        Value::String(text) => iso_ms(text),
         _ => None,
     }
-}
-
-fn iso(text: &str) -> Option<u64> {
-    let digits = |from: usize, to: usize| text.get(from..to)?.parse::<i64>().ok();
-    let (year, month, day) = (digits(0, 4)?, digits(5, 7)?, digits(8, 10)?);
-    let (hour, minute, second) = (digits(11, 13)?, digits(14, 16)?, digits(17, 19)?);
-    let year = year - i64::from(month <= 2);
-    let era = year.div_euclid(400);
-    let of_era = year.rem_euclid(400);
-    let of_year = (153 * ((month + 9) % 12) + 2) / 5 + day - 1;
-    let days = era * 146_097 + of_era * 365 + of_era / 4 - of_era / 100 + of_year - 719_468;
-    let mut rest = text.get(19..)?;
-    let mut fraction = 0;
-    if let Some(after) = rest.strip_prefix('.') {
-        let count = after.bytes().take_while(u8::is_ascii_digit).count();
-        fraction = format!("{:0<3}", &after[..count.min(3)]).parse().ok()?;
-        rest = &after[count..];
-    }
-    let offset = match rest.get(..1) {
-        Some(sign @ ("+" | "-")) => {
-            let part = |from: usize| rest.get(from..from + 2)?.parse::<i64>().ok();
-            let minutes = part(1)? * 60 + part(4).unwrap_or_default();
-            if sign == "+" { minutes } else { -minutes }
-        }
-        _ => 0,
-    };
-    let seconds = days * 86_400 + hour * 3_600 + (minute - offset) * 60 + second;
-    u64::try_from(seconds * 1_000 + fraction).ok()
 }
 
 #[cfg(test)]

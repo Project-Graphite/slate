@@ -1,3 +1,4 @@
+pub use graphite_usage_limits::span;
 use ring::digest::{SHA256, digest};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -196,17 +197,6 @@ pub fn unrecognized(name: &str) -> Outcome {
 
 pub fn window(name: &str, used: f64, resets: Value, minutes: Option<u64>) -> Value {
     json!({"name": name, "used": (used * 10.).round() / 10., "resets": resets, "minutes": minutes})
-}
-
-pub fn span(minutes: u64) -> String {
-    match minutes {
-        10_080 => "Week".to_owned(),
-        40_320..=44_640 => "Month".to_owned(),
-        1_440 => "Day".to_owned(),
-        minutes if minutes % 1_440 == 0 => format!("{} days", minutes / 1_440),
-        minutes if minutes % 60 == 0 => format!("{} hours", minutes / 60),
-        minutes => format!("{minutes} minutes"),
-    }
 }
 
 pub fn iso_ms(text: &str) -> Option<u64> {

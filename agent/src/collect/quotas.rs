@@ -14,7 +14,8 @@ use crate::registry::Registry;
 use crate::server::now_ms;
 use crate::services::Account;
 use crate::wait::until;
-use engine::{HEALTHY, Outcome, Sources, span};
+use engine::{HEALTHY, Outcome, Sources, window};
+use graphite_usage_limits::Window;
 use serde_json::{Value, json};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -686,6 +687,20 @@ fn newer(cached: Value, beacon: Option<Value>) -> Value {
     }
 }
 
+fn shown(windows: Vec<Window>) -> Vec<Value> {
+    windows
+        .into_iter()
+        .map(|found| {
+            window(
+                &found.label(),
+                found.used_percent,
+                found.resets_ms.into(),
+                Some(found.minutes),
+            )
+        })
+        .collect()
+}
+
 fn beacon_limits(usage: &Value) -> Option<Value> {
     let windows = [
         ("five_hour", "5 hours", 300),
@@ -774,41 +789,7 @@ fn antigravity_limits(reply: &Value, now: u64) -> Option<Value> {
     if reply["status"] != "SUCCESS" || reply["command"]["name"] != "usage" {
         return None;
     }
-    let windows = reply["command"]["data"]["groups"]
-        .as_array()?
-        .iter()
-        .flat_map(|group| {
-            let models = if group["name"]
-                .as_str()
-                .is_some_and(|name| name.starts_with("Gemini"))
-            {
-                "Gemini"
-            } else {
-                "Claude and GPT"
-            };
-            group["buckets"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter(|bucket| bucket["disabled"] != true)
-                .filter_map(move |bucket| {
-                    let (span, minutes) = match bucket["window"].as_str()? {
-                        "5h" => ("5 hours", 300),
-                        "weekly" => ("Week", WEEK_MINUTES),
-                        _ => return None,
-                    };
-                    let left = bucket["remaining_fraction"]
-                        .as_f64()
-                        .filter(|left| (0. ..=1.).contains(left))?;
-                    Some(json!({
-                        "name": format!("{span}, {models}"),
-                        "used": ((1. - left) * 1_000.).round() / 10.,
-                        "resets": bucket["reset_time"],
-                        "minutes": minutes,
-                    }))
-                })
-        })
-        .collect::<Vec<_>>();
+    let windows = shown(graphite_usage_limits::antigravity(reply));
     (!windows.is_empty()).then(|| json!({"name": "Antigravity", "at": now, "windows": windows}))
 }
 
@@ -819,22 +800,7 @@ fn claude(home: &Path) -> Value {
 }
 
 fn claude_limits(cached: &Value) -> Option<Value> {
-    let windows = cached["utilization"]
-        .as_object()?
-        .iter()
-        .filter_map(|(key, window)| {
-            Some(json!({
-                "name": match key.as_str() {
-                    "five_hour" => "5 hours".to_owned(),
-                    "seven_day" => "Week".to_owned(),
-                    other => format!("Week, {}", capital(other.strip_prefix("seven_day_")?)),
-                },
-                "used": window["utilization"].as_f64()?,
-                "resets": window["resets_at"],
-                "minutes": if key == "five_hour" { 300 } else { WEEK_MINUTES },
-            }))
-        })
-        .collect::<Vec<_>>();
+    let windows = shown(graphite_usage_limits::claude(&cached["utilization"]));
     (!windows.is_empty())
         .then(|| json!({"name": "Claude", "at": cached["fetchedAtMs"], "windows": windows}))
 }
@@ -862,18 +828,7 @@ fn codex_limits(text: &str) -> Option<Value> {
         .find_map(|line| {
             let line = serde_json::from_str::<Value>(line).ok()?;
             let limits = &line["payload"]["rate_limits"];
-            let windows = ["primary", "secondary"]
-                .into_iter()
-                .filter_map(|key| {
-                    let window = &limits[key];
-                    Some(json!({
-                        "minutes": window["window_minutes"],
-                        "name": span(window["window_minutes"].as_u64()?),
-                        "used": window["used_percent"].as_f64()?,
-                        "resets": window["resets_at"].as_u64().map(|seconds| seconds * 1_000),
-                    }))
-                })
-                .collect::<Vec<_>>();
+            let windows = shown(graphite_usage_limits::codex(limits));
             let balance = &limits["credits"];
             let extra = said(
                 windows.iter().any(|window| window["used"].as_f64() >= Some(100.))

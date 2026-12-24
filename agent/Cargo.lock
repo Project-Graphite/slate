@@ -205,6 +205,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "graphite-usage-limits"
+version = "0.1.0"
+source = "git+https://github.com/Project-Graphite/modules?rev=752aaa6ced7360b94022709bb02367d10038badc#752aaa6ced7360b94022709bb02367d10038badc"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "hashbrown"
 version = "0.17.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -579,6 +588,7 @@ name = "slate-agent"
 version = "1.2.0"
 dependencies = [
  "graphite-notifications",
+ "graphite-usage-limits",
  "ring",
  "rustls",
  "serde",
