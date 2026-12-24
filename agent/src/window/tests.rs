@@ -438,12 +438,14 @@ fn a_setting_the_device_has_no_sensor_for_is_not_offered() {
     let offered = || {
         let shown = paired.shown(TABLET);
         let settings = shown["settings"].as_array().unwrap();
-        settings.iter().any(|setting| setting["key"] == "nightNear")
+        settings
+            .iter()
+            .any(|setting| setting["key"] == "autoBrightness")
     };
     assert!(offered());
     paired.send(
         TABLET,
-        json!({"t": "board.join", "board": layout(), "lacks": ["nightNear"], "screen": {"width": 1333, "height": 800}}),
+        json!({"t": "board.join", "board": layout(), "lacks": ["autoBrightness"], "screen": {"width": 1333, "height": 800}}),
     );
     assert!(!offered());
     paired.join(TABLET, layout());

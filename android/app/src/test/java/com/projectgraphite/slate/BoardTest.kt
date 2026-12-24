@@ -2,11 +2,11 @@ package com.projectgraphite.slate
 
 import com.projectgraphite.slate.board.Board
 import com.projectgraphite.slate.board.COLUMNS
+import com.projectgraphite.slate.board.KeyAction
 import com.projectgraphite.slate.board.Kind
 import com.projectgraphite.slate.board.Page
 import com.projectgraphite.slate.board.ROWS
 import com.projectgraphite.slate.board.Reading
-import com.projectgraphite.slate.board.ScreenOff
 import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.board.arrange
 import com.projectgraphite.slate.board.decodeBoard
@@ -47,10 +47,17 @@ class BoardTest {
     }
 
     @Test
-    fun aDeviceThatSleptWithThePcStillDoes() {
-        val preferences = decodeBoard("""{"pages":[],"preferences":{"sleepWithPc":true}}""").preferences
-        assertEquals(ScreenOff.LOCKS, preferences.screenOff)
-        assertFalse(preferences.sleepWithPc)
+    fun aBoardWithRemovedSettingsStillLoads() {
+        val saved = """{"pages":[{"id":"p","name":"Home","tiles":[{"id":"t","kind":"SPECTRUM","x":0,"y":0,"options":{"bars":"48","speed":"slow","peaks":"false"}}]}],"preferences":{"corners":4,"sleepWithPc":true,"switchCountdown":5,"switchGap":10,"ruleHold":15,"volumeTurns":true,"wallpaperPlace":"top","wallpaperZoom":160,"toneDone":"BELL","toneFailed":"BEEPS","nightInk":"GREY","nightNear":false,"aodSize":130}}"""
+        val board = decodeBoard(saved)
+        assertEquals(Kind.SPECTRUM, board.pages.single().tiles.single().kind)
+        assertEquals(Preferences(corners = 4), board.preferences)
+    }
+
+    @Test
+    fun aSavedCtrlSlashKeyStaysWhatItWas() {
+        val saved = """{"pages":[{"id":"p","name":"Home","tiles":[{"id":"t","kind":"KEYS","x":0,"y":0,"keys":[{"label":"Comment","action":{"type":"keys","keys":"ctrl+/"}}]}]}]}"""
+        assertEquals(KeyAction.Hotkey("ctrl+/"), decodeBoard(saved).pages.single().tiles.single().keys.single().action)
     }
 
     @Test

@@ -84,7 +84,6 @@ data class DiskHealth(
     val name: String = "Disk",
     val letters: List<String> = emptyList(),
     val temp: Int? = null,
-    val spare: Int? = null,
     val wear: Int? = null,
     val written: Double? = null,
     val hours: Long? = null,

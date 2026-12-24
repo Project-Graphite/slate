@@ -46,7 +46,7 @@ data class Focus(val goal: Int = 0, val days: List<List<Long>> = emptyList())
 data class Count(val n: Int = 0, val daily: Boolean = true)
 
 @Serializable
-data class Habit(val id: String, val name: String, val perWeek: Int = 7, val done: Boolean = false, val thisWeek: Int = 0, val streak: Int = 0, val recent: List<Boolean> = emptyList())
+data class Habit(val id: String, val name: String, val perWeek: Int = 7, val done: Boolean = false, val thisWeek: Int = 0, val recent: List<Boolean> = emptyList())
 
 @Serializable
 data class Habits(

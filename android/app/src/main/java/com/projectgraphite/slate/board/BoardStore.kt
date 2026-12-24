@@ -24,18 +24,7 @@ private val format = Json {
 
 fun encodeBoard(board: Board): String = format.encodeToString(board)
 
-fun decodeBoard(text: String): Board = format.decodeFromString<Board>(text).let { board ->
-    board.copy(
-        pages = board.pages.map { page -> page.copy(tiles = page.tiles.map { tile -> tile.copy(keys = tile.keys.map(::throughNvidia)) }) },
-        preferences = board.preferences.let { if (it.sleepWithPc) it.copy(sleepWithPc = false, screenOff = ScreenOff.LOCKS) else it },
-    )
-}
-
-private fun throughNvidia(key: DeckKey) = when (key.action) {
-    KeyAction.Hotkey("ctrl+/") -> key.copy(action = KeyAction.Do("capture.record"))
-    KeyAction.Hotkey("ctrl+'") -> key.copy(action = KeyAction.Do("capture.clip"))
-    else -> key
-}
+fun decodeBoard(text: String): Board = format.decodeFromString(text)
 
 fun Board.shared() = copy(tools = null, fresh = false)
 

@@ -76,48 +76,6 @@ pub static BROKER: Service = Service {
             needed: false,
         },
         Field {
-            key: "client",
-            title: "the client ID",
-            ask: Ask::Text("slate-computer name"),
-            needed: false,
-        },
-        Field {
-            key: "keepalive",
-            title: "the keep alive in seconds",
-            ask: Ask::Text("60"),
-            needed: false,
-        },
-        Field {
-            key: "session",
-            title: "Keep the session on the broker",
-            ask: Ask::Switch,
-            needed: false,
-        },
-        Field {
-            key: "willtopic",
-            title: "the last will topic",
-            ask: Ask::Text("Published by the broker if the PC disappears"),
-            needed: false,
-        },
-        Field {
-            key: "willmessage",
-            title: "the last will message",
-            ask: Ask::Text("offline"),
-            needed: false,
-        },
-        Field {
-            key: "willretain",
-            title: "Retain the last will",
-            ask: Ask::Switch,
-            needed: false,
-        },
-        Field {
-            key: "willqos",
-            title: "Last will delivery",
-            ask: Ask::Pick(deliveries),
-            needed: false,
-        },
-        Field {
             key: "stay",
             title: "Stay connected when nothing shows it",
             ask: Ask::Switch,
@@ -363,28 +321,13 @@ fn connect(account: &Account, suffix: &str) -> Result<Client, String> {
     } else {
         Wire::Stream(Box::new(line))
     };
-    let id = match account.text("client") {
-        "" => format!("slate-{}", computer_name()),
-        id => id.to_owned(),
-    };
     Client::connect(
         wire,
         &Options {
-            client: format!("{id}{suffix}"),
+            client: format!("slate-{}{suffix}", computer_name()),
             user: account.text("user").to_owned(),
             password: account.secret("password"),
-            keep_alive: account
-                .text("keepalive")
-                .parse()
-                .unwrap_or(60)
-                .clamp(5, 600),
-            clean: !account.on("session"),
-            will: (!account.text("willtopic").is_empty()).then(|| Publication {
-                topic: account.text("willtopic").to_owned(),
-                payload: account.text("willmessage").as_bytes().to_vec(),
-                qos: u8::from(account.text("willqos") == "1"),
-                retain: account.on("willretain"),
-            }),
+            keep_alive: 60,
         },
     )
 }

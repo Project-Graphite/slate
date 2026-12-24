@@ -161,7 +161,6 @@ data class AppTime(val app: String, val seconds: Long)
 data class ScreenTime(
     val on: Boolean = false,
     val idle: Int = 5,
-    val ignore: List<String> = emptyList(),
     val today: List<AppTime> = emptyList(),
     val week: List<AppTime> = emptyList(),
     val days: List<Long> = emptyList(),

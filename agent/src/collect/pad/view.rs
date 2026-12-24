@@ -87,7 +87,6 @@ pub fn topics(pad: &Pad, seen: &Seen) -> [(&'static str, Value); 5] {
         "wake": pad.wake,
         "wakeProblem": pad.wake.then_some(seen.wake_problem).flatten(),
         "next": next,
-        "nextAlarm": due::alarms_at(pad),
     });
     let notes = pad
         .notes

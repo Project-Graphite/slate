@@ -596,7 +596,7 @@ impl Printers {
             "printer.resume" => Some(Command::Resume),
             "printer.stop" => Some(Command::Stop),
             "printer.home" => Some(Command::Home),
-            "printer.toggle" | "printer.light" => None,
+            "printer.light" => None,
             "printer.speed" => Some(Command::Speed(number()?.clamp(1.0, 300.0) as u32)),
             "printer.heat" => Some(Command::Heat(
                 message["heat"].as_str().unwrap_or_default().to_owned(),

@@ -672,8 +672,16 @@ fn a_backup_in_the_old_format_still_loads() {
     let back = backup::restored(old, &home(), &catalog()).unwrap().board;
     assert!(!back.rest.contains_key("tools"));
     let keys = &back.pages[0].tiles[1].keys;
-    assert_eq!(
-        keys[0]["action"],
-        json!({"type": "do", "act": "capture.record"})
-    );
+    assert_eq!(keys[0]["action"], json!({"type": "keys", "keys": "ctrl+/"}));
+}
+
+#[test]
+fn a_board_with_removed_settings_still_loads() {
+    let old = r#"{"slate":1,"board":{"pages":[{"name":"Home","tiles":[
+        {"kind":"SPECTRUM","x":0,"y":0,"options":{"bars":"48","speed":"slow","peaks":"false"}}
+    ]}],"preferences":{"sleepWithPc":true,"switchCountdown":5,"switchGap":10,"ruleHold":15,
+        "volumeTurns":true,"wallpaperPlace":"top","wallpaperZoom":160,"toneDone":"BELL",
+        "toneFailed":"BEEPS","nightInk":"GREY","nightNear":false,"aodSize":130}},"files":{}}"#;
+    let back = backup::restored(old, &home(), &catalog()).unwrap().board;
+    assert_eq!(back.pages[0].tiles[0].kind, "SPECTRUM");
 }

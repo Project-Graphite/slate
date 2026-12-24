@@ -68,7 +68,6 @@ private val NEWS = Part(SOUNDS, "Agents, messages and timers")
 val BRIDGE = Part(SOUNDS, "Between the PC and this device")
 val HERE = Part(DEVICE, "This device")
 private val RARE_PAGES = Part(RARE, "Pages")
-private val RARE_RULES = Part(RARE, "When a rule turns the page")
 private val RARE_SCREEN = Part(RARE, "Screen and keys")
 private val RARE_UNITS = Part(RARE, "Units and time")
 
@@ -99,8 +98,6 @@ val settings: List<Setting> = listOf(
     toggle(PICTURE, "wallpaperPhotos", "Photos from the PC", { it.wallpaperPhotos }) { copy(wallpaperPhotos = it) },
     number(PICTURE, "wallpaperDim", "Darken the picture", listOf(0 to "Not at all", 25 to "A little", 45 to "Normal", 65 to "A lot", 80 to "Most"), { it.wallpaperDim }) { copy(wallpaperDim = it) }.onlyFor("wallpaper!=", "wallpaperPhotos=true"),
     number(PICTURE, "wallpaperBlur", "Blur", listOf(0 to "None", 4 to "Soft", 10 to "Strong", 20 to "Very strong"), { it.wallpaperBlur }) { copy(wallpaperBlur = it) }.onlyFor("wallpaper!=", "wallpaperPhotos=true"),
-    setting(PICTURE, "wallpaperPlace", "Part of the picture", listOf("centre" to "Middle", "top" to "Top", "bottom" to "Bottom", "left" to "Left", "right" to "Right"), { it.wallpaperPlace }) { copy(wallpaperPlace = it) }.onlyFor("wallpaper!=", "wallpaperPhotos=true"),
-    number(PICTURE, "wallpaperZoom", "Zoom", listOf(100 to "Fill", 125 to "125%", 160 to "160%", 220 to "220%"), { it.wallpaperZoom }) { copy(wallpaperZoom = it) }.onlyFor("wallpaper!=", "wallpaperPhotos=true"),
     choice(DOCK, "side", "Dock at", Side.entries, { it.title }, { it.side }) { copy(side = it) },
     choice(DOCK, "dock", "Pages as", Dock.entries, { it.title }, { it.dock }) { copy(dock = it) }.onlyFor("side!=HIDDEN"),
     choice(DOCK, "connection", "Cable or Wi-Fi", Connection.entries, { it.title }, { it.connection }) { copy(connection = it) }.onlyFor("side!=HIDDEN"),
@@ -113,7 +110,6 @@ val settings: List<Setting> = listOf(
     number(REST, "dimAfter", "Dim after", listOf(-10 to "10 s", -30 to "30 s", 1 to "1 min", 5 to "5 min", 15 to "15 min", 0 to "Never"), { it.dimAfter }) { copy(dimAfter = it) },
     number(REST, "dimTo", "Brightness when dimmed", listOf(1 to "1%", 8 to "8%", 25 to "25%"), { it.dimTo }) { copy(dimTo = it) },
     number(REST, "offAfter", "Screen off after", listOf(5 to "5 min", 10 to "10 min", 30 to "30 min", 60 to "1 hour", 0 to "Never"), { it.offAfter }) { copy(offAfter = it) },
-    number(REST, "aodSize", "Size of the clock", listOf(70 to "Small", 100 to "Normal", 130 to "Large"), { it.aodSize }) { copy(aodSize = it) }.onlyFor("aod=true"),
     toggle(REST, "aodMusic", "Music", { it.aodMusic }) { copy(aodMusic = it) }.togetherAs("With the clock").onlyFor("aod=true"),
     toggle(REST, "aodWeather", "Weather", { it.aodWeather }) { copy(aodWeather = it) }.togetherAs("With the clock").onlyFor("aod=true"),
     toggle(REST, "aodEvents", "Next event", { it.aodEvents }) { copy(aodEvents = it) }.togetherAs("With the clock").onlyFor("aod=true"),
@@ -125,9 +121,7 @@ val settings: List<Setting> = listOf(
     words(NIGHT, "nightTo", "Until", "07:00", { it.nightTo }, Way.TIME) { copy(nightTo = it.trim()) }.onlyFor("nightAt=true"),
     toggle(NIGHT, "nightDark", "When the room is dark", { it.nightDark }) { copy(nightDark = it) },
     number(NIGHT, "nightAway", "When the PC is unreachable", listOf(0 to "Never", 1 to "After 1 min", 5 to "After 5 min", 30 to "After 30 min"), { it.nightAway }) { copy(nightAway = it) },
-    choice(NIGHT, "nightInk", "Clock colour", NightInk.entries, { it.title }, { it.nightInk }) { copy(nightInk = it) }.onlyFor("nightAt=true", "nightDark=true", "nightAway!=0"),
     number(NIGHT, "nightBrightness", "Night brightness", listOf(1 to "Lowest", 4 to "Low", 12 to "Medium"), { it.nightBrightness }) { copy(nightBrightness = it) }.onlyFor("nightAt=true", "nightDark=true", "nightAway!=0"),
-    toggle(NIGHT, "nightNear", "A hand near the device wakes it", { it.nightNear }) { copy(nightNear = it) }.onlyFor("nightAt=true", "nightDark=true", "nightAway!=0"),
     toggle(POWER, "autoBrightness", "Brightness follows the room", { it.autoBrightness }) { copy(autoBrightness = it) },
     choice(POWER, "screenOff", "Screen off when the PC", ScreenOff.entries, { it.title }, { it.screenOff }) { copy(screenOff = it) },
     choice(POWER, "awake", "Keep the screen on", Awake.entries, { it.title }, { it.awake }) { copy(awake = it) },
@@ -139,8 +133,6 @@ val settings: List<Setting> = listOf(
     number(RESULTS, "resultSeconds", "Keep them on this device for", listOf(2 to "2 s", 3 to "3 s", 6 to "6 s", 10 to "10 s"), { it.resultSeconds }) { copy(resultSeconds = it) },
     toggle(RESULTS, "vibrate", "Vibrate on touch", { it.vibrate }) { copy(vibrate = it) },
     toggle(RESULTS, "resultSound", "Sound when done or failed", { it.resultSound }) { copy(resultSound = it) },
-    choice(RESULTS, "toneDone", "Sound when done", Tone.entries, { it.title }, { it.toneDone }) { copy(toneDone = it) }.onlyFor("resultSound=true"),
-    choice(RESULTS, "toneFailed", "Sound when failed", Tone.entries, { it.title }, { it.toneFailed }) { copy(toneFailed = it) }.onlyFor("resultSound=true"),
     toggle(NEWS, "agentBanner", "Answer agents from any page", { it.agentBanner }) { copy(agentBanner = it) },
     choice(NEWS, "toneApproval", "Sound when an agent asks", Tone.entries, { it.title }, { it.toneApproval }) { copy(toneApproval = it) },
     choice(NEWS, "toneMessage", "Sound when a message comes", Tone.entries, { it.title }, { it.toneMessage }) { copy(toneMessage = it) },
@@ -155,12 +147,8 @@ val settings: List<Setting> = listOf(
     toggle(HERE, "startOnBoot", "Open Slate when the device starts", { it.startOnBoot }) { copy(startOnBoot = it) },
     setting(HERE, "language", "Language", listOf("auto" to "As the device") + Languages.all, { it.language }) { copy(language = it) },
     toggle(RARE_PAGES, "swipes", "Swipe sideways to turn the page", { it.swipes }) { copy(swipes = it) },
-    toggle(RARE_PAGES, "volumeTurns", "Volume keys turn the page", { it.volumeTurns }) { copy(volumeTurns = it) },
     choice(RARE_PAGES, "motion", "Page animation", Motion.entries, { it.title }, { it.motion }) { copy(motion = it) },
     choice(RARE_PAGES, "longText", "Text that does not fit", LongText.entries, { it.title }, { it.longText }) { copy(longText = it) },
-    number(RARE_RULES, "switchCountdown", "Before it turns", listOf(0 to "Turn at once", 3 to "Wait 3 s", 5 to "Wait 5 s", 10 to "Wait 10 s"), { it.switchCountdown }) { copy(switchCountdown = it) },
-    number(RARE_RULES, "switchGap", "Between two turns", listOf(0 to "No limit", 10 to "At least 10 s", 30 to "At least 30 s", 60 to "At least 1 min"), { it.switchGap }) { copy(switchGap = it) },
-    number(RARE_RULES, "ruleHold", "It keeps its page", listOf(0 to "While it holds", 5 to "5 min at most", 15 to "15 min at most", 60 to "1 hour at most"), { it.ruleHold }) { copy(ruleHold = it) },
     choice(RARE_SCREEN, "orientation", "Screen direction", Hold.entries, { it.title }, { it.orientation }) { copy(orientation = it) },
     toggle(RARE_SCREEN, "fullScreen", "Hide Android's bars", { it.fullScreen }) { copy(fullScreen = it) },
     number(RARE_SCREEN, "shift", "Move the picture against burn-in", listOf(0 to "Off", 2 to "2 px", 4 to "4 px", 8 to "8 px"), { it.shift }) { copy(shift = it) },

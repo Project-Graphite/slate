@@ -13,16 +13,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.dp
 import com.projectgraphite.slate.LocalSlate
-import com.projectgraphite.slate.board.SPECTRUM_BARS
-import com.projectgraphite.slate.board.SPECTRUM_PEAKS
-import com.projectgraphite.slate.board.SPECTRUM_SPEED
-import com.projectgraphite.slate.board.Tile
-import com.projectgraphite.slate.board.get
-import com.projectgraphite.slate.board.shows
 import com.projectgraphite.slate.ui.Card
 import com.projectgraphite.slate.ui.LocalPalette
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+
+private const val BARS = 32
 
 class Bars(val heights: FloatArray, val peaks: FloatArray)
 
@@ -40,22 +36,15 @@ fun fallen(before: Bars, heard: FloatArray, drop: Float) = Bars(
 )
 
 @Composable
-fun SpectrumWidget(tile: Tile) {
+fun SpectrumWidget() {
     val slate = LocalSlate.current
     val palette = LocalPalette.current
-    val count = tile[SPECTRUM_BARS].toInt()
-    val drop = when (tile[SPECTRUM_SPEED]) {
-        "slow" -> 0.008f
-        "fast" -> 0.035f
-        else -> 0.018f
-    }
-    val peaks = tile.shows(SPECTRUM_PEAKS)
-    var bars by remember(count) { mutableStateOf(Bars(FloatArray(count), FloatArray(count))) }
-    LaunchedEffect(count, drop) {
+    var bars by remember { mutableStateOf(Bars(FloatArray(BARS), FloatArray(BARS))) }
+    LaunchedEffect(Unit) {
         slate.link.topics.studio.spectrum.value.collectLatest {
-            val heard = gathered(it?.b.orEmpty(), count)
+            val heard = gathered(it?.b.orEmpty(), BARS)
             do {
-                bars = fallen(bars, heard, drop)
+                bars = fallen(bars, heard, 0.018f)
                 delay(40)
             } while (!bars.peaks.contentEquals(heard))
         }
@@ -63,13 +52,13 @@ fun SpectrumWidget(tile: Tile) {
     Card {
         Canvas(Modifier.fillMaxSize()) {
             val gap = 2.dp.toPx()
-            val width = (size.width - gap * (count - 1)) / count
+            val width = (size.width - gap * (BARS - 1)) / BARS
             val tip = 3.dp.toPx()
-            for (index in 0 until count) {
+            for (index in 0 until BARS) {
                 val left = index * (width + gap)
                 val height = maxOf(bars.heights[index] * size.height, tip)
                 drawRect(palette.accent, Offset(left, size.height - height), Size(width, height))
-                if (peaks) drawRect(palette.ink, Offset(left, size.height - maxOf(bars.peaks[index] * size.height, tip)), Size(width, tip))
+                drawRect(palette.ink, Offset(left, size.height - maxOf(bars.peaks[index] * size.height, tip)), Size(width, tip))
             }
         }
     }
