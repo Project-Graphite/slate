@@ -966,7 +966,7 @@ fn newest(folder: &Path, depth: usize) -> Vec<(SystemTime, PathBuf)> {
     files
 }
 
-pub fn tail(path: &Path) -> Option<String> {
+fn tail(path: &Path) -> Option<String> {
     let mut file = File::open(path).ok()?;
     let length = file.metadata().ok()?.len();
     file.seek(SeekFrom::Start(length.saturating_sub(TAIL)))

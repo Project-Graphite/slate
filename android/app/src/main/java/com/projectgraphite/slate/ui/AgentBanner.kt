@@ -36,7 +36,7 @@ fun AgentBanner() {
     if (slate.sheets.stack.lastOrNull() is RequestSheet) return
     Row(Modifier.fillMaxWidth().background(palette.raised).padding(horizontal = 24.dp, vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Glyph("sparkle", size = 24.dp)
-        Column(Modifier.weight(1f).clickable(onClickLabel = "Read the request") { slate.sheets.open(RequestSheet(request.id)) }) {
+        Column(Modifier.weight(1f).clickable(onClickLabel = "Read the request") { slate.sheets.open(RequestSheet(request)) }) {
             Line(listOfNotNull(sessionName(request), if (requests.size > 1) tr("1 of ${requests.size}") else null).joinToString(", "), style = Type.small, color = palette.muted)
             Line(wants(request), style = Type.strong)
             request.preview?.let { Line(it, style = Type.small, color = palette.muted) }
@@ -44,6 +44,6 @@ fun AgentBanner() {
         if (request.kind == "tool") {
             TextButton("Deny") { slate.decide(request, "deny") }
             key(request.id) { HoldButton("Hold to allow", icon = "check") { slate.decide(request, "allow") } }
-        } else TextButton("Open") { slate.sheets.open(RequestSheet(request.id)) }
+        } else TextButton("Open") { slate.sheets.open(RequestSheet(request)) }
     }
 }

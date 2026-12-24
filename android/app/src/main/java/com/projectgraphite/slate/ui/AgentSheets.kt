@@ -1,24 +1,41 @@
 package com.projectgraphite.slate.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -28,6 +45,8 @@ import com.projectgraphite.slate.board.DeckKey
 import com.projectgraphite.slate.board.Kind
 import com.projectgraphite.slate.link.ActionFailed
 import com.projectgraphite.slate.link.AgentRequest
+import com.projectgraphite.slate.link.AgentSession
+import com.projectgraphite.slate.link.LatticeSession
 import com.projectgraphite.slate.link.OwnSession
 import com.projectgraphite.slate.link.RequestBlock
 import com.projectgraphite.slate.link.RequestBody
@@ -39,6 +58,7 @@ import com.projectgraphite.slate.widgets.Standing
 import com.projectgraphite.slate.widgets.ago
 import com.projectgraphite.slate.widgets.agentName
 import com.projectgraphite.slate.widgets.agentRows
+import com.projectgraphite.slate.widgets.clockTime
 import com.projectgraphite.slate.widgets.does
 import com.projectgraphite.slate.widgets.folderName
 import com.projectgraphite.slate.widgets.row
@@ -117,95 +137,119 @@ private fun <T> fetched(action: String, vararg keys: Any?, build: JsonObjectBuil
     }.value
 }
 
-class RequestSheet(private val id: Long) : Sheet("Approval", wide = true) {
+class RequestSheet(private val request: AgentRequest) : Sheet(wants(request), wide = true, scrolls = false) {
+    @Composable
+    override fun RowScope.Actions() {
+        val sheets = LocalSheets.current
+        val name = sessionName(request) ?: "Session"
+        if (found(request.session).row != null) GlyphButton("message", "Open the session") { sheets.open(SessionSheet(request.session, name)) }
+    }
+
     @Composable
     override fun ColumnScope.Content() {
         val slate = LocalSlate.current
         val sheets = LocalSheets.current
         val palette = LocalPalette.current
-        val agents by slate.link.topics.agents.value.collectAsStateWithLifecycle()
         var busy by remember { mutableStateOf(false) }
-        val request = rememberRequests().firstOrNull { it.id == id } ?: return Text("This request was answered or it expired.", color = palette.muted)
-        val body = fetched(request.action("request"), id, build = { put("id", request.id); put("session", request.session) }) { it.read<RequestBody>() }
-        val session = agents?.sessions?.firstOrNull { it.id == request.session }
+        if (rememberRequests().none { it.id == request.id }) return Text("This request was answered or it expired.", color = palette.muted)
+        val body = fetched(request.action("request"), request.id, build = { put("id", request.id); put("session", request.session) }) { it.read<RequestBody>() }
         var message by remember { mutableStateOf("") }
+        val chosen = remember { mutableStateMapOf<String, List<String>>() }
+        val typed = remember { mutableStateMapOf<String, String>() }
+        val decide: suspend (String, JsonObjectBuilder.() -> Unit) -> Boolean = { decision, extra ->
+            val done = slate.perform(request.action("decide")) {
+                put("id", request.id)
+                put("session", request.session)
+                put("decision", decision)
+                extra()
+            }
+            if (done && sheets.stack.lastOrNull() === this@RequestSheet) sheets.back()
+            done
+        }
         val answer = { decision: String, extra: JsonObjectBuilder.() -> Unit ->
             if (!busy) {
                 busy = true
                 slate.scope.launch {
-                    val done = slate.perform(request.action("decide")) {
-                        put("id", request.id)
-                        put("session", request.session)
-                        put("decision", decision)
-                        extra()
-                    }
+                    decide(decision, extra)
                     busy = false
-                    if (done && sheets.stack.lastOrNull() === this@RequestSheet) sheets.back()
                 }
             }
         }
         val words: JsonObjectBuilder.() -> Unit = { message.trim().takeIf { it.isNotEmpty() }?.let { put("message", it) } }
-        Line(sessionName(request) ?: "Session", style = Type.small, color = palette.muted)
-        Text(wants(request), style = Type.headline)
-        Expiry(request)
-        if (body == null) Text(request.preview ?: "Reading the request", color = palette.muted)
-        body?.exceptionOrNull()?.let { Text(it.message.orEmpty(), color = palette.danger) }
-        body?.getOrNull()?.blocks?.forEach { Block(it) }
-        if (request.kind == "reply") {
-            TextBox(message, "What should it do next", lines = 5) { message = it }
-            TextButton("Send the reply", Modifier.fillMaxWidth(), "send", strong = true, enabled = message.isNotBlank()) { answer("answer", words) }
-            TextButton("Let it finish", Modifier.fillMaxWidth(), "check") { answer("deny") {} }
-        } else if (request.kind == "question") {
-            Questions(request) { chosen -> answer("answer") { putJsonObject("answers") { chosen.forEach { (question, picked) -> put(question, picked) } } } }
-            Heading("Or turn it down")
-            if (!request.own || request.provider == "codex" || request.tool == "AskUserQuestion") TextBox(message, "Say what to do instead", lines = 3) { message = it }
-            TextButton("Dismiss the question", Modifier.fillMaxWidth()) { answer("deny", words) }
-        } else {
-            val plan = request.kind == "plan"
-            val read = body?.isSuccess == true
-            if (read) HoldButton(if (plan) "Hold to approve the plan" else "Hold to allow", Modifier.fillMaxWidth(), "check") { answer("allow") {} }
-            request.always?.let {
+        val plan = request.kind == "plan"
+        val read = body?.isSuccess == true
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
+            Line(sessionName(request) ?: "Session", Modifier.weight(1f), Type.small, palette.muted)
+            Expiry(request)
+        }
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) {
+            if (body == null) Text(request.preview ?: "Reading the request", color = palette.muted)
+            body?.exceptionOrNull()?.let { Text(it.message.orEmpty(), color = palette.danger) }
+            body?.getOrNull()?.blocks?.forEach { Block(it, headed = !plan && request.kind != "reply") }
+            if (request.kind == "question") Questions(request, chosen, typed)
+            else if (request.kind != "reply") request.always?.let {
                 Heading("Always allow covers")
                 Text(it, style = Type.small)
                 if (read) HoldButton("Hold to always allow", Modifier.fillMaxWidth()) { answer("always") {} }
             }
-            Heading(if (plan) "Keep planning" else "Deny")
-            TextBox(message, if (plan) "What should change in the plan" else "Message for the agent, if any", lines = 4) { message = it }
-            TextButton(if (message.isBlank()) "Deny" else "Deny with this message", Modifier.fillMaxWidth()) { answer("deny", words) }
-            if (request.stop) HoldButton("Hold to deny and stop", Modifier.fillMaxWidth(), "close") { answer("stop", words) }
         }
-        if (session != null) TextButton("Open the session", Modifier.fillMaxWidth(), "message") { sheets.open(SessionSheet(request.session)) }
+        when (request.kind) {
+            "reply" -> {
+                Composer("What should it do next") { text -> decide("answer") { put("message", text) } }
+                TextButton("Let it finish", Modifier.fillMaxWidth(), "check") { answer("deny") {} }
+            }
+            "question" -> {
+                val answers = request.questions.associate { question ->
+                    question.text to (chosen[question.text].orEmpty() + listOfNotNull(typed[question.text]?.trim()?.takeIf { it.isNotEmpty() })).joinToString(", ")
+                }
+                if (!request.own || request.provider == "codex" || request.tool == "AskUserQuestion") TextBox(message, "Or say what to do instead", lines = 3) { message = it }
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                    TextButton(if (message.isBlank()) "Dismiss the question" else "Dismiss with this message", Modifier.weight(1f)) { answer("deny", words) }
+                    TextButton("Send the answer", Modifier.weight(1f), "send", strong = true, enabled = answers.values.all { it.isNotEmpty() }) {
+                        answer("answer") { putJsonObject("answers") { answers.forEach { (question, picked) -> put(question, picked) } } }
+                    }
+                }
+            }
+            else -> {
+                TextBox(message, if (plan) "What should change in the plan" else "Message for the agent if you deny, if any", lines = 4) { message = it }
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                    TextButton(if (message.isBlank()) "Deny" else "Deny with this message", Modifier.weight(1f)) { answer("deny", words) }
+                    if (request.stop) HoldButton("Hold to deny and stop", Modifier.weight(1f)) { answer("stop", words) }
+                    if (read) HoldButton(if (plan) "Hold to approve" else "Hold to allow", Modifier.weight(1f), "check") { answer("allow") {} }
+                }
+            }
+        }
     }
 }
 
 @Composable
-private fun Block(block: RequestBlock) {
+private fun Block(block: RequestBlock, headed: Boolean) {
     val palette = LocalPalette.current
-    Heading(block.title)
-    val style = if (block.title == "Plan" || block.title == "Why") Type.body else Type.small.copy(fontFamily = FontFamily.Monospace)
+    if (headed) Heading(block.title)
+    if (block.title == "Plan" || block.title == "Why") return Markdown(block.text)
     Text(
         buildAnnotatedString {
             if (!block.diff) append(block.text)
-            else block.text.lines().forEach { line ->
-                withStyle(SpanStyle(color = if (line.startsWith("+")) palette.ink else if (line.startsWith("-")) palette.danger else palette.muted)) { append(line + "\n") }
+            else block.text.lines().forEachIndexed { at, line ->
+                if (at > 0) append("\n")
+                withStyle(SpanStyle(color = if (line.startsWith("+")) palette.ink else if (line.startsWith("-")) palette.danger else palette.muted)) { append(line) }
             }
         },
         Modifier.fillMaxWidth().clip(ControlShape).background(palette.raised).padding(12.dp),
-        style = style,
+        style = Type.small.copy(fontFamily = FontFamily.Monospace),
     )
 }
 
 @Composable
-private fun Questions(request: AgentRequest, onSend: (Map<String, String>) -> Unit) {
+private fun Questions(request: AgentRequest, chosen: MutableMap<String, List<String>>, typed: MutableMap<String, String>) {
     val palette = LocalPalette.current
-    val chosen = remember(request.id) { mutableStateMapOf<String, List<String>>() }
-    val typed = remember(request.id) { mutableStateMapOf<String, String>() }
-    request.questions.forEach { question ->
-        Text(question.text, style = Type.strong)
+    request.questions.forEachIndexed { at, question ->
+        if (at > 0) Formatted(Piece.Divide)
+        Markdown(question.text, Type.headline)
         if (question.multi) Line("Choose any that apply", style = Type.small, color = palette.muted)
         question.options.forEachIndexed { index, option ->
             val picked = chosen[question.text].orEmpty()
-            Choice(option, option in picked, Modifier.fillMaxWidth(), question.hints.getOrNull(index)?.takeIf { it.isNotEmpty() }) {
+            Answer(option, question.hints.getOrNull(index).orEmpty(), option in picked, question.multi) {
                 chosen[question.text] = if (!question.multi) listOf(option) else if (option in picked) picked - option else picked + option
                 if (!question.multi) typed.remove(question.text)
             }
@@ -215,181 +259,247 @@ private fun Questions(request: AgentRequest, onSend: (Map<String, String>) -> Un
             if (!question.multi && it.isNotBlank()) chosen.remove(question.text)
         }
     }
-    val answers = request.questions.associate { question ->
-        question.text to (chosen[question.text].orEmpty() + listOfNotNull(typed[question.text]?.trim()?.takeIf { it.isNotEmpty() })).joinToString(", ")
-    }
-    TextButton("Send the answer", Modifier.fillMaxWidth(), "send", strong = true, enabled = answers.values.all { it.isNotEmpty() }) { onSend(answers) }
 }
 
-class SessionSheet(private val id: String) : Sheet("Session", wide = true) {
+@Composable
+private fun Answer(text: String, hint: String, picked: Boolean, multi: Boolean, onPick: () -> Unit) {
+    val palette = LocalPalette.current
+    Row(
+        Modifier.fillMaxWidth().defaultMinSize(minHeight = 52.dp).clip(ControlShape).background(if (picked) palette.accent else palette.raised)
+            .selectable(picked, role = if (multi) Role.Checkbox else Role.RadioButton, onClick = rememberPress(onPick))
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        Arrangement.spacedBy(12.dp),
+        Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(AnnotatedString(text), color = if (picked) palette.onInk else palette.ink, style = Type.strong)
+            if (hint.isNotEmpty()) Text(AnnotatedString(hint), color = if (picked) palette.onInk else palette.muted, style = Type.small)
+        }
+        if (picked) Glyph("check", tint = palette.onInk)
+    }
+}
+
+@Composable
+private fun Composer(hint: String, onSend: suspend (String) -> Boolean) {
+    val slate = LocalSlate.current
+    var text by remember { mutableStateOf("") }
+    var sending by remember { mutableStateOf(false) }
+    val ready = text.isNotBlank() && !sending
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.Bottom) {
+        TextBox(text, hint, Modifier.weight(1f), lines = 6) { text = it }
+        GlyphButton("send", "Send", enabled = ready, active = ready) {
+            sending = true
+            slate.scope.launch {
+                if (onSend(text.trim())) text = ""
+                sending = false
+            }
+        }
+    }
+}
+
+private class Found(val session: AgentSession?, val hidden: Boolean, val stored: LatticeSession?, val direct: OwnSession?) {
+    val row = session?.row() ?: direct?.row() ?: stored?.row()
+}
+
+@Composable
+private fun found(id: String): Found {
+    val topics = LocalSlate.current.link.topics
+    val agents by topics.agents.value.collectAsStateWithLifecycle()
+    val lattice by topics.lattice.value.collectAsStateWithLifecycle()
+    val own by topics.assistants.sessions.value.collectAsStateWithLifecycle()
+    val live = agents?.sessions?.firstOrNull { it.id == id }
+    val session = live ?: agents?.hidden?.firstOrNull { it.id == id }
+    val stored = lattice?.sessions?.firstOrNull { it.id.substringAfterLast(':') == id.substringAfterLast(':') }
+    return Found(session, live == null, stored, own?.sessions?.firstOrNull { it.id == id }?.takeIf { session == null && stored?.state == null })
+}
+
+class SessionSheet(private val id: String, name: String) : Sheet(name, wide = true, scrolls = false) {
+    @Composable
+    override fun RowScope.Actions() {
+        val sheets = LocalSheets.current
+        GlyphButton("info", "About this session") { sheets.open(AboutSessionSheet(id)) }
+    }
+
     @Composable
     override fun ColumnScope.Content() {
         val slate = LocalSlate.current
         val sheets = LocalSheets.current
         val palette = LocalPalette.current
-        val agents by slate.link.topics.agents.value.collectAsStateWithLifecycle()
-        val lattice by slate.link.topics.lattice.value.collectAsStateWithLifecycle()
         val now = rememberTick(30_000)
-        val live = agents?.sessions?.firstOrNull { it.id == id }
-        val hidden = agents?.hidden?.firstOrNull { it.id == id }
-        val session = live ?: hidden
-        val stored = lattice?.sessions?.firstOrNull { it.id.substringAfterLast(':') == id.substringAfterLast(':') }
-        val own by slate.link.topics.assistants.sessions.value.collectAsStateWithLifecycle()
-        val direct = own?.sessions?.firstOrNull { it.id == id }
-        if (session == null && stored?.state == null && direct != null) return DirectSession(direct, now)
-        if (session == null && stored == null) return Text("This session is no longer listed.", color = palette.muted)
-
-        val row = session?.row()
-        Text(row?.title ?: stored?.title.orEmpty(), style = Type.headline)
+        val found = found(id)
+        val row = found.row ?: return Text("This session is no longer listed.", color = palette.muted)
+        val session = found.session
+        var asked by remember { mutableIntStateOf(0) }
+        val detail = if (session != null) fetched("agents.detail", id, session.at, session.queued, asked, build = { put("session", id) }) { it.read<SessionDetail>() }
+        else found.direct?.let { direct -> fetched("sessions.messages", id, direct.at, build = { put("session", id) }) { it.read<SessionDetail>() } }
+        val known = detail?.getOrNull()
         Line(
-            listOfNotNull(row?.state ?: stored?.state ?: "Past", ago(now - (session?.at ?: stored?.at ?: now)), session?.snoozedUntil?.let { "snoozed ${until(it, slate.link.pcNow())}" }).joinToString(", "),
+            listOfNotNull(
+                row.state,
+                row.agent?.let(::agentName),
+                row.project,
+                if (row.tasks > 0) "${row.done} of ${row.tasks} tasks done" else null,
+                ago(now - row.at),
+                session?.snoozedUntil?.let { "snoozed ${until(it, slate.link.pcNow())}" },
+            ).joinToString(", "),
             style = Type.small,
             color = palette.muted,
         )
-        (session?.doing ?: stored?.doing)?.let { Text(it) }
+        if (session == null && found.direct == null) return Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) {
+            row.detail?.let { Markdown(it) }
+            AboutSession(id)
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            if (known != null) Talk(known.messages, agentName(row.agent.orEmpty()), session?.doing?.takeIf { row.standing == Standing.WORKING })
+            else Text(if (detail == null) "Reading the session" else detail.exceptionOrNull()?.message.orEmpty(), color = palette.muted)
+        }
         rememberRequests().filter { it.session == id }.forEach { request ->
-            TextButton(wants(request), Modifier.fillMaxWidth(), "bell", strong = true) { sheets.open(RequestSheet(request.id)) }
+            TextButton(wants(request), Modifier.fillMaxWidth(), "bell", strong = true) { sheets.open(RequestSheet(request)) }
         }
-
-        var asked by remember { mutableStateOf(0) }
-        var sending by remember { mutableStateOf(false) }
-        val detail = session?.let {
-            fetched("agents.detail", id, it.at, it.queued, asked, build = { put("session", id) }) { found -> found.read<SessionDetail>() }
-        }
-        val known = detail?.getOrNull()
-        detail?.exceptionOrNull()?.let { Text(it.message.orEmpty(), color = palette.danger) }
-
-        if (known != null) {
-            val cannot = known.cannot
-            if (cannot != null) Text(cannot, color = palette.muted, style = Type.small)
-            else {
-                var text by remember { mutableStateOf("") }
-                Heading("Send a prompt")
-                TextBox(text, "What should it do next", lines = 5) { text = it }
-                TextButton(if (row?.standing == Standing.WORKING) "Queue for when this turn ends" else "Send", Modifier.fillMaxWidth(), "send", strong = true, enabled = text.isNotBlank() && !sending) {
-                    sending = true
-                    slate.scope.launch {
-                        val sent = slate.perform("agents.prompt") {
-                            put("session", id)
-                            put("text", text.trim())
-                        }
-                        if (sent) text = ""
-                        sending = false
-                        asked++
-                    }
+        known?.prompts?.filter { it.status != "delivered" }?.forEach { prompt ->
+            Row(Modifier.fillMaxWidth().clip(ControlShape).background(palette.raised).padding(start = 14.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                    Text(AnnotatedString(prompt.text), style = Type.small, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(prompt.reason ?: "Goes in when this turn ends", style = Type.small, color = palette.muted)
                 }
-            }
-            known.prompts.asReversed().forEach { prompt ->
-                Column(Modifier.fillMaxWidth().clip(ControlShape).background(palette.raised).padding(12.dp), Arrangement.spacedBy(6.dp)) {
-                    Text(prompt.text, style = Type.small)
-                    Line(prompt.reason ?: prompt.status.replaceFirstChar { it.uppercase() }, style = Type.small, color = palette.muted)
-                    if (prompt.status == "queued") TextButton("Cancel this prompt", Modifier.fillMaxWidth(), "close") {
-                        slate.act("agents.cancel") { put("id", prompt.id) }
-                        asked++
-                    }
+                if (prompt.status == "queued") GlyphButton("close", "Cancel this prompt") {
+                    slate.act("agents.cancel") { put("id", prompt.id) }
+                    asked++
                 }
             }
         }
-
-        if (session != null) {
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-                if (session.state == "done") TextButton("Mark as seen", Modifier.weight(1f), "check") { slate.onSession("agents.seen", id) }
-                if (session.snoozedUntil == null) TextButton("Snooze 30 min", Modifier.weight(1f), "moon") { slate.snooze(30, id) }
-                else TextButton("End snooze", Modifier.weight(1f), "bell") { slate.snooze(0, id) }
-                if (hidden == null) TextButton("Dismiss", Modifier.weight(1f), "close") {
-                    slate.onSession("agents.dismiss", id)
-                    sheets.back()
-                } else TextButton("Bring back", Modifier.weight(1f), "refresh") { slate.onSession("agents.undismiss", id) }
-            }
-        }
-        stored?.let {
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-                TextButton("Open in Lattice", Modifier.weight(1f), "monitor") { slate.act("lattice.open") { put("id", stored.id); put("resume", false) } }
-                if (stored.resumable || stored.state != null) TextButton("Continue in Lattice", Modifier.weight(1f), "play", strong = true) { slate.act("lattice.open") { put("id", stored.id); put("resume", true) } }
-            }
-        }
-
-        Facts(
-            "Agent" to (session?.provider ?: stored?.agent)?.let(::agentName),
-            "Account" to session?.account,
-            "Folder" to (session?.folder ?: stored?.folder),
-            "Branch" to (session?.branch ?: stored?.branch),
-            "Model" to (session?.model ?: stored?.model),
-            "Permission mode" to known?.mode,
-            "Context used" to known?.usage?.context_tokens?.takeIf { it > 0 }?.let { "${tokens(it)} tokens" },
-            "Tokens" to known?.usage?.let { "${tokens(it.input_tokens)} in, ${tokens(it.output_tokens)} out, ${tokens(it.cache_read_tokens + it.cache_creation_tokens)} cache" },
-            "Subagents" to known?.usage?.subagent_tokens?.takeIf { it > 0 }?.let { "${tokens(it)} tokens" },
-            "Cost" to known?.usage?.reported_cost_usd?.let { "$%.2f".format(Locale.ROOT, it) },
-        )
-
-        if (known == null) return
-        if (known.tasks.isNotEmpty()) {
-            Heading("Tasks, ${known.tasks.count { it.done }} of ${known.tasks.size} done")
-            Bar(known.tasks.count { it.done }.toFloat() / known.tasks.size, Modifier.fillMaxWidth().padding(vertical = 2.dp))
-            known.tasks.forEach { task ->
-                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
-                    Glyph(if (task.done) "check" else "more", tint = if (task.done) palette.muted else palette.ink)
-                    Text(task.subject, color = if (task.done) palette.muted else palette.ink, style = Type.small)
-                }
-            }
-        }
-        SaidMessages(known.messages)
-        if (known.steps.isNotEmpty()) {
-            Heading("Activity, newest first")
-            known.steps.asReversed().forEach { step ->
-                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
-                    Line(step.label, Modifier.weight(1f), Type.small, if (step.status == "failed") palette.danger else if (step.status == "running") palette.ink else palette.muted)
-                    Line(if (step.status == "running") "Now" else ago(slate.link.pcNow() - step.at), style = Type.small, color = palette.muted)
-                }
-            }
+        if (session == null || known == null) return
+        if (known.cannot != null) Text(known.cannot, color = palette.muted, style = Type.small)
+        else Composer(if (row.standing == Standing.WORKING) "Goes in when this turn ends" else "What should it do next") { text ->
+            slate.perform("agents.prompt") {
+                put("session", id)
+                put("text", text)
+            }.also { asked++ }
         }
     }
 }
 
+private class Turn(val key: String, val mine: Boolean, val text: String, val at: Long?, val first: Boolean) {
+    val pieces = if (mine) emptyList() else pieces(text)
+}
+
+private fun turns(messages: List<SaidMessage>): List<Turn> {
+    val seen = mutableMapOf<Long?, Int>()
+    return messages.mapIndexed { index, message ->
+        Turn("${message.at}-${seen.merge(message.at, 1, Int::plus)}", message.mine, message.text, message.at, messages.getOrNull(index - 1)?.mine != message.mine)
+    }
+}
+
 @Composable
-private fun SaidMessages(messages: List<SaidMessage>) {
+private fun Talk(messages: List<SaidMessage>, agent: String, doing: String?) {
     val palette = LocalPalette.current
-    if (messages.isEmpty()) return
-    Heading("Recent messages, newest first")
-    messages.asReversed().forEach { message ->
-        Column(Modifier.fillMaxWidth().clip(ControlShape).background(if (message.mine) palette.raised else palette.surface).padding(12.dp)) {
-            Line(if (message.mine) "You" else "Agent", style = Type.small, color = palette.muted)
-            Text(message.text, style = Type.small)
+    val turns = remember(messages) { turns(messages) }
+    val list = rememberLazyListState()
+    SideEffect { if (!list.canScrollBackward) list.requestScrollToItem(0) }
+    LazyColumn(Modifier.fillMaxSize(), list, reverseLayout = true, verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.Bottom)) {
+        if (doing != null) item("doing") {
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                Glyph("sparkle", tint = palette.muted, size = 18.dp)
+                Line(plain(doing).replace('\n', ' '), style = Type.small, color = palette.muted)
+            }
+        }
+        turns.asReversed().forEach { turn ->
+            if (turn.mine) item(turn.key) { Asked(turn.text) }
+            else items(turn.pieces.size, { "${turn.key}-$it" }) { Formatted(turn.pieces[turn.pieces.lastIndex - it]) }
+            item("${turn.key}-head") {
+                Row(Modifier.fillMaxWidth().padding(top = 10.dp), if (turn.mine) Arrangement.End else Arrangement.Start) {
+                    Line(listOfNotNull(if (!turn.first) null else if (turn.mine) tr("You") else agent, turn.at?.let { clockTime(it) }).joinToString(", "), style = Type.label, color = palette.muted)
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun DirectSession(session: OwnSession, now: Long) {
+private fun Asked(text: String) = Row(Modifier.fillMaxWidth().padding(start = 64.dp), Arrangement.End) {
+    var whole by remember { mutableStateOf(false) }
+    Text(
+        AnnotatedString(text),
+        Modifier.clip(ControlShape).background(LocalPalette.current.raised).clickable { whole = !whole }.padding(horizontal = 14.dp, vertical = 10.dp),
+        style = Type.body,
+        maxLines = if (whole) Int.MAX_VALUE else 8,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+private class AboutSessionSheet(private val id: String) : Sheet("About this session", wide = true) {
+    @Composable
+    override fun ColumnScope.Content() = AboutSession(id)
+}
+
+@Composable
+private fun AboutSession(id: String) {
+    val slate = LocalSlate.current
     val sheets = LocalSheets.current
-    Text(session.title ?: session.project ?: agentName(session.provider), style = Type.headline)
-    Line(listOf(session.state.replaceFirstChar(Char::uppercase), ago(now - session.at)).joinToString(", "), style = Type.small, color = LocalPalette.current.muted)
-    session.doing?.let { Text(it) }
-    rememberRequests().filter { it.session == session.id }.forEach { request ->
-        TextButton(wants(request), Modifier.fillMaxWidth(), "bell", strong = true) { sheets.open(RequestSheet(request.id)) }
+    val palette = LocalPalette.current
+    val now = rememberTick(30_000)
+    val found = found(id)
+    val session = found.session
+    val stored = found.stored
+    val direct = found.direct
+    val known = session?.let { fetched("agents.detail", id, it.at, build = { put("session", id) }) { detail -> detail.read<SessionDetail>() } }?.getOrNull()
+    if (session != null) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+        if (session.state == "done") TextButton("Mark as seen", Modifier.weight(1f), "check") { slate.onSession("agents.seen", id) }
+        if (session.snoozedUntil == null) TextButton("Snooze 30 min", Modifier.weight(1f), "moon") { slate.snooze(30, id) }
+        else TextButton("End snooze", Modifier.weight(1f), "bell") { slate.snooze(0, id) }
+        if (found.hidden) TextButton("Bring back", Modifier.weight(1f), "refresh") { slate.onSession("agents.undismiss", id) }
+        else TextButton("Dismiss", Modifier.weight(1f), "close") {
+            slate.onSession("agents.dismiss", id)
+            sheets.back()
+        }
+    }
+    if (stored != null) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+        TextButton("Open in Lattice", Modifier.weight(1f), "monitor") { slate.act("lattice.open") { put("id", stored.id); put("resume", false) } }
+        if (stored.resumable || stored.state != null) TextButton("Continue in Lattice", Modifier.weight(1f), "play", strong = true) { slate.act("lattice.open") { put("id", stored.id); put("resume", true) } }
     }
     Facts(
-        "Agent" to agentName(session.provider),
-        "Folder" to session.folder,
-        "Branch" to session.branch,
-        "Model" to session.model,
-        "Tokens" to session.tokens?.let(::tokens),
-        "Inside WSL" to session.where,
-        "Turn running for" to session.since?.let { span(now - it) },
+        "Agent" to (session?.provider ?: direct?.provider ?: stored?.agent)?.let(::agentName),
+        "Account" to session?.account,
+        "Folder" to (session?.folder ?: direct?.folder ?: stored?.folder),
+        "Branch" to (session?.branch ?: direct?.branch ?: stored?.branch),
+        "Model" to (session?.model ?: direct?.model ?: stored?.model),
+        "Inside WSL" to direct?.where,
+        "Turn running for" to direct?.since?.let { span(now - it) },
+        "Permission mode" to known?.mode,
+        "Context used" to known?.usage?.context_tokens?.takeIf { it > 0 }?.let { "${tokens(it)} tokens" },
+        "Tokens" to (known?.usage?.let { "${tokens(it.input_tokens)} in, ${tokens(it.output_tokens)} out, ${tokens(it.cache_read_tokens + it.cache_creation_tokens)} cache" } ?: direct?.tokens?.let(::tokens)),
+        "Subagents" to known?.usage?.subagent_tokens?.takeIf { it > 0 }?.let { "${tokens(it)} tokens" },
+        "Cost" to known?.usage?.reported_cost_usd?.let { "$%.2f".format(Locale.ROOT, it) },
     )
-    val said = fetched("sessions.messages", session.id, session.at, build = { put("session", session.id) }) { it.read<SessionDetail>() }
-    said?.exceptionOrNull()?.let { Text(it.message.orEmpty(), style = Type.small, color = LocalPalette.current.muted) }
-    said?.getOrNull()?.let { SaidMessages(it.messages) }
+    if (known == null) return
+    if (known.tasks.isNotEmpty()) {
+        Heading("Tasks, ${known.tasks.count { it.done }} of ${known.tasks.size} done")
+        Bar(known.tasks.count { it.done }.toFloat() / known.tasks.size, Modifier.fillMaxWidth().padding(vertical = 2.dp))
+        known.tasks.forEach { task ->
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
+                Glyph(if (task.done) "check" else "more", tint = if (task.done) palette.muted else palette.ink)
+                Text(task.subject, color = if (task.done) palette.muted else palette.ink, style = Type.small)
+            }
+        }
+    }
+    if (known.steps.isNotEmpty()) {
+        Heading("Activity, newest first")
+        known.steps.asReversed().forEach { step ->
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
+                Line(step.label, Modifier.weight(1f), Type.small, if (step.status == "failed") palette.danger else if (step.status == "running") palette.ink else palette.muted)
+                Line(if (step.status == "running") "Now" else ago(slate.link.pcNow() - step.at), style = Type.small, color = palette.muted)
+            }
+        }
+    }
 }
 
 @Composable
 private fun Facts(vararg facts: Pair<String, String?>) = facts.forEach { (name, value) ->
-    if (value != null) Column {
-        Line(name, style = Type.small, color = LocalPalette.current.muted)
-        Text(value, style = Type.body)
+    if (value != null) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
+        Text(name, Modifier.width(132.dp), LocalPalette.current.muted, Type.body)
+        Text(value, Modifier.weight(1f), style = Type.body)
     }
 }
-
 class AgentsSheet : Sheet("Agents", wide = true) {
     @Composable
     override fun ColumnScope.Content() {
@@ -405,19 +515,19 @@ class AgentsSheet : Sheet("Agents", wide = true) {
         val groupsShown = agentRows(known, lattice, "all", 87_600, now, own).values.flatten().mapNotNull { it.agent }.distinct()
         Options(listOf("all") + groupsShown, filter, { if (it == "all") "All" else agentName(it) }) { filter = it }
         rememberRequests().forEach { request ->
-            TextButton("${sessionName(request) ?: "Session"}: ${wants(request)}", Modifier.fillMaxWidth(), "bell", strong = true) { sheets.open(RequestSheet(request.id)) }
+            TextButton("${sessionName(request) ?: "Session"}: ${wants(request)}", Modifier.fillMaxWidth(), "bell", strong = true) { sheets.open(RequestSheet(request)) }
         }
         val groups = agentRows(known, lattice, filter, 87_600, now, own)
         if (groups.isEmpty()) Text("No session to show.", color = palette.muted)
         groups.forEach { (standing, rows) ->
             Heading("${standing.title} (${rows.size})")
             if (standing == Standing.FINISHED && known.sessions.any { it.state == "done" }) TextButton("Clear finished", Modifier.fillMaxWidth(), "check") { slate.act("agents.clear") }
-            rows.forEach { row -> SessionRow(row, false, now) { sheets.open(SessionSheet(row.id)) } }
+            rows.forEach { row -> SessionRow(row, false, now) { sheets.open(SessionSheet(row.id, row.title)) } }
         }
         val hidden = known.hidden.filter { filter == "all" || it.provider == filter }
         if (hidden.isNotEmpty()) {
             Heading("Dismissed (${hidden.size})")
-            hidden.forEach { session -> SessionRow(session.row(), true, now) { sheets.open(SessionSheet(session.id)) } }
+            hidden.map { it.row() }.forEach { row -> SessionRow(row, true, now) { sheets.open(SessionSheet(row.id, row.title)) } }
         }
         if (known.running) {
             Heading(known.snoozedUntil?.let { "Everything is snoozed ${until(it, slate.link.pcNow())}" } ?: "Snooze everything")

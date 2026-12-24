@@ -1,7 +1,7 @@
 pub mod approvals;
 mod hermes;
 mod models;
-mod sessions;
+pub mod sessions;
 
 use crate::icons;
 use crate::mods::{Mod, WORK, approvals_health};

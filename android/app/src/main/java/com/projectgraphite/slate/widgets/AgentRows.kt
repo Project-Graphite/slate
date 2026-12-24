@@ -7,6 +7,7 @@ import com.projectgraphite.slate.link.Lattice
 import com.projectgraphite.slate.link.LatticeSession
 import com.projectgraphite.slate.link.OwnSession
 import com.projectgraphite.slate.link.OwnSessions
+import com.projectgraphite.slate.ui.plain
 
 enum class Standing(val title: String) { NEEDS("Needs you"), WORKING("Working"), FINISHED("Finished"), EARLIER("Earlier") }
 
@@ -43,10 +44,10 @@ private val AGENT_STATES = mapOf(
 
 fun AgentSession.row(): AgentRow {
     val (standing, label) = AGENT_STATES[state] ?: (Standing.EARLIER to "Idle")
-    return AgentRow(id, title ?: project ?: "Session", doing?.lineSequence()?.firstOrNull(), provider, project, standing, label, at, done, tasks, context, queued, snoozedUntil != null)
+    return AgentRow(id, title ?: project ?: "Session", doing?.let(::plain)?.lineSequence()?.firstOrNull(), provider, project, standing, label, at, done, tasks, context, queued, snoozedUntil != null)
 }
 
-private fun LatticeSession.row() = AgentRow(
+fun LatticeSession.row() = AgentRow(
     id,
     title,
     doing,
@@ -63,7 +64,7 @@ private fun LatticeSession.row() = AgentRow(
     live = state != null,
 )
 
-private fun OwnSession.row() = AgentRow(
+fun OwnSession.row() = AgentRow(
     id,
     title ?: project ?: agentName(provider),
     doing,

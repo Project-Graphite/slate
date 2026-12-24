@@ -1,7 +1,7 @@
 use super::gate::{Card, Decision, Gate};
 use super::install;
 use super::settings;
-use crate::collect::agents;
+use crate::collect::{agents, transcript};
 use serde_json::{Map, Value, json};
 
 const READS: [&str; 5] = ["Read", "Glob", "Grep", "LS", "TodoWrite"];
@@ -311,7 +311,7 @@ impl Gate {
         }
         let said = text(input, &["last_assistant_message"])
             .chars()
-            .take(3_000)
+            .take(transcript::CHARS)
             .collect::<String>();
         let mut card = Card::new(
             "claude",

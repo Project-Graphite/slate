@@ -151,6 +151,8 @@ Slate reads coding agent sessions from each agent's own files. The **Lattice** a
 
 Approvals and prompts work for Claude Code sessions, because that is what Beacon can answer. Codex and Antigravity sessions can be followed, snoozed, dismissed, opened, continued and started. Antigravity limits come from its `agy` command, which Slate runs at most every 15 minutes while a device shows them.
 
+A session opens as a conversation: its last 30 messages in order, the newest at the bottom, with headings, lists, tables, code and links shown formatted. A link opens on the PC. The reply box stays below it, and a prompt sent while the agent works waits there until its turn ends. The information button has the folder, model, tokens, cost, tasks and activity, with snooze, dismiss and Lattice.
+
 Keys can approve the next request (held) and show how many agents wait. With Beacon running they can also snooze agents and clear finished ones, and with Lattice running start a session.
 
 ### Your own commands

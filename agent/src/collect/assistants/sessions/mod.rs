@@ -5,7 +5,7 @@ mod codex;
 mod commandcode;
 mod copilot;
 mod cursor;
-mod files;
+pub mod files;
 mod grok;
 mod hermes;
 mod home;

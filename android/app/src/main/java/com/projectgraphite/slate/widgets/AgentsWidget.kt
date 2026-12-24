@@ -45,6 +45,7 @@ import com.projectgraphite.slate.ui.SessionSheet
 import com.projectgraphite.slate.ui.TextButton
 import com.projectgraphite.slate.ui.Type
 import com.projectgraphite.slate.ui.decide
+import com.projectgraphite.slate.ui.plain
 import com.projectgraphite.slate.ui.rememberRequests
 import com.projectgraphite.slate.ui.rememberPress
 import com.projectgraphite.slate.ui.rememberTick
@@ -75,7 +76,7 @@ fun AgentsWidget() {
             if (!known.running && answerable?.on != true) item("approvals") { Line("Turn on approvals in Slate on the PC, under Mods", style = Type.small, color = LocalPalette.current.muted) }
             groups.forEach { (standing, rows) ->
                 item(standing.name) { Line("${standing.title} (${rows.size})", Modifier.padding(top = 4.dp), Type.label, LocalPalette.current.muted) }
-                items(rows, { it.id }) { row -> SessionRow(row, tile[AGENT_ROWS] == "compact", now) { sheets.open(SessionSheet(row.id)) } }
+                items(rows, { it.id }) { row -> SessionRow(row, tile[AGENT_ROWS] == "compact", now) { sheets.open(SessionSheet(row.id, row.title)) } }
             }
             if (requests.isEmpty() && groups.isEmpty()) item("quiet") { Line("No agent is doing anything", style = Type.small, color = LocalPalette.current.muted) }
             if (lattice?.running == true) item("new") { TextButton("New session", Modifier.fillMaxWidth(), "plus") { sheets.open(NewSessionSheet()) } }
@@ -127,7 +128,7 @@ fun SessionRow(row: AgentRow, compact: Boolean, now: Long, onOpen: () -> Unit) =
 @Composable
 private fun RequestCard(request: AgentRequest) = Column(
     Modifier.fillMaxWidth().clip(ControlShape).background(LocalPalette.current.raised)
-        .clickable(onClickLabel = "Read it all", role = Role.Button, onClick = LocalSheets.current.let { sheets -> rememberPress { sheets.open(RequestSheet(request.id)) } })
+        .clickable(onClickLabel = "Read it all", role = Role.Button, onClick = LocalSheets.current.let { sheets -> rememberPress { sheets.open(RequestSheet(request)) } })
         .padding(14.dp),
     Arrangement.spacedBy(10.dp),
 ) {
@@ -139,7 +140,7 @@ private fun RequestCard(request: AgentRequest) = Column(
         Line(wants(request), style = Type.headline)
         Expiry(request)
     }
-    (request.plan ?: request.preview ?: request.questions.firstOrNull()?.text)?.let {
+    (request.plan?.let(::plain) ?: request.preview ?: request.questions.firstOrNull()?.text?.let(::plain))?.let {
         Text(it, color = palette.muted, style = if (request.kind == "tool") Type.small.copy(fontFamily = FontFamily.Monospace) else Type.small, maxLines = 3, overflow = TextOverflow.Ellipsis)
     }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -147,7 +148,7 @@ private fun RequestCard(request: AgentRequest) = Column(
             TextButton("Deny", Modifier.weight(1f)) { slate.decide(request, "deny") }
             HoldButton("Hold to allow", Modifier.weight(1f), "check") { slate.decide(request, "allow") }
         } else {
-            TextButton(if (request.kind == "plan") "Read the plan" else if (request.kind == "reply") "Reply" else "Answer", Modifier.weight(1f), strong = true) { sheets.open(RequestSheet(request.id)) }
+            TextButton(if (request.kind == "plan") "Read the plan" else if (request.kind == "reply") "Reply" else "Answer", Modifier.weight(1f), strong = true) { sheets.open(RequestSheet(request)) }
         }
     }
 }

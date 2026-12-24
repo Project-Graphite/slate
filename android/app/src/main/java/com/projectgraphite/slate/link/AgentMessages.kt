@@ -86,7 +86,7 @@ data class AgentTask(val subject: String = "", val done: Boolean = false)
 data class AgentStep(val kind: String = "", val label: String = "", val status: String = "done", val at: Long = 0)
 
 @Serializable
-data class SaidMessage(val mine: Boolean = false, val text: String = "")
+data class SaidMessage(val mine: Boolean = false, val text: String = "", val at: Long? = null)
 
 @Serializable
 data class QueuedPrompt(val id: Long, val text: String = "", val status: String = "", val reason: String? = null)
