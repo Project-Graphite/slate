@@ -5,3 +5,4 @@
 *.png binary
 *.bin binary
 agent/assets/vdd/MttVDD.* binary
+agent/assets/speech/*.dll binary

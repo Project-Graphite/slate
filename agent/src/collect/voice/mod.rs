@@ -1,8 +1,11 @@
-mod ears;
-mod hold;
+mod engine;
+mod gate;
 mod keyword;
+mod listen;
+pub mod model;
 mod phrases;
 mod ready;
+mod shortcuts;
 
 use crate::actions::Actions;
 use crate::apps;
@@ -13,13 +16,14 @@ use crate::icons;
 use crate::mods::{DEVICES, Health, Mod};
 use crate::registry::Registry;
 use crate::server::now_ms;
-use hold::Ask;
+use listen::Ask;
 use phrases::{Lists, Named, SLOTS, Slots, Understood, check, fill, slots, understand};
 use ready::READY;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
+use std::thread;
 use std::time::{Duration, Instant};
 
 const OWN: &str = "Your own";
@@ -58,7 +62,7 @@ pub struct Kept {
     own: Vec<Own>,
     loud: bool,
     keys: String,
-    mic: String,
+    dictation: String,
     keyword: String,
 }
 
@@ -70,7 +74,7 @@ impl Default for Kept {
             own: Vec::new(),
             loud: false,
             keys: "win+`".to_owned(),
-            mic: String::new(),
+            dictation: "win+shift+`".to_owned(),
             keyword: String::new(),
         }
     }
@@ -98,7 +102,6 @@ struct Remembered {
 }
 
 static HEARD: Mutex<VecDeque<Remembered>> = Mutex::new(VecDeque::new());
-static LAST: Mutex<Option<String>> = Mutex::new(None);
 static ASKED: Mutex<Option<(String, Instant)>> = Mutex::new(None);
 
 static MOD: Mod = Mod::new(
@@ -107,8 +110,8 @@ static MOD: Mod = Mod::new(
     "Voice commands",
     "Hold a key or a widget and say what the PC should do",
     icons::MIC,
-    &["voice"],
-    &["voice"],
+    &["voice", "dictation"],
+    &["voice", "dictation"],
 )
 .checked(health);
 
@@ -205,6 +208,11 @@ fn lists(config: &Config, commands: &[Command], pages: &Value) -> Lists {
     };
     if used.contains("app") {
         add("app", apps::known().map(|apps| listed(&apps)));
+        thread::spawn(|| {
+            if let Err(error) = apps::list() {
+                crate::log::write(&format!("voice: {}", error.message()));
+            }
+        });
     }
     if used.contains("game") && config.allows("games") {
         add(
@@ -361,21 +369,11 @@ fn reply(text: &str) -> Option<bool> {
         .unwrap()
         .as_ref()
         .filter(|(_, at)| at.elapsed() < ANSWERABLE)?;
-    match text.trim_end_matches('.').to_lowercase().as_str() {
+    match text.replace(['.', ',', '!'], "").to_lowercase().as_str() {
         "yes" | "yes do it" | "do it" => Some(true),
         "no" | "cancel" | "never mind" => Some(false),
         _ => None,
     }
-}
-
-fn nearest(hub: &Hub) -> Option<String> {
-    let near = hub.present();
-    let last = LAST.lock().unwrap().clone();
-    let device = near
-        .iter()
-        .find(|(id, _)| Some(id) == last.as_ref())
-        .or(near.first())?;
-    Some(device.0.clone())
 }
 
 fn hear(
@@ -519,65 +517,64 @@ fn state(config: &Config) -> Value {
         "heard": *HEARD.lock().unwrap(),
         "quiet": !kept.loud,
         "keys": kept.keys,
-        "mic": kept.mic,
+        "dictation": kept.dictation,
         "keyword": kept.keyword,
-        "trouble": hold::trouble(),
+        "trouble": shortcuts::trouble(),
+        "model": model::state(config),
         "slots": SLOTS.map(|(slot, about)| json!({"slot": format!("{{{slot}}}"), "about": about})),
     })
 }
 
-fn act(hub: &Hub, config: &Config, message: &Value) -> Result<Value, String> {
+fn act(hub: &Arc<Hub>, config: &Config, message: &Value) -> Result<Value, String> {
     let id = message["id"].as_str().unwrap_or_default();
     let command = || config.read(|settings| known(&settings.voice, id));
     let device = || message["client"].as_u64().and_then(|one| hub.who(one));
     match message["act"].as_str().unwrap_or_default() {
-        "voice.state" => {
-            let mut state = state(config);
-            state["mics"] = hold::microphones().into();
-            Ok(state)
-        }
-        "voice.mic" => {
-            let known = hold::microphones();
-            if !id.is_empty() && !known.iter().any(|mic| mic["id"] == id) {
-                return Err("That microphone is not connected".to_owned());
-            }
-            change(config, |kept| id.clone_into(&mut kept.mic))?;
+        "voice.state" => Ok(state(config)),
+        "voice.model" => {
+            model::fetch(config);
             Ok(Value::Null)
         }
         "voice.listen" => {
-            let device = nearest(hub).ok_or("No device is connected")?;
-            tell(hub, Some(&device), &json!({"t": "voice", "do": "listen"}));
+            listen::start(hub, config, None, false)?;
+            listen::stop(hub, None, Ask::Stop { tap: true });
             Ok(Value::Null)
         }
         "voice.near" => {
             if let Some(device) = device() {
-                keyword::announce(hub, config, Some(&device));
-                hold::near(device, message);
+                listen::near(device, message);
             }
             Ok(Value::Null)
         }
         "voice.hold" => {
+            let device = device();
             if message["on"] == true {
-                let device = device();
-                LAST.lock().unwrap().clone_from(&device);
-                hold::ask(Ask::Start(device));
+                listen::start(hub, config, device, message["dictates"] == true)?;
             } else if message["drop"] == true {
                 *ASKED.lock().unwrap() = None;
-                hold::ask(Ask::Drop);
+                listen::stop(hub, device, Ask::Drop);
             } else {
-                hold::ask(Ask::Stop {
-                    tap: message["tap"] == true,
-                });
+                let tap = message["tap"] == true;
+                listen::stop(hub, device, Ask::Stop { tap });
             }
             Ok(Value::Null)
         }
         "voice.keys" => {
-            hold::choose(config, message["keys"].as_str().unwrap_or_default().trim())?;
+            let keys = message["keys"].as_str().unwrap_or_default().trim();
+            shortcuts::choose(config, keys, message["dictates"] == true)?;
             Ok(Value::Null)
         }
         "voice.keyword" => {
-            keyword::choose(hub, config, message["keyword"].as_str().unwrap_or_default())?;
+            keyword::choose(config, message["keyword"].as_str().unwrap_or_default())?;
             Ok(Value::Null)
+        }
+        "dictation.start" | "dictation.stop" | "dictation.toggle" => {
+            let on = match message["act"].as_str() {
+                Some("dictation.start") => true,
+                Some("dictation.stop") => false,
+                _ => !listen::dictating(),
+            };
+            listen::dictate(hub, config, device(), on).map(Value::from)
         }
         "voice.heard" => {
             hush(config, false);
@@ -637,6 +634,9 @@ fn act(hub: &Hub, config: &Config, message: &Value) -> Result<Value, String> {
 }
 
 fn health(actions: &Actions) -> Health {
+    if !model::here(actions.config()) {
+        return Health::Setup("Download the speech model once, under Voice".to_owned());
+    }
     let on = actions
         .config()
         .read(|settings| commands(&settings.voice))
@@ -648,22 +648,21 @@ fn health(actions: &Actions) -> Health {
 
 pub fn register(registry: &mut Registry) {
     registry.integration(&MOD);
-    let (hub, config) = (registry.hub.clone(), registry.config.clone());
-    registry.family("voice", &["voice"], move |message| {
-        act(&hub, &config, message)
-    });
+    for (family, topics) in [("voice", &["voice"][..]), ("dictation", &["dictation"])] {
+        let (hub, config) = (registry.hub.clone(), registry.config.clone());
+        registry.family(family, topics, move |message| act(&hub, &config, message));
+    }
     let config = registry.config.clone();
-    registry.always("voice", move |hub| hold::run(&hub, &config));
-    let config = registry.config.clone();
-    registry.always("voice-keys", move |_| hold::watch_keys(&config));
+    registry.always("voice-keys", move |hub| shortcuts::watch(&hub, &config));
+    registry.switched("voice", |_| shortcuts::renew());
     let (hub, config) = (registry.hub.clone(), registry.config.clone());
-    registry.switched("voice", move |_| {
-        hold::renew();
-        keyword::announce(&hub, &config, None);
+    registry.stream("voice", move |hello, pipe| {
+        listen::listen(&hub, &config, hello, pipe);
     });
-    let (hub, config) = (registry.hub.clone(), registry.config.clone());
-    registry.stream("keyword", move |hello, pipe| {
-        keyword::listen(&hub, &config, hello, pipe);
+    registry.topic("dictation", |hub| {
+        hub.collect("dictation", Duration::from_secs(1), || {
+            Some(json!({"running": listen::dictating()}))
+        })
     });
     let config = registry.config.clone();
     registry.topic("voice", move |hub| {

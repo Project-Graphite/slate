@@ -234,10 +234,10 @@ static BUILT_IN: [Mod; 30] = [
         CONTROL,
         "input",
         "Trackpad and keyboard",
-        "Moving the pointer, typing, voice typing and hotkeys from a device",
+        "Moving the pointer, typing and hotkeys from a device",
         icons::CURSOR,
-        &["dictation"],
-        &["input", "keys", "dictation"],
+        &[],
+        &["input", "keys"],
     ),
     Mod::new(
         CONTROL,

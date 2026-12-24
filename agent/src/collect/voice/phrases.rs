@@ -1,6 +1,6 @@
 use serde_json::{Map, Value, json};
 use std::cmp::Reverse;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 
 pub const SLOTS: [(&str, &str); 8] = [
     ("number", "A number"),
@@ -24,6 +24,7 @@ const OPENINGS: [&str; 15] = [
     "hey", "ok", "okay", "slate", "can", "could", "would", "will", "you", "please", "i", "want",
     "um", "uh", "and",
 ];
+const GREETINGS: [&str; 6] = ["hey", "ok", "okay", "um", "uh", "and"];
 const CLOSINGS: [&str; 7] = ["please", "thanks", "thank", "you", "now", "for", "me"];
 const COUNTED: [&str; 20] = [
     "zero",
@@ -56,7 +57,7 @@ pub type Slots = Map<String, Value>;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Word {
     said: String,
-    from: usize,
+    pub from: usize,
     to: usize,
 }
 
@@ -71,6 +72,7 @@ pub struct Named {
     pub id: Value,
     pub name: String,
     words: Vec<String>,
+    sound: String,
 }
 
 pub type Lists = HashMap<&'static str, Vec<Named>>;
@@ -79,6 +81,13 @@ pub struct Heard<'a> {
     pub text: &'a str,
     pub at: usize,
     pub slots: Slots,
+    pub whole: bool,
+}
+
+pub struct Call<'a> {
+    pub first: bool,
+    pub sure: bool,
+    pub rest: &'a str,
 }
 
 pub enum Understood<'a> {
@@ -88,10 +97,15 @@ pub enum Understood<'a> {
 
 impl Named {
     pub fn new(id: Value, name: &str) -> Self {
+        let words = words(name)
+            .into_iter()
+            .map(|word| word.said)
+            .collect::<Vec<_>>();
         Self {
             id,
             name: name.to_owned(),
-            words: words(name).into_iter().map(|word| word.said).collect(),
+            sound: sounds(&words.concat()),
+            words,
         }
     }
 }
@@ -184,107 +198,6 @@ fn parts(phrase: &str) -> Vec<Part> {
         .collect()
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub enum Piece {
-    Word(String),
-    Slot(String),
-}
-
-pub fn pieces(phrase: &str) -> Vec<Piece> {
-    phrase
-        .split_inclusive('}')
-        .flat_map(|piece| {
-            let (before, slot) = match piece.split_once('{') {
-                Some((before, slot)) => (before, slot.strip_suffix('}')),
-                None => (piece, None),
-            };
-            before
-                .split(|letter: char| !letter.is_alphanumeric() && !matches!(letter, '\'' | '’'))
-                .filter(|word| !word.is_empty())
-                .flat_map(|word| {
-                    let said = match word.parse::<u64>() {
-                        Ok(_) => aloud(word).unwrap_or_default(),
-                        Err(_) => word.to_owned(),
-                    };
-                    said.split(' ').map(str::to_owned).collect::<Vec<_>>()
-                })
-                .map(Piece::Word)
-                .chain(slot.map(|slot| Piece::Slot(slot.trim().to_lowercase())))
-                .collect::<Vec<_>>()
-        })
-        .collect()
-}
-
-pub fn aloud(word: &str) -> Option<String> {
-    let Ok(number) = word.parse::<usize>() else {
-        return word
-            .chars()
-            .all(char::is_alphanumeric)
-            .then(|| word.to_owned());
-    };
-    match number {
-        0..20 => Some(COUNTED[number].to_owned()),
-        20..100 if number % 10 == 0 => Some(TENS[number / 10 - 2].to_owned()),
-        20..100 => Some(format!(
-            "{} {}",
-            TENS[number / 10 - 2],
-            COUNTED[number % 10]
-        )),
-        100 => Some("one hundred".to_owned()),
-        _ => None,
-    }
-}
-
-pub fn ways(names: &[Named]) -> BTreeSet<String> {
-    let names = names
-        .iter()
-        .map(|one| &one.words)
-        .filter(|words| !words.is_empty())
-        .collect::<BTreeSet<_>>();
-    let joined = |words: &[Option<String>]| {
-        let words = words.iter().cloned().collect::<Option<Vec<_>>>()?;
-        Some(words.join(" "))
-    };
-    let mut ways = BTreeSet::new();
-    let mut parts = HashMap::<String, usize>::new();
-    for name in names {
-        let said = name.iter().map(|word| aloud(word)).collect::<Vec<_>>();
-        if said.len() <= LONGEST_NAME {
-            ways.extend(joined(&said));
-        }
-        if name.len() > 2 {
-            let letters = name[..2]
-                .iter()
-                .map(|word| word.chars().next().filter(|one| one.is_alphabetic()))
-                .map(|one| one.map(String::from))
-                .chain(said[2..].iter().cloned())
-                .collect::<Vec<_>>();
-            ways.extend(joined(&letters));
-        }
-        let mut runs = BTreeSet::new();
-        for from in 0..name.len() {
-            for to in from + 1..=name.len().min(from + LONGEST_NAME) {
-                if name[from..to]
-                    .iter()
-                    .any(|word| !skipped(word) && word.chars().count() > 2)
-                {
-                    runs.extend(joined(&said[from..to]));
-                }
-            }
-        }
-        for run in runs {
-            *parts.entry(run).or_default() += 1;
-        }
-    }
-    let alone = parts.into_iter().filter(|(_, count)| *count == 1);
-    ways.extend(alone.map(|(run, _)| run));
-    ways
-}
-
-pub fn optional(word: &str) -> bool {
-    skipped(&word.to_lowercase())
-}
-
 pub fn slots(phrase: &str) -> Vec<String> {
     parts(phrase)
         .into_iter()
@@ -315,7 +228,7 @@ pub fn check(phrase: &str) -> Result<(), String> {
     }
 }
 
-fn skipped(word: &str) -> bool {
+pub fn skipped(word: &str) -> bool {
     SKIPPED.contains(&word)
 }
 
@@ -334,6 +247,45 @@ fn distance(one: &str, other: &str) -> usize {
     row[other.len()]
 }
 
+fn sounds(word: &str) -> String {
+    let word = [
+        ("ph", "f"),
+        ("ght", "t"),
+        ("ck", "k"),
+        ("sch", "sk"),
+        ("wr", "r"),
+    ]
+    .iter()
+    .fold(word.to_owned(), |word, (from, to)| word.replace(from, to));
+    let mut heard = String::new();
+    let mut letters = word.chars().peekable();
+    while let Some(letter) = letters.next() {
+        let sound = match letter {
+            'a' | 'e' | 'i' | 'o' | 'u' | 'y' => 'a',
+            'c' if letters
+                .peek()
+                .is_some_and(|next| matches!(next, 'e' | 'i' | 'y')) =>
+            {
+                's'
+            }
+            'c' | 'g' | 'q' => 'k',
+            'b' => 'p',
+            'd' => 't',
+            'v' => 'f',
+            'z' => 's',
+            'h' => continue,
+            other => other,
+        };
+        if !heard.ends_with(sound) {
+            heard.push(sound);
+        }
+    }
+    if heard.len() > 3 && heard.ends_with('a') {
+        heard.pop();
+    }
+    heard
+}
+
 fn alike(wanted: &str, said: &str) -> Option<u32> {
     if wanted == said {
         return Some(0);
@@ -345,8 +297,39 @@ fn alike(wanted: &str, said: &str) -> Option<u32> {
     match distance(wanted, said) {
         1 if length >= 5 => Some(2),
         2 if length >= 8 => Some(3),
+        _ if length >= 3 && sounds(wanted) == sounds(said) => Some(2),
         _ => None,
     }
+}
+
+fn joined_up(words: &[Word]) -> String {
+    words.iter().map(|word| word.said.as_str()).collect()
+}
+
+pub fn calls<'a>(text: &'a str, keyword: &str) -> Vec<Call<'a>> {
+    let heard = words(text);
+    let wanted = words(keyword);
+    let whole = joined_up(&wanted);
+    let greeted = heard
+        .iter()
+        .take_while(|word| GREETINGS.contains(&word.said.as_str()))
+        .count();
+    let mut calls = (0..heard.len())
+        .flat_map(|from| (1..=wanted.len() + 1).map(move |count| (from, count)))
+        .filter_map(|(from, count)| {
+            let said = heard.get(from..from + count)?;
+            let joined = joined_up(said);
+            let sure = joined == whole || sounds(&whole) == sounds(&joined);
+            (sure || distance(&whole, &joined) * 5 <= whole.chars().count()).then(|| Call {
+                first: from <= greeted,
+                sure,
+                rest: text[said[count - 1].to..]
+                    .trim_start_matches(|letter: char| !letter.is_alphanumeric()),
+            })
+        })
+        .collect::<Vec<_>>();
+    calls.sort_by_key(|call| (!call.sure, !call.first));
+    calls
 }
 
 fn unit(word: &str) -> Option<f64> {
@@ -458,7 +441,8 @@ fn initials(name: &[String], said: &str) -> bool {
     })
 }
 
-fn named(said: &[String], name: &[String]) -> Option<u32> {
+fn named(said: &[String], one: &Named) -> Option<u32> {
+    let name = one.words.as_slice();
     let whole = said.concat();
     if whole.is_empty() {
         return None;
@@ -477,7 +461,11 @@ fn named(said: &[String], name: &[String]) -> Option<u32> {
         return Some((name.len() - said.len()).clamp(1, LOOSE as usize) as u32);
     }
     let missed = distance(&whole, &name.concat());
-    (missed * 5 <= whole.chars().count()).then_some(1 + missed as u32)
+    if missed * 5 <= whole.chars().count() {
+        return Some(1 + missed as u32);
+    }
+    (one.sound.len() > 2 && distance(&sounds(&whole), &one.sound) * 5 <= one.sound.len())
+        .then_some(LOOSE)
 }
 
 fn called<'a>(names: &'a [Named], said: &[Word]) -> Option<(u32, &'a Named)> {
@@ -487,7 +475,7 @@ fn called<'a>(names: &'a [Named], said: &[Word]) -> Option<(u32, &'a Named)> {
         .collect::<Vec<_>>();
     names
         .iter()
-        .filter_map(|one| Some((named(&said, &one.words)?, one)))
+        .filter_map(|one| Some((named(&said, one)?, one)))
         .min_by_key(|(cost, one)| (*cost, one.name.len()))
 }
 
@@ -628,6 +616,52 @@ fn shared(parts: &[Part], heard: &[Word]) -> u32 {
     (both * 200 / (wanted.len() + said.len()).max(1)) as u32
 }
 
+fn sounding<'a>(texts: &'a [String], commands: &[Vec<Vec<Part>>]) -> Option<(&'a str, usize)> {
+    let mut close = Vec::new();
+    for text in texts {
+        let heard = words(text);
+        let said = trimmed(&heard)
+            .iter()
+            .filter(|word| !skipped(&word.said))
+            .map(|word| word.said.as_str())
+            .collect::<String>();
+        for (at, says) in commands.iter().enumerate() {
+            for parts in says {
+                let wanted = parts
+                    .iter()
+                    .filter_map(|part| match part {
+                        Part::Word(word) if skipped(word) => None,
+                        Part::Word(word) => Some(Some(word.as_str())),
+                        Part::Slot(_) => Some(None),
+                    })
+                    .collect::<Option<String>>();
+                let Some(wanted) = wanted.map(|wanted| sounds(&wanted)) else {
+                    continue;
+                };
+                let missed = distance(&wanted, &sounds(&said));
+                if missed * 6 <= wanted.len() {
+                    close.push((missed, at, text.as_str()));
+                }
+            }
+        }
+    }
+    let (missed, at, text) = *close.iter().min_by_key(|(missed, ..)| *missed)?;
+    close
+        .iter()
+        .all(|(other, rival, _)| *other > missed || *rival == at)
+        .then_some((text, at))
+}
+
+fn grows(commands: &[Vec<Vec<Part>>], heard: &[Word]) -> bool {
+    commands.iter().flatten().any(|parts| {
+        parts.len() > heard.len()
+            && parts
+                .iter()
+                .zip(heard)
+                .all(|(part, word)| matches!(part, Part::Word(wanted) if *wanted == word.said))
+    })
+}
+
 pub fn understand<'a>(
     texts: &'a [String],
     commands: &[Vec<String>],
@@ -678,10 +712,19 @@ pub fn understand<'a>(
                 text,
                 at: *at,
                 slots: slots.clone(),
+                whole: cost.0 == 0 && !grows(&commands, trimmed(&words(text))),
             })
         } else {
             Understood::Unsure(rivals)
         };
+    }
+    if let Some((text, at)) = sounding(texts, &commands) {
+        return Understood::Sure(Heard {
+            text,
+            at,
+            slots: Slots::new(),
+            whole: false,
+        });
     }
     near.sort_unstable_by(|one, other| other.cmp(one));
     let mut likely = Vec::new();
@@ -961,6 +1004,37 @@ mod tests {
             heard(&["the lights"]).unwrap_err(),
             ["lights on", "lights off"]
         );
+    }
+
+    #[test]
+    fn a_command_that_was_heard_nearly_right_still_starts() {
+        for (text, wanted) in [
+            ("take us green shot", "take a screenshot"),
+            ("minimice this wind oh", "minimise this window"),
+            ("light soft", "lights off"),
+        ] {
+            assert_eq!(sure(text).0, wanted, "{text}");
+        }
+    }
+
+    #[test]
+    fn the_keyword_is_found_with_what_follows_it() {
+        let first = |text| {
+            calls(text, "slate")
+                .first()
+                .map(|call| (call.sure && call.first, call.rest.to_owned()))
+        };
+        for (text, wanted) in [
+            ("Slate, open Slack.", Some((true, "open Slack."))),
+            ("Hey Slade. Pause.", Some((true, "Pause."))),
+            ("Slate.", Some((true, ""))),
+            ("Slave, turn it up.", Some((false, "turn it up."))),
+            ("Now slate, turn it up.", Some((false, "turn it up."))),
+            ("Open the window.", None),
+        ] {
+            let wanted = wanted.map(|(first, rest)| (first, rest.to_owned()));
+            assert_eq!(first(text), wanted, "{text}");
+        }
     }
 
     #[test]

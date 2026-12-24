@@ -6,7 +6,6 @@ pub mod bridge;
 pub mod calendar;
 pub mod clipboard;
 pub mod detail;
-mod dictation;
 pub mod discord;
 pub mod docker;
 pub mod extrascreen;
@@ -78,7 +77,6 @@ pub fn register(registry: &mut Registry) {
     pad::register(registry);
     bridge::register(registry);
     stagehand::register(registry);
-    dictation::register(registry);
     sleeptimer::register(registry);
     extrascreen::register(registry);
     looks::register(registry);
