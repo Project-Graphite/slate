@@ -130,6 +130,11 @@ pub fn start(
     {
         return Ok(());
     }
+    if let Some((_, None)) = hub.routes().get(&device) {
+        let why = "Slate on the device is older than Slate on the PC. Update it there first";
+        tell(hub, Some(&device), &json!({"t": "voice", "failed": why}));
+        return Err(why.to_owned());
+    }
     let at = Instant::now();
     tell(
         hub,
@@ -264,6 +269,7 @@ struct Listener<'a> {
     clock: Duration,
     looked: usize,
     unbroken: bool,
+    broken: Option<String>,
     turn: Option<Turn>,
 }
 
@@ -284,6 +290,7 @@ impl<'a> Listener<'a> {
             clock: Duration::ZERO,
             looked: 0,
             unbroken: false,
+            broken: None,
             turn: None,
         }
     }
@@ -294,7 +301,9 @@ impl<'a> Listener<'a> {
     }
 
     fn hear(&mut self, sound: &[f32]) -> String {
-        (self.ear)(sound).unwrap_or_else(|why| {
+        let heard = (self.ear)(sound);
+        self.broken = heard.as_ref().err().cloned();
+        heard.unwrap_or_else(|why| {
             crate::log::write(&format!("voice: {why}"));
             String::new()
         })
@@ -659,6 +668,8 @@ impl<'a> Listener<'a> {
                 Some(turn) => (turn.held, turn.let_go) = (false, None),
                 None => self.end(dictates.then(|| json!({"hold": false}))),
             }
+        } else if let Some(why) = self.broken.take() {
+            self.end(Some(json!({"failed": why})));
         } else if did || dictates {
             self.end(Some(json!({"hold": false})));
         } else if loudest < DEAD {
@@ -950,6 +961,22 @@ mod tests {
         listener.asked(Ask::Stop { tap: true });
         play(&mut listener, &tone(6_100, 0.002));
         assert_eq!(room.told(), ["hold true", "failed \"Nothing was heard\""]);
+    }
+
+    #[test]
+    fn a_speech_engine_that_fails_says_why() {
+        let room = Room::new("broken", "");
+        let mut ear = |_: &[f32]| Err("The speech engine did not start".to_owned());
+        let mut listener = Listener::new(&room.hub, &room.config, &room.device, &mut ear);
+        listener.asked(Ask::Start { dictates: false });
+        play(&mut listener, &tone(200, 0.002));
+        play(&mut listener, &tone(700, 0.05));
+        listener.asked(Ask::Stop { tap: false });
+        play(&mut listener, &tone(400, 0.002));
+        assert_eq!(
+            room.told().last().unwrap(),
+            "failed \"The speech engine did not start\""
+        );
     }
 
     #[test]

@@ -171,8 +171,16 @@ impl Store {
                 crate::server::now_ms() / 1_000,
             )));
         }
-        let name = message["name"].as_str().ok_or("a device is needed")?;
         let mut kept = self.kept.lock().unwrap();
+        if action == "batteries.list" {
+            return Ok(kept
+                .iter()
+                .map(|(name, device)| {
+                    json!({"name": name, "label": device.label, "warn": device.warn, "hidden": device.hidden})
+                })
+                .collect());
+        }
+        let name = message["name"].as_str().ok_or("a device is needed")?;
         let Some(device) = kept.get(name) else {
             return Err("The PC has not seen that device yet".to_owned());
         };

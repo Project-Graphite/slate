@@ -22,19 +22,19 @@ The short version is on [the project page](https://project-graphite.com/slate). 
 
 You need Windows 10 or 11 (64-bit) and an Android 8 or newer phone or tablet on the same network.
 
-1. From the [latest release](https://github.com/Project-Graphite/slate/releases/latest), download `Slate-Setup-<version>.exe` on the PC and run it. It installs for your account only, needs no administrator rights and adds Slate to the Start menu.
+1. From the [latest release](https://github.com/Project-Graphite/slate/releases/latest), download `Slate-Setup-<version>.exe` on the PC and run it. It installs for your account only, needs no administrator rights, adds Slate to the Start menu and starts it with Windows unless you untick that.
 
    The installer is not code-signed, so Windows SmartScreen shows **Windows protected your PC** with an unknown publisher. Choose **More info**, then **Run anyway**. The release's `SHA256SUMS.txt` lets you check the download first: `Get-FileHash <file> -Algorithm SHA256`.
 
-   Windows asks once whether Slate may use the network. Allow it on private networks.
+   Slate opens on **Devices**, which shows the rest of the way. Windows asks once whether Slate may use the network. Allow it. If Windows keeps phones and tablets out anyway, **Devices** says so and has a button that lets them in.
 
-2. Download `Slate.apk` from the same release on the phone or tablet and open it. Android asks you to let the browser install apps. With USB debugging on and `adb` on the PC, you can instead switch on **USB cable** on the **Devices** page on the PC, plug the device in and choose **Install Slate** under **Mods**, **USB cable**.
+2. Point the camera of the phone or tablet at the code on **Devices**, or download `Slate.apk` from the same release on it, and open the file. Android asks you to let the browser install apps. With USB debugging on and `adb` on the PC, you can instead switch on **USB cable** on the **Devices** page on the PC, plug the device in and choose **Install Slate** under **Mods**, **USB cable**.
 
-3. Open Slate on the phone or tablet and choose your PC. Both screens show a six-digit code. If they match, choose OK on the PC.
+3. Open Slate on the phone or tablet and choose your PC. If it is not in the list, type the address that **Devices** shows. Both screens show a six-digit code. If they match, press **Pair** on the PC.
 
-While no device is paired, starting Slate on the PC opens its window on **Devices**, which says how to pair.
+Everything else is set up on the PC. **Devices** lists what is left, such as the place for the weather and the speech model for voice commands.
 
-To add another device later, choose **Pair a device** from the tray icon first. **Start with Windows** and **Forget** are in the same menu.
+To add another device later, press **Pair a device** on **Devices** or in the menu of the tray icon first. **Start with Windows** and **Forget** are in the same menu.
 
 To remove Slate, use **Installed apps** in Windows Settings. Uninstalling closes Slate and removes its program, shortcut, start with Windows entry and the approval hooks it added to coding agents. If you set up CPU temperature, installed the screen driver or allowed Slate through the firewall, Windows asks for administrator permission to remove the scheduled task, its copy in Program Files, the driver and the firewall rules, and Slate says what stays if you refuse. Your settings and pairings in `%LOCALAPPDATA%\Slate` are kept unless you choose to delete them.
 
@@ -50,7 +50,7 @@ The window is a Microsoft Edge app window on a page that Slate serves to this PC
 
 ### Mods
 
-Every integration is a mod: one row under **Mods** with its state in plain words and a switch. Open a mod to connect its accounts, change its settings, check that it works and see the widgets, keys and rule values it adds. A mod that is off costs nothing: the PC stops reading it, closes its connections and refuses its actions, and its widgets and keys leave the lists on your devices. A widget already on a page says it is switched off, and works again when you switch the mod back on.
+Every integration is a mod: one row under **Mods** with its state in plain words and a switch. Open a mod to connect its accounts, change its settings, check that it works and see the widgets, keys and rule values it adds. **Clipboard** also has your snippets there, **Network tools** the addresses to watch and the devices to wake, and **Batteries** the name, warning and visibility of each wireless device. A mod that is off costs nothing: the PC stops reading it, closes its connections and refuses its actions, and its widgets and keys leave the lists on your devices. A widget already on a page says it is switched off, and works again when you switch the mod back on.
 
 Settings on a device also has **Mods**, to see each state and switch one on or off. That needs full access for the device. Accounts are set up on the PC. Approval hooks change how other programs behave, so that mod is off until you switch it on. Mods that need an account show **Not set up** until they have one.
 
@@ -249,7 +249,12 @@ Each of these is off until you turn it on.
 - **USB cable.** Switch on **USB cable** once in the window on the PC, under **Devices**. From then on Slate uses the cable by itself while a device is plugged into the PC, and Wi-Fi when it is not. It needs `adb` on the PC and USB debugging allowed on the device. The dock on the device shows **USB cable** or **Wi-Fi**, and **Devices** on the PC says the same. A new device can be paired over the cable too. Under **Mods**, **USB cable** ignores single devices and installs `Slate.apk` from the folder of `Slate.exe` on a device without Slate.
 - **Charging.** For a device that is always plugged in, Slate reminds you to unplug and plug it in at the levels you choose, or switches a smart charger through two web addresses or commands set on the PC.
 - **What a device may do.** Under **Devices**, each one may do everything, control only media and sound, or only look.
-- **Updates.** When switched on, Slate looks at its releases once a day, and installs one only when you choose to, after checking the file's SHA-256. The `Slate.apk` beside `Slate.exe` is replaced along with it.
+
+## Updates
+
+Once a day Slate asks GitHub for its newest release and says so when there is one. It installs one only when you choose to, under **This PC**, after checking the file's SHA-256. Switch **Look for updates** off there and it never asks.
+
+The PC hands the new app to your devices too: when the one on a device is older, the device offers **Update now**, and **Devices** on the PC has **Update the app**. Android asks once whether Slate may install apps, and may ask you to confirm an update.
 
 ## Results
 

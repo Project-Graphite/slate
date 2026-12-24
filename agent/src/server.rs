@@ -1,6 +1,6 @@
 use crate::actions::{Actions, family, permit, superseded};
 use crate::board::Boards;
-use crate::collect::bridge::usb;
+use crate::collect::bridge::{updates, usb};
 use crate::config::{Access, Config, Device};
 use crate::hub::{self, Hub};
 use crate::identity::{Identity, pairing_code, sha256, tls_config};
@@ -16,20 +16,24 @@ use std::collections::{HashMap, VecDeque};
 use std::io::{self, Read, Write};
 use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream};
 use std::os::windows::io::AsRawSocket;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-use windows::Win32::Networking::WinSock::{IPPROTO_TCP, SOCKET, TCP_MAXRT, setsockopt};
+use windows::Win32::Networking::WinSock::{
+    IPPROTO_TCP, SO_KEEPALIVE, SOCKET, SOL_SOCKET, TCP_KEEPIDLE, TCP_MAXRT, setsockopt,
+};
 
 pub const PORT: u16 = 47830;
 pub const VERSION: u64 = 2;
 const STRANGERS: usize = 8;
 const GREETING: Duration = Duration::from_secs(10);
+const LEFT: Duration = Duration::from_millis(300);
 const SILENCE: Duration = Duration::from_secs(50);
 const HELD_PATIENCE: Duration = Duration::from_secs(3);
 const STREAM_LOST_SECONDS: u32 = 5;
+const STREAM_QUIET_SECONDS: u32 = 20;
 const LINE_LIMIT: usize = 128 * 1024;
 const PAIRED_LINE_LIMIT: usize = 24 * 1024 * 1024;
 
@@ -72,8 +76,7 @@ impl Server {
     }
 
     pub fn pairing_open(&self) -> bool {
-        self.config.fresh && self.config.read(|settings| settings.devices.is_empty())
-            || self.pairing_left() > 0
+        self.config.read(|settings| settings.devices.is_empty()) || self.pairing_left() > 0
     }
 
     pub fn pairing_left(&self) -> u64 {
@@ -139,7 +142,7 @@ impl Server {
                     if hello["t"] == "stream" {
                         server.stream(line, device, &hello);
                     } else {
-                        server.serve(&mut line, device);
+                        server.serve(&mut line, device, hello["app"].as_u64());
                     }
                 }
             });
@@ -214,7 +217,20 @@ impl Server {
         let name = tidy(request["name"].as_str().unwrap_or_default());
         let code = pairing_code(&self.fingerprint, &revealed, &nonce);
         self.window.asking(Some((name.clone(), code.clone())));
-        let accepted = tray::confirm_pairing(&name, &code);
+        let answered = AtomicBool::new(false);
+        let accepted = thread::scope(|scope| {
+            scope.spawn(|| {
+                while !answered.load(Ordering::Relaxed) {
+                    if line.writer.left() {
+                        let _ = tray::answer_pairing(false);
+                        thread::sleep(LEFT);
+                    }
+                }
+            });
+            let accepted = tray::confirm_pairing(&name, &code);
+            answered.store(true, Ordering::Relaxed);
+            accepted
+        });
         self.window.asking(None);
         if !accepted {
             line.write(&json!({"t": "denied", "why": "declined"}))?;
@@ -271,25 +287,26 @@ impl Server {
     fn stream(&self, line: Line, device: Device, hello: &Value) {
         let writer = line.writer.clone();
         let of = hello["of"].as_str().unwrap_or_default();
-        if permit(self.access(&device.id), &json!({"act": of})).is_ok()
-            && let Some(run) = self.actions.streams.get(of)
-        {
+        if let Some(run) = self.actions.streams.get(of) {
+            let allowed = permit(self.access(&device.id), &json!({"act": of}))
+                .and_then(|()| self.actions.mods.refuses(of).map_or(Ok(()), Err));
             let mut pipe = Raw {
                 server: self,
                 line,
                 device,
+                of,
             };
-            match self.actions.mods.refuses(of) {
-                Some(why) => {
+            match allowed {
+                Err(why) => {
                     let _ = pipe.send(format!("{}\n", json!({"ok": false, "say": why})).as_bytes());
                 }
-                None => run(hello, &mut pipe),
+                Ok(()) => run(hello, &mut pipe),
             }
         }
         writer.close();
     }
 
-    fn serve(self: &Arc<Self>, line: &mut Line, device: Device) {
+    fn serve(self: &Arc<Self>, line: &mut Line, device: Device, app: Option<u64>) {
         let (out, lines) = channel();
         let writer = line.writer.clone();
         let client = self
@@ -305,12 +322,12 @@ impl Server {
             usb::check_again();
             "wifi"
         };
-        self.hub.came(client, by);
+        self.hub.came(client, by, app);
         tray::refresh();
         let _ = out.send(
             format!(
                 "{}\n",
-                json!({"t": "welcome", "pc": computer_name(), "v": VERSION, "now": now_ms(), "by": by})
+                json!({"t": "welcome", "pc": computer_name(), "v": VERSION, "now": now_ms(), "by": by, "newer": app.and_then(updates::newer_app)})
             )
             .into(),
         );
@@ -457,6 +474,7 @@ struct Raw<'a> {
     server: &'a Server,
     line: Line,
     device: Device,
+    of: &'a str,
 }
 
 impl Pipe for Raw<'_> {
@@ -479,6 +497,11 @@ impl Pipe for Raw<'_> {
 
     fn alive(&self) -> bool {
         self.server.knows(&self.device)
+            && permit(
+                self.server.access(&self.device.id),
+                &json!({"act": self.of}),
+            )
+            .is_ok()
     }
 
     fn apart(&self) -> Apart {
@@ -521,6 +544,19 @@ impl Writer {
             waiting.clear();
             batch.clear();
         }
+    }
+
+    fn left(&self) -> bool {
+        let heard = self
+            .socket
+            .set_read_timeout(Some(LEFT))
+            .and_then(|()| self.socket.peek(&mut [0]));
+        !heard.is_err_and(|error| {
+            matches!(
+                error.kind(),
+                io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock
+            )
+        })
     }
 
     fn close(&self) {
@@ -597,19 +633,24 @@ impl Line {
 }
 
 fn notice_a_lost_device(socket: &TcpStream) -> io::Result<()> {
-    let set = unsafe {
-        setsockopt(
-            SOCKET(socket.as_raw_socket() as usize),
-            IPPROTO_TCP.0,
-            TCP_MAXRT,
-            Some(&STREAM_LOST_SECONDS.to_ne_bytes()),
-        )
-    };
-    if set == 0 {
-        Ok(())
-    } else {
-        Err(io::Error::last_os_error())
+    for (level, option, value) in [
+        (IPPROTO_TCP.0, TCP_MAXRT, STREAM_LOST_SECONDS),
+        (IPPROTO_TCP.0, TCP_KEEPIDLE, STREAM_QUIET_SECONDS),
+        (SOL_SOCKET, SO_KEEPALIVE, 1),
+    ] {
+        let set = unsafe {
+            setsockopt(
+                SOCKET(socket.as_raw_socket() as usize),
+                level,
+                option,
+                Some(&value.to_ne_bytes()),
+            )
+        };
+        if set != 0 {
+            return Err(io::Error::last_os_error());
+        }
     }
+    Ok(())
 }
 
 pub fn is_local(ip: IpAddr) -> bool {

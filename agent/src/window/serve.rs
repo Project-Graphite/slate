@@ -29,7 +29,7 @@ const WORDS: [(&str, &str); 24] = words!(
     "ar", "cs", "de", "el", "es", "fa", "fr", "hi", "id", "it", "ja", "ko", "nl", "pl", "pt",
     "pt-BR", "ro", "ru", "th", "tr", "uk", "vi", "zh", "zh-Hant"
 );
-const PAGES: [(&str, &str, &str); 13] = [
+const PAGES: [(&str, &str, &str); 15] = [
     (
         "/lang.js",
         "text/javascript; charset=utf-8",
@@ -62,6 +62,11 @@ const PAGES: [(&str, &str, &str); 13] = [
     ),
     ("/", "text/html; charset=utf-8", include_str!("index.html")),
     (
+        "/app-code.svg",
+        "image/svg+xml",
+        include_str!("app-code.svg"),
+    ),
+    (
         "/style.css",
         "text/css; charset=utf-8",
         include_str!("style.css"),
@@ -80,6 +85,11 @@ const PAGES: [(&str, &str, &str); 13] = [
         "/pc.js",
         "text/javascript; charset=utf-8",
         include_str!("pc.js"),
+    ),
+    (
+        "/lists.js",
+        "text/javascript; charset=utf-8",
+        include_str!("lists.js"),
     ),
     (
         "/mods.js",

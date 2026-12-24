@@ -1,9 +1,9 @@
 use super::{SHARE, UNSHARE};
 use crate::collect::assistants::approvals;
-use crate::collect::bridge::{updates, usb};
+use crate::collect::bridge::{firewall, updates, usb};
 use crate::collect::sensors::helper;
-use crate::collect::{discord, extrascreen, looks, monitors, pad, routines, weather};
-use crate::config::Command;
+use crate::collect::{discord, extrascreen, looks, monitors, network, pad, routines, weather};
+use crate::config::{Command, Settings};
 use crate::server::{Server, computer_name};
 use crate::{actions, apps, tray};
 use graphite_notifications as notifications;
@@ -11,29 +11,38 @@ use serde_json::{Value, json};
 
 pub fn state(server: &Server) -> Value {
     let routes = server.hub.routes();
-    let (devices, weather, commands, quiet) = server.config.read(|settings| {
-        (
-            settings.devices.clone(),
-            settings.weather.clone(),
-            settings.commands.clone(),
-            settings.quiet,
-        )
-    });
+    let settings = server.config.read(Settings::clone);
     let asking = server.window.state.lock().unwrap().pairing.clone();
     json!({
         "version": env!("CARGO_PKG_VERSION"),
         "computer": computer_name(),
         "startup": tray::starts_with_windows(),
-        "notify": !quiet,
+        "notify": !settings.quiet,
         "overlay": notifications::Settings::load(),
         "screens": monitors::choices(),
-        "weather": weather,
-        "commands": commands,
+        "weather": settings.weather,
+        "commands": settings.commands,
+        "snippets": settings.snippets,
+        "targets": network::watched(&settings),
+        "wake": settings.wake,
         "services": server.actions.services.state(&server.config),
         "mods": server.actions.mods.state(&server.actions.services),
-        "tablets": devices
+        "tablets": settings
+            .devices
             .iter()
-            .map(|device| json!({"id": device.id, "name": device.name, "access": device.access, "connected": routes.contains_key(&device.id), "by": routes.get(&device.id)}))
+            .map(|device| {
+                let (by, app) = routes.get(&device.id).copied().unzip();
+                let app = app.flatten();
+                json!({
+                    "id": device.id,
+                    "name": device.name,
+                    "access": device.access,
+                    "connected": by.is_some(),
+                    "by": by,
+                    "newer": by.and_then(|_| updates::newer_app(app.unwrap_or_default())),
+                    "updates": app.is_some(),
+                })
+            })
             .collect::<Vec<_>>(),
         "pairing": {
             "seconds": server.pairing_left(),
@@ -57,7 +66,7 @@ pub fn act(server: &Server, body: &Value) -> Result<Value, String> {
             .filter(|text| !text.is_empty())
             .ok_or_else(|| format!("Fill in the {key}"))
     };
-    let save = |change: &dyn Fn(&mut crate::config::Settings)| {
+    let save = |change: &dyn Fn(&mut Settings)| {
         server
             .config
             .update(change)
@@ -116,6 +125,19 @@ pub fn act(server: &Server, body: &Value) -> Result<Value, String> {
             String::new()
         }
         "devices.rest" => server.rest_devices()?,
+        "devices.reach" => {
+            return Ok(json!({
+                "addresses": network::addresses(),
+                "blocked": firewall::keeps_devices_out()?,
+            }));
+        }
+        "devices.admit" => firewall::let_devices_in()?,
+        "tablet.update" => {
+            if !server.hub.send(text("id")?, "{\"t\":\"update\"}\n".into()) {
+                return Err("The device is not connected".to_owned());
+            }
+            "Look at the device. It may ask once whether Slate may update itself".to_owned()
+        }
         "tablet.rename" => {
             server.rename(text("id")?, text("name")?)?;
             "Renamed".to_owned()

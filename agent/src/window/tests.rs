@@ -13,7 +13,7 @@ use crate::server::Server;
 use serde_json::{Value, json};
 use std::fs;
 use std::io::{self, Read, Write};
-use std::net::TcpStream;
+use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -845,6 +845,14 @@ fn serve_made_up_data() {
             .update(|settings| settings.switch("calendar", false))
             .unwrap();
         crate::collect::register(registry);
+        let watched = std::mem::take(&mut registry.watched);
+        for (_, run) in watched
+            .into_iter()
+            .filter(|(topic, _)| ["voice", "dictation"].contains(topic))
+        {
+            let hub = registry.hub.clone();
+            thread::spawn(move || run(hub));
+        }
     }));
     let server = &paired.bench.server;
     server
@@ -867,6 +875,23 @@ fn serve_made_up_data() {
         })
         .unwrap();
     paired.window(json!({"op": "reset"})).unwrap();
+    if std::env::var_os("SLATE_FIXTURE_FRESH").is_some() {
+        server
+            .config
+            .update(|settings| settings.devices.clear())
+            .unwrap();
+    }
+    if let Ok(port) = std::env::var("SLATE_FIXTURE_PORT") {
+        let listener = TcpListener::bind(format!("127.0.0.1:{port}")).unwrap();
+        let server = server.clone();
+        thread::spawn(move || server.listen(listener));
+        let (hub, config) = (
+            paired.bench.server.hub.clone(),
+            paired.bench.server.config.clone(),
+        );
+        let actions = paired.bench.server.actions.clone();
+        thread::spawn(move || crate::collect::routines::run(&hub, &config, actions));
+    }
     let (url, _) = serve::start(server).unwrap();
     println!("open {url}");
     std::io::stdout().flush().unwrap();
@@ -1164,6 +1189,7 @@ fn an_app_says_where_it_stands_and_where_to_get_it() {
     let said = |health: Health| match health {
         Health::Ready(words) => ("ready", words),
         Health::Setup(words) => ("setup", words),
+        Health::Absent(words) => ("absent", words),
         Health::Trouble(words) => ("trouble", words),
     };
     let away = || Err(io::Error::from(io::ErrorKind::NotFound));

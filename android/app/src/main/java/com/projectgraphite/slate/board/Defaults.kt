@@ -1,7 +1,6 @@
 package com.projectgraphite.slate.board
 
 import com.projectgraphite.slate.link.PcApp
-import java.util.TimeZone
 
 private const val CONTROL_CENTRE = "Control centre"
 
@@ -93,8 +92,7 @@ private fun firstPages() = listOf(
                 Tile(kind = Kind.AGENDA, x = 0, y = 0, w = 4, h = 8),
                 Tile(kind = Kind.CALENDAR, x = 4, y = 0, w = 4, h = 5),
                 Tile(kind = Kind.TIMER, x = 8, y = 0, w = 4, h = 5),
-                Tile(kind = Kind.NOTE, x = 4, y = 5, w = 4, h = 3),
-                Tile(kind = Kind.WORLD_CLOCK, x = 8, y = 5, w = 4, h = 3, zones = listOf("UTC", "Europe/London", "America/New_York").filter { it != TimeZone.getDefault().id }),
+                Tile(kind = Kind.NOTE, x = 4, y = 5, w = 8, h = 3),
             ),
         ),
     )

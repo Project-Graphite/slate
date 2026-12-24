@@ -53,6 +53,7 @@ pub struct Client {
     pub device: String,
     pub name: String,
     by: &'static str,
+    app: Option<u64>,
     watch: HashMap<&'static str, u32>,
     out: Sender<Arc<str>>,
 }
@@ -125,27 +126,29 @@ impl Hub {
             device,
             name,
             by: "",
+            app: None,
             watch: HashMap::new(),
             out,
         });
         id
     }
 
-    pub fn came(&self, id: u64, by: &'static str) {
+    pub fn came(&self, id: u64, by: &'static str, app: Option<u64>) {
         for client in &mut self.state.lock().unwrap().clients {
             if client.id == id {
                 client.by = by;
+                client.app = app;
             }
         }
     }
 
-    pub fn routes(&self) -> HashMap<String, &'static str> {
+    pub fn routes(&self) -> HashMap<String, (&'static str, Option<u64>)> {
         self.state
             .lock()
             .unwrap()
             .clients
             .iter()
-            .map(|client| (client.device.clone(), client.by))
+            .map(|client| (client.device.clone(), (client.by, client.app)))
             .collect()
     }
 

@@ -177,6 +177,31 @@ function usbSection(folder) {
 }
 
 const unplugged = tr("Slate uses the cable by itself as soon as the device is plugged into this PC. The first time, allow USB debugging on it: in its settings tap Build number seven times, then switch on USB debugging under Developer options.");
+const DOWNLOAD = "github.com/Project-Graphite/slate/releases/latest";
+
+const joining = (addresses) =>
+  h(
+    "div",
+    { class: "joining" },
+    h("img", { src: "/app-code.svg", alt: tr("A code that opens the download of the app") }),
+    h(
+      "ol",
+      null,
+      h("li", null, words(tr("Get the app"), tr("Point the camera of the phone or tablet at this code, or open {address} on it, and install Slate.apk.", { address: DOWNLOAD }))),
+      h(
+        "li",
+        null,
+        words(
+          tr("Open Slate on it and choose {computer}", { computer: store.pc.computer }),
+          addresses?.length ? tr("Both have to be in the same network. If this PC is not in the list, type {address} there.", { address: addresses.join(` ${tr("or")} `) }) : tr("Both have to be in the same network."),
+        ),
+      ),
+      h("li", null, words(tr("Compare the code"), tr("Both show the same six digits. Then press Pair here."))),
+    ),
+  );
+
+const AFTERWARDS = ["weather", "voice"];
+
 const routes = { usb: tr("Connected by USB cable"), wifi: tr("Connected over Wi-Fi"), adb: tr("Connected through adb") };
 
 export function tablets() {
@@ -184,8 +209,14 @@ export function tablets() {
   let asked;
   let heard;
   let ticking;
-  return sheet(tr("Devices"), (draw) => {
-    const { tablets: known, pairing, usb } = store.pc;
+  let reach;
+  const look = async () => {
+    const [reply] = await Promise.all([pc({ do: "devices.reach" }), ...AFTERWARDS.map((id) => pc({ do: "mods.check", id }))]);
+    reach = reply.ok ? reply.v : null;
+    view.draw();
+  };
+  const view = sheet(tr("Devices"), (draw) => {
+    const { tablets: known, pairing, usb, mods } = store.pc;
     clearTimeout(ticking);
     if (heard !== pairing) {
       heard = pairing;
@@ -193,7 +224,20 @@ export function tablets() {
     }
     const left = Math.max(0, pairing.seconds - Math.round((Date.now() - asked) / 1000));
     if (left > 0) ticking = setTimeout(draw, 1000);
+    const unfinished = known.length ? mods.filter((one) => AFTERWARDS.includes(one.id) && one.state === "setup") : [];
     return [
+      reach?.blocked && !known.some((tablet) => tablet.by === "wifi")
+        ? h(
+            "div",
+            { class: "notice" },
+            h("span", null, tr("Windows keeps phones and tablets out of this PC in the network it is in now.")),
+            " ",
+            slow("admit", tr("Let them in"), tr("Waiting for Windows"), async () => {
+              await pc({ do: "devices.admit" });
+              await look();
+            }),
+          )
+        : null,
       pairing.code
         ? group(
             tr("Waiting to pair"),
@@ -205,7 +249,7 @@ export function tablets() {
           )
         : null,
       group(
-        tr("Paired"),
+        known.length ? tr("Paired") : tr("Pair a phone or tablet"),
         known.length
           ? known.map((tablet) =>
               renaming === tablet.id
@@ -224,8 +268,17 @@ export function tablets() {
                     button("rename cancel", tr("Cancel"), () => ((renaming = null), draw()), "quiet"),
                   )
                 : row(
-                    words(tablet.name, tablet.connected ? routes[tablet.by] : tr("Not connected")),
+                    words(
+                      tablet.name,
+                      [
+                        tablet.connected ? routes[tablet.by] : tr("Not connected"),
+                        !tablet.newer ? null : tablet.updates ? tr("Its app is older than Slate on this PC") : tr("Its app is older than Slate on this PC. Open {address} on it and install the new one", { address: DOWNLOAD }),
+                      ]
+                        .filter(Boolean)
+                        .join(". "),
+                    ),
                     h("span", { class: tablet.connected ? "dot on" : "dot" }),
+                    tablet.newer && tablet.updates ? button(`update ${tablet.id}`, tr("Update the app"), () => pc({ do: "tablet.update", id: tablet.id }), "strong") : null,
                     h(
                       "select",
                       { "data-key": `access ${tablet.id}`, "aria-label": tr("What {name} may do", { name: tablet.name }), value: tablet.access, onchange: (event) => pc({ do: "tablet.access", id: tablet.id, access: event.target.value }) },
@@ -239,17 +292,23 @@ export function tablets() {
                     button(`forget ${tablet.id}`, tr("Forget"), () => confirm(tr('Forget "{name}"? It has to be paired again.', { name: tablet.name })) && pc({ do: "tablet.forget", id: tablet.id }), "danger"),
                   ),
             )
-          : h("p", { class: "empty" }, tr("No phone or tablet is paired yet.")),
+          : joining(reach?.addresses),
+        known.length
+          ? row(
+              words(tr("Another phone or tablet"), left > 0 ? tr("It can ask to pair for {seconds} seconds more.", { seconds: left }) : tr("Lets one more device ask to pair for three minutes.")),
+              button("pair", tr("Pair a device"), () => pc({ do: "pair" })),
+            )
+          : null,
+        known.length && left > 0 ? joining(reach?.addresses) : null,
       ),
+      unfinished.length
+        ? group(
+            tr("Left to set up"),
+            unfinished.map((one) => row(words(tr(one.name), tr(one.words)), button(`finish ${one.id}`, tr("Set up"), () => (location.hash = one.id === "voice" ? "voice" : `mods/${one.id}`)))),
+          )
+        : null,
       group(
         null,
-        row(
-          words(
-            tr("Pair a device"),
-            left > 0 ? tr("Open Slate on the phone or tablet and choose this PC. Open for {seconds} seconds more.", { seconds: left }) : known.length ? tr("Lets one more device ask to pair for three minutes.") : tr("Choose Pair a device, then open Slate on the phone or tablet and choose this PC."),
-          ),
-          button("pair", tr("Pair a device"), () => pc({ do: "pair" }), "strong"),
-        ),
         row(
           words(tr("USB cable"), !usb.on ? tr("Uses the cable as soon as a device is plugged into this PC, and Wi-Fi when it is not.") : usb.status ? tr(usb.status) : usb.found.map(cabled).join(". ") || unplugged, Boolean(usb.status)),
           toggle("usb on", tr("USB cable"), usb.on, (on) => pc({ do: "mod", id: "usb", on })),
@@ -258,6 +317,7 @@ export function tablets() {
       ),
     ];
   });
+  return { ...view, enter: look };
 }
 
 export function serviceForms(ids) {
@@ -652,7 +712,7 @@ export function calendarPanel(draw) {
 }
 
 export function placePanel(draw) {
-  let query = "";
+  let query = store.pc.weather ? "" : Intl.DateTimeFormat().resolvedOptions().timeZone.split("/").at(-1).replaceAll("_", " ");
   let places = null;
   return () => {
     const { weather } = store.pc;
@@ -742,9 +802,9 @@ export function extraScreenPanel() {
 }
 
 export function thisPc() {
-  const updates = serviceForms(["updates"]);
-  return sheet(tr("This PC"), (draw) => {
-    const { version, startup, update } = store.pc;
+  return sheet(tr("This PC"), () => {
+    const { version, startup, update, services } = store.pc;
+    const looks = services.find((one) => one.id === "updates").entries[0];
     return [
       group(
         "Slate",
@@ -756,8 +816,8 @@ export function thisPc() {
           slow("update check", tr("Check"), tr("Checking"), () => pc({ do: "update.check" })),
           update ? slow("update install", tr("Install"), tr("Installing"), () => pc({ do: "update.install" }), "strong") : null,
         ),
+        row(words(tr("Look for updates"), tr("Asks GitHub once a day for a newer Slate, and nothing is installed until you choose it here.")), toggle("updates", tr("Look for updates"), (looks?.values.on ?? "yes") === "yes", (on) => pc({ do: "service.save", service: "updates", id: looks?.id ?? null, values: { on: on ? "yes" : "no" } }))),
       ),
-      h("section", { class: "group" }, h("h3", null, tr("Updates")), updates(draw)),
     ];
   });
 }

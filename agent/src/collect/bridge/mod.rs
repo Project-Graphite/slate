@@ -1,4 +1,5 @@
 pub mod codes;
+pub mod firewall;
 pub mod notices;
 pub mod tablet;
 pub mod updates;

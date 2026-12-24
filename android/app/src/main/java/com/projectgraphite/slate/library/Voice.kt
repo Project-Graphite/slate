@@ -54,6 +54,7 @@ class Voice(private val slate: Slate) {
     val steps: SharedFlow<List<PcStep>> = asked
     var button by mutableStateOf(Rect.Zero)
     private val permitted = MutableStateFlow(slate.mayRecord())
+    @Volatile private var refusal: String? = null
     private var held = false
     private var dictates = false
     private var work: Job? = null
@@ -67,7 +68,7 @@ class Voice(private val slate: Slate) {
         slate.scope.launch {
             combine(slate.link.state, slate.bridge.inView, slate.link.topics.off.value, permitted) { state, inView, off, permitted ->
                 state is LinkState.Connected && inView && permitted && off?.topics?.contains("voice") == false
-            }.distinctUntilChanged().collectLatest { if (it) slate.tabletSound.forVoice { level -> volume.value = if (now.value is Hearing.Listening) level else 0f } }
+            }.distinctUntilChanged().collectLatest { if (it) slate.tabletSound.forVoice({ why -> refusal = why }) { level -> volume.value = if (now.value is Hearing.Listening) level else 0f } }
         }
     }
 
@@ -114,6 +115,7 @@ class Voice(private val slate: Slate) {
         if (slate.link.state.value !is LinkState.Connected) return fail("Voice commands need the PC")
         refresh()
         if (!permitted.value) return hush(Hearing.Barred)
+        refusal?.let { return fail(it) }
         held = true
         dictates = dictating
         slate.link.send("voice.hold") {

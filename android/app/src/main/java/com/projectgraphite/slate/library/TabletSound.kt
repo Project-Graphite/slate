@@ -127,10 +127,10 @@ class TabletSound(private val scope: CoroutineScope, private val link: Link, pri
         stopSpeaking()
     }
 
-    suspend fun forVoice(loud: (Float) -> Unit) = withContext(Dispatchers.IO) {
+    suspend fun forVoice(refused: (String?) -> Unit, loud: (Float) -> Unit) = withContext(Dispatchers.IO) {
         while (true) {
             try {
-                held("voice") { open ->
+                held("voice", opened = { refused(null) }) { open ->
                     open.waitLong()
                     var recording: Job? = null
                     while (true) {
@@ -145,7 +145,8 @@ class TabletSound(private val scope: CoroutineScope, private val link: Link, pri
                 ensureActive()
                 delay(5_000)
             } catch (error: ActionFailed) {
-                return@withContext notify(error.message.orEmpty(), false)
+                refused(error.message)
+                delay(30_000)
             }
         }
     }

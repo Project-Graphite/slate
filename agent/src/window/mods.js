@@ -2,6 +2,7 @@ import { tr } from "/lang.js";
 import { store, h, glyph, redraw, toggle, pc, current } from "/app.js";
 import { serviceForms, approvalsPanel, calendarPanel, discordPanel, extraScreenPanel, placePanel, sensorsPanel, usbPanel } from "/pc.js";
 import { scriptsPanel, widgetsPanel } from "/web.js";
+import { batteriesPanel, networkPanel, snippetsPanel } from "/lists.js";
 
 const filters = [
   ["all", tr("All"), () => true],
@@ -10,7 +11,7 @@ const filters = [
   ["setup", tr("Needs setting up"), (one) => one.state === "setup" || one.state === "trouble"],
 ];
 
-const dots = { ready: "dot on", trouble: "dot bad", setup: "dot warn", off: "dot" };
+const dots = { ready: "dot on", trouble: "dot bad", setup: "dot warn", absent: "dot", off: "dot" };
 
 const elsewhere = (title, about, hash) => () => () =>
   h("div", { class: "list" }, h("div", { class: "row" }, h("div", { class: "words" }, h("strong", null, title), h("p", null, about)), h("button", { type: "button", "data-key": `go ${hash}`, onclick: () => (location.hash = hash) }, tr("Open"))));
@@ -19,6 +20,9 @@ const extras = {
   weather: placePanel,
   calendar: calendarPanel,
   discord: discordPanel,
+  clipboard: snippetsPanel,
+  network: networkPanel,
+  batteries: batteriesPanel,
   readings: sensorsPanel,
   extrascreen: extraScreenPanel,
   usb: usbPanel,

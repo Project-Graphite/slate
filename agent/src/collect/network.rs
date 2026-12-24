@@ -1,4 +1,4 @@
-use crate::config::{Config, Wake};
+use crate::config::{Config, Settings, Wake};
 use crate::hub::Hub;
 use crate::server::is_local;
 use crate::wait;
@@ -79,9 +79,7 @@ impl Network {
     }
 
     fn targets(&self) -> Vec<String> {
-        self.config
-            .read(|settings| settings.targets.clone())
-            .unwrap_or_else(|| DEFAULT_TARGETS.map(str::to_owned).to_vec())
+        self.config.read(watched)
     }
 
     pub fn act(&self, message: &Value) -> Result<Value, String> {
@@ -157,11 +155,18 @@ impl Network {
         Ok(said.into())
     }
 
-    fn save(&self, change: impl FnOnce(&mut crate::config::Settings)) -> Result<(), String> {
+    fn save(&self, change: impl FnOnce(&mut Settings)) -> Result<(), String> {
         self.config
             .update(change)
             .map_err(|error| format!("The PC could not save it: {error}"))
     }
+}
+
+pub fn watched(settings: &Settings) -> Vec<String> {
+    settings
+        .targets
+        .clone()
+        .unwrap_or_else(|| DEFAULT_TARGETS.map(str::to_owned).to_vec())
 }
 
 fn added(mut targets: Vec<String>, target: &str) -> Result<Vec<String>, String> {
@@ -494,11 +499,19 @@ fn broadcast(ip: Ipv4Addr, prefix: u8) -> Ipv4Addr {
     Ipv4Addr::from(u32::from(ip) | u32::MAX.checked_shr(prefix.into()).unwrap_or(0))
 }
 
-pub fn macs() -> Vec<String> {
+fn at_home() -> Vec<Adapter> {
     let mut adapters = adapters();
     adapters.retain(|adapter| adapter.ip.is_private() && adapter.gateway.is_some());
     adapters.sort_by_key(|adapter| (adapter.wifi, adapter.metric));
     adapters
+}
+
+pub fn addresses() -> Vec<Ipv4Addr> {
+    at_home().iter().map(|adapter| adapter.ip).collect()
+}
+
+pub fn macs() -> Vec<String> {
+    at_home()
         .iter()
         .filter_map(|adapter| adapter.mac.map(show_mac))
         .take(4)

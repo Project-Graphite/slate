@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.util.Log
+import com.projectgraphite.slate.BuildConfig
 import com.projectgraphite.slate.power
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -355,7 +356,7 @@ class Link(context: Context, private val scope: CoroutineScope) {
         if (message["t"]?.jsonPrimitive?.contentOrNull == type) return message
         throw ActionFailed(
             when (message["why"]?.jsonPrimitive?.contentOrNull) {
-                "closed" -> "Pairing is closed. Choose “Pair a device” from Slate's tray icon on the PC."
+                "closed" -> "Pairing is closed. Press “Pair a device” in Slate on the PC, under Devices."
                 "declined" -> "The PC declined."
                 "busy" -> "The PC is already pairing another device."
                 "version" -> "The PC runs a different version of Slate."
@@ -421,6 +422,7 @@ class Link(context: Context, private val scope: CoroutineScope) {
             open.send(buildJsonObject {
                 put("t", "hello")
                 put("v", PROTOCOL)
+                put("app", BuildConfig.VERSION_CODE)
                 put("device", trust.deviceId)
                 put("token", pc.token)
             })
@@ -430,6 +432,12 @@ class Link(context: Context, private val scope: CoroutineScope) {
             val name = welcome["pc"]?.jsonPrimitive?.contentOrNull ?: pc.name
             if (name != pc.name) trust.named(name)
             connected()
+            welcome["newer"]?.jsonPrimitive?.contentOrNull?.let {
+                called.tryEmit(buildJsonObject {
+                    put("t", "update")
+                    put("newer", it)
+                })
+            }
             open.watch(watched)
             session = open
             if (open.asked != watched) open.watch(watched)
@@ -474,7 +482,7 @@ class Link(context: Context, private val scope: CoroutineScope) {
             "topic" -> topics.accept(message["k"]?.jsonPrimitive?.contentOrNull.orEmpty(), message["v"] ?: JsonNull)
             "share" -> asked.value = message["on"]?.jsonPrimitive?.booleanOrNull == true
             "board.hello", "board", "board.kept", "file.need", "file" -> news.trySend(message)
-            "page", "banner", "rest", "sense", "voice" -> called.tryEmit(message)
+            "page", "banner", "rest", "sense", "voice", "update" -> called.tryEmit(message)
             "reminder" -> due.tryEmit(wire.decodeFromJsonElement(ReminderRing.serializer(), message))
             "done" -> {
                 val answer = message["ask"]?.jsonPrimitive?.longOrNull?.let(waiting::get) ?: return

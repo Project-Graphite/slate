@@ -1,14 +1,14 @@
 use crate::overlay::{self, Tone};
-use crate::registry::Registry;
+use crate::registry::{Pipe, Registry};
 use crate::server::hex;
 use crate::services::{Account, Ask, Field, Service};
 use crate::tray;
 use serde_json::{Value, json};
 use std::os::windows::process::CommandExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
-use std::{env, fs, thread};
+use std::{env, fs, io, thread};
 use windows::Win32::Foundation::CloseHandle;
 use windows::Win32::System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject};
 
@@ -117,6 +117,36 @@ fn look() -> Result<Option<Release>, String> {
         Err(ureq::Error::StatusCode(code)) => Err(format!("GitHub answered {code}")),
         Err(_) => Err("GitHub could not be reached".to_owned()),
     }
+}
+
+fn package() -> Option<PathBuf> {
+    env::current_exe()
+        .ok()
+        .map(|program| program.with_file_name(PACKAGE))
+        .filter(|package| package.is_file())
+}
+
+fn code(version: &str) -> Option<u64> {
+    match numbers(version)?[..] {
+        [major, minor, patch] => Some(major * 1_000_000 + minor * 1_000 + patch),
+        _ => None,
+    }
+}
+
+pub fn newer_app(installed: u64) -> Option<&'static str> {
+    package()
+        .and(code(env!("CARGO_PKG_VERSION")))
+        .filter(|newest| *newest > installed)
+        .map(|_| env!("CARGO_PKG_VERSION"))
+}
+
+fn hand_over(pipe: &mut dyn Pipe) -> io::Result<()> {
+    let Some(app) = package().map(fs::read).transpose()? else {
+        let why = "The app is not beside Slate on the PC";
+        return pipe.send(format!("{}\n", json!({"ok": false, "say": why})).as_bytes());
+    };
+    pipe.send(format!("{}\n", json!({"ok": true, "size": app.len()})).as_bytes())?;
+    app.chunks(64 * 1024).try_for_each(|part| pipe.send(part))
 }
 
 pub fn check() -> Result<String, String> {
@@ -242,6 +272,11 @@ pub fn wait_for(process: u32) {
 
 pub fn register(registry: &mut Registry) {
     registry.service(&UPDATES);
+    registry.stream("app", |_, pipe| {
+        if let Err(error) = hand_over(pipe) {
+            crate::log::write(&format!("The app was not handed over: {error}"));
+        }
+    });
     let config = registry.config.clone();
     registry.always("updates", move |_| {
         let mut due = Instant::now();
@@ -250,7 +285,7 @@ pub fn register(registry: &mut Registry) {
             thread::sleep(Duration::from_secs(60));
             let on = config
                 .account(UPDATES.id)
-                .is_some_and(|account| account.on("on"));
+                .is_none_or(|account| account.on("on"));
             if !on || Instant::now() < due {
                 continue;
             }
@@ -281,6 +316,13 @@ mod tests {
             {"name": "Slate.exe", "browser_download_url": "https://example.invalid/Slate.exe", "digest": "sha256:ab"},
             {"name": "Slate.apk", "browser_download_url": "https://example.invalid/Slate.apk"},
         ]})
+    }
+
+    #[test]
+    fn the_version_of_the_app_is_counted_as_the_app_counts_it() {
+        assert_eq!(code("1.2.3"), Some(1_002_003));
+        assert_eq!(code("0.1.1"), Some(1_001));
+        assert_eq!(code("1.2"), None);
     }
 
     #[test]

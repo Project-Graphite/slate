@@ -217,6 +217,10 @@ class PcSheet : Sheet("PC") {
         if ((state as? LinkState.Connected)?.route == Route.WIFI) Text("Slate changes to the USB cable by itself when this device is plugged into the PC. Switch USB cable on in Slate's window on the PC, under Devices.", color = LocalPalette.current.muted)
         if (state is LinkState.Away && link.trust.macs.isNotEmpty()) TextButton("Wake the PC", Modifier.fillMaxWidth(), "power", onClick = slate.bridge::wakeThePc)
         if (state is LinkState.Away) TextButton("Try again", Modifier.fillMaxWidth(), "refresh", onClick = link::retry)
+        if (state is LinkState.Away) TextButton("Pair again", Modifier.fillMaxWidth(), "link") {
+            sheets.close()
+            link.addAnother(true)
+        }
         TextButton("Computers", Modifier.fillMaxWidth(), "monitor") { sheets.open(ComputersSheet()) }
         HoldButton("Hold to forget this PC", Modifier.fillMaxWidth(), "trash", link::forget)
     }

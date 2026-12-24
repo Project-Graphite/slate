@@ -20,6 +20,7 @@ use std::time::Duration;
 pub enum Health {
     Ready(String),
     Setup(String),
+    Absent(String),
     Trouble(String),
 }
 
@@ -35,6 +36,7 @@ impl Health {
         match self {
             Self::Ready(words) => ("ready", words),
             Self::Setup(words) => ("setup", words),
+            Self::Absent(words) => ("absent", words),
             Self::Trouble(words) => ("trouble", words),
         }
     }
@@ -430,6 +432,9 @@ fn weather(actions: &Actions) -> Health {
 }
 
 fn sonar(actions: &Actions) -> Health {
+    if !abilities::under("ProgramData", r"SteelSeries\GG\apps\sonar") {
+        return Health::Absent("SteelSeries GG is not installed on this PC".to_owned());
+    }
     Health::of(actions.sonar.address().map(|_| "Connected".to_owned()))
 }
 
@@ -509,8 +514,10 @@ fn voice(actions: &Actions) -> Health {
 fn docker(_: &Actions) -> Health {
     if Path::new(r"\\.\pipe\docker_engine").exists() {
         Health::Ready("Connected".to_owned())
-    } else {
+    } else if abilities::under("ProgramFiles", r"Docker\Docker\Docker Desktop.exe") {
         Health::Trouble("Docker Desktop is not running".to_owned())
+    } else {
+        Health::Absent("Docker Desktop is not installed on this PC".to_owned())
     }
 }
 
@@ -522,7 +529,7 @@ fn github(_: &Actions) -> Health {
     {
         Ok(done) if done.status.success() => Health::Ready("Connected".to_owned()),
         Ok(_) => Health::Setup("Not signed in. Run gh auth login in a terminal".to_owned()),
-        Err(_) => Health::Setup("The GitHub command line tool is not installed".to_owned()),
+        Err(_) => Health::Absent("The GitHub command line tool is not installed".to_owned()),
     }
 }
 

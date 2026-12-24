@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import java.io.File
 import com.projectgraphite.slate.board.Results
 import com.projectgraphite.slate.calendar.Reminders
+import com.projectgraphite.slate.library.AppUpdate
 import com.projectgraphite.slate.library.ExtraScreen
 import com.projectgraphite.slate.library.TabletSound
 import com.projectgraphite.slate.library.Voice
@@ -70,6 +71,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
 val LocalSlate = staticCompositionLocalOf<Slate> { error("Slate is not provided") }
@@ -86,6 +88,7 @@ data class Notice(val text: String, val worked: Boolean?, val at: Long = System.
 data class Sample(val at: Long, val stats: Stats)
 
 class Slate(context: Context, val scope: CoroutineScope) {
+    private val app = context.applicationContext
     val link = Link(context, scope)
     val store: BoardStore = BoardStore(context.filesDir, scope) { sync.put(it) }
     val icons = AppIcons(context.cacheDir, link)
@@ -101,6 +104,7 @@ class Slate(context: Context, val scope: CoroutineScope) {
     val extraScreen = ExtraScreen(context, scope, link, ::notify)
     val senses = Senses(context, this)
     val voice = Voice(this)
+    val appUpdate = AppUpdate(context, this)
     val pictures = Pictures(File(context.filesDir, "pictures"))
     val sync = BoardSync(context, this)
     val turns = MutableSharedFlow<Int>(extraBufferCapacity = 4)
@@ -111,7 +115,6 @@ class Slate(context: Context, val scope: CoroutineScope) {
     var lampButton = Rect.Zero
     var copiedTile by mutableStateOf<Tile?>(null)
     var copiedKey by mutableStateOf<DeckKey?>(null)
-    private val app = context.applicationContext
     private val regionFile = File(context.filesDir, "region.json")
     val region = MutableStateFlow(regionFile.takeIf { it.exists() }?.let { wire.decodeFromString<Region>(it.readText()) })
     private val hushed = MutableStateFlow(emptySet<String>())
@@ -128,6 +131,12 @@ class Slate(context: Context, val scope: CoroutineScope) {
         val ringing = link.topics.pad.timers.value.map { it?.ringing.orEmpty() }.distinctUntilChanged()
         scope.launch {
             for (message in link.boardNews) sync.received(message)
+        }
+        scope.launch {
+            link.calls.collect {
+                if (it["t"]?.jsonPrimitive?.contentOrNull != "update") return@collect
+                it["newer"]?.jsonPrimitive?.contentOrNull?.let(appUpdate::offer) ?: appUpdate.start()
+            }
         }
         scope.launch {
             var known = emptySet<String>()

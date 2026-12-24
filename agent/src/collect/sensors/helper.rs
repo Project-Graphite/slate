@@ -1,5 +1,6 @@
 use super::chip::Chip;
 use crate::actions::CREATE_NO_WINDOW;
+use crate::collect::bridge::firewall;
 use crate::collect::extrascreen::driver as screen;
 use serde_json::{Value, json};
 use std::fs::{self, File};
@@ -57,6 +58,7 @@ pub fn run(arguments: &[String]) -> Option<i32> {
         "--sensor-remove" => remove,
         "--screen-install" => |_| screen::install(),
         "--screen-remove" => |_| screen::remove(),
+        "--let-devices-in" => |_| firewall::let_in_as_admin(),
         "--uninstall-as-admin" => uninstall_as_admin,
         _ => return None,
     };
@@ -142,7 +144,7 @@ pub fn driver() -> bool {
     .is_ok()
 }
 
-fn system(tool: &str) -> Command {
+pub fn system(tool: &str) -> Command {
     let mut folder = [0; 260];
     let length = unsafe { GetSystemDirectoryW(Some(&mut folder)) } as usize;
     let mut command =
@@ -252,13 +254,8 @@ fn remove(asked_by: &str) -> Result<i32, String> {
 }
 
 fn uninstall_as_admin(asked_by: &str) -> Result<i32, String> {
-    let program = std::env::current_exe().map_err(|error| error.to_string())?;
     let removed = remove(asked_by).and(screen::remove());
-    system("netsh.exe")
-        .args(["advfirewall", "firewall", "delete", "rule", "name=all"])
-        .raw_arg(format!("program=\"{}\"", program.display()))
-        .status()
-        .map_err(|error| error.to_string())?;
+    firewall::forget()?;
     removed
 }
 

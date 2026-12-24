@@ -58,7 +58,7 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 
-const val CONNECT = "Connect Strata or add a calendar link in Slate on the PC, under Mods"
+const val CONNECT = "Add the link of your calendar in Slate on the PC, under Mods, Calendar"
 
 val StrataCalendar?.unconnected get() = this != null && strata == "off" && calendars.isEmpty()
 

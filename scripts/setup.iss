@@ -37,10 +37,14 @@ Source: "{#Package}"; DestDir: "{app}"; DestName: "Slate.apk"; Flags: ignorevers
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\NOTICE.md"; DestDir: "{app}"; Flags: ignoreversion
 
+[Tasks]
+Name: "startup"; Description: "Start Slate with Windows"; Check: FirstTime
+
 [Icons]
 Name: "{autoprograms}\Slate{#Variant}"; Filename: "{app}\Slate.exe"; WorkingDir: "{app}"; Comment: "Your PC on a phone or tablet"
 
 [Registry]
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "Slate{#Variant}"; ValueData: """{app}\Slate.exe"""; Tasks: startup
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "Slate{#Variant}"; Flags: dontcreatekey uninsdeletevalue
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"; ValueType: none; ValueName: "Slate{#Variant}"; Flags: dontcreatekey uninsdeletevalue
 
@@ -62,6 +66,11 @@ var
 function Running(): Boolean;
 begin
   Result := CheckForMutexes('Local\ProjectGraphite.Slate{#Variant}');
+end;
+
+function FirstTime(): Boolean;
+begin
+  Result := not DirExists(ExpandConstant('{localappdata}\Slate{#Variant}'));
 end;
 
 function Stopped(): Boolean;

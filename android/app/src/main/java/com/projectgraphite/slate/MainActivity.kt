@@ -106,6 +106,13 @@ class MainActivity : ComponentActivity() {
                 }
             }
             LaunchedEffect(Unit) {
+                for (question in slate.appUpdate.asking) {
+                    wake(SystemClock.uptimeMillis())
+                    slate.kiosk.stepAside(this@MainActivity)
+                    startActivity(question)
+                }
+            }
+            LaunchedEffect(Unit) {
                 repeatOnLifecycle(Lifecycle.State.STARTED) {
                     launch { slate.senses.follow(this) }
                     slate.senses.run({ ContextCompat.getDisplayOrDefault(this@MainActivity).rotation }) {
@@ -238,6 +245,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         slate.voice.refresh()
+        slate.appUpdate.returned()
     }
 
     override fun onStop() {

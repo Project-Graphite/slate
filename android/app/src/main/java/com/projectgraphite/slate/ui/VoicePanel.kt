@@ -56,7 +56,7 @@ fun VoicePanel() {
         ) {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
                 Ear(hearing)
-                Column(Modifier.weight(1f)) {
+                Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
                     Text(words, style = Type.title, maxLines = 3)
                     if (under.isNotEmpty()) Text(under, color = palette.muted, style = Type.small)
                 }

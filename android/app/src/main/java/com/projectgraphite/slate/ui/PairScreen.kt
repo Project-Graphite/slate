@@ -38,7 +38,7 @@ import com.projectgraphite.slate.link.PC_PORT
 import com.projectgraphite.slate.link.PairState
 import kotlinx.coroutines.delay
 
-private const val CLOSED = "Choose “Pair a device” from Slate's tray icon first"
+private const val CLOSED = "Press “Pair a device” in Slate on the PC first, under Devices"
 
 @Composable
 fun PairScreen() {
@@ -95,7 +95,14 @@ private fun Search() {
             delay(2_000)
         }
     }
-    if (found.isEmpty() && cable == null) Line("Looking for a PC", color = palette.muted)
+    val late by produceState(false) {
+        delay(10_000)
+        value = true
+    }
+    if (found.isEmpty() && cable == null) {
+        Line("Looking for a PC", color = palette.muted)
+        if (late) Text("No PC has answered yet. Open Slate on the PC and look under Devices: it shows the address to type below, and says so when Windows keeps this device out.")
+    }
     cable?.let { pc ->
         val known = found[pc.fingerprint]
         Choice(known?.name ?: pc.name, null, Modifier.fillMaxWidth(), if (known?.pairing != false) "USB cable" else CLOSED) { link.pair(pc.copy(name = known?.name ?: pc.name)) }

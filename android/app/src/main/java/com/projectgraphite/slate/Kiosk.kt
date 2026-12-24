@@ -23,6 +23,7 @@ class Kiosk(private val context: Context) {
     private val keeper = ComponentName(context, Keeper::class.java)
     private val home = ComponentName(context, "${context.packageName}.Home")
     private var asked = false
+    var aside = false
     private val saved = context.getSharedPreferences("kiosk", Context.MODE_PRIVATE)
 
     val hasPin get() = saved.contains("pin")
@@ -41,7 +42,7 @@ class Kiosk(private val context: Context) {
 
     fun apply(activity: Activity, on: Boolean) {
         val pinned = pinned
-        if (on && pinned) return
+        if (on && (pinned || aside)) return
         context.packageManager.setComponentEnabledSetting(
             home,
             if (on) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DEFAULT,
@@ -71,6 +72,11 @@ class Kiosk(private val context: Context) {
         asked = true
         if (roles?.isRoleHeld(RoleManager.ROLE_HOME) == false) activity.startActivityForResult(roles.createRequestRoleIntent(RoleManager.ROLE_HOME), 0)
         else activity.startLockTask()
+    }
+
+    fun stepAside(activity: Activity) {
+        aside = true
+        if (pinned) activity.stopLockTask()
     }
 
     fun setPin(pin: String, name: String = "pin") = saved.edit {
