@@ -6,7 +6,10 @@ use serde::Deserialize;
 use serde_json::Value;
 use std::collections::HashMap;
 use windows::Networking::Connectivity::{NetworkConnectivityLevel, NetworkInformation};
-use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
+use windows::Win32::System::Power::{
+    CallNtPowerInformation, ES_SYSTEM_REQUIRED, EXECUTION_STATE, GetSystemPowerStatus,
+    SYSTEM_POWER_STATUS, SystemExecutionState,
+};
 use windows::Win32::System::ProcessStatus::K32EnumProcesses;
 use windows::Win32::System::SystemInformation::{GetLocalTime, GetTickCount};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
@@ -36,6 +39,7 @@ pub struct World {
     pub plugged: bool,
     pub level: Option<u8>,
     pub offline: bool,
+    pub kept: bool,
     pub running: Vec<String>,
     pub new_day: bool,
     pub home: HashMap<String, String>,
@@ -310,6 +314,7 @@ impl World {
                     .is_some_and(|minutes| self.idle as f64 >= minutes * 60.0),
                 || format!("Away for {} min", self.idle / 60),
             ),
+            "kept" => quiet(self.kept),
             "unplugged" => quiet(!self.plugged),
             "time" => quiet(window(&condition.arg).is_some_and(|(from, to)| {
                 if from <= to {
@@ -505,6 +510,12 @@ impl World {
                 let found = self.senses.found;
                 quiet(found.here == Some(false) && found.gone as f64 >= condition.value? * 60.0)
             }
+            "back" => {
+                let away = self.senses.found.back;
+                said(away as f64 >= condition.value? * 60.0, || {
+                    format!("Back after {} min", away / 60)
+                })
+            }
             "seated" => {
                 let seated = self.senses.found.seated;
                 said(seated as f64 >= condition.value? * 60.0, || {
@@ -552,6 +563,20 @@ pub fn power() -> (bool, Option<u8>) {
         (status.BatteryLifePercent <= 100 && status.BatteryFlag & 128 == 0)
             .then_some(status.BatteryLifePercent),
     )
+}
+
+pub fn kept_awake() -> bool {
+    let mut state = EXECUTION_STATE::default();
+    let read = unsafe {
+        CallNtPowerInformation(
+            SystemExecutionState,
+            None,
+            0,
+            Some((&raw mut state).cast()),
+            size_of::<EXECUTION_STATE>() as u32,
+        )
+    };
+    read.is_ok() && state.contains(ES_SYSTEM_REQUIRED)
 }
 
 pub fn offline() -> bool {

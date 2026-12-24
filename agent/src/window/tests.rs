@@ -633,6 +633,30 @@ fn senses_start_off_and_show_what_a_device_notices() {
 
     ask(json!({"act": "senses.none"})).unwrap();
     assert!(on(&ask(json!({"act": "senses.state"})).unwrap()).is_empty());
+
+    let set = |id: &str, setting: &str, value: &str| {
+        ask(json!({"act": "senses.set", "id": id, "setting": setting, "value": value}))
+    };
+    let away = || {
+        let state = ask(json!({"act": "senses.state"})).unwrap();
+        let all = state["automations"].as_array().unwrap();
+        let lock = all.iter().find(|one| one["id"] == "lock").unwrap();
+        lock["settings"][0]["value"].clone()
+    };
+    assert_eq!(away(), "600");
+    assert_eq!(
+        set("lock", "away", "120"),
+        Ok("Lock the PC when I leave: 2 min".into())
+    );
+    assert_eq!(away(), "120");
+    for (id, setting, value) in [
+        ("lock", "away", "7"),
+        ("lock", "nothing", "120"),
+        ("nothing", "away", "120"),
+    ] {
+        assert!(set(id, setting, value).is_err());
+    }
+    assert_eq!(away(), "120");
 }
 
 #[test]

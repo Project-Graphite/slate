@@ -59,7 +59,7 @@ pub fn unknown(condition: &Condition) -> Option<String> {
 
 pub fn sensors(condition: &Condition) -> Vec<&'static str> {
     match condition.kind.as_str() {
-        "here" | "gone" | "seated" => vec!["camera"],
+        "here" | "gone" | "back" | "seated" => vec!["camera"],
         "sense" | "state" => names(&condition.name)
             .filter_map(sign)
             .map(|sign| sign.sensor)

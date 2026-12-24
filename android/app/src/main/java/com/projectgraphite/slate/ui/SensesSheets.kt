@@ -122,6 +122,7 @@ class SensesSheet : Sheet("Senses", wide = true) {
                             put("on", on)
                         }
                     }
+                    if (one.settings.isNotEmpty()) GlyphButton("settings", "Settings of ${one.name}") { sheets.open(AutomationSheet(one.id, one.name)) }
                     GlyphButton("play", "Try ${one.name}") { slate.act("senses.try") { put("id", one.id) } }
                 }
             }
@@ -141,6 +142,28 @@ class SensesSheet : Sheet("Senses", wide = true) {
             Heading("To improve Senses later")
             SwitchRow("Keep what the sensors read", "Uses every sensor and the front camera all the time. Only numbers are kept: of the camera just how bright 16 by 12 spots are, and no sound. They stay on your PC, where you can delete them.", recording) { on ->
                 slate.act("senses.record") { put("on", on) }
+            }
+        }
+    }
+}
+
+private class AutomationSheet(private val id: String, name: String) : Sheet(name) {
+    override val topics = listOf("senses")
+
+    @Composable
+    override fun ColumnScope.Content() {
+        val slate = LocalSlate.current
+        val state by slate.link.topics.senses.state.value.collectAsStateWithLifecycle()
+        val one = state?.automations?.firstOrNull { it.id == id } ?: return Text("Waiting for the PC", color = LocalPalette.current.muted)
+        Text(one.about, color = LocalPalette.current.muted)
+        one.settings.forEach { setting ->
+            Heading(setting.title)
+            Options(setting.choices, setting.choices.firstOrNull { it.value == setting.value }, { it?.title.orEmpty() }) { choice ->
+                if (choice != null) slate.act("senses.set") {
+                    put("id", id)
+                    put("setting", setting.id)
+                    put("value", choice.value)
+                }
             }
         }
     }

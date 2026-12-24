@@ -13,6 +13,12 @@ data class Sensing(
 )
 
 @Serializable
+data class SenseChoice(val value: String, val title: String)
+
+@Serializable
+data class SenseSetting(val id: String, val title: String, val value: String, val choices: List<SenseChoice>)
+
+@Serializable
 data class Automation(
     val id: String,
     val group: String,
@@ -23,6 +29,7 @@ data class Automation(
     val held: Boolean = false,
     val ran: RuleRan? = null,
     val blocked: String? = null,
+    val settings: List<SenseSetting> = emptyList(),
 )
 
 @Serializable

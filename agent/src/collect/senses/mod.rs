@@ -15,7 +15,7 @@ use crate::mods::{DEVICES, Health, Mod};
 use crate::overlay::{self, Tone};
 use crate::registry::Registry;
 use crate::server::now_ms;
-use automations::{Automation, PREFIX, automations};
+use automations::{Automation, Chosen, PREFIX, automations};
 use doing::Doing;
 use presence::{Desk, Found, Presence};
 use serde::{Deserialize, Serialize};
@@ -34,6 +34,7 @@ const OPEN: u64 = 30_000;
 const REMEMBERED: usize = 30;
 const DESK: &str = "desk.json";
 const RECORD: &str = "sensed";
+const SEEN: &str = "seen.txt";
 const USED: u64 = 3;
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -41,6 +42,7 @@ const USED: u64 = 3;
 pub struct Kept {
     on: BTreeSet<String>,
     tuned: BTreeMap<String, u8>,
+    chosen: Chosen,
     record: Option<bool>,
 }
 
@@ -86,7 +88,7 @@ struct Shared {
 }
 
 static SHARED: LazyLock<Shared> = LazyLock::new(Shared::default);
-static ALL: LazyLock<Vec<Automation>> = LazyLock::new(automations);
+static ALL: LazyLock<Vec<Automation>> = LazyLock::new(|| automations(&Chosen::new()));
 
 static MOD: Mod = Mod::new(
     DEVICES,
@@ -181,10 +183,12 @@ pub fn rules(config: &Config) -> Vec<Rule> {
         return Vec::new();
     }
     let on = enabled(config);
-    ALL.iter()
+    config
+        .read(|settings| automations(&settings.senses.chosen))
+        .into_iter()
         .map(|one| Rule {
             on: on.contains(one.id),
-            ..one.rule.clone()
+            ..one.rule
         })
         .collect()
 }
@@ -248,7 +252,20 @@ pub fn now(config: &Config, now: u64, idle: u64, day: u32) -> Now {
     {
         crate::log::write(&error);
     }
-    room.step(now, idle)
+    if !config.allows(MOD.id) {
+        return room.step(now, idle);
+    }
+    let seen = config.folder().join(SEEN);
+    room.presence.recall(&seen);
+    room.presence.pause = config.read(|settings| {
+        let seconds = settings.senses.chosen.get("break")?.get("pause")?;
+        Some(seconds.parse::<u64>().ok()? * 1_000)
+    });
+    let found = room.step(now, idle);
+    if let Err(error) = room.presence.remember(&seen) {
+        crate::log::write(&error);
+    }
+    found
 }
 
 pub fn note(hub: &Hub, config: &Config, now: &Now, idle: u64) {
@@ -322,7 +339,7 @@ pub fn missing(leaves: &[&Condition]) -> Option<String> {
 
 fn state(hub: &Hub, config: &Config) -> Value {
     let kept = config.read(|settings| settings.senses.clone());
-    let shown = ALL
+    let shown = automations(&kept.chosen)
         .iter()
         .map(|one| {
             let mut leaves = Vec::new();
@@ -341,6 +358,12 @@ fn state(hub: &Hub, config: &Config) -> Value {
                 "name": one.rule.name,
                 "about": one.about,
                 "says": one.rule.says(),
+                "settings": one.settings.iter().map(|setting| json!({
+                    "id": setting.id,
+                    "title": setting.title,
+                    "value": setting.value,
+                    "choices": setting.choices.iter().map(|(value, title)| json!({"value": value, "title": title})).collect::<Vec<_>>(),
+                })).collect::<Vec<_>>(),
                 "needs": needs,
                 "on": on,
                 "held": held,
@@ -459,6 +482,26 @@ fn act(hub: &Hub, config: &Config, message: &Value) -> Result<Value, String> {
                 }
             })?;
             Ok(format!("{} is {}", one.rule.name, if on { "on" } else { "off" }).into())
+        }
+        "senses.set" => {
+            let one = known(text("id"))?;
+            let setting = one
+                .settings
+                .iter()
+                .find(|setting| setting.id == text("setting"))
+                .ok_or("That automation has no such setting")?;
+            let (value, title) = setting
+                .choices
+                .iter()
+                .find(|(value, _)| value == text("value"))
+                .ok_or("That is not one of the choices")?;
+            change(config, |kept| {
+                kept.chosen
+                    .entry(one.id.to_owned())
+                    .or_default()
+                    .insert(setting.id.to_owned(), value.clone());
+            })?;
+            Ok(format!("{}: {title}", one.rule.name).into())
         }
         "senses.try" => routines::attempt(config, &known(text("id"))?.rule.id),
         "senses.none" => {

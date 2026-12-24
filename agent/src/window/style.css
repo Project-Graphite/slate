@@ -143,6 +143,9 @@ main:focus { outline: none; }
 .row .words p.bad { color: var(--danger); }
 .row .words strong { font-weight: 500; overflow-wrap: anywhere; }
 .row select { width: auto; min-width: 180px; }
+.row .settings { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 8px; }
+.row .settings label { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
+.row .settings select { min-width: 0; min-height: 30px; padding: 2px 8px; color: var(--ink); }
 .row .entry { display: flex; gap: 8px; margin-top: 8px; }
 .list > .entry { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 11px 16px; }
 .list > .entry + .entry { border-top: 1px solid var(--outline); }

@@ -24,13 +24,13 @@ use serde_json::{Value, json};
 use std::time::Duration;
 
 pub use commands::{clean, output, run as run_command};
-#[cfg(test)]
-pub use rules::Engine;
 pub use rules::{Condition, Rule, Step};
+#[cfg(test)]
+pub use rules::{Engine, Event};
 pub use runner::{ask, attempt, run, track, trouble};
 #[cfg(test)]
 pub use world::World;
-pub use world::clock;
+pub use world::{clock, epoch_ms};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Arrangement {

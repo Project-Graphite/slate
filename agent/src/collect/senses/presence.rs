@@ -6,6 +6,7 @@ use std::path::Path;
 
 const LINGER: u64 = 20_000;
 const BREAK: u64 = 180_000;
+const RETURNED: u64 = 60_000;
 const SAVED: u64 = 300_000;
 const KEPT: usize = 60;
 
@@ -15,16 +16,43 @@ pub struct Presence {
     sat: Option<u64>,
     began: Option<u64>,
     away: bool,
+    last: Option<u64>,
+    stepped: Option<u64>,
+    returned: Option<(u64, u64)>,
+    kept: u64,
+    pub pause: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Found {
     pub here: Option<bool>,
     pub gone: u64,
+    pub back: u64,
     pub seated: u64,
 }
 
 impl Presence {
+    pub fn recall(&mut self, path: &Path) {
+        if self.began.is_some() {
+            return;
+        }
+        self.last = fs::read_to_string(path)
+            .ok()
+            .and_then(|text| text.trim().parse().ok());
+    }
+
+    pub fn remember(&mut self, path: &Path) -> Result<(), String> {
+        let Some(last) = self
+            .last
+            .filter(|last| last.saturating_sub(self.kept) >= SAVED)
+        else {
+            return Ok(());
+        };
+        self.kept = last;
+        config::write(path, last.to_string().as_bytes())
+            .map_err(|error| format!("When you were last here was not saved: {error}"))
+    }
+
     pub fn step(&mut self, now: u64, camera: Option<bool>, used: u64) -> Found {
         self.began.get_or_insert(now);
         if camera == Some(true) {
@@ -37,8 +65,19 @@ impl Presence {
         } else {
             (camera.is_some() || self.away).then_some(false)
         };
+        let paused = self
+            .stepped
+            .replace(now)
+            .is_none_or(|before| now.saturating_sub(before) >= LINGER);
+        let away = self
+            .last
+            .replace(last)
+            .map_or(0, |before| last.saturating_sub(before));
+        if away >= LINGER && (self.away || paused) {
+            self.returned = Some((now, away));
+        }
         self.away = here == Some(false);
-        if gone >= BREAK {
+        if gone >= self.pause.unwrap_or(BREAK) {
             self.sat = None;
         } else if here == Some(true) {
             self.sat.get_or_insert(now);
@@ -46,6 +85,10 @@ impl Presence {
         Found {
             here,
             gone: gone.min(now.saturating_sub(self.began.unwrap_or(now))) / 1_000,
+            back: self
+                .returned
+                .filter(|(at, _)| here == Some(true) && now.saturating_sub(*at) < RETURNED)
+                .map_or(0, |(_, away)| away / 1_000),
             seated: self.sat.map_or(0, |sat| now.saturating_sub(sat) / 1_000),
         }
     }
@@ -193,6 +236,67 @@ mod tests {
         let found = presence.step(START, Some(false), 0);
         assert_eq!((found.here, found.gone), (Some(false), 0));
         assert_eq!(presence.step(START + MINUTE, Some(false), 0).gone, 60);
+    }
+
+    #[test]
+    fn coming_back_says_how_long_you_were_away_and_only_for_a_minute() {
+        let mut presence = Presence::default();
+        presence.step(START, Some(true), START);
+        let mut found = Found::default();
+        for second in 1..=600 {
+            found = presence.step(START + second * 1_000, Some(false), START);
+        }
+        assert_eq!((found.here, found.back), (Some(false), 0));
+        let home = START + 601_000;
+        assert_eq!(presence.step(home, Some(true), START).back, 601);
+        for second in 1..=60 {
+            let now = home + second * 1_000;
+            found = presence.step(now, Some(true), now);
+            assert_eq!(found.back, if second < 60 { 601 } else { 0 });
+        }
+    }
+
+    #[test]
+    fn a_night_asleep_or_shut_down_counts_as_away() {
+        let night = 8 * 60 * MINUTE;
+        let mut asleep = Presence::default();
+        asleep.step(START, Some(true), START);
+        let woken = asleep.step(START + night, None, START + night);
+        assert_eq!((woken.here, woken.back), (Some(true), 8 * 3_600));
+
+        let path = std::env::temp_dir().join(format!("slate-seen-{}", std::process::id()));
+        asleep.remember(&path).unwrap();
+        let mut started = Presence::default();
+        started.recall(&path);
+        let morning = START + 2 * night;
+        assert_eq!(started.step(morning, None, morning).back, 8 * 3_600);
+        fs::remove_file(&path).unwrap();
+        let mut first = Presence::default();
+        first.recall(&path);
+        assert_eq!(first.step(morning, None, morning).back, 0);
+    }
+
+    #[test]
+    fn a_pc_nobody_touches_is_no_absence_without_a_camera() {
+        let mut presence = Presence::default();
+        for second in 0..3_600 {
+            presence.step(START + second * 1_000, None, START);
+        }
+        let now = START + 60 * MINUTE;
+        assert_eq!(presence.step(now, None, now).back, 0);
+    }
+
+    #[test]
+    fn a_break_can_be_shorter_or_longer() {
+        for (pause, seated) in [(1, 0), (10, 5 * 60)] {
+            let mut presence = Presence {
+                pause: Some(pause * MINUTE),
+                ..Presence::default()
+            };
+            presence.step(START, Some(true), START);
+            let found = presence.step(START + 5 * MINUTE, Some(false), START);
+            assert_eq!(found.seated, seated);
+        }
     }
 
     #[test]

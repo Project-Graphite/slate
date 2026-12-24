@@ -134,6 +134,13 @@ pub const KINDS: &[Kind] = &[
         ..PLAIN
     },
     named(
+        "kept",
+        "An app keeps the PC awake",
+        "an app keeps the PC awake",
+        "",
+        &[],
+    ),
+    named(
         "unplugged",
         "The PC runs on battery",
         "the PC runs on battery",
@@ -470,6 +477,15 @@ pub const KINDS: &[Kind] = &[
         says: "you have been away for {value} min",
         unit: "min",
         value: Some(5.0),
+        topics: &["senses"],
+        ..PLAIN
+    },
+    Kind {
+        id: "back",
+        title: "You come back to the desk",
+        says: "you come back after {value} min away",
+        unit: "min",
+        value: Some(10.0),
         topics: &["senses"],
         ..PLAIN
     },

@@ -292,6 +292,7 @@ fn gather(hub: &Hub, config: &Config, leaves: &[&Condition], probes: &mut Probes
         plugged,
         level,
         offline: probes.offline,
+        kept: has("kept") && world::kept_awake(),
         running: probes.running.clone(),
         new_day: now < probes.fresh,
         home: read_back(&followed(leaves, config, "home"), house::home_state),

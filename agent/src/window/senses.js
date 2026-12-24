@@ -78,6 +78,14 @@ export function senses() {
     );
   }
 
+  const setting = (one, { id, title, value, choices }) =>
+    h(
+      "label",
+      null,
+      tr(title),
+      h("select", { "data-key": `set ${one.id} ${id}`, value, onchange: (event) => send({ act: "senses.set", id: one.id, setting: id, value: event.target.value }) }, choices.map((choice) => h("option", { value: choice.value }, tr(choice.title)))),
+    );
+
   function row(one) {
     const last = one.ran && `${tr("Last ran {when}", { when: new Date(one.ran.at).toLocaleString() })}${one.ran.why ? `: ${tr(one.ran.why)}` : ""}`;
     return h(
@@ -88,6 +96,7 @@ export function senses() {
         h("p", null, tr(one.about)),
         h("p", null, [one.needs.length ? tr("Uses: {sensors}", { sensors: one.needs.map(titled).join(", ") }) : tr("Uses no sensor"), last].filter(Boolean).join(". ")),
         [one.blocked, one.ran?.failed].filter(Boolean).map((why) => h("p", { class: "bad" }, tr(why))),
+        one.settings.length ? h("div", { class: "settings" }, one.settings.map((each) => setting(one, each))) : null,
       ),
       h("button", { type: "button", "data-key": `try ${one.id}`, "aria-label": tr("Try {name}", { name: tr(one.name) }), onclick: () => send({ act: "senses.try", id: one.id }) }, tr("Try")),
       h("input", { type: "checkbox", class: "switch", role: "switch", "data-key": `on ${one.id}`, "aria-label": tr(one.name), checked: one.on, onchange: (event) => send({ act: "senses.enable", id: one.id, on: event.target.checked }) }),
