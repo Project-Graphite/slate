@@ -22,7 +22,7 @@ While no device is paired, starting Slate on the PC opens its window on **Device
 
 To add another device later, choose **Pair a device** from the tray icon first. **Start with Windows** and **Forget** are in the same menu.
 
-To remove Slate, use **Installed apps** in Windows Settings. Uninstalling closes Slate and removes its program, shortcut, start with Windows entry and the approval hooks it added to coding agents. If you set up CPU temperature or allowed Slate through the firewall, Windows asks for administrator permission to remove the scheduled task, its copy in Program Files and the firewall rules, and Slate says what stays if you refuse. Your settings and pairings in `%LOCALAPPDATA%\Slate` are kept unless you choose to delete them.
+To remove Slate, use **Installed apps** in Windows Settings. Uninstalling closes Slate and removes its program, shortcut, start with Windows entry and the approval hooks it added to coding agents. If you set up CPU temperature, installed the screen driver or allowed Slate through the firewall, Windows asks for administrator permission to remove the scheduled task, its copy in Program Files, the driver and the firewall rules, and Slate says what stays if you refuse. Your settings and pairings in `%LOCALAPPDATA%\Slate` are kept unless you choose to delete them.
 
 ## The window on the PC
 
@@ -59,6 +59,7 @@ Settings on a device also has **Mods**, to see each state and switch one on or o
 | Startup apps, This PC | Turn your startup apps on or off, see uptime, the last start and a waiting restart |
 | Agenda, Month | Events and tasks from Strata and calendar links, read by the PC, in one list. Add, change, move and delete Strata events and tasks, invite guests, and get a reminder before an event |
 | Trackpad, Typing | The device as the PC's touchpad and keyboard |
+| Extra screen | The device as one more screen of the PC, with touch. See **Extra screen** |
 | Power | Sleep, restart, shut down or sign out, now or later |
 | Open windows | Every window with its app and screen: bring to front, minimise, maximise, close, snap, move to another screen and keep on top |
 | Docker | Containers by compose project with health, CPU, memory and ports: start, stop, restart, pause, last log lines. Never deletes |
@@ -195,6 +196,19 @@ Without the NVIDIA app, Record, Save clip and Screenshot use the Windows Game Ba
 
 The PC releases held keys and mouse buttons when the device disconnects or stops answering.
 
+## Extra screen
+
+The device becomes one more screen of the PC. Drag windows onto it and use them with up to ten fingers. It works over the USB cable and over Wi-Fi.
+
+1. In the window on the PC, under **Mods**, **Extra screen**, press **Install**. Windows has no way to add a screen without a driver, so Slate brings [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver) along, which is signed and open source. Windows asks for administrator permission once, and may ask whether you trust SignPath Foundation, which signed it.
+2. Add the **Extra screen** page on the device and press **Start**.
+
+Slate picks the resolution and text size that fit the device, and leaves your other screens as they are. The new screen appears to the right of them the first time. Move it in the display settings of Windows, and it comes back to that place.
+
+**Full screen** fills the device with the picture; the small tab at the left edge or Back leaves it. The screen stays on when you turn to another page, where a sign lets you stop it. The device does not dim while it shows the picture, unless the PC is locked or asleep. When you press **Stop**, or the device is gone for 15 seconds, Windows takes the screen away and moves its windows to the others.
+
+One device at a time can be the extra screen. **Remove** in the same place takes the driver away again.
+
 ## PC and device
 
 Each of these is off until you turn it on.
@@ -269,7 +283,7 @@ When an action fails, `slate.log` in the settings folder keeps the reason too.
 
 ## Sound and pictures on the device
 
-Listening and the device microphone use a second connection to the PC that pairs and encrypts like the first, and they stop when Slate leaves the screen. The PC sound is heard only after **Let devices hear this PC** is on under Mods, Device sound, in the PC window. Windows has no virtual microphone, so the microphone plays into the output you choose there, usually the input of a virtual audio cable.
+Listening, the device microphone and the extra screen each use a second connection to the PC that pairs and encrypts like the first. Listening and the microphone stop when Slate leaves the screen. The PC sound is heard only after **Let devices hear this PC** is on under Mods, Device sound, in the PC window. Windows has no virtual microphone, so the microphone plays into the output you choose there, usually the input of a virtual audio cable.
 
 A camera's address and login stay on the PC, except for an RTSP camera when no ffmpeg is found: then the device plays the stream itself and is given the address with the login.
 

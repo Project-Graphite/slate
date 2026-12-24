@@ -9,6 +9,7 @@ pub mod detail;
 mod dictation;
 pub mod discord;
 pub mod docker;
+pub mod extrascreen;
 pub mod front;
 mod gamebar;
 pub mod games;
@@ -77,6 +78,7 @@ pub fn register(registry: &mut Registry) {
     stagehand::register(registry);
     dictation::register(registry);
     sleeptimer::register(registry);
+    extrascreen::register(registry);
     looks::register(registry);
     registry.service(&games::SERVICE);
 }

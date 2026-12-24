@@ -515,6 +515,10 @@ mod tests {
         fn alive(&self) -> bool {
             true
         }
+
+        fn apart(&self) -> crate::registry::Apart {
+            unreachable!("sound is sent from one thread")
+        }
     }
 
     #[test]

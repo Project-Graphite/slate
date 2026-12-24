@@ -1,6 +1,6 @@
 import { tr } from "/lang.js";
 import { store, h, glyph, redraw, toggle, pc, current } from "/app.js";
-import { serviceForms, approvalsPanel, calendarPanel, discordPanel, placePanel, sensorsPanel, usbPanel } from "/pc.js";
+import { serviceForms, approvalsPanel, calendarPanel, discordPanel, extraScreenPanel, placePanel, sensorsPanel, usbPanel } from "/pc.js";
 import { scriptsPanel, widgetsPanel } from "/web.js";
 
 const filters = [
@@ -20,6 +20,7 @@ const extras = {
   calendar: calendarPanel,
   discord: discordPanel,
   readings: sensorsPanel,
+  extrascreen: extraScreenPanel,
   usb: usbPanel,
   approvals: approvalsPanel,
   webhooks: scriptsPanel,

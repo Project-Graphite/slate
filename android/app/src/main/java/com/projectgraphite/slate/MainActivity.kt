@@ -86,6 +86,8 @@ class MainActivity : ComponentActivity() {
             val preferences = board.preferences
             val pcResting = pc?.resting == true || state is LinkState.Away
             val chargerOff by slate.bridge.chargerOff.collectAsStateWithLifecycle()
+            val picturing by slate.extraScreen.inSight.collectAsStateWithLifecycle()
+            val screening = picturing && !pcResting
             LaunchedEffect(Unit) {
                 slate.link.calls.collect {
                     val kind = it["t"]?.jsonPrimitive?.contentOrNull
@@ -107,9 +109,9 @@ class MainActivity : ComponentActivity() {
 
             val away = state is LinkState.Away
             LaunchedEffect(state is LinkState.Connected) { watched = false }
-            LaunchedEffect(touched, preferences.dimAfter, pcResting, resting) {
+            LaunchedEffect(touched, preferences.dimAfter, pcResting, resting, screening) {
                 if (resting || !pcResting) dimmed = resting
-                if (!resting && preferences.dimAfter != 0) {
+                if (!resting && !screening && preferences.dimAfter != 0) {
                     delay(if (pcResting) minOf(20_000L, preferences.dimMillis) else preferences.dimMillis)
                     dimmed = true
                 }
@@ -117,14 +119,14 @@ class MainActivity : ComponentActivity() {
             val ringing = slate.sheets.stack.lastOrNull() is RingSheet
             LaunchedEffect(ringing) { if (ringing) wake(SystemClock.uptimeMillis()) }
             val awaySince = remember(away) { if (away) SystemClock.elapsedRealtime() else null }
-            LaunchedEffect(preferences, lux, awaySince, woke, ringing) {
+            LaunchedEffect(preferences, lux, awaySince, woke, ringing, screening) {
                 val wanted = { preferences.nightNow(LocalTime.now().let { it.hour * 60 + it.minute }, lux, awaySince?.let { SystemClock.elapsedRealtime() - it } ?: 0) }
                 if (!preferences.nightAt && !preferences.nightDark && preferences.nightAway == 0) {
                     night = false
                     return@LaunchedEffect
                 }
                 while (true) {
-                    night = !ringing && SystemClock.uptimeMillis() - woke > WOKEN_FOR && wanted()
+                    night = !ringing && !screening && SystemClock.uptimeMillis() - woke > WOKEN_FOR && wanted()
                     delay(5_000)
                 }
             }
@@ -159,8 +161,9 @@ class MainActivity : ComponentActivity() {
                     Hold.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
                 }
             }
-            LaunchedEffect(preferences, power, resting, chargerOff) {
+            LaunchedEffect(preferences, power, resting, chargerOff, screening) {
                 val wanted = when {
+                    screening -> true
                     resting -> power.plugged || power.level > preferences.lowBattery
                     else -> when (preferences.awake) {
                         Awake.ALWAYS -> true

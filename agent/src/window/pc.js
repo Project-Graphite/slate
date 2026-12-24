@@ -667,6 +667,30 @@ export function sensorsPanel() {
   };
 }
 
+export function extraScreenPanel() {
+  return () => {
+    const { extrascreen } = store.pc;
+    return group(
+      null,
+      row(
+        words(
+          extrascreen.on ? tr("The screen driver is installed") : tr("The screen driver is not installed"),
+          !extrascreen.on
+            ? tr("Windows needs a driver for one more screen. Slate brings Virtual Display Driver along, which is signed and open source. Windows asks for permission once, and may ask whether you trust SignPath Foundation.")
+            : extrascreen.ours
+              ? tr("Add the Extra screen page on your device and press Start there. Move the screen in the display settings of Windows.")
+              : tr("It was there before Slate, so Slate uses it and leaves it installed."),
+        ),
+        !extrascreen.on
+          ? button("extra screen on", tr("Install"), () => pc({ do: "extrascreen.driver", on: true }), "strong")
+          : extrascreen.ours
+            ? button("extra screen off", tr("Remove"), () => pc({ do: "extrascreen.driver", on: false }), "danger")
+            : null,
+      ),
+    );
+  };
+}
+
 export function thisPc() {
   const updates = serviceForms(["updates"]);
   return sheet(tr("This PC"), (draw) => {

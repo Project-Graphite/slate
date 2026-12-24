@@ -2,7 +2,7 @@ use super::{SHARE, UNSHARE};
 use crate::collect::assistants::approvals;
 use crate::collect::bridge::{updates, usb};
 use crate::collect::sensors::helper;
-use crate::collect::{discord, looks, monitors, pad, routines, weather};
+use crate::collect::{discord, extrascreen, looks, monitors, pad, routines, weather};
 use crate::config::{Command, Overlay};
 use crate::overlay::{self, Tone};
 use crate::server::{Server, computer_name};
@@ -46,6 +46,7 @@ pub fn state(server: &Server) -> Value {
         "update": updates::state(),
         "rules": server.hub.last("rules"),
         "sensors": {"on": helper::installed(), "driver": helper::driver()},
+        "extrascreen": extrascreen::state(),
     })
 }
 
@@ -149,6 +150,7 @@ pub fn act(server: &Server, body: &Value) -> Result<Value, String> {
         "discord.page" => apps::open_link("https://discord.com/developers/applications")?,
         "sensors.switch" => helper::switch(body["on"] == true)?,
         "sensors.driver" => apps::open_link(helper::DRIVER_PAGE)?,
+        "extrascreen.driver" => extrascreen::switch(body["on"] == true)?,
         "notify" => {
             let quiet = body["on"] != true;
             save(&|settings| settings.quiet = quiet)?;

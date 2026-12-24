@@ -272,6 +272,10 @@ pub mod tests {
         fn alive(&self) -> bool {
             true
         }
+
+        fn apart(&self) -> crate::registry::Apart {
+            unreachable!("Assist answers from one thread")
+        }
     }
 
     impl Device {

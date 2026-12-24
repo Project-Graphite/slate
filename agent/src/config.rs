@@ -153,6 +153,7 @@ pub struct Settings {
     pub routines: crate::collect::routines::Kept,
     pub calendar: crate::collect::calendar::Prefs,
     pub senses: crate::collect::senses::Kept,
+    pub extra_screen: Option<(i32, i32)>,
 }
 
 impl Settings {

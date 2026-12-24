@@ -90,6 +90,7 @@ import com.projectgraphite.slate.board.arrange
 import com.projectgraphite.slate.board.glance
 import com.projectgraphite.slate.board.plan
 import com.projectgraphite.slate.link.LinkState
+import com.projectgraphite.slate.widgets.FullExtraScreen
 import com.projectgraphite.slate.widgets.PowerBubble
 import com.projectgraphite.slate.widgets.Widget
 import com.projectgraphite.slate.widgets.allBatteries
@@ -153,6 +154,7 @@ private fun BoardScreen(board: Board, state: LinkState, power: Power, dimmed: Bo
     var peek by remember { mutableStateOf(false) }
     val sheets = slate.sheets
     val sharing by slate.link.sharing.collectAsStateWithLifecycle()
+    val wide by slate.extraScreen.full.collectAsStateWithLifecycle()
     val desk = remember { Desk() }
     val aod = dimmed && preferences.aod && sheets.stack.lastOrNull() !is RingSheet && !editing && !sharing
     val slow = dimmed || when (preferences.pace) {
@@ -208,7 +210,7 @@ private fun BoardScreen(board: Board, state: LinkState, power: Power, dimmed: Bo
         var turned = SystemClock.uptimeMillis()
         while (true) {
             delay(1_000)
-            if (sheets.stack.isNotEmpty()) continue
+            if (sheets.stack.isNotEmpty() || slate.extraScreen.inSight.value) continue
             val now = SystemClock.uptimeMillis()
             slate.store.board.value.turnTo(place(pager.currentPage), now - slate.touchedAt, now - maxOf(turned, slate.touchedAt))?.let {
                 turned = now
@@ -305,6 +307,7 @@ private fun BoardScreen(board: Board, state: LinkState, power: Power, dimmed: Bo
                 }
             }
         }
+        if (!night && !aod && wide) FullExtraScreen()
         CompositionLocalProvider(LocalRound provides round) { SheetStack(night || aod) }
         if (!night && !aod) {
             Notice(preferences)

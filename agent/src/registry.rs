@@ -11,10 +11,13 @@ use std::time::Duration;
 type Run = Box<dyn FnOnce(Arc<Hub>) + Send>;
 type Act = Box<dyn Fn(&Value) -> Result<Value, String> + Send + Sync>;
 
+pub type Apart = Box<dyn FnMut(&[u8]) -> io::Result<()> + Send>;
+
 pub trait Pipe {
     fn send(&mut self, bytes: &[u8]) -> io::Result<()>;
     fn take(&mut self, patience: Duration) -> io::Result<Vec<u8>>;
     fn alive(&self) -> bool;
+    fn apart(&self) -> Apart;
 }
 
 pub type Stream = Box<dyn Fn(&Value, &mut dyn Pipe) + Send + Sync>;

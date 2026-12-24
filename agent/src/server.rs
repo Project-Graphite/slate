@@ -6,7 +6,7 @@ use crate::hub::{self, Hub};
 use crate::identity::{Identity, pairing_code, sha256, tls_config};
 use crate::input::{self, Held};
 use crate::overlay::{self, Tone};
-use crate::registry::Pipe;
+use crate::registry::{Apart, Pipe};
 use crate::tray;
 use crate::window::{self, Window};
 use ring::rand::{SecureRandom, SystemRandom};
@@ -479,6 +479,11 @@ impl Pipe for Raw<'_> {
 
     fn alive(&self) -> bool {
         self.server.knows(&self.device)
+    }
+
+    fn apart(&self) -> Apart {
+        let writer = self.line.writer.clone();
+        Box::new(move |bytes| writer.send(bytes))
     }
 }
 

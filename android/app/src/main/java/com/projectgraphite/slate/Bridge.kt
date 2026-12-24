@@ -110,11 +110,13 @@ class Bridge(private val context: Context, private val slate: Slate) {
         slate.link.quiet(false)
         slate.link.retry()
         listen()
+        slate.extraScreen.resume()
     }
 
     fun hidden() {
         if (--windows > 0) return
         slate.tabletSound.stop()
+        slate.extraScreen.pause()
         slate.link.quiet(true)
         if (preferences.screenOff != ScreenOff.NEVER && !screen.isInteractive) {
             kept.value = true

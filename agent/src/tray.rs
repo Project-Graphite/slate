@@ -1,5 +1,5 @@
 use crate::clipboard;
-use crate::collect::{bridge, discord, library, pad};
+use crate::collect::{bridge, discord, extrascreen, library, pad};
 use crate::config::Config;
 use crate::overlay;
 use crate::server::Server;
@@ -168,6 +168,7 @@ pub fn run(server: Arc<Server>) -> windows::core::Result<()> {
         notify_icon(window, NIM_DELETE);
     }
     library::unhush();
+    extrascreen::leave(&config);
     Ok(())
 }
 
@@ -274,6 +275,11 @@ unsafe extern "system" fn procedure(
                 }
             }
             WM_TIMECHANGE => pad::refresh(),
+            WM_DISPLAYCHANGE => {
+                if let Some(server) = SERVER.get() {
+                    std::thread::spawn(|| extrascreen::settle(&server.config));
+                }
+            }
             WM_WTSSESSION_CHANGE => {
                 if let Some(server) = SERVER.get() {
                     match wparam.0 as u32 {

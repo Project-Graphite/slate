@@ -9,10 +9,11 @@ use std::thread;
 use std::time::Duration;
 use windows::Win32::Devices::Display::{
     DISPLAYCONFIG_ADAPTER_NAME, DISPLAYCONFIG_DEVICE_INFO_GET_ADAPTER_NAME,
-    DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME, DISPLAYCONFIG_DEVICE_INFO_HEADER,
-    DISPLAYCONFIG_DEVICE_INFO_TYPE, DISPLAYCONFIG_MODE_INFO, DISPLAYCONFIG_MODE_INFO_TYPE_SOURCE,
-    DISPLAYCONFIG_PATH_INFO, DISPLAYCONFIG_TARGET_DEVICE_NAME, DisplayConfigGetDeviceInfo,
-    DisplayConfigSetDeviceInfo, GetDisplayConfigBufferSizes, QDC_ONLY_ACTIVE_PATHS,
+    DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME,
+    DISPLAYCONFIG_DEVICE_INFO_HEADER, DISPLAYCONFIG_DEVICE_INFO_TYPE, DISPLAYCONFIG_MODE_INFO,
+    DISPLAYCONFIG_MODE_INFO_TYPE_SOURCE, DISPLAYCONFIG_PATH_INFO, DISPLAYCONFIG_SOURCE_DEVICE_NAME,
+    DISPLAYCONFIG_TARGET_DEVICE_NAME, DisplayConfigGetDeviceInfo, DisplayConfigSetDeviceInfo,
+    GetDisplayConfigBufferSizes, QDC_ONLY_ACTIVE_PATHS, QUERY_DISPLAY_CONFIG_FLAGS,
     QueryDisplayConfig, SDC_ALLOW_CHANGES, SDC_APPLY, SDC_SAVE_TO_DATABASE,
     SDC_USE_SUPPLIED_DISPLAY_CONFIG, SET_DISPLAY_CONFIG_FLAGS, SetDisplayConfig,
 };
@@ -103,12 +104,11 @@ fn scale(adapter: LUID, source: u32) -> Option<Scale> {
     (unsafe { DisplayConfigGetDeviceInfo(&mut scale.header) } == 0).then_some(scale)
 }
 
-type Layout = (Vec<DISPLAYCONFIG_PATH_INFO>, Vec<DISPLAYCONFIG_MODE_INFO>);
+pub type Layout = (Vec<DISPLAYCONFIG_PATH_INFO>, Vec<DISPLAYCONFIG_MODE_INFO>);
 
-fn query() -> Result<Layout, String> {
+pub fn query(which: QUERY_DISPLAY_CONFIG_FLAGS) -> Result<Layout, String> {
     let (mut paths, mut modes) = (0, 0);
-    let sized =
-        unsafe { GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &mut paths, &mut modes) };
+    let sized = unsafe { GetDisplayConfigBufferSizes(which, &mut paths, &mut modes) };
     if sized != ERROR_SUCCESS {
         return Err("Windows did not list the screens".to_owned());
     }
@@ -116,7 +116,7 @@ fn query() -> Result<Layout, String> {
     let mut mode_list = vec![DISPLAYCONFIG_MODE_INFO::default(); modes as usize];
     let read = unsafe {
         QueryDisplayConfig(
-            QDC_ONLY_ACTIVE_PATHS,
+            which,
             &mut paths,
             path_list.as_mut_ptr(),
             &mut modes,
@@ -132,7 +132,7 @@ fn query() -> Result<Layout, String> {
     Ok((path_list, mode_list))
 }
 
-fn adapter_path(adapter: LUID) -> String {
+pub fn adapter_path(adapter: LUID) -> String {
     let mut name = DISPLAYCONFIG_ADAPTER_NAME {
         header: header::<DISPLAYCONFIG_ADAPTER_NAME>(
             DISPLAYCONFIG_DEVICE_INFO_GET_ADAPTER_NAME,
@@ -143,6 +143,19 @@ fn adapter_path(adapter: LUID) -> String {
     };
     unsafe { DisplayConfigGetDeviceInfo(&mut name.header) };
     wide(&name.adapterDevicePath)
+}
+
+pub fn source_name(path: &DISPLAYCONFIG_PATH_INFO) -> String {
+    let mut name = DISPLAYCONFIG_SOURCE_DEVICE_NAME {
+        header: header::<DISPLAYCONFIG_SOURCE_DEVICE_NAME>(
+            DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME,
+            path.sourceInfo.adapterId,
+            path.sourceInfo.id,
+        ),
+        ..Default::default()
+    };
+    unsafe { DisplayConfigGetDeviceInfo(&mut name.header) };
+    wide(&name.viewGdiDeviceName)
 }
 
 fn screens((paths, modes): &Layout) -> Vec<Screen> {
@@ -208,7 +221,7 @@ fn items<T: Copy>(text: &str) -> Option<Vec<T>> {
 }
 
 pub fn current(name: &str) -> Result<Screens, String> {
-    let layout = query()?;
+    let layout = query(QDC_ONLY_ACTIVE_PATHS)?;
     let mut adapters = Vec::<(u64, String)>::new();
     for path in &layout.0 {
         let adapter = path.sourceInfo.adapterId;
@@ -272,13 +285,41 @@ fn set(layout: &Layout, how: SET_DISPLAY_CONFIG_FLAGS) -> Result<(), String> {
     }
 }
 
+pub fn apply_layout(layout: &Layout) -> Result<(), String> {
+    set(layout, SDC_APPLY | SDC_SAVE_TO_DATABASE)
+}
+
+fn set_scale(path: &DISPLAYCONFIG_PATH_INFO, scale: &Scale, percent: u32) {
+    if let Some(relative) = relative(scale.lowest, scale.highest, percent)
+        && relative != scale.current
+    {
+        let new = NewScale {
+            header: header::<NewScale>(SET_SCALE, path.sourceInfo.adapterId, path.sourceInfo.id),
+            relative,
+        };
+        unsafe { DisplayConfigSetDeviceInfo(&new.header) };
+    }
+}
+
+pub fn rescale(path: &DISPLAYCONFIG_PATH_INFO, wanted: f64) {
+    let Some(scale) = scale(path.sourceInfo.adapterId, path.sourceInfo.id) else {
+        return;
+    };
+    let nearest = PERCENTS
+        .into_iter()
+        .filter(|percent| relative(scale.lowest, scale.highest, *percent).is_some())
+        .min_by_key(|percent| (f64::from(*percent) - wanted).abs() as u32);
+    if let Some(percent) = nearest
+        && scale.current == 0
+    {
+        set_scale(path, &scale, percent);
+    }
+}
+
 fn apply(saved: &Screens) -> Result<(), String> {
     let now = current("")?;
-    set(
-        &restored(saved, &now.adapters)?,
-        SDC_APPLY | SDC_SAVE_TO_DATABASE,
-    )?;
-    let layout = query()?;
+    apply_layout(&restored(saved, &now.adapters)?)?;
+    let layout = query(QDC_ONLY_ACTIVE_PATHS)?;
     for path in &layout.0 {
         let found = screens(&(vec![*path], layout.1.clone()));
         let Some(wanted) = saved.screens.iter().find(|screen| {
@@ -291,19 +332,11 @@ fn apply(saved: &Screens) -> Result<(), String> {
         let Some(percent) = wanted.scale else {
             continue;
         };
-        let (adapter, source) = (path.sourceInfo.adapterId, path.sourceInfo.id);
-        if let Some(scale) = scale(adapter, source)
-            && let Some(relative) = relative(scale.lowest, scale.highest, percent)
-            && relative != scale.current
-        {
-            let new = NewScale {
-                header: header::<NewScale>(SET_SCALE, adapter, source),
-                relative,
-            };
-            unsafe { DisplayConfigSetDeviceInfo(&new.header) };
+        if let Some(scale) = scale(path.sourceInfo.adapterId, path.sourceInfo.id) {
+            set_scale(path, &scale, percent);
         }
     }
-    let after = screens(&query()?);
+    let after = screens(&query(QDC_ONLY_ACTIVE_PATHS)?);
     let matches = saved.screens.len() == after.len()
         && saved.screens.iter().all(|wanted| {
             after.iter().any(|one| {

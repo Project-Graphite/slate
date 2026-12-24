@@ -74,6 +74,7 @@ val templates by lazy {
         Template("processes", "Processes", "What uses the PC, with a way to end it", "dashboard", listOf(at(Kind.PROCESSES, 0, 0, 8, 8), at(Kind.STARTUP, 8, 0, 4, 8))),
         Template("keys", "Shortcuts", "A page of keys", "keyboard", listOf(at(Kind.KEYS, 0, 0, 12, 8, keys = everyday))),
         Template("controls", "Computer controls", "Power, screens, trackpad and typing", "power", listOf(at(Kind.TRACKPAD, 0, 0, 7, 6), at(Kind.TYPING, 0, 6, 7, 2), at(Kind.MONITORS, 7, 0, 5, 4), at(Kind.POWER, 7, 4, 5, 4))),
+        Template("extrascreen", "Extra screen", "This device as one more screen of the PC, with touch", "monitor", listOf(at(Kind.EXTRA_SCREEN, 0, 0, 12, 8))),
         Template("windows", "Windows and apps", "Open windows and what was copied", "windows", listOf(at(Kind.WINDOWS, 0, 0, 7, 8), at(Kind.CLIPBOARD, 7, 0, 5, 8))),
         Template("music", "Music", "Big now playing with lyrics", "music", listOf(at(Kind.MEDIA, 0, 0, 7, 6), at(Kind.SPECTRUM, 0, 6, 7, 2), at(Kind.LYRICS, 7, 0, 5, 8))),
         Template("sound", "Audio", "A fader for every app, devices and microphone", "mixer", listOf(at(Kind.MIXER, 0, 0, 7, 8), at(Kind.OUTPUTS, 7, 0, 5, 5), at(Kind.VOICE, 7, 5, 5, 3))),

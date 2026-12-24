@@ -1,5 +1,6 @@
 use super::chip::Chip;
 use crate::actions::CREATE_NO_WINDOW;
+use crate::collect::extrascreen::driver as screen;
 use serde_json::{Value, json};
 use std::fs::{self, File};
 use std::io::{Read, Write};
@@ -54,6 +55,8 @@ pub fn run(arguments: &[String]) -> Option<i32> {
         "--sensor-helper" => serve_readings,
         "--sensor-install" => install,
         "--sensor-remove" => remove,
+        "--screen-install" => |_| screen::install(),
+        "--screen-remove" => |_| screen::remove(),
         "--uninstall-as-admin" => uninstall_as_admin,
         _ => return None,
     };
@@ -68,7 +71,7 @@ pub fn run(arguments: &[String]) -> Option<i32> {
     })
 }
 
-fn program_files() -> Result<PathBuf, String> {
+pub fn program_files() -> Result<PathBuf, String> {
     unsafe {
         let found = SHGetKnownFolderPath(&FOLDERID_ProgramFiles, KF_FLAG_DEFAULT, None)
             .map_err(|error| error.message())?;
@@ -250,7 +253,7 @@ fn remove(asked_by: &str) -> Result<i32, String> {
 
 fn uninstall_as_admin(asked_by: &str) -> Result<i32, String> {
     let program = std::env::current_exe().map_err(|error| error.to_string())?;
-    let removed = remove(asked_by);
+    let removed = remove(asked_by).and(screen::remove());
     system("netsh.exe")
         .args(["advfirewall", "firewall", "delete", "rule", "name=all"])
         .raw_arg(format!("program=\"{}\"", program.display()))
@@ -265,7 +268,7 @@ pub fn uninstall() {
     }
 }
 
-fn elevate(mode: &str) -> Result<u32, String> {
+pub fn elevate(mode: &str) -> Result<u32, String> {
     let program = std::env::current_exe().map_err(|error| error.to_string())?;
     let program = HSTRING::from(program.as_os_str());
     let arguments = HSTRING::from(format!("{mode} {}", user()?));

@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import java.io.File
 import com.projectgraphite.slate.board.Results
 import com.projectgraphite.slate.calendar.Reminders
+import com.projectgraphite.slate.library.ExtraScreen
 import com.projectgraphite.slate.library.TabletSound
 import com.projectgraphite.slate.sense.Senses
 import com.projectgraphite.slate.link.ActionFailed
@@ -96,6 +97,7 @@ class Slate(context: Context, val scope: CoroutineScope) {
     }
     val bridge = Bridge(context, this)
     val tabletSound = TabletSound(scope, link, ::notify)
+    val extraScreen = ExtraScreen(context, scope, link, ::notify)
     val senses = Senses(context, this)
     val pictures = Pictures(File(context.filesDir, "pictures"))
     val sync = BoardSync(context, this)

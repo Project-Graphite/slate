@@ -1,0 +1,119 @@
+package com.projectgraphite.slate.widgets
+
+import android.annotation.SuppressLint
+import android.view.SurfaceView
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.projectgraphite.slate.LocalSlate
+import com.projectgraphite.slate.library.Extra
+import com.projectgraphite.slate.ui.Card
+import com.projectgraphite.slate.ui.Glyph
+import com.projectgraphite.slate.ui.GlyphButton
+import com.projectgraphite.slate.ui.LocalInView
+import com.projectgraphite.slate.ui.LocalPalette
+import com.projectgraphite.slate.ui.Text
+import com.projectgraphite.slate.ui.TextButton
+import com.projectgraphite.slate.ui.Type
+import com.projectgraphite.slate.ui.tr
+
+@Composable
+fun ExtraScreenWidget() {
+    val extra = LocalSlate.current.extraScreen
+    val state by extra.state.collectAsStateWithLifecycle()
+    val full by extra.full.collectAsStateWithLifecycle()
+    Card(padding = 8.dp) {
+        when (val now = state) {
+            Extra.Off -> Invitation("This device becomes one more screen of the PC. Drag windows onto it and use them by touch.", "Start", extra::start)
+            Extra.Waiting -> Invitation("Waiting for the PC", "Stop", extra::stop)
+            is Extra.On -> BoxWithConstraints(Modifier.fillMaxSize(), Alignment.Center) {
+                val shape = now.width.toFloat() / now.height
+                val picture = @Composable { modifier: Modifier ->
+                    Box(modifier.aspectRatio(shape, matchHeightConstraintsFirst = maxWidth / maxHeight > shape).background(Color.Black), Alignment.Center) {
+                        if (LocalInView.current && !full) ExtraPicture(Modifier.fillMaxSize())
+                    }
+                }
+                val buttons = @Composable {
+                    GlyphButton("expand", "Full screen", active = full) { extra.full(true) }
+                    GlyphButton("close", "Stop the extra screen", onClick = extra::stop)
+                }
+                if (maxWidth / maxHeight > shape) Row(Modifier.fillMaxSize(), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+                    picture(Modifier.weight(1f, fill = false))
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { buttons() }
+                } else Column(Modifier.fillMaxSize(), Arrangement.spacedBy(8.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+                    picture(Modifier.weight(1f, fill = false))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { buttons() }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Invitation(text: String, button: String, onClick: () -> Unit) = Column(Modifier.fillMaxSize(), Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+    Glyph("monitor", tint = LocalPalette.current.muted, size = 56.dp)
+    Text(text, Modifier.widthIn(max = 420.dp), color = LocalPalette.current.muted, style = Type.body, textAlign = TextAlign.Center)
+    TextButton(button, strong = true, onClick = onClick)
+}
+
+@SuppressLint("ClickableViewAccessibility")
+@Composable
+private fun ExtraPicture(modifier: Modifier) {
+    val extra = LocalSlate.current.extraScreen
+    val configuration = LocalConfiguration.current
+    LaunchedEffect(configuration.orientation) { extra.turned() }
+    AndroidView(
+        { context ->
+            SurfaceView(context).apply {
+                holder.addCallback(extra)
+                setOnTouchListener { view, event ->
+                    view.parent.requestDisallowInterceptTouchEvent(true)
+                    extra.touch(event, view.width, view.height)
+                    true
+                }
+            }
+        },
+        modifier,
+    )
+}
+
+@Composable
+fun FullExtraScreen() {
+    val extra = LocalSlate.current.extraScreen
+    val state by extra.state.collectAsStateWithLifecycle()
+    BackHandler { extra.full(false) }
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black), Alignment.Center) {
+        val now = state
+        if (now is Extra.On) {
+            val shape = now.width.toFloat() / now.height
+            ExtraPicture(Modifier.aspectRatio(shape, matchHeightConstraintsFirst = maxWidth / maxHeight > shape))
+        } else Text("Waiting for the PC", color = Color.White, style = Type.body)
+        Box(
+            Modifier.align(Alignment.CenterStart).size(24.dp, 72.dp).clip(RoundedCornerShape(topEnd = 12.dp, bottomEnd = 12.dp)).background(Color.Black.copy(alpha = 0.45f))
+                .clickable(onClickLabel = tr("Leave full screen")) { extra.full(false) },
+            Alignment.Center,
+        ) { Glyph("back", tint = Color.White, size = 16.dp, description = tr("Leave full screen")) }
+    }
+}

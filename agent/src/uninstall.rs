@@ -1,4 +1,5 @@
 use crate::collect::assistants::approvals;
+use crate::collect::extrascreen::driver;
 use crate::collect::sensors::helper;
 use crate::collect::startup;
 use crate::{config, credentials};
@@ -27,13 +28,16 @@ fn allowed_through_the_firewall(program: &Path) -> bool {
 }
 
 fn remove_what_needs_an_administrator(program: &Path) -> Vec<String> {
-    if !helper::installed() && !allowed_through_the_firewall(program) {
+    if !helper::installed() && !driver::ours() && !allowed_through_the_firewall(program) {
         return Vec::new();
     }
     helper::uninstall();
     let mut left = Vec::new();
     if helper::installed() {
         left.push("The CPU temperature helper stays, because removing it needs administrator permission. In a terminal opened as administrator, delete the scheduled task whose name starts with \"Slate sensors\" and the folder Slate in Program Files.".to_owned());
+    }
+    if driver::ours() {
+        left.push("The screen driver stays, because removing it needs administrator permission. In Device Manager, under Display adapters, uninstall Virtual Display Driver, then delete the folder Slate in Program Files.".to_owned());
     }
     if allowed_through_the_firewall(program) {
         left.push(format!(

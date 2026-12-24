@@ -19,6 +19,7 @@ val neededActions = mapOf(
     Kind.PHOTOS to "photos",
     Kind.LISTEN to "listen",
     Kind.TABLET_MIC to "microphone",
+    Kind.EXTRA_SCREEN to "extrascreen",
 )
 
 fun Topics.shows(kind: Kind) = byKind.getValue(kind)

@@ -64,6 +64,7 @@ enum class Kind(
     MACHINE(Group.PC, "monitor", "This PC", "Uptime, last start and a waiting restart", 3, 3, 2, 2),
     TRACKPAD(Group.CONTROL, "cursor", "Trackpad", "Move, click and scroll on the PC", 6, 5, 3, 3, listOf(PAD_SPEED, PAD_SCROLL, PAD_TAPS)),
     TYPING(Group.CONTROL, "keyboard", "Typing", "Type on the PC, with numbers and media keys", 4, 3, 2, 2),
+    EXTRA_SCREEN(Group.CONTROL, "monitor", "Extra screen", "This device as one more screen of the PC, with touch", 12, 8, 4, 3),
     POWER(Group.CONTROL, "power", "Power", "Sleep, restart or shut down the PC, now or later", 4, 3, 2, 2),
     WINDOWS(Group.CONTROL, "windows", "Open windows", "What is open on the PC, and where", 5, 6, 3, 2, listOf(WINDOW_TAP, MINIMISED_WINDOWS, WINDOW_SCREEN)),
     DOCKER(Group.WORK, "docker", "Docker", "Containers by project, with start and stop", 5, 5, 3, 2, listOf(DOCKER_STOPPED, DOCKER_PORTS)),

@@ -1,7 +1,7 @@
 mod callout;
 mod commands;
 mod desk;
-mod displays;
+pub mod displays;
 mod jobs;
 mod kinds;
 mod presets;

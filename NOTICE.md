@@ -60,6 +60,10 @@ Slate follows the published descriptions of these and contains none of their cod
 
 The meaning of the processor and AMD temperature registers was learned from [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) (MPL-2.0). Slate contains none of its code.
 
+## Screen driver
+
+`agent/assets/vdd` holds `MttVDD.inf`, `MttVDD.dll` and `MttVDD.cat`, unchanged from release 26.12.3 of [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver) by MikeTheTech and its contributors, under the MIT licence (the text is in `LICENSE` beside them). `vdd_settings.xml` is adapted from the same release: Slate lists its own resolutions there. Slate installs the driver only when you ask for it.
+
 ## Services
 
 Forecasts and place search come from [Open-Meteo](https://open-meteo.com), under CC BY 4.0. Lyrics come from [LRCLIB](https://lrclib.net), and radio stations from [Radio Browser](https://www.radio-browser.info).

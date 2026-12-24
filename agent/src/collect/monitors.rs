@@ -526,6 +526,14 @@ fn id(source: &str, targets: &[(String, String, String)]) -> String {
         .to_owned()
 }
 
+pub fn named(name: &str) -> Option<(HMONITOR, RECT)> {
+    unsafe { SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
+    attached()
+        .into_iter()
+        .find(|(_, about)| wide(&about.szDevice) == name)
+        .map(|(monitor, about)| (monitor, about.monitorInfo.rcMonitor))
+}
+
 pub fn matching(wanted: impl Fn(HMONITOR, &str) -> bool) -> Option<(HMONITOR, String)> {
     let targets = targets();
     attached()

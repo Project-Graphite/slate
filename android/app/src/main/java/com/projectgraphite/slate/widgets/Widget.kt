@@ -74,6 +74,7 @@ private fun Content(tile: Tile, preferences: Preferences, tablet: Power) = when 
     Kind.MACHINE -> MachineWidget()
     Kind.TRACKPAD -> TrackpadWidget(tile)
     Kind.TYPING -> TypingWidget()
+    Kind.EXTRA_SCREEN -> ExtraScreenWidget()
     Kind.POWER -> PowerWidget()
     Kind.HOME_ASSISTANT, Kind.HOME_DASHBOARD, Kind.HOME_VOICE, Kind.PRINTERS, Kind.MQTT -> HouseWidgets(tile)
     Kind.OBS, Kind.OUTPUTS, Kind.VOICE, Kind.SPECTRUM, Kind.SOUNDBOARD, Kind.RADIO, Kind.CONSOLE, Kind.ON_AIR -> StudioWidgets(tile, preferences)

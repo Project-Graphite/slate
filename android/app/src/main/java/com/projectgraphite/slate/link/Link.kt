@@ -95,7 +95,7 @@ sealed interface PairState {
 
 class ActionFailed(message: String) : Exception(message)
 
-class Streamed(private val socket: SSLSocket, val say: String) : Closeable {
+class Streamed(private val socket: SSLSocket, val reply: JsonObject, val say: String) : Closeable {
     val input: InputStream = socket.inputStream
     val output: OutputStream = socket.outputStream
     override fun close() = socket.close()
@@ -250,7 +250,7 @@ class Link(context: Context, private val scope: CoroutineScope) {
                 val reply = wire.parseToJsonElement(line.toString()).jsonObject
                 val say = reply["say"]?.jsonPrimitive?.contentOrNull ?: "The PC refused"
                 if (reply["ok"]?.jsonPrimitive?.booleanOrNull != true) throw ActionFailed(say)
-                Streamed(socket, say)
+                Streamed(socket, reply, say)
             }
         } catch (error: Exception) {
             socket.close()
