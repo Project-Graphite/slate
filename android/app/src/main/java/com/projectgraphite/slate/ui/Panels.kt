@@ -110,8 +110,7 @@ class Panels(private val scope: CoroutineScope) {
     }
 }
 
-fun Modifier.panelSwipes(panels: Panels, enabled: Boolean, top: Dp, onEdge: () -> Unit) = pointerInput(panels, enabled, top, onEdge) {
-    val edge = EDGE.toPx()
+fun Modifier.panelSwipes(panels: Panels, enabled: Boolean, top: Dp) = pointerInput(panels, enabled, top) {
     awaitEachGesture {
         val first = awaitFirstDown(requireUnconsumed = false, PointerEventPass.Initial)
         val from = first.position
@@ -121,23 +120,17 @@ fun Modifier.panelSwipes(panels: Panels, enabled: Boolean, top: Dp, onEdge: () -
             open == Panel.PAGE -> open.takeIf { from.y > size.height - CLOSING_BAND.toPx() }
             open == Panel.APPS -> open.takeIf { from.y < CLOSING_BAND.toPx() || panels.listAtTop() }
             from.y < top.toPx() -> Panel.PAGE
-            from.y > size.height - edge || panels.dock.contains(from + panels.corner) -> Panel.APPS
+            from.y > size.height - EDGE.toPx() || panels.dock.contains(from + panels.corner) -> Panel.APPS
             else -> null
         }
-        val atEdge = from.y < edge || from.y > size.height - edge
         val speed = VelocityTracker()
         var wanted = panel
         var claimed = false
-        var hushed = false
         var last = from.y
-        while (wanted != null || atEdge) {
+        while (wanted != null) {
             val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == first.id } ?: break
             val moved = change.position - from
-            if (atEdge && !hushed && abs(moved.y) > 2 * edge) {
-                hushed = true
-                onEdge()
-            }
-            if (wanted != null && !claimed && moved.getDistance() > viewConfiguration.touchSlop) {
+            if (!claimed && moved.getDistance() > viewConfiguration.touchSlop) {
                 claimed = abs(moved.y) > abs(moved.x) && (moved.y > 0) == (wanted.way > 0 == (open == null))
                 if (!claimed) wanted = null
                 last = change.position.y
@@ -154,7 +147,6 @@ fun Modifier.panelSwipes(panels: Panels, enabled: Boolean, top: Dp, onEdge: () -
             val pace = speed.calculateVelocity().y / size.height * panel.way
             panels.settle(if (abs(pace) > 0.6f) pace > 0 else panels.pulled > if (open == null) 0.25f else 0.75f, pace)
         }
-        if (atEdge) onEdge()
     }
 }
 

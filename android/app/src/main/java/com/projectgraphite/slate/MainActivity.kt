@@ -39,6 +39,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.projectgraphite.slate.board.Awake
 import com.projectgraphite.slate.link.LinkState
+import com.projectgraphite.slate.ui.EDGE
 import com.projectgraphite.slate.ui.RingSheet
 import com.projectgraphite.slate.ui.Root
 import com.projectgraphite.slate.ui.SlateTheme
@@ -48,6 +49,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private const val WOKEN_FOR = 30_000L
@@ -59,6 +61,8 @@ class MainActivity : ComponentActivity() {
     private var resting by mutableStateOf(false)
     private var watched by mutableStateOf(false)
     private var swallowing = false
+    private var fromEdge: Float? = null
+    private var hushed = false
     private var woke by mutableLongStateOf(0L)
     private var night by mutableStateOf(false)
     private val dark get() = dimmed && !watched
@@ -236,6 +240,7 @@ class MainActivity : ComponentActivity() {
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         slate.pressedAt = event.eventTime
+        keepBarsAway(event)
         if (asleep && (slate.lamp || slate.lampButton.contains(Offset(event.x, event.y)))) return super.dispatchTouchEvent(event)
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
             swallowing = dark || asleep
@@ -243,6 +248,21 @@ class MainActivity : ComponentActivity() {
         }
         slate.touchedAt = event.eventTime
         return swallowing || super.dispatchTouchEvent(event)
+    }
+
+    private fun keepBarsAway(event: MotionEvent) {
+        val edge = EDGE.value * resources.displayMetrics.density
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) fromEdge = event.y.takeIf { it < edge || it > window.decorView.height - edge }
+        val from = fromEdge ?: return
+        val over = event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL
+        if (!over && (hushed || abs(event.y - from) <= 2 * edge)) return
+        hushed = !over
+        if (over) fromEdge = null
+        val preferences = slate.store.board.value.preferences
+        if (preferences.kiosk && preferences.fullScreen) WindowCompat.getInsetsController(window, window.decorView).run {
+            show(WindowInsetsCompat.Type.systemBars())
+            hide(WindowInsetsCompat.Type.systemBars())
+        }
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {

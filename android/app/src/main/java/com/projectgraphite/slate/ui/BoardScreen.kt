@@ -1,6 +1,5 @@
 package com.projectgraphite.slate.ui
 
-import android.app.Activity
 import com.projectgraphite.slate.widgets.WebEvents
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -64,11 +63,8 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.Power
@@ -318,19 +314,10 @@ private fun BoardScreen(whole: Board, state: LinkState, power: Power, dimmed: Bo
                     }
                 }
             }
-            val window = (LocalContext.current as Activity).window
-            val hush = remember(window, preferences.kiosk, preferences.fullScreen) {
-                {
-                    if (preferences.kiosk && preferences.fullScreen) WindowCompat.getInsetsController(window, window.decorView).run {
-                        show(WindowInsetsCompat.Type.systemBars())
-                        hide(WindowInsetsCompat.Type.systemBars())
-                    }
-                }
-            }
             remember(preferences.side) { panels.dock = Rect.Zero }
             val placed = Modifier.onGloballyPositioned { panels.dock = it.boundsInWindow() }
             val top = if (board.pages[current].tiles.any { it.kind == Kind.EXTRA_SCREEN }) minOf(EDGE, look.margin.dp) else EDGE
-            Box(Modifier.fillMaxSize().offset(shift.first.dp, shift.second.dp).onGloballyPositioned { panels.corner = it.positionInWindow() }.panelSwipes(panels, !editing, top, hush)) {
+            Box(Modifier.fillMaxSize().offset(shift.first.dp, shift.second.dp).onGloballyPositioned { panels.corner = it.positionInWindow() }.panelSwipes(panels, !editing, top)) {
                 when (preferences.side) {
                     Side.BOTTOM -> Column {
                         pages(Modifier.weight(1f))
