@@ -4,7 +4,7 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
-val appVersionName = (findProperty("versionName") as String?) ?: "0.1.0"
+val appVersionName = (findProperty("versionName") as String?) ?: "0.1.1"
 val appVersionCode = appVersionName.split(".").map { it.toInt() }.let { (major, minor, patch) -> major * 1_000_000 + minor * 1_000 + patch }
 val keystorePath: String? = System.getenv("ANDROID_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
 
