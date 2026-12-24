@@ -106,6 +106,19 @@ fun SenseDriver(editing: Boolean, goTo: (String) -> Unit) {
 }
 
 @Composable
+fun VoiceDriver(goTo: (String) -> Unit) {
+    val slate = LocalSlate.current
+    val go by rememberUpdatedState(goTo)
+    LaunchedEffect(Unit) {
+        slate.voice.steps.collect { steps ->
+            slate.perform(steps, "", go)
+            if (steps.any { it.kind == "dim" && slate.mine(it) }) dimming = dimming + "voice ${slate.link.pcNow()}"
+            steps.lastOrNull { it.kind == "page" && slate.mine(it) }?.let { go(it.page) }
+        }
+    }
+}
+
+@Composable
 fun RuleDriver(board: Board, here: String, editing: Boolean, goTo: (String) -> Unit) {
     val slate = LocalSlate.current
     val state by slate.link.topics.routines.rules.value.collectAsStateWithLifecycle()
@@ -406,7 +419,7 @@ private class KindSheet(private val kinds: List<ConditionKind>, private val onPi
 }
 
 @Composable
-private fun StepList(steps: List<PcStep>, devices: List<RuleDevice>, onChange: (List<PcStep>) -> Unit) {
+fun StepList(steps: List<PcStep>, devices: List<RuleDevice>, onChange: (List<PcStep>) -> Unit) {
     val sheets = LocalSheets.current
     val pages = LocalSlate.current.store.board.collectAsStateWithLifecycle().value.pages
     steps.forEachIndexed { index, step ->

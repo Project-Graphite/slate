@@ -1,6 +1,6 @@
 use super::key;
 use super::obs::Obs;
-use super::store::{Chosen, Duck, Level, Lowered, Profile, Store};
+use super::store::{Chosen, Duck, Kept, Level, Lowered, Profile, Store};
 use crate::collect::audio::{self, percent, scalar, take};
 use crate::config::Config;
 use crate::hub::Hub;
@@ -22,6 +22,7 @@ const HEARD: f32 = 0.035;
 const QUIET: Duration = Duration::from_millis(1_500);
 const CLOSED_PACE: Duration = Duration::from_secs(2);
 const LEASE: Duration = Duration::from_secs(3);
+const SPOKEN: Duration = Duration::from_secs(15);
 const LONGEST_HOLD: Duration = Duration::from_secs(60);
 
 pub struct Endpoint {
@@ -348,6 +349,11 @@ impl Devices {
                 Ok(format!("{name} is deleted").into())
             }
             "device.duck" => self.duck(message),
+            "device.hush" => {
+                self.store
+                    .hush((message["on"] == true).then(|| Instant::now() + SPOKEN));
+                Ok(Value::Null)
+            }
             other => Err(format!("unknown device action {other}")),
         }
     }
@@ -640,7 +646,8 @@ impl Devices {
             {
                 heard = Some(Instant::now());
             }
-            let talking = on && heard.is_some_and(|heard| heard.elapsed() < QUIET);
+            let hushed = self.store.read(Kept::hushes);
+            let talking = hushed || on && heard.is_some_and(|heard| heard.elapsed() < QUIET);
             if talking || !closed_only || looked.elapsed() >= CLOSED_PACE {
                 looked = Instant::now();
                 match self.follow(talking) {
@@ -648,7 +655,7 @@ impl Devices {
                     Err(why) => crate::log::write(&format!("ducking: {why}")),
                 }
             }
-            std::thread::sleep(if on {
+            std::thread::sleep(if on || hushed {
                 Duration::from_millis(200)
             } else {
                 CLOSED_PACE

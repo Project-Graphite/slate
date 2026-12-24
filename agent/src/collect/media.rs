@@ -254,6 +254,8 @@ impl Media {
         };
         let done = match action {
             "toggle" => session.TryTogglePlayPauseAsync(),
+            "play" => session.TryPlayAsync(),
+            "pause" => session.TryPauseAsync(),
             "next" => session.TrySkipNextAsync(),
             "previous" => session.TrySkipPreviousAsync(),
             "seek" => session.TryChangePlaybackPositionAsync(
@@ -275,6 +277,8 @@ impl Media {
         }
         let changed = |state: &Value| match action {
             "toggle" => state["playing"] != before["playing"],
+            "play" => state["playing"] == true,
+            "pause" => state["playing"] == false,
             "next" | "previous" => {
                 state["art"] != before["art"]
                     || state["position"].as_i64() < before["position"].as_i64()
@@ -295,8 +299,8 @@ impl Media {
         }
         let title = state["title"].as_str().unwrap_or_default();
         Ok(match action {
-            "toggle" if state["playing"] == false => "Paused".to_owned(),
-            "toggle" | "next" | "previous" => format!("Playing {title}"),
+            "toggle" | "pause" if state["playing"] == false => "Paused".to_owned(),
+            "toggle" | "play" | "next" | "previous" => format!("Playing {title}"),
             "seek" => {
                 let seconds = value.as_i64().unwrap_or_default() / 1_000;
                 format!("Moved to {}:{:02}", seconds / 60, seconds % 60)

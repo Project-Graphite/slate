@@ -119,6 +119,7 @@ enum class Kind(
 
     RULES(Group.CONTROL, "refresh", "Rules", "What your rules do right now, with a pause", 4, 4, 2, 2),
     SENSES(Group.CONTROL, "eye", "Senses", "What this device sees and feels, and what that starts", 4, 4, 2, 2),
+    VOICE_COMMANDS(Group.CONTROL, "mic", "Voice commands", "Tap and say what the PC should do", 3, 3, 2, 1),
     OUTPUT(Group.CONTROL, "keyboard", "Command output", "What a command of yours prints, renewed as you like", 4, 3, 2, 1, listOf(OUTPUT_COMMAND)),
     SCREEN_TIME(Group.PC, "clock", "Computer time", "How long you used each app", 4, 5, 2, 2, listOf(TIME_SPAN, TIME_CHART)),
     JOBS(Group.CONTROL, "play", "Jobs", "Builds, tests, servers and Windows services to start and stop", 4, 5, 2, 2),

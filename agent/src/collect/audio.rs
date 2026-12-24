@@ -414,14 +414,19 @@ pub fn act(message: &Value) -> std::result::Result<Value, String> {
                 Some(app) => each_session(app, |volume| unsafe {
                     let next = match muted.get() {
                         Some(next) => next,
-                        None => !volume.GetMute()?.as_bool(),
+                        None => message["on"]
+                            .as_bool()
+                            .unwrap_or(!volume.GetMute()?.as_bool()),
                     };
                     volume.SetMute(next, std::ptr::null())?;
                     muted.set(Some(volume.GetMute()?.as_bool()));
                     Ok(())
                 }),
                 None => endpoint(flow).and_then(|endpoint| unsafe {
-                    endpoint.SetMute(!endpoint.GetMute()?.as_bool(), std::ptr::null())?;
+                    let next = message["on"]
+                        .as_bool()
+                        .unwrap_or(!endpoint.GetMute()?.as_bool());
+                    endpoint.SetMute(next, std::ptr::null())?;
                     muted.set(Some(endpoint.GetMute()?.as_bool()));
                     Ok(())
                 }),

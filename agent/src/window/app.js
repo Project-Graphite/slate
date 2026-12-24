@@ -2,6 +2,7 @@ import { tr } from "/lang.js";
 import { board } from "/board.js";
 import { routines } from "/routines.js";
 import { senses } from "/senses.js";
+import { voice } from "/voice.js";
 import { mods } from "/mods.js";
 import { pad } from "/pad.js";
 import { tabletSettings, tablets, actions, commands, thisPc } from "/pc.js";
@@ -153,7 +154,7 @@ const sections = [
   [tr("Board"), "M5 4h4a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM15 4h4a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM15 12h4a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1zM5 16h4a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-2a1 1 0 0 1 1-1z", [["board", tr("Board"), board]]],
   [tr("Devices"), "M5 3h14a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2", [["tablet", tr("Settings"), tabletSettings], ["tablets", tr("Pairing and cable"), tablets]]],
   [tr("Mods"), "M8 6h8a4 4 0 0 1 0 8H8a4 4 0 0 1 0-8zM8 8.5v3M10 18h4", [["mods", tr("Mods"), mods]]],
-  [tr("Automations"), "M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z", [["senses", tr("Senses"), senses], ["routines", tr("Routines"), routines], ["commands", tr("Commands"), commands]]],
+  [tr("Automations"), "M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z", [["senses", tr("Senses"), senses], ["voice", tr("Voice"), voice], ["routines", tr("Routines"), routines], ["commands", tr("Commands"), commands]]],
   [tr("Time and notes"), "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4l3 2", [["time", tr("Time and notes"), pad]]],
   [tr("This PC"), "M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM9 21h6M12 17v4", [["pc", "Slate", thisPc], ["actions", tr("Notifications"), actions]]],
 ];

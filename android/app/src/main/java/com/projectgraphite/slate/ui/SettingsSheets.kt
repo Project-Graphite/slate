@@ -172,6 +172,7 @@ private fun AreaContent(area: String) {
     val preferences = board.preferences
     if (area == AUTOMATIONS) {
         Link("Senses", "What this device sees, hears and feels starts things") { SensesSheet() }
+        Link("Voice commands", "What you can say, and what it does") { VoiceCommandsSheet() }
         Link("Rules", "When this happens, do that") { RulesSheet() }
     }
     if (area == DEVICE) {

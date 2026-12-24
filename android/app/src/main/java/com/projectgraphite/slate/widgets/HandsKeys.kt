@@ -11,6 +11,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.Slate
 import com.projectgraphite.slate.board.DeckKey
 import com.projectgraphite.slate.board.KeyAction
+import com.projectgraphite.slate.library.Hearing
 import com.projectgraphite.slate.tools.isOn
 import com.projectgraphite.slate.tools.span
 import com.projectgraphite.slate.ui.clocks
@@ -70,6 +71,11 @@ val handsKeys = listOf(
         weather?.takeIf { it.place != null }?.let { Face(label = degrees(it.temp), icon = weatherIcon(it.code, it.day), note = it.place) }
     },
     tool("Slate", "Rules", "dashboard", "rules"),
+    Ready("Slate", "Voice command", "mic", KeyAction.Tool("voice"), topics = { listOf(voice.state) }) {
+        val hearing by voice.hearing.collectAsStateWithLifecycle()
+        Face(on = hearing is Hearing.Listening)
+    },
+    tool("Slate", "Screen off", "screenOff", "dark"),
 )
 
 @Composable

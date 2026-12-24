@@ -26,7 +26,7 @@ To remove Slate, use **Installed apps** in Windows Settings. Uninstalling closes
 
 ## The window on the PC
 
-Click the tray icon, or start Slate again from the Start menu, to open its window. It shows the device's screen live, or draws any page at another screen size, and you can move, resize, add and set up widgets there, copy and paste them (Ctrl+C and Ctrl+V), edit pages and keys, undo and redo (Ctrl+Z and Ctrl+Y, also for changes made on the device), and back up or restore the whole layout. It works with no device connected too, and the device gets your changes when it connects. It also pairs, renames and forgets devices and holds every integration under **Mods**. **Devices** has each device's settings, pairing and the cable, **Automations** has Senses, routines and your own commands, and **This PC** has start with Windows, what the last actions did and how messages look.
+Click the tray icon, or start Slate again from the Start menu, to open its window. It shows the device's screen live, or draws any page at another screen size, and you can move, resize, add and set up widgets there, copy and paste them (Ctrl+C and Ctrl+V), edit pages and keys, undo and redo (Ctrl+Z and Ctrl+Y, also for changes made on the device), and back up or restore the whole layout. It works with no device connected too, and the device gets your changes when it connects. It also pairs, renames and forgets devices and holds every integration under **Mods**. **Devices** has each device's settings, pairing and the cable, **Automations** has Senses, voice commands, routines and your own commands, and **This PC** has start with Windows, what the last actions did and how messages look.
 
 **Screen sizes.** The grid follows the window. On a screen too small or the wrong way round for a page, Slate arranges its widgets into fewer or more columns and scrolls when needed. The saved page stays as it is until you edit it at that size, and that arrangement is then kept beside it. A phone starts with its own first layout. The size picker in the window shows and edits these arrangements.
 
@@ -81,6 +81,7 @@ Settings on a device also has **Mods**, to see each state and switch one on or o
 | PC notifications | What your Windows apps tell you, with dismiss, open, hide an app and one-tap login codes. Off until you turn it on in the window on the PC |
 | Weather | Current weather, sunrise, sunset and rain, with hours, days, air quality and saved places behind it |
 | Senses | What the device notices right now and which of its automations are on. See **Senses** |
+| Voice commands | A button to tap and speak a command, and the last one heard. See **Voice commands** |
 | Plex, Jellyfin | What plays where, with position, controls, volume, audio and subtitle tracks and the queue, and continue watching, new items and the libraries to start on a chosen player |
 | Photo frame | Pictures from folders on the PC or an Immich album, shrunk on the PC before they are sent |
 | Camera | An IP camera over RTSP, MJPEG or snapshots, with ONVIF pan, tilt and zoom, or a PC screen or window you allow |
@@ -268,6 +269,19 @@ Slate does not record what the sensors read, and has no switch for it. For work 
 - `<day>-pc.jsonl` has a line whenever something changes on the PC: in use, somebody at the desk, automations that are on now, locked, playing, volume, full screen, in a game. It names no song, window or game.
 
 What the sensors notice can start your own rules as well: choose **A device senses something**, **You are at the desk** and the others as the condition.
+
+## Voice commands
+
+Tap the microphone in the dock and say what the PC should do: “next song”, “volume 30”, “open Chrome”, “timer 10 minutes”, “remind me to call Sam in half an hour”, “show agents”, “lock the PC”. Your words appear while you speak, and the PC does it as soon as you stop. Say “help” for the whole list.
+
+- **It listens only after a tap**, for 15 seconds at most. There is no wake word, so music and shows on your speakers start nothing, and it never answers with a voice. A key, the **Voice commands** widget, two or three knocks in Senses and any rule can start it too.
+- **Your own words.** **Voice**, under **Automations** in the window on the PC, and **Voice commands** in a device's settings list every ready command with a switch and the words that start it. Change the words, one way of saying it on each line.
+- **Your own commands** do one or several things, the same ones a rule can do, and can ask before they do it. Parts that change go in braces: `{number}`, `{time}`, `{clock}`, `{text}`, `{app}`, `{page}`, `{game}` and `{routine}`. “search recipes for {text}” can open a link that has `{text}` in it.
+- **It asks first** before it puts the PC to sleep, restarts it or shuts it down. When nothing fits what it heard, or two commands fit equally well, it shows the nearest ones and can make what you said a new command.
+- **The apps on the PC get quieter** while you speak and go back up right after, unless you switch that off. A program that is recording, such as a call, keeps its volume.
+- **Try it without speaking** in the window on the PC does what you type.
+
+The device turns speech into text itself, without the internet, through **Speech Recognition and Synthesis** from Google, and sends only the text to your PC. It understands English, and needs that language downloaded in Android's settings. When it is missing Slate says so, and does not send your voice to a service instead. The last 20 things heard are kept until Slate closes on the PC, and never written to a file. Google's service plays a short sound when it starts to listen, at the device's media volume.
 
 ## Lock the device
 

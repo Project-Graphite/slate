@@ -27,7 +27,7 @@ pub use commands::{clean, output, run as run_command};
 pub use rules::{Condition, Rule, Step};
 #[cfg(test)]
 pub use rules::{Engine, Event};
-pub use runner::{ask, attempt, run, track, trouble};
+pub use runner::{ask, attempt, perform, run, track, trouble};
 #[cfg(test)]
 pub use world::World;
 pub use world::{clock, epoch_ms};
@@ -48,7 +48,7 @@ pub struct Kept {
     day: u32,
 }
 
-fn fresh() -> String {
+pub fn fresh() -> String {
     crate::server::random::<6>()
         .map(|bytes| crate::server::hex(&bytes))
         .expect("Windows gives random bytes")

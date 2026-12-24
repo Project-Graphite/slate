@@ -80,7 +80,7 @@ fn chime() -> Result<(), String> {
         .ok_or_else(|| "Windows could not play the sound".to_owned())
 }
 
-fn perform(steps: &[Step], detail: &str, undoing: bool) -> Result<(), String> {
+pub fn perform(steps: &[Step], detail: &str, undoing: bool) -> Result<(), String> {
     let mut failed = Vec::new();
     for step in steps {
         let done = match step.kind.as_str() {

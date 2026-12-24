@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
 use std::sync::{Condvar, Mutex};
+use std::time::Instant;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Level {
@@ -59,6 +60,14 @@ pub struct Kept {
     pub profiles: Vec<Profile>,
     pub duck: Duck,
     pub lowered: Vec<Lowered>,
+    #[serde(skip)]
+    pub hushed: Option<Instant>,
+}
+
+impl Kept {
+    pub fn hushes(&self) -> bool {
+        self.hushed.is_some_and(|until| Instant::now() < until)
+    }
 }
 
 pub struct Store {
@@ -102,11 +111,18 @@ impl Store {
         Ok(())
     }
 
+    pub fn hush(&self, until: Option<Instant>) {
+        self.kept.lock().unwrap().hushed = until;
+        self.changed.notify_all();
+    }
+
     pub fn wait_for_work(&self) {
         let kept = self.kept.lock().unwrap();
         drop(
             self.changed
-                .wait_while(kept, |kept| !kept.duck.on && kept.lowered.is_empty())
+                .wait_while(kept, |kept| {
+                    !kept.duck.on && kept.lowered.is_empty() && !kept.hushes()
+                })
                 .unwrap(),
         );
     }

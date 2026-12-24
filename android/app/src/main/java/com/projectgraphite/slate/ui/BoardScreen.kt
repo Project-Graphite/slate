@@ -275,6 +275,7 @@ private fun BoardScreen(whole: Board, state: LinkState, power: Power, dimmed: Bo
     CompositionLocalProvider(LocalSheets provides sheets, LocalGoTo provides goTo) {
         RuleDriver(board, board.pages[current].id, editing, goTo)
         SenseDriver(editing, goTo)
+        VoiceDriver(goTo)
         if (night) NightClock(preferences, shift)
         else if (aod) Looked(preferences.copy(theme = Theme.DARK, black = true)) { AlwaysOnDisplay(preferences, state is LinkState.Connected, power, shift) }
         else {
@@ -347,6 +348,7 @@ private fun BoardScreen(whole: Board, state: LinkState, power: Power, dimmed: Bo
                             pages(Modifier.fillMaxSize().padding(bottom = preferences.margin.dp))
                             AnimatedContent(peek || arranging, Modifier.align(Alignment.BottomCenter).then(placed), contentAlignment = Alignment.BottomCenter) { whole ->
                                 if (whole) dock(false) else bar(false, true) {
+                                    VoiceBubble(small = true)
                                     Bubble("Show the dock", "more", small = true) { peek = true }
                                 }
                             }
@@ -391,6 +393,7 @@ private fun BoardScreen(whole: Board, state: LinkState, power: Power, dimmed: Bo
             Notice(preferences)
             RuleDim()
         }
+        VoicePanel()
     }
 }
 
@@ -468,6 +471,7 @@ private fun DockTools(board: Board, state: LinkState, power: Power, upright: Boo
         else -> Unit
     }
     PowerBubble()
+    VoiceBubble()
     Bubble("Always-on display", "moon", onClick = onRest)
     val darkening = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { slate.kiosk.darken() }
     Bubble("Screen off", "screenOff") { if (!slate.kiosk.darken()) darkening.launch(slate.kiosk.asking()) }

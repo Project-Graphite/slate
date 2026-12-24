@@ -57,7 +57,7 @@ private enum class Which(val title: String, val fits: (Automation) -> Boolean) {
 }
 
 @Composable
-private fun allowed(permission: String, asking: String): Boolean {
+fun allowed(permission: String, asking: String): Boolean {
     val slate = LocalSlate.current
     val context = LocalContext.current
     var granted by remember { mutableStateOf(context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) }

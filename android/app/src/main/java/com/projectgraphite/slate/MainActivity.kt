@@ -38,6 +38,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.projectgraphite.slate.board.Awake
+import com.projectgraphite.slate.library.Hearing
 import com.projectgraphite.slate.link.LinkState
 import com.projectgraphite.slate.ui.EDGE
 import com.projectgraphite.slate.ui.RingSheet
@@ -97,6 +98,7 @@ class MainActivity : ComponentActivity() {
                 slate.link.calls.collect {
                     val kind = it["t"]?.jsonPrimitive?.contentOrNull
                     if (kind == "rest") resting = true
+                    if (kind == "voice") slate.voice.receive(it)
                     if (kind == "sense" && it["do"]?.jsonPrimitive?.contentOrNull == "wake") {
                         val on = it["on"]?.jsonPrimitive?.booleanOrNull
                         if (on == null) wake(SystemClock.uptimeMillis()) else watched = on
@@ -114,9 +116,12 @@ class MainActivity : ComponentActivity() {
 
             val away = state is LinkState.Away
             LaunchedEffect(state is LinkState.Connected) { watched = false }
-            LaunchedEffect(touched, preferences.dimAfter, pcResting, resting, screening) {
+            val hearing by slate.voice.hearing.collectAsStateWithLifecycle()
+            val spokenTo = hearing != Hearing.Quiet
+            LaunchedEffect(spokenTo) { if (spokenTo) wake(SystemClock.uptimeMillis()) }
+            LaunchedEffect(touched, preferences.dimAfter, pcResting, resting, screening, spokenTo) {
                 if (resting || !pcResting) dimmed = resting
-                if (!resting && !screening && preferences.dimAfter != 0) {
+                if (!resting && !screening && !spokenTo && preferences.dimAfter != 0) {
                     delay(if (pcResting) minOf(20_000L, preferences.dimMillis) else preferences.dimMillis)
                     dimmed = true
                 }
@@ -126,7 +131,7 @@ class MainActivity : ComponentActivity() {
             val listening by slate.tabletSound.listening.collectAsStateWithLifecycle()
             val speaking by slate.tabletSound.speaking.collectAsStateWithLifecycle()
             val lapsing = (slate.sheets.stack.lastOrNull() as? ScanSheet)?.lapsing == true
-            val busy = watched || ringing || screening || listening || speaking || lapsing
+            val busy = watched || ringing || screening || listening || speaking || lapsing || spokenTo
             LaunchedEffect(touched, busy, preferences.offAfter) {
                 if (busy || preferences.offAfter == 0) return@LaunchedEffect
                 repeatOnLifecycle(Lifecycle.State.RESUMED) {

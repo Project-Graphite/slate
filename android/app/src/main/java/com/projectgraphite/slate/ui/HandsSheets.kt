@@ -162,5 +162,6 @@ fun toolSheet(what: String): Sheet = when (what) {
     "alarms" -> TimeSheet(TimeTool.ALARMS)
     "weather" -> WeatherSheet()
     "rules" -> RulesSheet()
+    "voice.list" -> VoiceCommandsSheet()
     else -> TimeSheet()
 }

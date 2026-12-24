@@ -96,7 +96,8 @@ class Topics {
     val sensors = SensorsTopics()
     val pad = PadTopics()
     val senses = SensesTopics()
-    val families = listOf(house, studio, library, web, people, assistants, routines, bridge, sensors, pad, senses)
+    val voice = VoiceTopics()
+    val families = listOf(house, studio, library, web, people, assistants, routines, bridge, sensors, pad, senses, voice)
 
     val byKind: Map<Kind, List<Topic<*>>> by lazy {
         val own = mapOf(

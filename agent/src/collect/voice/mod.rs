@@ -1,0 +1,632 @@
+mod phrases;
+mod ready;
+
+use crate::actions::Actions;
+use crate::apps;
+use crate::collect::routines::{self, Step};
+use crate::config::Config;
+use crate::hub::Hub;
+use crate::icons;
+use crate::mods::{DEVICES, Health, Mod};
+use crate::registry::Registry;
+use crate::server::now_ms;
+use phrases::{Lists, Named, SLOTS, Slots, Understood, check, fill, slots, understand};
+use ready::READY;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::sync::Mutex;
+use std::time::Duration;
+
+const OWN: &str = "Your own";
+const REMEMBERED: usize = 20;
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+struct Own {
+    id: String,
+    name: String,
+    on: bool,
+    say: Vec<String>,
+    then: Vec<Step>,
+    ask: bool,
+}
+
+impl Default for Own {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            name: String::new(),
+            on: true,
+            say: Vec::new(),
+            then: Vec::new(),
+            ask: false,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Kept {
+    off: BTreeSet<String>,
+    said: BTreeMap<String, Vec<String>>,
+    own: Vec<Own>,
+    loud: bool,
+}
+
+#[derive(Clone, Debug, Serialize)]
+struct Command {
+    id: String,
+    group: String,
+    name: String,
+    on: bool,
+    say: Vec<String>,
+    then: Vec<Step>,
+    ask: bool,
+    own: bool,
+    changed: bool,
+}
+
+#[derive(Clone, Debug, Serialize)]
+struct Remembered {
+    at: u64,
+    text: String,
+    did: Option<String>,
+    failed: Option<String>,
+}
+
+static HEARD: Mutex<VecDeque<Remembered>> = Mutex::new(VecDeque::new());
+static LAST: Mutex<Option<String>> = Mutex::new(None);
+
+static MOD: Mod = Mod::new(
+    DEVICES,
+    "voice",
+    "Voice commands",
+    "Tap the microphone on a device and say what the PC should do",
+    icons::MIC,
+    &["voice"],
+    &["voice"],
+)
+.checked(health);
+
+fn commands(kept: &Kept) -> Vec<Command> {
+    let own = kept.own.iter().map(|one| Command {
+        id: one.id.clone(),
+        group: OWN.to_owned(),
+        name: one.name.clone(),
+        on: one.on,
+        say: one.say.clone(),
+        then: one.then.clone(),
+        ask: one.ask,
+        own: true,
+        changed: false,
+    });
+    let ready = READY.iter().map(|one| {
+        let said = kept.said.get(one.id);
+        Command {
+            id: one.id.to_owned(),
+            group: one.group.to_owned(),
+            name: one.name.to_owned(),
+            on: !kept.off.contains(one.id),
+            say: said
+                .cloned()
+                .unwrap_or_else(|| one.say.iter().map(|phrase| (*phrase).to_owned()).collect()),
+            then: one.then.clone(),
+            ask: one.ask,
+            own: false,
+            changed: said.is_some(),
+        }
+    });
+    own.chain(ready).collect()
+}
+
+fn listed(found: &Value) -> Vec<Named> {
+    found
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|one| Some(Named::new(one["id"].clone(), one["name"].as_str()?)))
+        .collect()
+}
+
+fn routines_by_name() -> Result<Vec<Named>, String> {
+    let choices = routines::ask(&json!({"act": "routine.choices"}))?;
+    Ok(choices
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|choice| choice["act"] != "routine.range")
+        .filter_map(|choice| {
+            let mut run = choice["with"].clone();
+            run["act"] = choice["act"].clone();
+            Some(Named::new(run, choice["label"].as_str()?))
+        })
+        .collect())
+}
+
+fn lists(config: &Config, commands: &[Command], pages: &Value) -> Lists {
+    let used = commands
+        .iter()
+        .flat_map(|command| &command.say)
+        .flat_map(|phrase| slots(phrase))
+        .collect::<BTreeSet<_>>();
+    let mut lists = Lists::from([("page", listed(pages))]);
+    let mut add = |slot, found: Result<Vec<Named>, String>| match found {
+        Ok(found) => drop(lists.insert(slot, found)),
+        Err(error) => crate::log::write(&format!("voice: no {slot} by name: {error}")),
+    };
+    if used.contains("app") {
+        add("app", apps::known().map(|apps| listed(&apps)));
+    }
+    if used.contains("game") && config.allows("games") {
+        add(
+            "game",
+            routines::ask(&json!({"act": "game.list"})).map(|games| listed(&games)),
+        );
+    }
+    if used.contains("routine") {
+        add("routine", routines_by_name());
+    }
+    lists
+}
+
+fn idle_timer() -> Result<String, String> {
+    let pad = routines::ask(&json!({"act": "pad.state"}))?;
+    let used = |id: &str| {
+        pad["timers"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|timer| timer["id"] == id)
+            .any(|timer| {
+                [&timer["endsAt"], &timer["left"]]
+                    .iter()
+                    .any(|at| at.as_i64() > Some(0))
+            })
+    };
+    Ok((1..)
+        .map(|number| format!("voice {number}"))
+        .find(|id| !used(id))
+        .unwrap_or_default())
+}
+
+fn prepared(step: &Step, slots: &Slots) -> Step {
+    let words = |text: &str| match fill(&text.into(), slots, false) {
+        Value::String(text) => text,
+        other => other.to_string(),
+    };
+    Step {
+        label: words(&step.label),
+        text: words(&step.text),
+        page: words(&step.page),
+        run: fill(&step.run, slots, step.run["act"] == "link"),
+        key: fill(&step.key, slots, false),
+        ..step.clone()
+    }
+}
+
+fn tell(hub: &Hub, device: Option<&str>, message: &Value) {
+    let line = format!("{message}\n").into();
+    match device {
+        Some(device) => {
+            hub.send(device, line);
+        }
+        None => hub.broadcast(line),
+    }
+}
+
+fn carry_out(
+    hub: &Hub,
+    command: &Command,
+    mut slots: Slots,
+    device: Option<&str>,
+) -> Result<Value, String> {
+    let wanted = json!(command.then).to_string();
+    if wanted.contains("{timer}") {
+        slots.insert("timer".to_owned(), idle_timer()?.into());
+    }
+    if wanted.contains("{new}") {
+        slots.insert("new".to_owned(), routines::fresh().into());
+    }
+    let steps = command
+        .then
+        .iter()
+        .map(|step| prepared(step, &slots))
+        .collect::<Vec<_>>();
+    let mut said = None;
+    let mut here = Vec::new();
+    for step in &steps {
+        match step.kind.as_str() {
+            "run" => said = routines::ask(&step.run)?.as_str().map(str::to_owned),
+            "notify" => routines::perform(std::slice::from_ref(step), "", false)?,
+            "sound" if step.device == "pc" => {
+                routines::perform(std::slice::from_ref(step), "", false)?;
+            }
+            _ if step.device.is_empty() || Some(step.device.as_str()) == device => here.push(step),
+            _ => tell(
+                hub,
+                Some(&step.device),
+                &json!({"t": "voice", "then": [step]}),
+            ),
+        }
+    }
+    if device.is_none() && !here.is_empty() {
+        tell(hub, None, &json!({"t": "voice", "then": here}));
+    }
+    let last = |steps: &[Step]| steps.last().map_or("", |step| &step.label).to_owned();
+    let telling = last(&command.then).contains('{');
+    let did = match said.filter(|_| steps.len() == 1 && !telling) {
+        Some(said) => said,
+        None if command.own || last(&steps).is_empty() => command.name.clone(),
+        None => last(&steps),
+    };
+    Ok(json!({"did": did, "then": here}))
+}
+
+fn remember(text: &str, did: Option<&str>, failed: Option<&str>) {
+    let mut heard = HEARD.lock().unwrap();
+    heard.truncate(REMEMBERED - 1);
+    heard.push_front(Remembered {
+        at: now_ms(),
+        text: text.to_owned(),
+        did: did.map(str::to_owned),
+        failed: failed.map(str::to_owned),
+    });
+}
+
+fn hear(hub: &Hub, config: &Config, message: &Value) -> Result<Value, String> {
+    let texts = message["texts"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(|text| text.trim().to_owned())
+        .filter(|text| !text.is_empty())
+        .collect::<Vec<_>>();
+    let first = texts.first().ok_or("Nothing was heard")?;
+    let mut commands = config.read(|settings| commands(&settings.voice));
+    commands.retain(|command| command.on);
+    let says = commands
+        .iter()
+        .map(|command| command.say.clone())
+        .collect::<Vec<_>>();
+    let lists = lists(config, &commands, &message["pages"]);
+    let heard = match understand(&texts, &says, &lists) {
+        Understood::Sure(heard) => heard,
+        Understood::Unsure(near) => {
+            remember(first, None, None);
+            let maybe = near
+                .into_iter()
+                .map(|at| {
+                    let command = &commands[at];
+                    let plain = command.say.iter().find(|phrase| slots(phrase).is_empty());
+                    json!({"name": command.name, "say": plain.or(command.say.first())})
+                })
+                .collect::<Vec<_>>();
+            return Ok(json!({"text": first, "maybe": maybe}));
+        }
+    };
+    let command = &commands[heard.at];
+    let asks = command.ask
+        || heard
+            .slots
+            .get("routine.id")
+            .is_some_and(|run| run["confirm"] == true);
+    if asks && message["sure"] != true {
+        let name = heard.slots.get("routine").and_then(Value::as_str);
+        return Ok(json!({"text": heard.text, "sure": name.unwrap_or(&command.name)}));
+    }
+    let device = message["client"]
+        .as_u64()
+        .and_then(|client| hub.who(client));
+    let done = carry_out(hub, command, heard.slots, device.as_deref());
+    remember(
+        heard.text,
+        Some(&command.name),
+        done.as_ref().err().map(String::as_str),
+    );
+    let mut done = done?;
+    done["text"] = heard.text.into();
+    Ok(done)
+}
+
+fn hush(config: &Config, on: bool) {
+    if !config.allows("outputs") || on && config.read(|settings| settings.voice.loud) {
+        return;
+    }
+    if let Err(error) = routines::ask(&json!({"act": "device.hush", "on": on})) {
+        crate::log::write(&format!("voice: the sound was not lowered: {error}"));
+    }
+}
+
+fn known(kept: &Kept, id: &str) -> Result<Command, String> {
+    commands(kept)
+        .into_iter()
+        .find(|command| command.id == id)
+        .ok_or_else(|| "That command is gone".to_owned())
+}
+
+fn said(message: &Value) -> Result<Vec<String>, String> {
+    let mut say = Vec::new();
+    for phrase in message.as_array().into_iter().flatten() {
+        let phrase = phrase.as_str().unwrap_or_default().trim();
+        if phrase.is_empty() || say.iter().any(|known| known == phrase) {
+            continue;
+        }
+        check(phrase)?;
+        say.push(phrase.to_owned());
+    }
+    Ok(say)
+}
+
+fn fits(say: &[String], then: &[Step]) -> Result<(), String> {
+    let does = json!(then).to_string();
+    for (slot, _) in SLOTS {
+        let used = [format!("{{{slot}}}"), format!("{{{slot}.")]
+            .iter()
+            .any(|key| does.contains(key));
+        if let Some(phrase) = say
+            .iter()
+            .find(|phrase| used && !slots(phrase).iter().any(|known| known == slot))
+        {
+            return Err(format!(
+                "What it does uses {{{slot}}}, so “{phrase}” needs {{{slot}}} too"
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn save(config: &Config, message: &Value) -> Result<Value, String> {
+    let mut own = serde_json::from_value::<Own>(message.clone())
+        .map_err(|_| "That command is not complete".to_owned())?;
+    own.name = own.name.trim().to_owned();
+    own.say = said(&message["say"])?;
+    if own.say.is_empty() {
+        return Err("Write what you want to say".to_owned());
+    }
+    if own.then.is_empty() {
+        return Err("Add what it should do".to_owned());
+    }
+    fits(&own.say, &own.then)?;
+    if own.name.is_empty() {
+        own.name.clone_from(&own.say[0]);
+    }
+    if own.id.is_empty() {
+        own.id = format!("own-{}", routines::fresh());
+    }
+    let name = own.name.clone();
+    change(config, |kept| {
+        match kept.own.iter_mut().find(|known| known.id == own.id) {
+            Some(known) => *known = own,
+            None => kept.own.push(own),
+        }
+    })?;
+    Ok(format!("{name} is saved").into())
+}
+
+fn change(config: &Config, edit: impl FnOnce(&mut Kept)) -> Result<(), String> {
+    config
+        .update(|settings| edit(&mut settings.voice))
+        .map_err(|error| format!("The settings were not saved: {error}"))
+}
+
+fn state(config: &Config) -> Value {
+    let kept = config.read(|settings| settings.voice.clone());
+    json!({
+        "commands": commands(&kept),
+        "heard": *HEARD.lock().unwrap(),
+        "quiet": !kept.loud,
+        "slots": SLOTS.map(|(slot, about)| json!({"slot": format!("{{{slot}}}"), "about": about})),
+    })
+}
+
+fn act(hub: &Hub, config: &Config, message: &Value) -> Result<Value, String> {
+    let id = message["id"].as_str().unwrap_or_default();
+    let command = || config.read(|settings| known(&settings.voice, id));
+    match message["act"].as_str().unwrap_or_default() {
+        "voice.state" => Ok(state(config)),
+        "voice.listen" => {
+            let near = hub.present();
+            let last = LAST.lock().unwrap().clone();
+            let device = near
+                .iter()
+                .find(|(id, _)| Some(id) == last.as_ref())
+                .or(near.first())
+                .ok_or("No device is connected")?;
+            tell(hub, Some(&device.0), &json!({"t": "voice", "do": "listen"}));
+            Ok(Value::Null)
+        }
+        "voice.listening" => {
+            let on = message["on"] == true;
+            if on {
+                *LAST.lock().unwrap() = message["client"].as_u64().and_then(|one| hub.who(one));
+                std::thread::spawn(|| {
+                    if let Err(error) = apps::list() {
+                        crate::log::write(&format!("voice: {}", error.message()));
+                    }
+                });
+            }
+            hush(config, on);
+            Ok(Value::Null)
+        }
+        "voice.heard" => {
+            hush(config, false);
+            hear(hub, config, message)
+        }
+        "voice.enable" => {
+            let command = command()?;
+            let on = message["on"].as_bool().unwrap_or(!command.on);
+            change(config, |kept| {
+                if let Some(own) = kept.own.iter_mut().find(|own| own.id == command.id) {
+                    own.on = on;
+                } else if on {
+                    kept.off.remove(&command.id);
+                } else {
+                    kept.off.insert(command.id.clone());
+                }
+            })?;
+            Ok(format!("{} is {}", command.name, if on { "on" } else { "off" }).into())
+        }
+        "voice.say" => {
+            let command = command()?;
+            let say = said(&message["say"])?;
+            fits(&say, &command.then)?;
+            change(config, |kept| {
+                if say.is_empty() {
+                    kept.said.remove(&command.id);
+                } else {
+                    kept.said.insert(command.id.clone(), say);
+                }
+            })?;
+            Ok(format!("{} is saved", command.name).into())
+        }
+        "voice.save" => save(config, &message["command"]),
+        "voice.remove" => {
+            let command = command()?;
+            change(config, |kept| kept.own.retain(|own| own.id != command.id))?;
+            Ok(format!("{} is removed", command.name).into())
+        }
+        "voice.quiet" => {
+            let on = message["on"] == true;
+            change(config, |kept| kept.loud = !on)?;
+            Ok(Value::Null)
+        }
+        "voice.clear" => {
+            HEARD.lock().unwrap().clear();
+            Ok(Value::Null)
+        }
+        other => Err(format!("unknown voice action {other}")),
+    }
+}
+
+fn health(actions: &Actions) -> Health {
+    let on = actions
+        .config()
+        .read(|settings| commands(&settings.voice))
+        .iter()
+        .filter(|command| command.on)
+        .count();
+    Health::Ready(format!("{on} commands"))
+}
+
+pub fn register(registry: &mut Registry) {
+    registry.integration(&MOD);
+    let (hub, config) = (registry.hub.clone(), registry.config.clone());
+    registry.family("voice", &["voice"], move |message| {
+        act(&hub, &config, message)
+    });
+    let config = registry.config.clone();
+    registry.topic("voice", move |hub| {
+        hub.collect("voice", Duration::from_secs(1), move || {
+            Some(state(&config))
+        })
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn command(own: bool, then: Vec<Step>) -> Command {
+        Command {
+            id: "a".to_owned(),
+            group: String::new(),
+            name: "Tea time".to_owned(),
+            on: true,
+            say: Vec::new(),
+            then,
+            ask: false,
+            own,
+            changed: false,
+        }
+    }
+
+    fn step(kind: &str, device: &str) -> Step {
+        Step {
+            kind: kind.to_owned(),
+            device: device.to_owned(),
+            label: "Page {page}".to_owned(),
+            page: "{page.id}".to_owned(),
+            ..Step::default()
+        }
+    }
+
+    #[test]
+    fn what_a_device_does_itself_goes_back_to_the_one_that_heard_it() {
+        let hub = Hub::default();
+        let (out, lines) = std::sync::mpsc::channel();
+        hub.join("other".to_owned(), "Other".to_owned(), out);
+        let slots = Slots::from_iter([
+            ("page".to_owned(), json!("Home")),
+            ("page.id".to_owned(), json!("p1")),
+        ]);
+        let steps = vec![step("page", ""), step("page", "other")];
+        let done = carry_out(&hub, &command(false, steps), slots.clone(), Some("mine")).unwrap();
+        assert_eq!(done["did"], "Page Home");
+        assert_eq!(done["then"].as_array().unwrap().len(), 1);
+        assert_eq!(done["then"][0]["page"], "p1");
+        let sent = serde_json::from_str::<Value>(&lines.try_recv().unwrap()).unwrap();
+        assert_eq!(
+            (&sent["t"], &sent["then"][0]["page"]),
+            (&json!("voice"), &json!("p1"))
+        );
+        assert!(lines.try_recv().is_err());
+
+        let done = carry_out(&hub, &command(true, vec![step("page", "")]), slots, None).unwrap();
+        assert_eq!(done["did"], "Tea time");
+        assert!(lines.try_recv().is_ok());
+    }
+
+    #[test]
+    #[ignore = "matches phrases with the apps on this PC, without opening one"]
+    fn show_which_app_is_understood() {
+        let lists = Lists::from([("app", listed(&apps::known().unwrap()))]);
+        for said in [
+            "open chrome",
+            "open spotify",
+            "open discord",
+            "open vs code",
+            "open visual studio code",
+            "open notepad",
+            "open file explorer",
+            "open settings",
+            "open calculator",
+            "open steam",
+            "open terminal",
+            "open power point",
+            "open edge",
+            "open task manager",
+        ] {
+            let texts = [said.to_owned()];
+            let found = understand(&texts, &[vec!["open {app}".to_owned()]], &lists);
+            let name = match &found {
+                Understood::Sure(heard) => heard.slots["app"].clone(),
+                Understood::Unsure(_) => Value::Null,
+            };
+            println!("{said}: {name}");
+        }
+    }
+
+    #[test]
+    fn what_a_command_uses_has_to_be_in_every_phrase() {
+        let steps = [Step {
+            run: json!({"act": "audio.volume", "value": "{number}"}),
+            ..Step::default()
+        }];
+        let say = |phrases: &[&str]| {
+            phrases
+                .iter()
+                .map(|phrase| (*phrase).to_owned())
+                .collect::<Vec<_>>()
+        };
+        assert!(fits(&say(&["loud {number}", "sound {number}"]), &steps).is_ok());
+        assert!(fits(&say(&["loud {number}", "loud"]), &steps).is_err());
+        assert!(fits(&say(&["loud"]), &[]).is_ok());
+        assert_eq!(
+            said(&json!(["  tea ", "tea", ""])).unwrap(),
+            ["tea".to_owned()]
+        );
+        assert!(said(&json!(["{text}"])).is_err());
+    }
+}

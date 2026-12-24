@@ -128,6 +128,11 @@ impl Games {
                     .unwrap_or_else(|| Ok(starting(&name)))
                     .map(Value::from)
             }
+            "game.list" => Ok(self
+                .found()
+                .iter()
+                .map(|game| json!({"id": game.id, "name": game.name}))
+                .collect()),
             "game.cover" => self.cover(&self.find(id()?)?),
             "game.hide" => self.hide(&self.find(id()?)?.name).map(Value::from),
             "game.refresh" => {
@@ -223,11 +228,15 @@ impl Games {
         }
     }
 
-    fn find(&self, id: &str) -> Result<Game, String> {
+    fn found(&self) -> Vec<Game> {
         if self.stale() {
             self.scan();
         }
         self.listed()
+    }
+
+    fn find(&self, id: &str) -> Result<Game, String> {
+        self.found()
             .into_iter()
             .find(|game| game.id == id)
             .ok_or_else(|| "That game is no longer installed".to_owned())

@@ -1,7 +1,7 @@
 use super::{SHARE, State, UNSHARE, pc, serve};
 use crate::actions::Actions;
 use crate::board::Boards;
-use crate::collect::senses;
+use crate::collect::{senses, voice};
 use crate::config::{Config, Device};
 use crate::hub::Hub;
 use crate::identity::Identity;
@@ -657,6 +657,85 @@ fn senses_start_off_and_show_what_a_device_notices() {
         assert!(set(id, setting, value).is_err());
     }
     assert_eq!(away(), "120");
+}
+
+#[test]
+fn a_voice_command_can_be_changed_added_and_switched_off() {
+    let bench = Bench::with("voice", voice::register);
+    let server = &bench.server;
+    let ask = |message: Value| server.actions.run(&message, &mut Held::default());
+    let hear = |text: &str| {
+        ask(json!({
+            "act": "voice.heard",
+            "texts": [text],
+            "pages": [{"id": "p1", "name": "Home"}, {"id": "p2", "name": "Agents"}],
+        }))
+    };
+    let known = |id: &str| {
+        let state = ask(json!({"act": "voice.state"})).unwrap();
+        let all = state["commands"].as_array().unwrap();
+        all.iter().find(|one| one["id"] == id).cloned()
+    };
+
+    assert!(ask(json!({"act": "voice.listen"})).is_err());
+    let lines = bench.connect();
+    ask(json!({"act": "voice.listen"})).unwrap();
+    assert!(lines.try_iter().any(|line| line.contains("\"listen\"")));
+
+    let shown = hear("show agents").unwrap();
+    assert_eq!(
+        (&shown["did"], &shown["then"][0]["page"]),
+        (&json!("Agents"), &json!("p2"))
+    );
+    assert_eq!(
+        hear("what can I say?").unwrap()["then"][0]["key"]["what"],
+        "voice.list"
+    );
+    assert_eq!(hear("shut down").unwrap()["sure"], "Shut down the PC");
+    assert_eq!(hear("the purple elephant").unwrap()["maybe"], json!([]));
+    assert!(hear("  ").is_err());
+
+    ask(json!({"act": "voice.say", "id": "help", "say": ["what now", ""]})).unwrap();
+    assert_eq!(known("help").unwrap()["say"], json!(["what now"]));
+    assert!(hear("what can I say").unwrap()["did"].is_null());
+    assert_eq!(hear("what now").unwrap()["did"], "Voice commands");
+    ask(json!({"act": "voice.say", "id": "help", "say": []})).unwrap();
+    assert_eq!(known("help").unwrap()["changed"], false);
+    assert!(ask(json!({"act": "voice.say", "id": "volume", "say": ["loud"]})).is_err());
+
+    ask(json!({"act": "voice.enable", "id": "help", "on": false})).unwrap();
+    assert!(hear("what can I say").unwrap()["did"].is_null());
+
+    let page = json!({"kind": "page", "page": "p1", "label": "Home"});
+    let save = |id: &str, say: Value, then: Value| {
+        ask(json!({"act": "voice.save", "command": {"id": id, "say": say, "then": then}}))
+    };
+    assert!(save("", json!([]), json!([page])).is_err());
+    assert!(save("", json!(["good morning"]), json!([])).is_err());
+    save("", json!(["good morning"]), json!([page])).unwrap();
+    let own = ask(json!({"act": "voice.state"})).unwrap()["commands"][0].clone();
+    assert_eq!(
+        (&own["name"], &own["own"]),
+        (&json!("good morning"), &json!(true))
+    );
+    let done = hear("Good morning!").unwrap();
+    assert_eq!(
+        (&done["did"], &done["then"][0]["page"]),
+        (&json!("good morning"), &json!("p1"))
+    );
+    let id = own["id"].as_str().unwrap();
+    save(id, json!(["morning"]), json!([page])).unwrap();
+    assert_eq!(known(id).unwrap()["say"], json!(["morning"]));
+    ask(json!({"act": "voice.remove", "id": id})).unwrap();
+    assert!(known(id).is_none());
+
+    let heard = || ask(json!({"act": "voice.state"})).unwrap()["heard"].clone();
+    assert_eq!(heard()[0]["text"], "Good morning!");
+    ask(json!({"act": "voice.clear"})).unwrap();
+    assert_eq!(heard(), json!([]));
+
+    pc::act(server, &json!({"do": "mod", "id": "voice", "on": false})).unwrap();
+    assert!(hear("show agents").is_err());
 }
 
 #[test]

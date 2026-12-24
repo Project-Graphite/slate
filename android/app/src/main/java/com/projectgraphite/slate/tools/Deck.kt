@@ -110,6 +110,8 @@ private fun Slate.use(what: String) {
             else -> notify("Slate may not use the microphone yet. Start it once from the Device microphone tile", false)
         }
         "microphone.mute" -> if (tabletSound.speaking.value) tabletSound.mute(!tabletSound.muted.value) else notify("The device microphone is off", false)
+        "voice" -> voice.tap()
+        "dark" -> if (!kiosk.darken()) notify("Tap Screen off in the dock once, so Android lets Slate do it", false)
         "focus" -> sheets.open(FocusSheet())
         "apps" -> sheets.open(AppsSheet(null, store.board.value.preferences.colour))
         "computers" -> sheets.open(ComputersSheet())

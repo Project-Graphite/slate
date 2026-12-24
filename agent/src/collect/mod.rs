@@ -47,6 +47,7 @@ pub mod startup;
 pub mod stats;
 pub mod studio;
 pub mod transcript;
+pub mod voice;
 pub mod weather;
 pub mod web;
 
@@ -73,6 +74,7 @@ pub fn register(registry: &mut Registry) {
     quotas::register(registry);
     routines::register(registry);
     senses::register(registry);
+    voice::register(registry);
     pad::register(registry);
     bridge::register(registry);
     stagehand::register(registry);
