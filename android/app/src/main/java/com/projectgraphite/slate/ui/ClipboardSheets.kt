@@ -1,6 +1,5 @@
 package com.projectgraphite.slate.ui
 
-import android.content.ClipboardManager
 import android.util.Base64
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -19,7 +18,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
@@ -73,7 +71,6 @@ class ClipboardSheet : Sheet("Clipboard") {
                 slate.notify("Copied to this device", true)
             }
         }
-        TextButton("Send this device's clipboard", Modifier.fillMaxWidth(), "send", onClick = slate.bridge::sendClipboard)
         TextButton("Copy text to the PC", Modifier.fillMaxWidth(), "copy") { sheets.open(SendTextSheet()) }
         Heading("Snippets")
         if (clipboard.snippets.isEmpty()) Text("Saved snippets stay on the PC. Tap one to paste it into the window in front.", color = palette.muted)
@@ -114,14 +111,9 @@ class SendTextSheet : Sheet("Copy to the PC") {
     override fun ColumnScope.Content() {
         val slate = LocalSlate.current
         val sheets = LocalSheets.current
-        val context = LocalContext.current
         val scope = rememberCoroutineScope()
         var text by remember { mutableStateOf("") }
         TextBox(text, "Text to copy", lines = 8) { text = it }
-        TextButton("Use this device's clipboard", Modifier.fillMaxWidth(), "clipboard") {
-            val copied = context.getSystemService(ClipboardManager::class.java).primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()
-            if (copied.isNullOrEmpty()) slate.notify("There is no text on this device's clipboard") else text = copied
-        }
         if (text.isNotEmpty() && !fitsSnippet(text)) Text("That is over $SNIPPET_TEXT letters, which is too long.", color = LocalPalette.current.danger)
         TextButton("Copy to the PC", Modifier.fillMaxWidth(), "send", strong = true, enabled = fitsSnippet(text)) {
             scope.launch { if (slate.perform("clip.copy") { put("text", text) }) sheets.back() }

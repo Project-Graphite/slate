@@ -2,10 +2,6 @@ package com.projectgraphite.slate.widgets
 
 import androidx.compose.runtime.key
 import com.projectgraphite.slate.board.get
-import android.content.ActivityNotFoundException
-import android.content.Context
-import android.content.Intent
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -28,28 +24,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.Power
-import com.projectgraphite.slate.Slate
-import com.projectgraphite.slate.board.APP_CONFIRM
-import com.projectgraphite.slate.board.APP_NAMES
 import com.projectgraphite.slate.board.PAGE_LABELS
 import com.projectgraphite.slate.board.PAGE_ONLY
 import com.projectgraphite.slate.board.Preferences
@@ -67,7 +54,6 @@ import com.projectgraphite.slate.link.LinkState
 import com.projectgraphite.slate.tools.StackSignals
 import com.projectgraphite.slate.ui.clocks
 import com.projectgraphite.slate.tools.mattering
-import com.projectgraphite.slate.ui.AppsSheet
 import com.projectgraphite.slate.ui.Card
 import com.projectgraphite.slate.ui.ComputersSheet
 import com.projectgraphite.slate.ui.ControlShape
@@ -81,13 +67,8 @@ import com.projectgraphite.slate.ui.LocalTile
 import com.projectgraphite.slate.ui.TextButton
 import com.projectgraphite.slate.ui.Type
 import com.projectgraphite.slate.ui.glyph
-import com.projectgraphite.slate.ui.pictureFilter
 import com.projectgraphite.slate.ui.rememberPress
-import com.projectgraphite.slate.ui.rememberTick
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
-import java.util.concurrent.ConcurrentHashMap
 
 @Composable
 fun TitleWidget(tile: Tile) {
@@ -187,83 +168,6 @@ fun PagesWidget(tile: Tile) {
                         }
                         repeat(columns - row.size) { Box(Modifier.weight(1f)) }
                     }
-                }
-            }
-        }
-    }
-}
-
-const val FAVOURITES = "favourites"
-
-data class TabletApp(val name: String, val id: String)
-
-private val appPictures = ConcurrentHashMap<String, ImageBitmap>()
-
-fun Context.installedApps(): List<TabletApp> = packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
-    .map { TabletApp(it.loadLabel(packageManager).toString(), it.activityInfo.packageName) }
-    .filter { it.id != packageName }
-    .distinctBy { it.id }
-    .sortedBy { it.name.lowercase() }
-
-fun Tile.favourites() = options[FAVOURITES].orEmpty().split(',').filter(String::isNotEmpty)
-
-fun launchRefusal(locked: Boolean, app: String) = if (locked) "This device is locked to Slate. Turn off Lock to Slate in Settings to open $app" else null
-
-fun Slate.openApp(context: Context, app: TabletApp) {
-    launchRefusal(store.board.value.preferences.kiosk, app.name)?.let { return notify(it, false) }
-    val start = context.packageManager.getLaunchIntentForPackage(app.id) ?: return notify("${app.name} is not installed any more", false)
-    try {
-        context.startActivity(start.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    } catch (_: ActivityNotFoundException) {
-        notify("${app.name} could not be opened", false)
-    } catch (_: SecurityException) {
-        notify("Android does not let Slate open ${app.name}", false)
-    }
-}
-
-@Composable
-fun TabletAppIcon(app: TabletApp, colour: Boolean, modifier: Modifier) {
-    val context = LocalContext.current
-    val picture by produceState(appPictures[app.id], app.id) {
-        if (value == null) value = withContext(Dispatchers.IO) {
-            try {
-                context.packageManager.getApplicationIcon(app.id).toBitmap(96, 96).asImageBitmap().also { appPictures[app.id] = it }
-            } catch (_: android.content.pm.PackageManager.NameNotFoundException) {
-                null
-            }
-        }
-    }
-    picture?.let { Image(it, null, modifier, colorFilter = pictureFilter(colour)) } ?: Glyph("phone", modifier)
-}
-
-@Composable
-fun TabletAppsWidget(tile: Tile, colour: Boolean) {
-    val slate = LocalSlate.current
-    val context = LocalContext.current
-    val board by slate.store.board.collectAsStateWithLifecycle()
-    val minute = rememberTick(600_000)
-    val apps by produceState<List<TabletApp>?>(null, minute) { value = withContext(Dispatchers.IO) { context.installedApps() } }
-    var armed by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(armed) {
-        delay(4_000)
-        armed = null
-    }
-    Card(title = "Apps", detail = AppsSheet(tile.id, colour)) {
-        if (board.preferences.kiosk) return@Card Hint("Locked to Slate. Other apps open after you turn that off in Settings")
-        val all = apps ?: return@Card Hint("Reading the apps")
-        val favourites = tile.favourites()
-        val shown = if (favourites.isEmpty()) all else favourites.mapNotNull { id -> all.firstOrNull { it.id == id } }
-        LazyVerticalGrid(GridCells.Adaptive(if (tile.shows(APP_NAMES)) 76.dp else 56.dp), Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(shown, { it.id }) { app ->
-                Column(
-                    Modifier.clip(ControlShape).clickable(onClickLabel = app.name, onClick = rememberPress {
-                        if (tile[APP_CONFIRM] == "two" && armed != app.id) armed = app.id else slate.openApp(context, app)
-                    }).padding(6.dp),
-                    Arrangement.spacedBy(4.dp),
-                    Alignment.CenterHorizontally,
-                ) {
-                    TabletAppIcon(app, colour, Modifier.size(40.dp))
-                    if (tile.shows(APP_NAMES) || armed == app.id) Line(if (armed == app.id) "Tap again" else app.name, style = Type.small)
                 }
             }
         }

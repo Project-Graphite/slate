@@ -467,11 +467,11 @@ export function actions() {
     const clock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
     return [
       group(
-        tr("On this PC's screen"),
+        tr("On this PC's screen, for all Graphite apps"),
         row(words(tr("Results"), tr("Shows here whether what you did on the device really worked. The device setting “Show results” chooses which results.")), toggle("notify", tr("Results"), notify, (on) => pc({ do: "notify", on }))),
         choice("overlay place", tr("Place"), null, places, overlay.place, home),
         choice("overlay screen", tr("Screen"), null, known, overlay.screen, (screen) => ({ screen })),
-        choice("overlay seconds", tr("Stays for"), tr("A click closes it sooner."), lengths, String(overlay.seconds), (seconds) => ({ seconds: Number(seconds) })),
+        choice("overlay seconds", tr("Stays for"), tr("Counts for a short result. One with something to press stays longer."), lengths, String(overlay.seconds), (seconds) => ({ seconds: Number(seconds) })),
         row(words(tr("Over full-screen games and videos")), toggle("overlay games", tr("Over full-screen games and videos"), overlay.games, (games) => change({ games }))),
         row(
           words(tr("Anywhere else"), tr("Show a message and drag it to where you want them, also to another screen.")),

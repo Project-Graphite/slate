@@ -43,7 +43,7 @@ function everything() {
     one(KEYS, tr("Type text"), run(tr("Type text"), { act: "input.text", text: "" })),
     one(DEVICES, tr("Turn to a page"), { kind: "page", page: page?.id ?? "", label: page?.name }),
     one(DEVICES, tr("Show a message"), { kind: "message", text: "" }),
-    one(DEVICES, tr("Show a message in Windows"), { kind: "notify", text: "" }),
+    one(DEVICES, tr("Show a message on the PC"), { kind: "notify", text: "" }),
     one(DEVICES, tr("Play a sound"), { kind: "sound" }),
     one(DEVICES, tr("Dim devices"), { kind: "dim" }),
     one(DEVICES, tr("Listen for a voice command"), run(tr("Listen for a voice command"), { act: "voice.listen" })),

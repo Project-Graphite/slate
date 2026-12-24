@@ -87,7 +87,7 @@ Settings on a device also has **Mods**, to see each state and switch one on or o
 | Monitors | Brightness, contrast, input and power of each screen that answers DDC/CI |
 | Network | Connection, ping history and loss, your own targets, and waking devices by MAC address |
 | Microphone and camera | Which app is listening or watching, mute, and bring it to front |
-| Clipboard | The PC's copied text or picture, copy from the device, and saved snippets. What password managers copy is never shown |
+| Clipboard | The PC's copied text or picture, a button that copies its text to the device, text you type there for the PC, and saved snippets. What password managers copy is never shown |
 | Games | Installed games from Steam, Xbox and the Microsoft Store, Epic, GOG, Ubisoft Connect, EA, Battle.net and Riot, and everything else in the NVIDIA app's library, last played first, with covers, search, launch, and what is running. The last spot opens the full list |
 | Voice typing | Starts and stops Windows voice typing in the window in front, with undo and Enter. The PC's own microphone does the listening |
 | Home voice | Speak or type to Home Assistant Assist. The pipeline in Home Assistant turns speech into text and speaks the answer, so nothing is recognised on the device |
@@ -245,8 +245,6 @@ One device at a time can be the extra screen. **Remove** in the same place takes
 Each of these is off until you turn it on.
 
 - **PC notifications** are switched on in the window on the PC, under **Mods**, where you can also hide apps or show titles only. Dismissing on the device dismisses on the PC.
-- **The device's notifications on the PC.** In the device's settings, under **Sounds and notices**. Android asks you to allow Slate to read them, you choose the apps, and login codes can go to the PC's clipboard.
-- **Clipboard.** Send either way by button, or by itself when switched on. What an app marks as private is not sent.
 - **Following the PC.** The device dims when the PC locks, sleeps or is idle, and can wake a sleeping PC over the network. **Screen off when the PC**, under **Screen and night** in its settings, turns the screen off at once when the PC shuts down, restarts or sleeps, or also when it is locked, and on again when Slate is back on the PC. Android asks once to let Slate lock the screen. It works while Slate is on the screen, comes back by itself while the device is charging, also when **Screen off after** had turned it off before, and a device with a PIN asks for it. When the PC disappears without a word, the screen goes off after a minute without a touch.
 - **USB cable.** Switch on **USB cable** once in the window on the PC, under **Devices**. From then on Slate uses the cable by itself while a device is plugged into the PC, and Wi-Fi when it is not. It needs `adb` on the PC and USB debugging allowed on the device. The dock on the device shows **USB cable** or **Wi-Fi**, and **Devices** on the PC says the same. A new device can be paired over the cable too. Under **Mods**, **USB cable** ignores single devices and installs `Slate.apk` from the folder of `Slate.exe` on a device without Slate.
 - **Charging.** For a device that is always plugged in, Slate reminds you to unplug and plug it in at the levels you choose, or switches a smart charger through two web addresses or commands set on the PC.
@@ -257,7 +255,7 @@ Each of these is off until you turn it on.
 
 The PC checks that an action really happened before it says so. The device then shows the result, such as “Recording saved” or the reason it failed, and **Sounds and notices** in its settings keeps the list under **What was done**. Choose there whether results show on the device, on the PC, on both, or only when something goes wrong.
 
-On the PC, results, reminders and other news from Slate show as a small card over your windows, not as a Windows notification. Drag one to where you want them, or click it away. The window on the PC also chooses the place, the screen, how long they stay and whether they show over full-screen games and videos, under **This PC**, **Notifications**. What arrives while the PC is locked or its screens are off shows when you are back.
+On the PC, results, reminders and other news from Slate show as a small card over your windows, not as a Windows notification. The cards are [the ones every Graphite app shows](https://github.com/Project-Graphite/modules/tree/main/notifications), so those of Lattice, Beacon and Duet share their place and settings. Drag one to where you want them, or click it away. The window on the PC also chooses the place, the screen, how long a short one stays and whether they show over full-screen games and videos, under **This PC**, **Notifications**. What arrives while the PC is locked or its screens are off shows when you are back.
 
 ## Senses
 
@@ -323,7 +321,7 @@ It covers the profile Slate runs in. **Lock to Slate** also has the button that 
 
 ## Battery and speed
 
-The PC only reads what a device is showing. With no device connected, nothing is read at all. The device connects only while Slate is open, or follows the PC or passes notifications on while you have switched that on, keeps to the visible page, and on battery asks less often and turns the live meters off.
+The PC only reads what a device is showing. With no device connected, nothing is read at all. The device connects only while Slate is open, or follows the PC while you have switched that on, keeps to the visible page, and on battery asks less often and turns the live meters off.
 
 When nobody touches the device it switches to an always-on display: a large clock with the date, the weather, the next event, what is playing, a running timer, agents that wait for you and low batteries. It redraws about once a minute, moves a little to spare the screen, and comes sooner when the PC is locked. The moon button shows it right away, and a touch brings the page back. The button next to it turns the screen off completely, until you wake the device the way you always do. **Screen off after**, under **Screen and night** in its settings, does the same by itself when nobody has touched the device for 5 minutes to an hour. The screen stays on while you use the PC, with the mouse, the keyboard, a game or a video, and comes back when you start to use the PC again. Looking at the device counts as a touch while Senses wakes it that way, and the screen stays on while it is in use as an extra screen, plays the PC's sound, is its microphone or takes a time-lapse. A timer or alarm turns it on again. Android asks once to let Slate lock the screen; to uninstall Slate later, switch that off in Android's settings first. Settings has its delay and brightness, or the dimmed page instead.
 

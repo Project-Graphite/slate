@@ -50,5 +50,3 @@ val STACK_ORDER = Option("order", "Shows", "turns" to "Each in turn", "important
 val STACK_DOTS = switch("dots", "Dots")
 val PAGE_LABELS = Option("labels", "Buttons show", "both" to "Icon and name", "names" to "Names", "icons" to "Icons")
 val PAGE_ONLY = typed("only", "Only these pages", "Home, Sound")
-val APP_NAMES = switch("names", "Names")
-val APP_CONFIRM = Option("confirm", "Opening an app", "one" to "One tap", "two" to "Two taps")

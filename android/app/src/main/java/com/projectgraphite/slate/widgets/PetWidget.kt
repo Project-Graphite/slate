@@ -1,11 +1,7 @@
 package com.projectgraphite.slate.widgets
 
 import com.projectgraphite.slate.board.get
-import android.content.Context
-import android.net.Uri
-import android.provider.DocumentsContract
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Column
@@ -17,7 +13,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
@@ -25,12 +20,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.board.PET_AGENTS
@@ -57,39 +50,14 @@ import com.projectgraphite.slate.ui.LocalPalette
 import com.projectgraphite.slate.ui.LocalShown
 import com.projectgraphite.slate.ui.Palette
 import com.projectgraphite.slate.ui.Type
-import com.projectgraphite.slate.ui.decodeImage
 import com.projectgraphite.slate.ui.rememberPress
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
-import java.io.FileNotFoundException
 import kotlin.math.abs
 import kotlin.math.sin
-
-const val PET_FRAMES = "frames"
-
-private fun frames(context: Context, folder: Uri): Map<Mood, List<ImageBitmap>> = try {
-    val children = DocumentsContract.buildChildDocumentsUriUsingTree(folder, DocumentsContract.getTreeDocumentId(folder))
-    val found = mutableListOf<Pair<String, String>>()
-    context.contentResolver.query(children, arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use {
-        while (it.moveToNext()) found += it.getString(1).lowercase() to it.getString(0)
-    }
-    Mood.entries.associateWith { mood ->
-        val wanted = Regex("${mood.name.lowercase()}([-_]?\\d+)?\\.png")
-        found.filter { wanted.matches(it.first) }.sortedBy { it.first }.take(12).mapNotNull { (_, id) ->
-            context.contentResolver.openInputStream(DocumentsContract.buildDocumentUriUsingTree(folder, id))?.use { decodeImage(it.readBytes()) }
-        }
-    }.filterValues { it.isNotEmpty() }
-} catch (_: SecurityException) {
-    emptyMap()
-} catch (_: FileNotFoundException) {
-    emptyMap()
-}
 
 @Composable
 fun PetWidget(tile: Tile) {
     val slate = LocalSlate.current
-    val context = LocalContext.current
     val palette = LocalPalette.current
     val shown = LocalShown.current
     val agents by slate.link.topics.agents.value.collectAsStateWithLifecycle()
@@ -140,29 +108,18 @@ fun PetWidget(tile: Tile) {
         delay(tile[PET_SLEEP].toLong() * 60_000)
         quiet = true
     }
-    val folder = tile.options[PET_FRAMES]
-    val own by produceState(emptyMap<Mood, List<ImageBitmap>>(), folder) {
-        value = if (folder == null) emptyMap() else withContext(Dispatchers.IO) { frames(context, Uri.parse(folder)) }
-    }
-    val pictures = own[current] ?: own[Mood.IDLE]
     var seconds by remember { mutableFloatStateOf(0f) }
     var blink by remember { mutableStateOf(false) }
-    var frame by remember { mutableIntStateOf(0) }
     val lively = current in setOf(Mood.HAPPY, Mood.WAITING, Mood.HOT, Mood.BUSY, Mood.MUSIC)
-    LaunchedEffect(lively, shown, pictures) {
+    LaunchedEffect(lively, shown) {
         seconds = 0f
-        if (!shown) return@LaunchedEffect
-        if (pictures != null) while (pictures.size > 1) {
-            delay(350)
-            frame++
-        } else if (lively) {
-            val start = withFrameMillis { it }
-            while (true) withFrameMillis { seconds = (it - start) / 1_000f }
-        }
+        if (!shown || !lively) return@LaunchedEffect
+        val start = withFrameMillis { it }
+        while (true) withFrameMillis { seconds = (it - start) / 1_000f }
     }
-    LaunchedEffect(shown, current, pictures) {
+    LaunchedEffect(shown, current) {
         blink = false
-        while (shown && pictures == null && current != Mood.SLEEPY) {
+        while (shown && current != Mood.SLEEPY) {
             delay(4_000)
             blink = true
             delay(150)
@@ -174,12 +131,8 @@ fun PetWidget(tile: Tile) {
             Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Pet it", onClick = rememberPress { touches++ }),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            val body = Modifier.weight(1f).fillMaxWidth()
-            if (pictures != null) Image(pictures[frame % pictures.size], current.caption, body)
-            else {
-                val colour = ownColour(tile[PET_COLOUR])
-                Canvas(body) { drawPet(current, seconds, blink, if (colour == null) palette else palette.copy(raised = colour, ink = Color(0xFF0C0C0E), background = Color.White)) }
-            }
+            val colour = ownColour(tile[PET_COLOUR])
+            Canvas(Modifier.weight(1f).fillMaxWidth()) { drawPet(current, seconds, blink, if (colour == null) palette else palette.copy(raised = colour, ink = Color(0xFF0C0C0E), background = Color.White)) }
             if (tile.shows(PET_CAPTION)) Line(current.caption, style = Type.small, color = palette.muted)
         }
     }

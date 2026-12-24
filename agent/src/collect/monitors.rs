@@ -534,14 +534,6 @@ pub fn areas() -> Vec<RECT> {
         .collect()
 }
 
-pub fn matching(wanted: impl Fn(HMONITOR, &str) -> bool) -> Option<(HMONITOR, String)> {
-    let targets = targets();
-    attached()
-        .into_iter()
-        .map(|(monitor, about)| (monitor, id(&wide(&about.szDevice), &targets)))
-        .find(|(monitor, id)| wanted(*monitor, id))
-}
-
 pub fn choices() -> Vec<Value> {
     unsafe { SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
     let targets = targets();

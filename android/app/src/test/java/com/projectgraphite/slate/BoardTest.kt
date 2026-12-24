@@ -2,11 +2,13 @@ package com.projectgraphite.slate
 
 import com.projectgraphite.slate.board.Board
 import com.projectgraphite.slate.board.COLUMNS
+import com.projectgraphite.slate.board.KeyAction
 import com.projectgraphite.slate.board.Kind
 import com.projectgraphite.slate.board.Page
 import com.projectgraphite.slate.board.ROWS
 import com.projectgraphite.slate.board.Reading
 import com.projectgraphite.slate.board.ScreenOff
+import com.projectgraphite.slate.board.Step
 import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.board.arrange
 import com.projectgraphite.slate.board.decodeBoard
@@ -44,6 +46,31 @@ class BoardTest {
     fun aSavedDownloadTileIsNowTheNetworkOne() {
         val saved = """{"pages":[{"id":"p","name":"Home","tiles":[{"id":"t","kind":"STAT","x":0,"y":0,"reading":"DOWN"}]}]}"""
         assertEquals(Reading.NETWORK, decodeBoard(saved).pages.single().tiles.single().reading)
+    }
+
+    @Test
+    fun aBoardWithARemovedWidgetOrKeyLoadsWithoutThem() {
+        val apps = """{"type":"tool","what":"apps"}"""
+        val focus = """{"type":"tool","what":"focus"}"""
+        val keys = """[
+            {"label":"Apps","action":$apps},
+            {"label":"Both","action":{"type":"toggle","on":$apps,"off":$focus}},
+            {"label":"Steps","action":{"type":"steps","steps":[{"action":$apps},{"action":$focus}]}},
+            {"label":"Focus","action":$focus,"held":$apps}
+        ]"""
+        val pages = """[{"name":"Home","tiles":[
+            {"kind":"TABLET_APPS","x":0,"y":0},
+            {"kind":"STACK","x":5,"y":0,"stack":[{"kind":"TABLET_APPS","x":0,"y":0},{"kind":"CLOCK","x":0,"y":0}]},
+            {"kind":"KEYS","x":0,"y":4,"keys":$keys}
+        ]}]"""
+        val board = decodeBoard("""{"pages":$pages,"saved":[{"name":"Old","pages":$pages}]}""")
+        (board.pages + board.saved.single().pages).forEach { page ->
+            assertEquals(listOf(Kind.STACK, Kind.KEYS), page.tiles.map { it.kind })
+            assertEquals(listOf(Kind.CLOCK), page.tiles[0].stack.map { it.kind })
+            assertEquals(listOf("Steps", "Focus"), page.tiles[1].keys.map { it.label })
+            assertEquals(KeyAction.Steps(listOf(Step(KeyAction.Tool("focus")))), page.tiles[1].keys[0].action)
+            assertNull(page.tiles[1].keys[1].held)
+        }
     }
 
     @Test

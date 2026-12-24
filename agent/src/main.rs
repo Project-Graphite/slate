@@ -79,7 +79,7 @@ fn run() -> Result<(), Box<dyn Error>> {
     collect::start(&hub, &config, &actions, watched, always);
     let server = Arc::new(server::Server::new(hub, config.clone(), actions, identity)?);
     let moving = server.clone();
-    overlay::start(config.clone(), move || moving.window.tablets_changed());
+    overlay::start(&config, move || moving.window.tablets_changed());
     let plugging = server.clone();
     usb::start(config, move || plugging.window.tablets_changed());
     collect::web::serve(server.clone());

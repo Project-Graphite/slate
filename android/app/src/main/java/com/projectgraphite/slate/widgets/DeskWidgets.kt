@@ -10,7 +10,6 @@ import com.projectgraphite.slate.board.Tile
 val deskKeys = listOf(
     Ready("Device", "Add a glass of water", "check", KeyAction.Tool("water.add")),
     Ready("Device", "Focus history", "clock", KeyAction.Tool("focus")),
-    Ready("Device", "Apps on this device", "phone", KeyAction.Tool("apps")),
     Ready("Device", "Computers", "monitor", KeyAction.Tool("computers")),
 )
 
@@ -32,7 +31,6 @@ fun DeskWidgets(tile: Tile, preferences: Preferences, tablet: Power) = when (til
     Kind.TITLE -> TitleWidget(tile)
     Kind.STACK -> StackWidget(tile, preferences, tablet)
     Kind.PAGES -> PagesWidget(tile)
-    Kind.TABLET_APPS -> TabletAppsWidget(tile, preferences.colour)
     Kind.COMPUTERS -> ComputersWidget()
     else -> Unit
 }

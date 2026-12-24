@@ -30,7 +30,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.BuildConfig
 import com.projectgraphite.slate.LocalSlate
-import com.projectgraphite.slate.board.BRIDGE
 import com.projectgraphite.slate.board.CARDS
 import com.projectgraphite.slate.board.DEVICE
 import com.projectgraphite.slate.board.Face
@@ -199,7 +198,6 @@ private fun AreaContent(area: String) {
                 val notices by slate.notices.collectAsStateWithLifecycle()
                 Link("What was done", notices.lastOrNull()?.text ?: "Nothing yet") { DoneSheet() }
             }
-            BRIDGE -> if (preferences.tabletNotices) Link("Apps whose notifications the PC shows", if (preferences.tabletNoticesAll) "All apps" else "${preferences.tabletNoticeApps.size} chosen") { TabletNoticesSheet() }
             HERE -> StartOnBoot()
         }
     }

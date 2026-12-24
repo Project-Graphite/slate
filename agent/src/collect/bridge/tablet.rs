@@ -1,10 +1,7 @@
-use super::codes;
 use crate::actions;
-use crate::collect::clipboard;
 use crate::config::Config;
 use crate::icons;
 use crate::mods::{DEVICES, Mod};
-use crate::overlay::{self, Tone};
 use crate::registry::Registry;
 use crate::services::{Account, Ask, Field, Service};
 use crate::wait::until;
@@ -13,7 +10,6 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
-const NOTICE: usize = 200;
 const RETRY: Duration = Duration::from_secs(600);
 const SILENT: Duration = Duration::from_secs(900);
 const HELD_ON: Duration = Duration::from_secs(30);
@@ -57,16 +53,6 @@ static TABLET_CHARGER: Mod = Mod::new(
 )
 .services(&["charger"])
 .needing(1);
-
-static DEVICE_NOTICES: Mod = Mod::new(
-    DEVICES,
-    "devicenotices",
-    "Device notifications",
-    "Shows on the PC what arrives on a device",
-    icons::PHONE,
-    &[],
-    &["tablet.notice"],
-);
 
 fn check(account: &Account) -> Result<String, String> {
     let how = account.secret("on").ok_or("Say how the power turns on")?;
@@ -228,45 +214,9 @@ fn battery(
     Ok(json!({"plug": true, "did": did}))
 }
 
-fn balloon(app: &str, title: &str, text: &str) -> String {
-    let body = [title, text]
-        .into_iter()
-        .filter(|part| !part.is_empty())
-        .collect::<Vec<_>>()
-        .join(": ");
-    format!("{app}\n{body}").chars().take(NOTICE).collect()
-}
-
-fn notice(message: &Value) -> Result<Value, String> {
-    let part = |key: &str| message[key].as_str().unwrap_or_default().trim();
-    let (app, title, text) = (part("app"), part("title"), part("text"));
-    if app.is_empty() || title.is_empty() && text.is_empty() {
-        return Err("The notification is empty".to_owned());
-    }
-    let mut said = balloon(app, title, text);
-    let mut copied = false;
-    if message["copy"] == true
-        && let Some(code) = codes::find(title, text)
-    {
-        clipboard::copy(&code)?;
-        copied = true;
-        said = format!("Code copied\n{said}")
-            .chars()
-            .take(NOTICE)
-            .collect();
-    }
-    overlay::tell(Tone::News, &said);
-    Ok(if copied {
-        "The code is on the PC's clipboard".into()
-    } else {
-        Value::Null
-    })
-}
-
 pub fn register(registry: &mut Registry) {
     registry.service(&CHARGER);
     registry.integration(&TABLET_CHARGER);
-    registry.integration(&DEVICE_NOTICES);
     let config = registry.config.clone();
     let used = config.account(CHARGER.id).is_some();
     let charger = Arc::new(Mutex::new(Charger {
@@ -282,7 +232,6 @@ pub fn register(registry: &mut Registry) {
     registry.family("tablet", &[], move |message| {
         match message["act"].as_str().unwrap_or_default() {
             "tablet.battery" => battery(&config, &charger, message),
-            "tablet.notice" => notice(message),
             other => Err(format!("unknown device action {other}")),
         }
     });
@@ -317,16 +266,5 @@ mod tests {
         assert!(report(&json!({"level": 50, "low": 80, "high": 40})).is_err());
         assert!(report(&json!({"level": 500, "low": 40, "high": 80})).is_err());
         assert!(report(&json!({"low": 40, "high": 80})).is_err());
-    }
-
-    #[test]
-    fn a_notification_is_cut_to_what_windows_shows() {
-        assert_eq!(balloon("Chat", "Ann", "Hi"), "Chat\nAnn: Hi");
-        assert_eq!(balloon("Chat", "", "Hi"), "Chat\nHi");
-        assert_eq!(
-            balloon("Chat", &"a".repeat(500), "").chars().count(),
-            NOTICE
-        );
-        assert!(notice(&json!({"app": "", "text": "x"})).is_err());
     }
 }
