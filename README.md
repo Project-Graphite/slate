@@ -1,8 +1,22 @@
 # Slate
 
-A phone or tablet as a control panel for a Windows PC: what is playing, a volume mixer, a key deck, system readings, batteries, coding agents, your calendar, weather and clocks. Every page is yours to rearrange on the device itself.
+Somewhere in your home there's probably a tablet that used to be exciting. Put it next to your keyboard with Slate on it and it stops being a coaster.
 
-Slate has two parts. A small tray program on the PC reads the PC and carries out actions. An Android app on the phone or tablet shows them. They talk directly over your own network, with no account and no server in between.
+![Slate on a tablet: turning the volume down, starting a recording from a key, moving a fader beside the lyrics, looking at the PC's readings, holding to allow a coding agent's request, and the agenda](.images/tour.webp)
+
+The things you keep switching windows to check stay in front of you: what's playing, how loud everyone is, how hard the PC is working, your calendar, and which wireless thing is about to run out. And you can touch them. Drag a fader and Discord gets quieter, tap a key and the app opens on your PC.
+
+It started with a swipe. I was using [PhoneBox](https://github.com/ersinkoc/phonebox) by Ersin KOÇ on my Galaxy Tab A7, and I'd swipe to the next page only for a volume fader to grab my finger and come along for the ride. A reasonable person would have learned to swipe somewhere else. I rebuilt the whole thing, on a lot of PhoneBox's ideas and some of its code. [NOTICE.md](NOTICE.md) says which.
+
+| ![The Agents page: a request to run a command with Deny and Hold to allow, the running sessions, plan limits and tokens per day](.images/agents.png) | ![The always-on display: a large clock with the date, the weather, the song that is playing, the next event and a mouse at 17 percent](.images/aod.png) |
+| --- | --- |
+| Coding agents have a gift for asking something the moment you look away. Read the request and hold to allow it. | Leave it alone and it turns into a clock that still knows your next event, and that your mouse is at 17%. |
+
+The PC in these pictures is made up, and so are the band and its lyrics. My real mouse battery is nobody's business.
+
+Slate has two halves: a small tray program that reads the PC and carries out actions, and an Android app for a tablet or a phone. They talk directly over your own network or a USB cable, with no account and no server in between.
+
+The short version is on [the project page](https://project-graphite.com/slate). The rest of this file is the long one: every widget, every setting and what each of them touches.
 
 ## Install
 
