@@ -119,11 +119,10 @@ class Bridge(private val context: Context, private val slate: Slate) {
         slate.tabletSound.stop()
         slate.extraScreen.pause()
         slate.link.quiet(true)
-        if (preferences.turnsOff && !screen.isInteractive) {
+        if (preferences.turnsOff && !screen.isInteractive && runCatching { context.startService(Intent(context, Waiting::class.java)) }.isSuccess) {
             slate.link.hold(kept, mapOf(slate.link.topics.pad.timers.key to 1_000))
             kept.value = true
             slept = gone
-            context.startService(Intent(context, Waiting::class.java))
         } else slate.link.stop()
     }
 
