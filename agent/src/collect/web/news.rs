@@ -531,11 +531,6 @@ impl News {
         let action = message["act"].as_str().unwrap_or_default();
         let wanted_id = message["id"].as_str().unwrap_or_default();
         match action {
-            "news.read" => {
-                self.find(wanted_id)?;
-                self.mark([wanted_id.to_owned()])?;
-                Ok("Marked as read".into())
-            }
             "news.readall" => {
                 let every = self
                     .state

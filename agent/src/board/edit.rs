@@ -715,7 +715,6 @@ pub fn imported(mut board: Board, catalog: &Catalog) -> Result<Board, String> {
         .chain(board.saved.iter_mut().flat_map(|layout| &mut layout.pages))
     {
         catalog.size(page);
-        page.tiles.iter_mut().for_each(through_nvidia);
     }
     let mut ids = HashMap::<&str, u32>::new();
     for id in board
@@ -736,18 +735,4 @@ pub fn imported(mut board: Board, catalog: &Catalog) -> Result<Board, String> {
         return Err("That layout has widgets that do not fit the grid".to_owned());
     }
     Ok(board)
-}
-
-fn through_nvidia(tile: &mut Tile) {
-    for key in &mut tile.keys {
-        if key["action"]["type"] != "keys" {
-            continue;
-        }
-        let act = match key["action"]["keys"].as_str() {
-            Some("ctrl+/") => "capture.record",
-            Some("ctrl+'") => "capture.clip",
-            _ => continue,
-        };
-        key["action"] = json!({"type": "do", "act": act});
-    }
 }

@@ -70,8 +70,6 @@ pub struct Options {
     pub user: String,
     pub password: Option<String>,
     pub keep_alive: u16,
-    pub clean: bool,
-    pub will: Option<Publication>,
 }
 
 fn field(body: &mut Vec<u8>, value: &[u8]) {
@@ -175,14 +173,9 @@ pub struct Client {
 
 impl Client {
     pub fn connect(wire: Wire, options: &Options) -> Result<Self, String> {
-        let mut flags = if options.clean { 2 } else { 0 };
+        let mut flags = 2;
         let mut body = Vec::new();
         field(&mut body, options.client.as_bytes());
-        if let Some(will) = &options.will {
-            flags |= 4 | (will.qos.min(1) << 3) | if will.retain { 32 } else { 0 };
-            field(&mut body, will.topic.as_bytes());
-            field(&mut body, &will.payload);
-        }
         if !options.user.is_empty() {
             flags |= 128;
             field(&mut body, options.user.as_bytes());
@@ -364,7 +357,7 @@ pub mod tests {
             let (head, hello) = read_packet(&mut stream, &mut buffer);
             assert_eq!(head, 0x10);
             assert_eq!(&hello[..7], &[0, 4, b'M', b'Q', b'T', b'T', 4]);
-            assert_eq!(hello[7], 128 | 64 | 8 | 4 | 2);
+            assert_eq!(hello[7], 128 | 64 | 2);
             assert_eq!(&hello[8..10], &30u16.to_be_bytes());
             assert!(hello.ends_with(b"\0\x04user\0\x06secret"));
             stream.write_all(&[0x20, 2, 0, 0]).unwrap();
@@ -390,13 +383,6 @@ pub mod tests {
                 user: "user".to_owned(),
                 password: Some("secret".to_owned()),
                 keep_alive: 30,
-                clean: true,
-                will: Some(Publication {
-                    topic: "gone".to_owned(),
-                    payload: b"bye".to_vec(),
-                    qos: 1,
-                    retain: false,
-                }),
             },
         )
         .unwrap();

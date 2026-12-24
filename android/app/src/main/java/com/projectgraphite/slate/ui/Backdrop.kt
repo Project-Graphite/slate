@@ -29,21 +29,18 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
-import com.projectgraphite.slate.board.NightInk
 import com.projectgraphite.slate.board.Preferences
 import com.projectgraphite.slate.board.Theme
 import com.projectgraphite.slate.widgets.clockFormat
@@ -54,14 +51,6 @@ private const val PHOTO_MILLIS = 300_000L
 private const val LAMP_MILLIS = 300_000L
 
 private fun shaded(shade: Color, dim: Float) = ColorFilter.tint(shade.copy(alpha = dim), BlendMode.SrcOver)
-
-private fun place(name: String) = when (name) {
-    "top" -> 0f to -1f
-    "bottom" -> 0f to 1f
-    "left" -> -1f to 0f
-    "right" -> 1f to 0f
-    else -> 0f to 0f
-}
 
 @Composable
 fun Backdrop(preferences: Preferences) {
@@ -75,22 +64,13 @@ fun Backdrop(preferences: Preferences) {
         return
     }
     val picture = rememberPicture(preferences.wallpaper, preferences.wallpaperBlur) ?: return
-    val (x, y) = place(preferences.wallpaperPlace)
-    val zoom = preferences.wallpaperZoom / 100f
-    Box(Modifier.fillMaxSize().clipToBounds()) {
-        Image(
-            picture,
-            null,
-            Modifier.fillMaxSize().graphicsLayer {
-                scaleX = zoom
-                scaleY = zoom
-                transformOrigin = TransformOrigin((x + 1) / 2, (y + 1) / 2)
-            },
-            alignment = BiasAlignment(x, y),
-            contentScale = ContentScale.Crop,
-            colorFilter = shaded(LocalPalette.current.background, preferences.wallpaperDim / 100f),
-        )
-    }
+    Image(
+        picture,
+        null,
+        Modifier.fillMaxSize(),
+        contentScale = ContentScale.Crop,
+        colorFilter = shaded(LocalPalette.current.background, preferences.wallpaperDim / 100f),
+    )
 }
 
 @Composable
@@ -140,7 +120,7 @@ private fun CoverTint() {
 @Composable
 fun NightClock(preferences: Preferences, shift: Pair<Int, Int>) {
     val now = Instant.ofEpochMilli(rememberTick(60_000)).atZone(ZoneId.systemDefault())
-    val ink = if (preferences.nightInk == NightInk.RED) Color(0xFF7A1F1A) else Color(0xFF5A5A5A)
+    val ink = Color(0xFF7A1F1A)
     val slate = LocalSlate.current
     DisposableEffect(slate) {
         onDispose {

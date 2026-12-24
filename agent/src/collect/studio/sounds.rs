@@ -322,7 +322,6 @@ impl Sounds {
                     key(&format!("{service}.toggle"), with)
                 })
                 .collect()),
-            "sound.play" | "radio.play" => self.start(service, id),
             "sound.toggle" | "radio.toggle" => {
                 if self.player.stop(|one, _| one == id) > 0 {
                     Ok("Stopped".into())

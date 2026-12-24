@@ -162,8 +162,8 @@ class MainActivity : ComponentActivity() {
                 if (!preferences.nightDark && !preferences.autoBrightness) lux = null
                 else repeatOnLifecycle(Lifecycle.State.RESUMED) { watchLight { lux = it.roundToInt().toFloat() } }
             }
-            LaunchedEffect(asleep, preferences.nightNear) {
-                if (asleep && preferences.nightNear) repeatOnLifecycle(Lifecycle.State.RESUMED) { watchHand { wake(SystemClock.uptimeMillis()) } }
+            LaunchedEffect(asleep) {
+                if (asleep) repeatOnLifecycle(Lifecycle.State.RESUMED) { watchHand { wake(SystemClock.uptimeMillis()) } }
             }
             val asking = rememberRequests(slate).map { it.id }
             LaunchedEffect(asking) {
@@ -288,19 +288,7 @@ class MainActivity : ComponentActivity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         slate.pressedAt = event.eventTime
-        val step = when (event.keyCode) {
-            KeyEvent.KEYCODE_VOLUME_UP -> -1
-            KeyEvent.KEYCODE_VOLUME_DOWN -> 1
-            else -> return super.dispatchKeyEvent(event)
-        }
-        if (!slate.store.board.value.preferences.volumeTurns) return super.dispatchKeyEvent(event)
-        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-            val lit = !dark && !asleep
-            wake(event.eventTime)
-            slate.touchedAt = event.eventTime
-            if (lit) slate.turns.tryEmit(step)
-        }
-        return true
+        return super.dispatchKeyEvent(event)
     }
 
     private fun wake(at: Long) {

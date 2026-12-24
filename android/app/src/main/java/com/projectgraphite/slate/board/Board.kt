@@ -89,7 +89,7 @@ enum class Kind(
     OBS(Group.SOUND, "record", "OBS Studio", "Scenes, sources, sound, recording and stream", 6, 5, 2, 2, listOf(OBS_SHOWS)),
     OUTPUTS(Group.SOUND, "speaker", "Sound devices", "Every output and microphone, with level and balance", 5, 5, 3, 2, listOf(OUTPUTS_WHICH)),
     VOICE(Group.SOUND, "mic", "Microphone", "Gain, mute, level and hold to talk", 3, 3, 2, 1, listOf(VOICE_DEVICE, VOICE_LOOK)),
-    SPECTRUM(Group.SOUND, "dashboard", "Spectrum", "The sound the PC plays, as moving bars", 5, 3, 2, 1, listOf(SPECTRUM_BARS, SPECTRUM_SPEED, SPECTRUM_PEAKS)),
+    SPECTRUM(Group.SOUND, "dashboard", "Spectrum", "The sound the PC plays, as moving bars", 5, 3, 2, 1),
     SOUNDBOARD(Group.SOUND, "music", "Soundboard", "Your own sounds, played on the PC", 5, 4, 2, 2),
     RADIO(Group.SOUND, "speaker", "Radio", "Internet radio, played on the PC", 4, 4, 2, 2),
     CONSOLE(Group.SOUND, "mixer", "Voicemeeter", "Strips and buses of Voicemeeter", 7, 5, 3, 2, listOf(CONSOLE_SHOWS)),
@@ -323,8 +323,6 @@ enum class Awake(val title: String) { ALWAYS("Always"), CHARGING("While charging
 
 enum class ScreenOff(val title: String) { NEVER("Never, only dims"), SLEEPS("Shuts down or sleeps"), LOCKS("Shuts down, sleeps or is locked") }
 
-enum class NightInk(val title: String) { RED("Red"), GREY("Grey") }
-
 enum class Tone(val title: String) { OFF("Off"), RISING("Rising"), FALLING("Falling"), BEEPS("Beeps"), DINGDONG("Ding dong"), BELL("Bell") }
 
 enum class Buzz(val title: String) { OFF("Off"), SHORT("Short"), DOUBLE("Twice"), LONG("Long") }
@@ -340,7 +338,6 @@ data class Preferences(
     val offAfter: Int = 0,
     val aod: Boolean = true,
     val screenOff: ScreenOff = ScreenOff.NEVER,
-    val sleepWithPc: Boolean = false,
     val lowBattery: Int = 20,
     val colour: Boolean = false,
     val accent: Accent = Accent.INK,
@@ -357,8 +354,6 @@ data class Preferences(
     val wallpaperPhotos: Boolean = false,
     val wallpaperDim: Int = 45,
     val wallpaperBlur: Int = 0,
-    val wallpaperPlace: String = "centre",
-    val wallpaperZoom: Int = 100,
     val artTint: Boolean = false,
     val longText: LongText = LongText.SCROLL,
     val dock: Dock = Dock.BUBBLES,
@@ -366,15 +361,11 @@ data class Preferences(
     val connection: Connection = Connection.NAMED,
     val swipes: Boolean = true,
     val loop: Boolean = false,
-    val volumeTurns: Boolean = false,
     val homeAfter: Int = 0,
     val homePage: String = "",
     val dropPage: String = "",
     val topApps: List<String> = emptyList(),
     val turnEvery: Int = 0,
-    val switchCountdown: Int = 0,
-    val switchGap: Int = 0,
-    val ruleHold: Int = 0,
     val turnPause: Int = 30,
     val motion: Motion = Motion.SLIDE,
     val fullScreen: Boolean = true,
@@ -388,17 +379,13 @@ data class Preferences(
     val nightTo: String = "07:00",
     val nightDark: Boolean = false,
     val nightAway: Int = 0,
-    val nightInk: NightInk = NightInk.RED,
     val nightBrightness: Int = 1,
-    val nightNear: Boolean = true,
     val autoBrightness: Boolean = false,
     val shift: Int = 2,
     val results: Results = Results.BOTH,
     val resultSeconds: Int = 3,
     val resultSound: Boolean = false,
     val agentBanner: Boolean = true,
-    val toneDone: Tone = Tone.RISING,
-    val toneFailed: Tone = Tone.FALLING,
     val toneApproval: Tone = Tone.OFF,
     val toneMessage: Tone = Tone.OFF,
     val toneTimer: Tone = Tone.RISING,
@@ -410,7 +397,6 @@ data class Preferences(
     val aodAgents: Boolean = true,
     val aodBatteries: Boolean = true,
     val aodPhotos: Boolean = false,
-    val aodSize: Int = 100,
     val kiosk: Boolean = false,
     val quietApps: List<String> = emptyList(),
     val noticeAlert: NoticeAlert = NoticeAlert.NONE,

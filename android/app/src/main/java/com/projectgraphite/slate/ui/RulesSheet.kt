@@ -4,7 +4,6 @@ import androidx.compose.runtime.key
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
-import android.os.SystemClock
 import android.text.format.DateUtils
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -28,7 +27,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
@@ -68,10 +66,6 @@ private var dimming by mutableStateOf<Set<String>>(emptySet())
 private var woken by mutableStateOf<Set<String>>(emptySet())
 
 private class Acted(val held: Holding, val rule: PcRule)
-
-private class Switching(val page: String, val go: () -> Unit, val stay: () -> Unit)
-
-private var switching by mutableStateOf<Switching?>(null)
 
 private fun Slate.mine(step: PcStep) = step.device.isEmpty() || step.device == link.trust.deviceId
 
@@ -127,38 +121,8 @@ fun RuleDriver(board: Board, here: String, editing: Boolean, goTo: (String) -> U
     val acted = remember { mutableMapOf<String, Acted>() }
     var shown by remember { mutableStateOf<Shown?>(null) }
     var back by remember { mutableStateOf(true) }
-    var coming by remember { mutableStateOf<String?>(null) }
-    var switched by remember { mutableStateOf(0L) }
-    var turnedBy by remember { mutableStateOf("") }
-    var released by remember { mutableStateOf("") }
     val page by rememberUpdatedState(here)
     val go by rememberUpdatedState(goTo)
-    val preferences = board.preferences
-    LaunchedEffect(coming) {
-        switching = null
-        val target = coming ?: return@LaunchedEffect
-        delay(preferences.switchGap * 1_000L - (SystemClock.elapsedRealtime() - switched))
-        val arrive = {
-            switched = SystemClock.elapsedRealtime()
-            switching = null
-            coming = null
-            go(target)
-        }
-        if (preferences.switchCountdown > 0) {
-            val title = board.pages.firstOrNull { it.id == target }?.name.orEmpty()
-            switching = Switching(title, arrive) { coming = null }
-            delay(preferences.switchCountdown * 1_000L)
-        }
-        arrive()
-    }
-    LaunchedEffect(shown) {
-        val kept = shown ?: return@LaunchedEffect
-        if (preferences.ruleHold == 0) return@LaunchedEffect
-        delay(preferences.ruleHold * 60_000L)
-        released = turnedBy
-        shown = null
-        if (page == kept.to) go(kept.from)
-    }
     LaunchedEffect(state != null, board.tools) {
         val rules = board.tools?.get("rules")?.jsonArray
         if (state == null || rules.isNullOrEmpty()) return@LaunchedEffect
@@ -190,28 +154,16 @@ fun RuleDriver(board: Board, here: String, editing: Boolean, goTo: (String) -> U
         slate.follow(known.holding, known.held, acted, goTo)
         dimming = known.held.filter { rule -> rule.then.any { it.kind == "dim" && slate.mine(it) } }.map { "${it.id} ${holding[it.id]?.since}" }.toSet()
         val turning = known.held.firstNotNullOfOrNull { rule -> rule.then.firstOrNull { it.kind == "page" && slate.mine(it) }?.let { rule to it.page } }
-            ?.takeIf { (rule, target) -> board.pages.any { it.id == target } && "${rule.id} ${holding[rule.id]?.since}" != released }
-        turning?.let {
-            back = it.first.back
-            turnedBy = "${it.first.id} ${holding[it.first.id]?.since}"
-        }
+            ?.takeIf { (_, target) -> board.pages.any { it.id == target } }
+        turning?.let { back = it.first.back }
         val next = turn(listOfNotNull(turning?.let { Rule(HELD, "", it.second) }), if (turning == null) "" else HELD, false, page, shown, back)
         shown = next.shown
-        coming = next.goTo
+        next.goTo?.let(go)
     }
 }
 
 @Composable
 fun RuleDim() {
-    switching?.let { next ->
-        Box(Modifier.fillMaxSize().padding(24.dp), Alignment.BottomCenter) {
-            Row(Modifier.clip(ControlShape).background(LocalPalette.current.raised).padding(12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                Line("Switching to ${next.page}")
-                TextButton("Stay", onClick = next.stay)
-                TextButton("Go now", strong = true, onClick = next.go)
-            }
-        }
-    }
     if (dimming.isEmpty() || woken.containsAll(dimming)) return
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.88f)).clickable(remember { MutableInteractionSource() }, null) { woken = dimming })
 }

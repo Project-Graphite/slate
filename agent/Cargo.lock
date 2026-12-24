@@ -195,8 +195,8 @@ dependencies = [
 
 [[package]]
 name = "graphite-notifications"
-version = "0.1.0"
-source = "git+https://github.com/Project-Graphite/modules?tag=notifications%2Fv0.1.0#db89edba7397f14b4c440961390b5161d0b74618"
+version = "0.2.0"
+source = "git+https://github.com/Project-Graphite/modules?tag=notifications%2Fv0.2.0#268dcda157cd9c23829af392cc602c8c901e852f"
 dependencies = [
  "serde",
  "serde_json",
@@ -576,7 +576,7 @@ checksum = "3a219298ac11a56ea9a6d2120044824d6f01aeb034955e7af7bc16858527deea"
 
 [[package]]
 name = "slate-agent"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "graphite-notifications",
  "ring",

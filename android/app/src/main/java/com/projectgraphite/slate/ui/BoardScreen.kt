@@ -220,13 +220,6 @@ private fun BoardScreen(whole: Board, state: LinkState, power: Power, dimmed: Bo
     }
     LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect { here = slate.store.board.value.turning.pages[place(it)].id } }
     val turning by rememberUpdatedState(turnTo)
-    LaunchedEffect(Unit) {
-        slate.turns.collect { step ->
-            val pages = slate.store.board.value.turning.pages.size
-            val next = place(pager.currentPage) + step
-            turning(if (slate.store.board.value.preferences.loop) Math.floorMod(next, pages) else next.coerceIn(0, pages - 1))
-        }
-    }
     val returns = preferences.homeAfter > 0 || board.pages.any { (it.look["homeAfter"]?.toIntOrNull() ?: 0) > 0 }
     LaunchedEffect(returns, preferences.turnEvery, editing, night, aod) {
         if (!returns && preferences.turnEvery == 0 || editing || night || aod) return@LaunchedEffect

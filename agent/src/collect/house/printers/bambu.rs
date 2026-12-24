@@ -257,8 +257,6 @@ impl Bambu {
                 user: USER.to_owned(),
                 password: Some(code),
                 keep_alive: 30,
-                clean: true,
-                will: None,
             },
         )
         .map_err(|why| {

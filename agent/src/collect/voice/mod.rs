@@ -146,6 +146,12 @@ fn commands(kept: &Kept) -> Vec<Command> {
     own.chain(ready).collect()
 }
 
+fn usable(kept: &Kept) -> Vec<Command> {
+    let mut all = commands(kept);
+    all.retain(|command| command.own || routines::allowed(&command.then));
+    all
+}
+
 pub fn offered() -> impl Iterator<Item = (&'static str, &'static str, Step)> {
     READY.iter().filter_map(|one| {
         let [step] = one.then.as_slice() else {
@@ -514,7 +520,7 @@ fn state(config: &Config) -> Value {
     let kept = config.read(|settings| settings.voice.clone());
     let [trouble, dictation_trouble] = shortcuts::trouble();
     json!({
-        "commands": commands(&kept),
+        "commands": usable(&kept),
         "heard": *HEARD.lock().unwrap(),
         "quiet": !kept.loud,
         "keys": kept.keys,
@@ -639,12 +645,8 @@ fn health(actions: &Actions) -> Health {
     if !model::here(actions.config()) {
         return Health::Setup("Download the speech model once, under Voice".to_owned());
     }
-    let on = actions
-        .config()
-        .read(|settings| commands(&settings.voice))
-        .iter()
-        .filter(|command| command.on)
-        .count();
+    let kept = actions.config().read(|settings| settings.voice.clone());
+    let on = usable(&kept).iter().filter(|command| command.on).count();
     Health::Ready(format!("{on} commands"))
 }
 

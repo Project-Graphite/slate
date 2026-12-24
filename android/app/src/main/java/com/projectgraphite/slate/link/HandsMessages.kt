@@ -9,9 +9,6 @@ data class PowerPlan(val what: String? = null, val at: Long = 0)
 data class Front(val program: String = "", val title: String = "", val full: Boolean = false)
 
 @Serializable
-data class OpenProgram(val program: String, val title: String)
-
-@Serializable
 data class SavedPlace(val name: String, val latitude: Double, val longitude: Double, val temp: Double? = null, val code: Int? = null, val day: Boolean? = null)
 
 @Serializable

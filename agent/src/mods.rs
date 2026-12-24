@@ -487,7 +487,7 @@ pub fn connection_off(
 }
 
 fn lattice(_: &Actions) -> Health {
-    connection_off(
+    let reached = connection_off(
         LATTICE.name,
         LATTICE.reach(),
         abilities::under("LOCALAPPDATA", r"Programs\Lattice\lattice.exe"),
@@ -496,7 +496,18 @@ fn lattice(_: &Actions) -> Health {
                 .values()
                 .any(|name| name.eq_ignore_ascii_case("lattice.exe"))
         },
-    )
+    );
+    answered(&LATTICE, reached)
+}
+
+pub fn answered(app: &App, reached: Health) -> Health {
+    match reached {
+        Health::Ready(words) => match app.ask(&json!({"op": "subscribe"})) {
+            Ok(_) => Health::Ready(words),
+            Err(problem) => Health::Setup(problem),
+        },
+        reached => reached,
+    }
 }
 
 fn beacon(_: &Actions) -> Health {

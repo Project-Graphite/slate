@@ -355,7 +355,6 @@ fn health_log(log: &[u8; HEALTH_LOG_BYTES]) -> Value {
     };
     json!({
         "temp": (kelvin > 0).then(|| i32::from(kelvin) - 273),
-        "spare": log[3],
         "wear": log[5],
         "written": tenth(wide(48) as f64 * 512_000. / 1e12),
         "hours": wide(128) as u64,

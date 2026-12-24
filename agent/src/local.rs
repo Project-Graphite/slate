@@ -12,6 +12,7 @@ use windows::Win32::Foundation::HANDLE;
 use windows::Win32::System::Pipes::PeekNamedPipe;
 
 const PATIENCE: Duration = Duration::from_secs(5);
+const VERSION: u32 = 1;
 
 pub struct App {
     pub name: &'static str,
@@ -52,6 +53,16 @@ impl App {
             return Err(missing());
         }
         let mut pipe = OpenOptions::new().read(true).write(true).open(name)?;
+        if lines
+            .next()
+            .and_then(|version| version.parse::<u32>().ok())
+            .is_some_and(|version| version > VERSION)
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::Unsupported,
+                "it needs a newer Slate. Update Slate on this PC",
+            ));
+        }
         pipe.write_all(format!("{}{token}", self.hello).as_bytes())?;
         Ok(BufReader::new(pipe))
     }
@@ -180,6 +191,13 @@ pub mod fake {
         hello: "LAT1",
     };
 
+    pub const REFUSING: App = App {
+        name: "Lattice",
+        id: "lattice",
+        home: "SLATE_FAKE_REFUSING",
+        hello: "LAT1",
+    };
+
     pub fn serve(
         app: &App,
         mut answer: impl FnMut(&Value) -> Value + Send + 'static,
@@ -236,6 +254,27 @@ pub mod fake {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_app_with_a_newer_connection_asks_for_a_newer_slate() {
+        let app = App {
+            name: "Newer",
+            id: "newer",
+            home: "SLATE_FAKE_NEWER",
+            hello: "BCC1",
+        };
+        fake::serve(&app, |_| json!({"ok": true}));
+        let endpoint = PathBuf::from(std::env::var(app.home).unwrap()).join("endpoint");
+        let unversioned = fs::read_to_string(&endpoint).unwrap();
+        fs::write(&endpoint, format!("{unversioned}{VERSION}\n")).unwrap();
+        assert!(app.ask(&json!({"op": "snapshot"})).is_ok());
+        fs::write(&endpoint, format!("{unversioned}{}\n", VERSION + 1)).unwrap();
+        assert_eq!(
+            app.ask(&json!({"op": "snapshot"})).unwrap_err(),
+            "Newer did not answer: it needs a newer Slate. Update Slate on this PC"
+        );
+        fake::clear(&app);
+    }
 
     #[test]
     fn a_silent_app_is_given_up_on() {

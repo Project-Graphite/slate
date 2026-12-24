@@ -10,7 +10,7 @@ fun StudioWidgets(tile: Tile, preferences: Preferences) = when (tile.kind) {
     Kind.OBS -> ObsWidget(tile)
     Kind.OUTPUTS -> OutputsWidget(tile)
     Kind.VOICE -> VoiceWidget(tile)
-    Kind.SPECTRUM -> SpectrumWidget(tile)
+    Kind.SPECTRUM -> SpectrumWidget()
     Kind.SOUNDBOARD -> SoundboardWidget()
     Kind.RADIO -> RadioWidget()
     Kind.CONSOLE -> ConsoleWidget(tile)

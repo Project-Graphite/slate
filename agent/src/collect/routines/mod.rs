@@ -27,7 +27,7 @@ pub use commands::{clean, output, run as run_command};
 pub use rules::{Condition, Rule, Step};
 #[cfg(test)]
 pub use rules::{Engine, Event};
-pub use runner::{ask, attempt, perform, run, track, trouble};
+pub use runner::{allowed, ask, attempt, perform, run, track, trouble};
 #[cfg(test)]
 pub use world::World;
 pub use world::{clock, epoch_ms, in_use};

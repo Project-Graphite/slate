@@ -32,7 +32,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
-import kotlinx.coroutines.flow.MutableSharedFlow
 import java.io.File
 import com.projectgraphite.slate.board.Results
 import com.projectgraphite.slate.calendar.Reminders
@@ -107,7 +106,6 @@ class Slate(context: Context, val scope: CoroutineScope) {
     val appUpdate = AppUpdate(context, this)
     val pictures = Pictures(File(context.filesDir, "pictures"))
     val sync = BoardSync(context, this)
-    val turns = MutableSharedFlow<Int>(extraBufferCapacity = 4)
     var touchedAt = SystemClock.uptimeMillis()
     @Volatile var pressedAt = 0L
     var unlockedAt = 0L
@@ -260,7 +258,7 @@ class Slate(context: Context, val scope: CoroutineScope) {
         said.update { known -> (known + Notice(text, worked)).takeLast(50) }
         val preferences = store.board.value.preferences
         if (worked == null) { if (sound) signal(preferences.toneMessage) }
-        else if (sound && preferences.resultSound) scope.launch { play(if (worked) preferences.toneDone else preferences.toneFailed, preferences.volume) }
+        else if (sound && preferences.resultSound) scope.launch { play(if (worked) Tone.RISING else Tone.FALLING, preferences.volume) }
     }
 
     fun announce(text: String, level: String) {
