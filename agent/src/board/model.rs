@@ -1,6 +1,7 @@
 use crate::server::{hex, random};
-use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use serde::de::Error;
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub const COLUMNS: i64 = 12;
@@ -122,9 +123,33 @@ pub struct Page {
     pub rest: Map<String, Value>,
 }
 
+fn stays(value: &mut Value) -> bool {
+    if value["kind"] == "TABLET_APPS" || *value == json!({"type": "tool", "what": "apps"}) {
+        return false;
+    }
+    let mut whole = true;
+    match value {
+        Value::Array(list) => list.retain_mut(stays),
+        Value::Object(map) => map.retain(|name, inside| {
+            let kept = stays(inside);
+            whole &= kept || name == "held";
+            kept
+        }),
+        _ => {}
+    }
+    whole
+}
+
+fn remaining<'de, D: Deserializer<'de>>(source: D) -> Result<Vec<Page>, D::Error> {
+    let mut pages = Value::deserialize(source)?;
+    stays(&mut pages);
+    Vec::deserialize(pages).map_err(D::Error::custom)
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Layout {
     pub name: String,
+    #[serde(deserialize_with = "remaining")]
     pub pages: Vec<Page>,
     #[serde(flatten)]
     pub rest: Map<String, Value>,
@@ -132,6 +157,7 @@ pub struct Layout {
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Board {
+    #[serde(deserialize_with = "remaining")]
     pub pages: Vec<Page>,
     #[serde(default, skip_serializing_if = "Map::is_empty")]
     pub preferences: Map<String, Value>,

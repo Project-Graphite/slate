@@ -108,6 +108,5 @@ val templates by lazy {
         Template("automation", "Automation", "Rules, on air, messages and batteries", "refresh", listOf(at(Kind.RULES, 0, 0, 4, 8), at(Kind.ON_AIR, 4, 0, 4, 3), at(Kind.BATTERIES, 4, 3, 4, 5), at(Kind.PC_NOTICES, 8, 0, 4, 8))),
         Template("smarthome", "Smart home", "Home Assistant, printers, MQTT and a camera", "home", listOf(at(Kind.HOME_ASSISTANT, 0, 0, 6, 8), at(Kind.CAMERA, 6, 0, 6, 4), at(Kind.PRINTERS, 6, 4, 3, 4), at(Kind.MQTT, 9, 4, 3, 4))),
         Template("remote", "Phone as remote", "Voice typing, typing and keys that follow the app", "cursor", listOf(at(Kind.APP_KEYS, 0, 0, 8, 6), at(Kind.DICTATION, 8, 0, 4, 6), at(Kind.TYPING, 0, 6, 12, 2))),
-        Template("launcher", "Device apps", "Open apps that are on this device", "phone", listOf(at(Kind.TABLET_APPS, 0, 0, 12, 8))),
     )
 }

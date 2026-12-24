@@ -632,6 +632,45 @@ fn unknown_fields_survive_a_round_trip_and_an_edit() {
 }
 
 #[test]
+fn a_board_with_a_removed_widget_or_key_loads_without_them() {
+    let apps = json!({"type": "tool", "what": "apps"});
+    let focus = json!({"type": "tool", "what": "focus"});
+    let pages = json!([{"id": "p", "name": "Home", "tiles": [
+        {"id": "a", "kind": "TABLET_APPS", "x": 0, "y": 0},
+        {"id": "s", "kind": "STACK", "x": 5, "y": 0, "stack": [
+            {"id": "b", "kind": "TABLET_APPS", "x": 0, "y": 0},
+            {"id": "c", "kind": "CLOCK", "x": 0, "y": 0},
+        ]},
+        {"id": "k", "kind": "KEYS", "x": 0, "y": 4, "keys": [
+            {"label": "Apps", "action": apps},
+            {"label": "Both", "action": {"type": "toggle", "on": apps, "off": focus}},
+            {"label": "Steps", "action": {"type": "steps", "steps": [{"action": apps}, {"action": focus}]}},
+            {"label": "Focus", "action": focus, "held": apps},
+        ]},
+    ]}]);
+    let old = json!({"slate": 1, "board": {"pages": pages, "saved": [{"name": "Old", "pages": pages}]}, "files": {}});
+    let back = backup::restored(&old.to_string(), &home(), &catalog())
+        .unwrap()
+        .board;
+    for page in [&back.pages[0], &back.saved[0].pages[0]] {
+        let kinds: Vec<&str> = page
+            .tiles
+            .iter()
+            .flat_map(Tile::with_stacked)
+            .map(|tile| tile.kind.as_str())
+            .collect();
+        assert_eq!(kinds, ["STACK", "CLOCK", "KEYS"]);
+        assert_eq!(
+            page.tiles[1].keys,
+            [
+                json!({"label": "Steps", "action": {"type": "steps", "steps": [{"action": focus}]}}),
+                json!({"label": "Focus", "action": focus}),
+            ]
+        );
+    }
+}
+
+#[test]
 fn a_layout_comes_back_only_when_it_fits() {
     let catalog = catalog();
     let mut current = home();

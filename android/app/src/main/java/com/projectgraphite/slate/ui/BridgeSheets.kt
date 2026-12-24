@@ -1,25 +1,18 @@
 package com.projectgraphite.slate.ui
 
-import android.content.Intent
-import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
@@ -32,13 +25,9 @@ import com.projectgraphite.slate.board.keySetOf
 import com.projectgraphite.slate.board.keySets
 import com.projectgraphite.slate.board.keysOf
 import com.projectgraphite.slate.link.Watching
-import com.projectgraphite.slate.mayListen
 import com.projectgraphite.slate.widgets.KeyIcon
 import com.projectgraphite.slate.widgets.NOTICES_OFF
 import com.projectgraphite.slate.widgets.NoticeRow
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.delay
 import kotlinx.serialization.json.put
 
 class PcNoticesSheet : Sheet("PC notifications") {
@@ -129,59 +118,4 @@ fun moved(keys: List<DeckKey>, set: String, from: Int, to: Int): List<DeckKey> {
     mine.add(to, mine.removeAt(from))
     val next = mine.iterator()
     return keys.map { if (it.set == set) next.next() else it }
-}
-
-class TabletNoticesSheet : Sheet("This device's notifications", scrolls = false) {
-    @Composable
-    override fun ColumnScope.Content() {
-        val slate = LocalSlate.current
-        val context = LocalContext.current
-        val palette = LocalPalette.current
-        val board by slate.store.board.collectAsStateWithLifecycle()
-        val preferences = board.preferences
-        var allowed by remember { mutableStateOf(context.mayListen()) }
-        LaunchedEffect(Unit) {
-            while (!allowed) {
-                delay(1_000)
-                allowed = context.mayListen()
-            }
-        }
-        if (allowed) LaunchedEffect(Unit) { slate.bridge.listen() }
-        val apps by produceState(emptyList<Pair<String, String>>()) {
-            value = withContext(Dispatchers.IO) {
-                val packages = context.packageManager
-                packages.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
-                    .map { it.activityInfo.packageName to it.loadLabel(packages).toString() }
-                    .distinctBy { it.first }
-                    .filterNot { it.first == context.packageName }
-                    .sortedWith(compareBy({ it.first !in preferences.tabletNoticeApps }, { it.second.lowercase() }))
-            }
-        }
-        var query by remember { mutableStateOf("") }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            item { Text("Slate can show this device's notifications on the PC's screen. Android asks you to allow Slate to read them, and Slate reads only the apps you choose.", color = palette.muted) }
-            if (!allowed) item {
-                TextButton("Allow in Android's settings", Modifier.fillMaxWidth(), "bell", strong = true) {
-                    context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                }
-            } else {
-                item {
-                    Choice("All apps", preferences.tabletNoticesAll, Modifier.fillMaxWidth()) {
-                        slate.store.change { it.copy(preferences = it.preferences.copy(tabletNoticesAll = !it.preferences.tabletNoticesAll)) }
-                    }
-                }
-                if (!preferences.tabletNoticesAll) {
-                    item { TextBox(query, "Search apps", draft = false) { query = it } }
-                    items(apps.filter { it.second.contains(query.trim(), ignoreCase = true) }, { it.first }) { (id, name) ->
-                        Choice(name, id in preferences.tabletNoticeApps, Modifier.fillMaxWidth()) {
-                            slate.store.change {
-                                val known = it.preferences.tabletNoticeApps
-                                it.copy(preferences = it.preferences.copy(tabletNoticeApps = if (id in known) known - id else known + id))
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
 }

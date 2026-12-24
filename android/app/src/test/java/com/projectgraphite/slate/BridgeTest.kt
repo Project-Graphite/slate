@@ -79,17 +79,6 @@ class BridgeTest {
     }
 
     @Test
-    fun onlyChosenAppsAndPlainNotificationsReachThePc() {
-        val notice = TabletNotice("1", "chat", "Chat", "Hi", "there", false)
-        assertTrue(forwards(notice, "slate", false, listOf("chat")))
-        assertTrue(forwards(notice, "slate", true, emptyList()))
-        assertTrue(!forwards(notice, "slate", false, emptyList()))
-        assertTrue(!forwards(notice.copy(packageName = "slate"), "slate", true, emptyList()))
-        assertTrue(!forwards(notice.copy(passing = true), "slate", true, emptyList()))
-        assertTrue(!forwards(notice.copy(title = "", text = " "), "slate", true, emptyList()))
-    }
-
-    @Test
     fun theChargerIsRemindedOnlyPastALevel() {
         assertNull(reminder(60, true, 40, 80))
         assertNull(reminder(60, false, 40, 80))

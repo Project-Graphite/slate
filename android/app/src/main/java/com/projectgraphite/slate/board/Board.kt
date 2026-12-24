@@ -2,7 +2,12 @@ package com.projectgraphite.slate.board
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.JsonTransformingSerializer
 import java.util.UUID
 import kotlin.math.abs
 
@@ -144,7 +149,6 @@ enum class Kind(
     TITLE(Group.LAYOUT, "note", "Title", "A heading for part of a page", 4, 1, 1, 1, listOf(TITLE_WORDS, TITLE_ALIGN, TITLE_SIZE)),
     STACK(Group.LAYOUT, "copy", "Stack", "Several widgets in one place, turning by themselves", 4, 4, 2, 2, listOf(STACK_TURN, STACK_ORDER, STACK_DOTS)),
     PAGES(Group.LAYOUT, "dashboard", "Page buttons", "Buttons that open your pages", 6, 1, 1, 1, listOf(PAGE_LABELS, PAGE_ONLY)),
-    TABLET_APPS(Group.LAYOUT, "phone", "Apps on this device", "Open an app that is installed here", 5, 4, 2, 2, listOf(APP_NAMES, APP_CONFIRM)),
     COMPUTERS(Group.LAYOUT, "monitor", "Computers", "The PCs this device is paired with", 3, 3, 2, 1),
 }
 
@@ -409,13 +413,7 @@ data class Preferences(
     val aodSize: Int = 100,
     val kiosk: Boolean = false,
     val quietApps: List<String> = emptyList(),
-    val clipFromPc: Boolean = false,
-    val clipToPc: Boolean = false,
     val noticeAlert: NoticeAlert = NoticeAlert.NONE,
-    val tabletNotices: Boolean = false,
-    val tabletNoticesAll: Boolean = false,
-    val tabletNoticeApps: List<String> = emptyList(),
-    val tabletCodes: Boolean = false,
     val chargeCare: Boolean = false,
     val chargeLow: Int = 40,
     val chargeHigh: Int = 80,
@@ -427,12 +425,28 @@ data class Preferences(
     val dimMillis get() = if (dimAfter < 0) dimAfter * -1_000L else dimAfter * 60_000L
 }
 
+object KnownPages : JsonTransformingSerializer<List<Page>>(ListSerializer(Page.serializer())) {
+    private val removedKey = JsonObject(mapOf("type" to JsonPrimitive("tool"), "what" to JsonPrimitive("apps")))
+
+    private fun kept(value: JsonElement): JsonElement? = when (value) {
+        is JsonArray -> JsonArray(value.mapNotNull(::kept))
+        is JsonObject -> {
+            val inside = value.mapNotNull { (name, held) -> kept(held)?.let { name to it } }.toMap()
+            val unknown = "x" in value && value["kind"].let { it is JsonPrimitive && it.content !in Kind.entries.map(Kind::name) }
+            if (value == removedKey || unknown || (value.keys - inside.keys - "held").isNotEmpty()) null else JsonObject(inside)
+        }
+        else -> value
+    }
+
+    override fun transformDeserialize(element: JsonElement) = kept(element) ?: element
+}
+
 @Serializable
-data class Layout(val name: String, val pages: List<Page>)
+data class Layout(val name: String, @Serializable(with = KnownPages::class) val pages: List<Page>)
 
 @Serializable
 data class Board(
-    val pages: List<Page>,
+    @Serializable(with = KnownPages::class) val pages: List<Page>,
     val preferences: Preferences = Preferences(),
     val tools: JsonObject? = null,
     val saved: List<Layout> = emptyList(),

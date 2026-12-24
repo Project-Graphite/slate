@@ -1,9 +1,5 @@
 package com.projectgraphite.slate.ui
 
-import android.content.Intent
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -11,19 +7,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
@@ -39,24 +31,15 @@ import com.projectgraphite.slate.widgets.checkHabit
 import com.projectgraphite.slate.widgets.meeting
 import com.projectgraphite.slate.widgets.of
 import kotlinx.serialization.json.put
-import com.projectgraphite.slate.tools.Mood
 import com.projectgraphite.slate.tools.Stopwatch
 import com.projectgraphite.slate.tools.moonAt
 import com.projectgraphite.slate.tools.moved
 import com.projectgraphite.slate.tools.span
 import com.projectgraphite.slate.widgets.clockTime
-import com.projectgraphite.slate.widgets.FAVOURITES
 import com.projectgraphite.slate.widgets.MoonDisc
-import com.projectgraphite.slate.widgets.PET_FRAMES
-import com.projectgraphite.slate.widgets.TabletAppIcon
 import com.projectgraphite.slate.widgets.daysUntil
-import com.projectgraphite.slate.widgets.favourites
 import com.projectgraphite.slate.widgets.focusMinutes
 import com.projectgraphite.slate.widgets.hoursAndMinutes
-import com.projectgraphite.slate.widgets.installedApps
-import com.projectgraphite.slate.widgets.openApp
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -289,31 +272,6 @@ class MoonSheet(private val tile: String) : Sheet("Moon") {
 
 private fun longDay(at: Instant, zone: ZoneId) = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).format(at.atZone(zone))
 
-class AppsSheet(private val tile: String?, private val colour: Boolean) : Sheet("Apps on this device") {
-    @Composable
-    override fun ColumnScope.Content() {
-        val slate = LocalSlate.current
-        val context = LocalContext.current
-        val board by slate.store.board.collectAsStateWithLifecycle()
-        val apps by produceState(emptyList()) { value = withContext(Dispatchers.IO) { context.installedApps() } }
-        val favourites = tile?.let(board::tileOf)?.favourites().orEmpty()
-        var query by remember { mutableStateOf("") }
-        if (board.preferences.kiosk) Text("This device is locked to Slate. Other apps open after you turn off Lock to Slate in Settings.", color = LocalPalette.current.muted)
-        TextBox(query, "Search apps", draft = false) { query = it }
-        if (tile != null && favourites.isEmpty()) Text("Star apps to show only those on the widget", style = Type.small, color = LocalPalette.current.muted)
-        apps.filter { it.name.contains(query.trim(), ignoreCase = true) }.sortedBy { it.id !in favourites }.forEach { app ->
-            val starred = app.id in favourites
-            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(ControlShape).clickable(onClickLabel = "Open ${app.name}", onClick = rememberPress { slate.openApp(context, app) }), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                TabletAppIcon(app, colour, Modifier.size(32.dp))
-                Line(app.name, Modifier.weight(1f))
-                if (tile != null) GlyphButton("star", if (starred) "Remove ${app.name} from favourites" else "Add ${app.name} to favourites", active = starred) {
-                    slate.store.changeTile(tile) { it.copy(options = it.options + (FAVOURITES to (if (starred) favourites - app.id else favourites + app.id).joinToString(","))) }
-                }
-            }
-        }
-    }
-}
-
 class ComputersSheet : Sheet("Computers") {
     @Composable
     override fun ColumnScope.Content() {
@@ -399,27 +357,5 @@ fun ColumnScope.StackContent(tile: Tile) {
                 adding = false
             }
         }
-    }
-}
-
-@Composable
-fun PetFrames(tile: Tile) {
-    val store = LocalSlate.current.store
-    val context = LocalContext.current
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { folder ->
-        if (folder != null) {
-            context.contentResolver.takePersistableUriPermission(folder, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            store.changeTile(tile.id) { it.copy(options = it.options + (PET_FRAMES to folder.toString())) }
-        }
-    }
-    Heading("Your own pet")
-    Text(
-        "Optional. A folder of PNG pictures named ${Mood.entries.joinToString(", ") { it.name.lowercase() + ".png" }}. A second frame ends in -2.png. A missing picture uses the drawn pet.",
-        color = LocalPalette.current.muted,
-        style = Type.small,
-    )
-    TextButton("Choose the folder", Modifier.fillMaxWidth(), "folder") { pick.launch(null) }
-    if (tile.options[PET_FRAMES] != null) TextButton("Use the drawn pet", Modifier.fillMaxWidth(), "refresh") {
-        store.changeTile(tile.id) { it.copy(options = it.options - PET_FRAMES) }
     }
 }

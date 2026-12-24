@@ -163,7 +163,6 @@ class TileSheet(private val id: String, kind: Kind) : Sheet(kind.title) {
         when (tile.kind) {
             Kind.WORLD_CLOCK, Kind.DIAL -> ZonesContent(tile)
             Kind.STACK -> StackContent(tile)
-            Kind.PET -> PetFrames(tile)
             Kind.QUOTE -> {
                 Heading("Your quotes, one a line, the author after a dash")
                 TextBox(tile.text, "Stay hungry - A friend", lines = 8, draft = false) { typed -> store.changeTile(id) { it.copy(text = typed) } }

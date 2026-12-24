@@ -17,11 +17,9 @@ import com.projectgraphite.slate.tools.inWords
 import com.projectgraphite.slate.tools.mattering
 import com.projectgraphite.slate.tools.mood
 import com.projectgraphite.slate.tools.moonAt
-import com.projectgraphite.slate.widgets.launchRefusal
 import com.projectgraphite.slate.widgets.quotes
 import com.projectgraphite.slate.widgets.rhythm
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -91,12 +89,6 @@ class DeskTest {
         shownInStacks.remove("watched")
         assertTrue("docker" in keys)
         assertTrue("media" !in keys)
-    }
-
-    @Test
-    fun lockedTabletsOpenNoOtherApps() {
-        assertNotNull(launchRefusal(true, "Maps"))
-        assertNull(launchRefusal(false, "Maps"))
     }
 
     @Test

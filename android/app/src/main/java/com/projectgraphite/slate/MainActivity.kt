@@ -240,11 +240,6 @@ class MainActivity : ComponentActivity() {
         super.onStop()
     }
 
-    override fun onWindowFocusChanged(hasFocus: Boolean) {
-        super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) slate.bridge.copied()
-    }
-
     override fun onDestroy() {
         fastWifi?.release()
         super.onDestroy()

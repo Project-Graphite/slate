@@ -1,7 +1,6 @@
 package com.projectgraphite.slate.tools
 
 import com.projectgraphite.slate.ui.ComputersSheet
-import com.projectgraphite.slate.ui.AppsSheet
 import com.projectgraphite.slate.ui.FocusSheet
 import com.projectgraphite.slate.board.Kind
 import com.projectgraphite.slate.widgets.speak
@@ -113,7 +112,6 @@ private fun Slate.use(what: String) {
         "voice" -> voice.tap()
         "dark" -> if (!kiosk.darken()) notify("Tap Screen off in the dock once, so Android lets Slate do it", false)
         "focus" -> sheets.open(FocusSheet())
-        "apps" -> sheets.open(AppsSheet(null, store.board.value.preferences.colour))
         "computers" -> sheets.open(ComputersSheet())
         else -> sheets.open(toolSheet(what))
     }

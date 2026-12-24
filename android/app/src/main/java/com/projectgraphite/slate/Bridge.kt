@@ -1,7 +1,6 @@
 package com.projectgraphite.slate
 
 import android.content.ClipData
-import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -14,10 +13,7 @@ import com.projectgraphite.slate.board.ScreenOff
 import com.projectgraphite.slate.link.ActionFailed
 import com.projectgraphite.slate.link.LinkState
 import com.projectgraphite.slate.link.PcState
-import com.projectgraphite.slate.link.SNIPPET_TEXT
 import com.projectgraphite.slate.link.arrivals
-import com.projectgraphite.slate.link.fitsSnippet
-import com.projectgraphite.slate.ui.TabletNoticesSheet
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,11 +35,6 @@ import kotlinx.serialization.json.put
 private const val PLUG_EVERY = 300_000L
 private const val UNTOUCHED = 60_000L
 
-data class TabletNotice(val key: String, val packageName: String, val app: String, val title: String, val text: String, val passing: Boolean)
-
-fun forwards(notice: TabletNotice, own: String, all: Boolean, chosen: List<String>) =
-    !notice.passing && notice.packageName != own && (all || notice.packageName in chosen) && (notice.title.isNotBlank() || notice.text.isNotBlank())
-
 fun reminder(level: Int, plugged: Boolean, low: Int, high: Int): String? = when {
     plugged && level >= high -> "Unplug the device, it is at $level%"
     !plugged && level <= low -> "Plug the device in, it is at $level%"
@@ -60,18 +51,11 @@ class Bridge(private val context: Context, private val slate: Slate) {
     private val clipboard = context.getSystemService(ClipboardManager::class.java)
     private val screen = context.getSystemService(PowerManager::class.java)
     private val awake = screen.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "slate:waiting")
-    private val saved = context.getSharedPreferences("bridge", Context.MODE_PRIVATE)
-    private var fromPc: String? = null
-    private var sent: String? = null
     private var windows = 0
     val inView = MutableStateFlow(false)
     private val kept = MutableStateFlow(false)
     private var slept = false
     private var dozing = false
-    private var listening = false
-    private val forwarded = object : LinkedHashMap<String, Int>() {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Int>?) = size > 200
-    }
     private val paused = MutableStateFlow(false)
     val chargerOff: StateFlow<Boolean> = paused
 
@@ -85,23 +69,14 @@ class Bridge(private val context: Context, private val slate: Slate) {
     fun start() {
         val link = slate.link
         link.hold(this, mapOf(link.topics.pc.key to 1_000))
-        clipboard.addPrimaryClipChangedListener(::copied)
-        slate.scope.launch { link.state.collect { copied() } }
         slate.scope.launch {
             link.topics.pc.value.filterNotNull().collect { if (it.macs.isNotEmpty()) link.trust.macs = it.macs }
         }
         slate.scope.launch { preference { it.screenOff }.collectLatest { if (it != ScreenOff.NEVER) followScreen() } }
         slate.scope.launch { link.topics.pc.value.map { it?.inUse == true }.distinctUntilChanged().collect { if (it && dozing) light() } }
         slate.scope.launch { stayUp() }
-        slate.scope.launch { preference { it.clipFromPc }.collectLatest { if (it) followClipboard() } }
         slate.scope.launch { preference { it.noticeAlert }.collectLatest { if (it != NoticeAlert.NONE) alert() } }
         slate.scope.launch { preference { Triple(it.chargeCare, it.chargeLow, it.chargeHigh) }.collectLatest { (on, low, high) -> if (on) care(low, high) else paused.value = false } }
-        slate.scope.launch {
-            preference { it.tabletNotices }.collect { on ->
-                listen()
-                if (on && !context.mayListen()) slate.sheets.open(TabletNoticesSheet())
-            }
-        }
     }
 
     fun shown() {
@@ -115,7 +90,6 @@ class Bridge(private val context: Context, private val slate: Slate) {
         slate.touchedAt = SystemClock.uptimeMillis()
         slate.link.quiet(false)
         slate.link.retry()
-        listen()
         slate.extraScreen.resume()
     }
 
@@ -132,60 +106,14 @@ class Bridge(private val context: Context, private val slate: Slate) {
         } else slate.link.stop()
     }
 
-    fun listen() {
-        val wanted = preferences.tabletNotices && context.mayListen()
-        if (wanted == listening) return
-        listening = wanted
-        if (wanted) slate.link.start() else slate.link.stop()
-    }
-
-    fun forward(notice: TabletNotice) {
-        val now = preferences
-        if (!now.tabletNotices || slate.link.state.value !is LinkState.Connected || switchedOff("tablet.notice") || !forwards(notice, context.packageName, now.tabletNoticesAll, now.tabletNoticeApps)) return
-        val content = (notice.title + "\n" + notice.text).hashCode()
-        if (forwarded.put(notice.key, content) == content) return
-        slate.link.send("tablet.notice") {
-            put("app", notice.app)
-            put("title", notice.title.take(200))
-            put("text", notice.text.take(2_000))
-            put("copy", now.tabletCodes)
-        }
-    }
-
     private fun switchedOff(action: String) = slate.link.topics.off.value.value?.actions?.contains(action) == true
 
-    fun tabletText(): String? {
-        val clip = clipboard.primaryClip ?: return null
-        if (clip.description.extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true) return null
-        return clip.getItemAt(0)?.coerceToText(context)?.toString()?.takeIf { it.isNotEmpty() }
-    }
-
-    fun copied() {
-        if (slate.link.state.value !is LinkState.Connected) return
-        val at = clipboard.primaryClipDescription?.timestamp ?: return
-        if (at == saved.getLong("copied", 0)) return
-        saved.edit().putLong("copied", at).apply()
-        if (!preferences.clipToPc) return
-        val text = tabletText() ?: return
-        if (text == fromPc || !fitsSnippet(text)) return
-        sent = text
-        slate.link.send("clip.copy") { put("text", text) }
-    }
-
     fun copyHere(text: String, private: Boolean = false) {
-        fromPc = text
         clipboard.setPrimaryClip(
             ClipData.newPlainText("From the PC", text).apply {
                 if (private) description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
             },
         )
-    }
-
-    fun sendClipboard() {
-        val text = tabletText()
-        if (text == null) slate.notify("There is no text on this device's clipboard", false)
-        else if (!fitsSnippet(text)) slate.notify("That is over $SNIPPET_TEXT letters, which is too long", false)
-        else slate.act("clip.copy") { put("text", text) }
     }
 
     fun wakeThePc() {
@@ -232,24 +160,6 @@ class Bridge(private val context: Context, private val slate: Slate) {
         slept = false
         if (screen.isInteractive) return
         screen.newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP, "slate:pc").acquire(3_000)
-    }
-
-    private suspend fun followClipboard() {
-        val topic = slate.link.topics.clipboard
-        val holder = Any()
-        slate.link.hold(holder, mapOf(topic.key to 1_000))
-        try {
-            var known: String? = null
-            var seeded = false
-            topic.value.filterNotNull().collect { pc ->
-                val text = pc.text?.takeIf { pc.length == it.codePointCount(0, it.length) }
-                if (seeded && text != null && text != known && text != sent) copyHere(text)
-                known = text
-                seeded = true
-            }
-        } finally {
-            slate.link.hold(holder, null)
-        }
     }
 
     private suspend fun alert() {
