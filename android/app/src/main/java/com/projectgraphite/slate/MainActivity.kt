@@ -235,6 +235,11 @@ class MainActivity : ComponentActivity() {
         slate.bridge.shown()
     }
 
+    override fun onResume() {
+        super.onResume()
+        slate.voice.refresh()
+    }
+
     override fun onStop() {
         slate.bridge.hidden()
         super.onStop()

@@ -16,6 +16,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
+import com.projectgraphite.slate.library.Hearing
 import com.projectgraphite.slate.ui.Card
 import com.projectgraphite.slate.ui.GlyphButton
 import com.projectgraphite.slate.ui.LocalPalette
@@ -29,7 +30,8 @@ fun DictationWidget() = Card(padding = 12.dp) {
     val palette = LocalPalette.current
     val dictation by slate.link.topics.bridge.dictation.value.collectAsStateWithLifecycle()
     val (running, expect) = expecting(dictation?.running == true)
-    val words = if (running) "Speak into the PC's microphone" else "Voice typing on the PC, into the window in front"
+    val hearing by slate.voice.hearing.collectAsStateWithLifecycle()
+    val words = (hearing as? Hearing.Listening)?.takeIf { it.dictates }?.words?.ifEmpty { null } ?: if (running) "Speak, and the PC types it" else "Speak, and the PC types it into the window in front"
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val toggle = @Composable { size: Int ->
             GlyphButton(if (running) "micOff" else "mic", if (running) "Stop voice typing" else "Start voice typing", size = size.dp, glyph = (size / 2).dp, active = running) { expect(!running) { slate.perform("dictation.toggle") } }

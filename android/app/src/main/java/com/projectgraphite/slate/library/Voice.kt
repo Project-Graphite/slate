@@ -1,14 +1,5 @@
 package com.projectgraphite.slate.library
 
-import android.content.ComponentName
-import android.content.Context
-import android.content.Intent
-import android.os.Build
-import android.os.Bundle
-import android.speech.RecognitionListener
-import android.speech.RecognitionService
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -36,24 +27,17 @@ import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.float
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
-import java.util.Locale
 
-private const val LONGEST = 40_000L
-private const val SLOWEST = 4_000L
-private const val UNANSWERED = 2_000L
-private const val LANGUAGE_MISSING = 12
-private const val LANGUAGE_UNREADY = 13
-private val SPEECH_SERVICES = ComponentName("com.google.android.tts", "com.google.android.apps.speech.tts.googletts.service.GoogleTTSRecognitionService")
+private const val UNANSWERED = 6_000L
 
 sealed interface Hearing {
     data object Quiet : Hearing
     data object Barred : Hearing
-    data class Listening(val words: String = "") : Hearing
+    data object Missing : Hearing
+    data class Listening(val words: String = "", val dictates: Boolean = false) : Hearing
     data class Working(val words: String) : Hearing
     data class Done(val words: String, val did: String) : Hearing
     data class Asking(val words: String, val what: String) : Hearing
@@ -61,11 +45,7 @@ sealed interface Hearing {
     data class Failed(val why: String) : Hearing
 }
 
-fun englishes(own: String) = listOf(own, "en-GB", "en-US").filter { it.startsWith("en-") }.distinct()
-
-fun continued(before: List<String>, next: List<String>) = if (before.isEmpty()) next else if (next.isEmpty()) before else next.map { "${before.first()} $it" }
-
-class Voice(private val context: Context, private val slate: Slate) {
+class Voice(private val slate: Slate) {
     private val now = MutableStateFlow<Hearing>(Hearing.Quiet)
     val hearing: StateFlow<Hearing> = now
     private val volume = MutableStateFlow(0f)
@@ -73,34 +53,31 @@ class Voice(private val context: Context, private val slate: Slate) {
     private val asked = MutableSharedFlow<List<PcStep>>(extraBufferCapacity = 4)
     val steps: SharedFlow<List<PcStep>> = asked
     var button by mutableStateOf(Rect.Zero)
-    private val keyword = MutableStateFlow("")
-    private var languages = englishes(Locale.getDefault().toLanguageTag())
-    private var recognizer: SpeechRecognizer? = null
-    private var ears: Ears? = null
-    private var own = emptyList<String>()
-    private var alone = false
-    private var over = false
+    private val permitted = MutableStateFlow(slate.mayRecord())
     private var held = false
-    private var trouble: String? = null
+    private var dictates = false
     private var work: Job? = null
     private var closing: Job? = null
 
-    private val listens get() = slate.mayRecord() && !slate.tabletSound.speaking.value && available() != null
-
     fun start() {
         slate.scope.launch {
-            combine(slate.link.state, slate.store.board, slate.tabletSound.speaking) { state, board, speaking -> (board.pages.map { it.id to it.name } to speaking).takeIf { state is LinkState.Connected } }
-                .distinctUntilChanged().collect { if (it != null) near() }
+            combine(slate.link.state, slate.store.board) { state, board -> board.pages.map { it.id to it.name }.takeIf { state is LinkState.Connected } }
+                .distinctUntilChanged().collect { if (it != null) near() else if (now.value is Hearing.Listening) hush(Hearing.Quiet) }
         }
         slate.scope.launch {
-            combine(keyword, slate.link.state, now, slate.bridge.inView) { word, state, hearing, inView ->
-                word.isNotEmpty() && state is LinkState.Connected && inView && hearing !is Hearing.Listening && hearing !is Hearing.Working && slate.mayRecord()
-            }.distinctUntilChanged().collectLatest { if (it) slate.tabletSound.forKeyword() }
+            combine(slate.link.state, slate.bridge.inView, slate.link.topics.off.value, permitted) { state, inView, off, permitted ->
+                state is LinkState.Connected && inView && permitted && off?.topics?.contains("voice") == false
+            }.distinctUntilChanged().collectLatest { if (it) slate.tabletSound.forVoice { level -> volume.value = if (now.value is Hearing.Listening) level else 0f } }
         }
     }
 
+    fun refresh() {
+        permitted.value = slate.mayRecord()
+        near()
+    }
+
     private fun near() = slate.link.send("voice.near") {
-        put("hears", listens)
+        put("hears", permitted.value)
         putPages()
     }
 
@@ -115,29 +92,35 @@ class Voice(private val context: Context, private val slate: Slate) {
 
     fun receive(message: JsonObject) {
         fun says(key: String) = message[key]?.jsonPrimitive?.booleanOrNull
-        message["keyword"]?.let { keyword.value = it.jsonPrimitive.content }
+        if (says("hold") == true) {
+            dictates = says("dictates") == true
+            slate.bridge.light()
+            hush(Hearing.Listening(dictates = dictates))
+        }
+        if (says("hold") == false) hush(Hearing.Quiet)
+        if (says("missing") == true) hush(Hearing.Missing)
+        if (says("barred") == true) hush(Hearing.Barred)
+        message["words"]?.let { hush(Hearing.Listening(it.jsonPrimitive.content, dictates)) }
         message["then"]?.let { asked.tryEmit(wire.decodeFromJsonElement(ListSerializer(PcStep.serializer()), it)) }
         message["answer"]?.let {
             work?.cancel()
             slate.scope.launch { answered(wire.decodeFromJsonElement(VoiceAnswer.serializer(), it)) }
         }
         message["failed"]?.let { fail(it.jsonPrimitive.content) }
-        message["level"]?.let { if (now.value is Hearing.Listening) volume.value = (it.jsonPrimitive.float * 8).coerceIn(0f, 1f) }
-        if (says("hold") == true) alongside()
-        if (says("hold") == false) hush(Hearing.Quiet)
-        if (says("alone") == true) onlyHere()
-        if (says("yours") == true) finish()
-        if (message["do"]?.jsonPrimitive?.contentOrNull == "listen") listen()
     }
 
-    fun press() {
-        hush(Hearing.Quiet)
+    fun press(dictating: Boolean = false) {
         if (slate.link.topics.off.value.value?.topics?.contains("voice") == true) return fail("Voice commands are switched off. Switch them on under Settings, Automations")
         if (slate.link.state.value !is LinkState.Connected) return fail("Voice commands need the PC")
+        refresh()
+        if (!permitted.value) return hush(Hearing.Barred)
         held = true
-        near()
-        slate.link.send("voice.hold") { put("on", true) }
-        show(Hearing.Listening())
+        dictates = dictating
+        slate.link.send("voice.hold") {
+            put("on", true)
+            put("dictates", dictating)
+        }
+        hush(Hearing.Listening(dictates = dictating))
         work = slate.scope.launch {
             delay(UNANSWERED)
             fail("The PC did not answer. Try again")
@@ -146,77 +129,29 @@ class Voice(private val context: Context, private val slate: Slate) {
 
     fun release(tap: Boolean) {
         if (!held) return
-        held = tap
-        slate.link.send("voice.hold") {
-            put("on", false)
-            put("tap", tap)
-        }
+        held = false
+        letGo(tap)
     }
 
-    fun listen() {
-        press()
+    private fun letGo(tap: Boolean) = slate.link.send("voice.hold") {
+        put("on", false)
+        put("tap", tap)
+    }
+
+    fun listen(dictating: Boolean = false) {
+        press(dictating)
         release(tap = true)
     }
 
-    fun tap() {
-        held = true
-        if (now.value is Hearing.Listening) release(tap = false) else listen()
-    }
+    fun tap() = if (now.value is Hearing.Listening) letGo(tap = false) else listen()
 
     fun close() {
         held = false
-        drop()
+        slate.link.send("voice.hold") {
+            put("on", false)
+            put("drop", true)
+        }
         hush(Hearing.Quiet)
-    }
-
-    private fun drop() = slate.link.send("voice.hold") {
-        put("on", false)
-        put("drop", true)
-    }
-
-    private fun alongside() {
-        hush(Hearing.Listening())
-        slate.bridge.light()
-        if (listens) available()?.invoke()?.let {
-            recognizer = it
-            hear(it)
-        }
-        work = slate.scope.launch {
-            delay(LONGEST)
-            close()
-        }
-    }
-
-    private fun onlyHere() {
-        alone = true
-        if (recognizer == null) unheard()
-    }
-
-    private fun finish() {
-        over = true
-        show(Hearing.Working((now.value as? Hearing.Listening)?.words.orEmpty()))
-        val open = recognizer ?: return unheard()
-        open.stopListening()
-        work?.cancel()
-        work = slate.scope.launch {
-            delay(SLOWEST)
-            unheard()
-        }
-    }
-
-    private fun understood(texts: List<String>) {
-        own = continued(own, texts)
-        if (over || alone && own.isNotEmpty()) unheard() else recognizer?.let(::hear)
-    }
-
-    private fun unheard() {
-        val texts = own
-        when {
-            texts.isNotEmpty() -> say(texts)
-            !slate.mayRecord() -> hush(Hearing.Barred)
-            available() == null -> fail("This device cannot turn speech into text by itself. Install or update Speech Recognition and Synthesis from Google")
-            else -> fail(trouble ?: "Nothing was heard")
-        }
     }
 
     fun say(texts: List<String>, sure: Boolean = false) {
@@ -237,7 +172,6 @@ class Voice(private val context: Context, private val slate: Slate) {
     }
 
     private suspend fun answered(answer: VoiceAnswer) {
-        silence()
         asked.emit(answer.then)
         show(
             when {
@@ -252,20 +186,7 @@ class Voice(private val context: Context, private val slate: Slate) {
 
     private fun hush(next: Hearing) {
         work?.cancel()
-        silence()
         show(next)
-    }
-
-    private fun silence() {
-        if (alone) drop()
-        ears = null
-        trouble = null
-        own = emptyList()
-        alone = false
-        over = false
-        recognizer?.destroy()
-        recognizer = null
-        volume.value = 0f
     }
 
     private fun show(next: Hearing) {
@@ -280,72 +201,5 @@ class Voice(private val context: Context, private val slate: Slate) {
             delay(stays)
             now.value = Hearing.Quiet
         }
-    }
-
-    private fun available(): (() -> SpeechRecognizer)? = when {
-        Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context) -> ({ SpeechRecognizer.createOnDeviceSpeechRecognizer(context) })
-        context.packageManager.queryIntentServices(Intent(RecognitionService.SERVICE_INTERFACE), 0).any { it.serviceInfo.packageName == SPEECH_SERVICES.packageName } ->
-            ({ SpeechRecognizer.createSpeechRecognizer(context, SPEECH_SERVICES) })
-        else -> null
-    }
-
-    private fun hear(with: SpeechRecognizer) {
-        val fresh = Ears()
-        ears = fresh
-        with.setRecognitionListener(fresh)
-        with.startListening(
-            Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, languages.first())
-                .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-                .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5),
-        )
-    }
-
-    private inner class Ears : RecognitionListener {
-        private var words = ""
-
-        private fun texts(results: Bundle?) = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty().filter { it.isNotBlank() }
-
-        override fun onPartialResults(results: Bundle?) {
-            if (ears !== this) return
-            words = texts(results).firstOrNull() ?: return
-            val all = continued(own, listOf(words)).first()
-            now.value = if (over) Hearing.Working(all) else Hearing.Listening(all)
-        }
-
-        override fun onResults(results: Bundle?) {
-            if (ears === this) understood(texts(results).ifEmpty { listOfNotNull(words.ifEmpty { null }) })
-        }
-
-        override fun onError(error: Int) {
-            if (ears !== this) return
-            when (error) {
-                SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> understood(listOfNotNull(words.ifEmpty { null }))
-                LANGUAGE_MISSING, LANGUAGE_UNREADY -> {
-                    languages = languages.drop(1)
-                    val known = recognizer
-                    if (languages.isNotEmpty() && known != null) return hear(known)
-                    languages = englishes(Locale.getDefault().toLanguageTag())
-                    deaf("English speech is not on this device yet. Download it in Android's settings, under On-device speech recognition")
-                }
-                else -> deaf("The device could not listen (error $error). Try again")
-            }
-        }
-
-        private fun deaf(why: String) {
-            recognizer?.destroy()
-            recognizer = null
-            trouble = why
-            if (alone || over) unheard()
-        }
-
-        override fun onRmsChanged(level: Float) = Unit
-        override fun onReadyForSpeech(params: Bundle?) = Unit
-        override fun onBeginningOfSpeech() = Unit
-        override fun onBufferReceived(buffer: ByteArray?) = Unit
-        override fun onEndOfSpeech() = Unit
-        override fun onEvent(type: Int, params: Bundle?) = Unit
     }
 }

@@ -98,6 +98,9 @@ class ActionFailed(message: String) : Exception(message)
 class Streamed(private val socket: SSLSocket, val reply: JsonObject, val say: String) : Closeable {
     val input: InputStream = socket.inputStream
     val output: OutputStream = socket.outputStream
+    fun waitLong() {
+        socket.soTimeout = 0
+    }
     override fun close() = socket.close()
 }
 

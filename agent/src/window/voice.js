@@ -180,7 +180,7 @@ export function voice() {
     ];
   }
 
-  function caught(event) {
+  function caught(event, dictates) {
     if (event.key === "Tab") return;
     event.preventDefault();
     const known = { " ": "space", Escape: "esc", Pause: "pause", Insert: "insert", Enter: "enter" };
@@ -188,10 +188,40 @@ export function voice() {
     if (!key) return;
     const held = [["ctrlKey", "ctrl"], ["altKey", "alt"], ["shiftKey", "shift"], ["metaKey", "win"]].filter(([name]) => event[name]).map(([, name]) => name);
     event.target.blur();
-    send({ act: "voice.keys", keys: [...held, key].join("+") });
+    send({ act: "voice.keys", keys: [...held, key].join("+"), dictates });
   }
 
   const shown = (keys) => keys.split("+").map((key) => key[0].toUpperCase() + key.slice(1)).join(" + ");
+
+  const megabytes = (bytes) => `${Math.floor(bytes / 1e6)} MB`;
+
+  function model() {
+    const { size, done, failed } = state.model;
+    return group(
+      tr("One step before you start"),
+      h(
+        "div",
+        { class: "row" },
+        words(
+          tr("Download the speech model"),
+          h("p", null, tr("Speech is understood on this PC, by one model of {size}. It is downloaded once and works without the internet after that.", { size: megabytes(size) })),
+          done == null ? null : h("progress", { max: size, value: done, "aria-label": tr("Download the speech model") }),
+          done == null ? null : h("p", null, tr("{done} of {size}", { done: megabytes(done), size: megabytes(size) })),
+          failed ? h("p", { class: "bad" }, tr(failed)) : null,
+        ),
+        done == null ? button("voice model", failed ? tr("Try again") : tr("Download"), () => send({ act: "voice.model" }), "strong") : null,
+      ),
+    );
+  }
+
+  const keys = (name, title, about, value, trouble, dictates) =>
+    h(
+      "div",
+      { class: "row" },
+      words(title, h("p", null, about), trouble ? h("p", { class: "bad" }, tr(trouble)) : null),
+      h("input", { type: "text", readonly: true, "data-key": name, "aria-label": title, placeholder: tr("Click and press keys"), value: value ? shown(value) : "", onkeydown: (event) => caught(event, dictates) }),
+      value ? button(`${name} off`, tr("Remove"), () => send({ act: "voice.keys", keys: "", dictates }), "quiet") : null,
+    );
 
   function starts() {
     return group(
@@ -203,33 +233,14 @@ export function voice() {
           tr("Keyword"),
           h("p", null, state.keyword ? tr("Say “{keyword}, open Slack” in one go, or only “{keyword}” and then the command.", { keyword: state.keyword }) : tr("Choose a word, and say it before a command: “slate, open Slack”.")),
           h("p", null, tr("The device's microphone stays on for this while Slate is on its screen. The sound goes only to this PC, and nothing of it is kept.")),
+          h("p", null, tr("A word of two syllables or more, or an unusual one, is heard best.")),
         ),
         h("input", { type: "text", "data-key": "voice keyword", "aria-label": tr("Keyword"), placeholder: tr("slate"), value: state.keyword, onchange: (event) => send({ act: "voice.keyword", keyword: event.target.value }) }),
         state.keyword ? button("voice keyword off", tr("Remove"), () => send({ act: "voice.keyword", keyword: "" }), "quiet") : null,
       ),
-      h(
-        "div",
-        { class: "row" },
-        words(tr("Shortcut on this PC"), h("p", null, tr("Hold it while you speak and let go when you are done. Or press it once, and it stops when you stop talking.")), state.trouble ? h("p", { class: "bad" }, tr(state.trouble)) : null),
-        h("input", { type: "text", readonly: true, "data-key": "voice keys", "aria-label": tr("Shortcut on this PC"), placeholder: tr("Click and press keys"), value: state.keys ? shown(state.keys) : "", onkeydown: caught }),
-        state.keys ? button("voice keys off", tr("Remove"), () => send({ act: "voice.keys", keys: "" }), "quiet") : null,
-      ),
-      h(
-        "details",
-        { open: opened.has("sound"), ontoggle: (event) => (event.target.open ? opened.add("sound") : opened.delete("sound")) },
-        h("summary", { "data-key": "voice sound" }, tr("Microphone and sound of this PC")),
-        h(
-          "div",
-          { class: "row" },
-          words(tr("Microphone of this PC"), h("p", null, tr("If your first word goes missing, choose the microphone itself instead of an app that cleans up its sound."))),
-          h(
-            "select",
-            { "data-key": "voice mic", "aria-label": tr("Microphone of this PC"), value: state.mic, onchange: (event) => send({ act: "voice.mic", id: event.target.value }) },
-            [["", tr("The one Windows uses")], ...state.mics.map((mic) => [mic.id, mic.name]), ...(state.mic && !state.mics.some((mic) => mic.id === state.mic) ? [[state.mic, tr("Not connected")]] : [])].map(([id, name]) => h("option", { value: id }, name)),
-          ),
-        ),
-        h("div", { class: "row" }, words(tr("Lower the apps on the PC while you speak"), h("p", null, tr("So music does not drown you out. They go back up right after."))), toggle("voice quiet", tr("Lower the apps on the PC while you speak"), state.quiet, (on) => send({ act: "voice.quiet", on }))),
-      ),
+      keys("voice keys", tr("Shortcut for a command"), tr("Hold it while you speak and let go when you are done. Or press it once, and it stops when you stop talking."), state.keys, state.trouble[0], false),
+      keys("voice dictation", tr("Shortcut to dictate"), tr("What you say is typed into the window in front. Hold it while you speak, or press it once to start and once to stop. “New line”, “new paragraph” and “scratch that” work too."), state.dictation, state.trouble[1], true),
+      h("div", { class: "row" }, words(tr("Lower the apps on the PC while you speak"), h("p", null, tr("So music does not drown you out. They go back up right after."))), toggle("voice quiet", tr("Lower the apps on the PC while you speak"), state.quiet, (on) => send({ act: "voice.quiet", on }))),
     );
   }
 
@@ -264,10 +275,10 @@ export function voice() {
     if (!one) return;
     part(top, one.on, () => [
       h("header", null, h("h1", null, tr("Voice commands")), h("input", { type: "checkbox", class: "switch", role: "switch", "data-key": "voice on", "aria-label": tr("Voice commands"), checked: one.on, onchange: (event) => pc({ do: "mod", id: "voice", on: event.target.checked }).then(refresh) })),
-      h("p", { class: "hint" }, one.on ? tr("Say your keyword, or hold the shortcut or the Voice commands widget, and say a command. Your voice is understood on this PC and the device, and never answered with a voice.") : tr("Voice commands are switched off: no device listens.")),
+      h("p", { class: "hint" }, one.on ? tr("Say your keyword, or hold the shortcut or the Voice commands widget, and say a command. The microphone of your phone or tablet hears you, and this PC understands it without sending it anywhere.") : tr("Voice commands are switched off: no device listens.")),
     ]);
     const known = one.on ? state : null;
-    part(start, known && [known.keyword, known.quiet, known.keys, known.trouble, known.mic, known.mics], () => (known ? starts() : []));
+    part(start, known && [known.keyword, known.quiet, known.keys, known.dictation, known.trouble, known.model], () => (known ? [known.model.ready ? null : model(), starts()] : []));
     part(list, known && [known.commands, query, filter], () => (known ? commands() : []));
     part(more, known && [known.heard, answer], () => (known ? rest() : []));
   }

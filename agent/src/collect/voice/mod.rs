@@ -577,7 +577,7 @@ fn act(hub: &Arc<Hub>, config: &Config, message: &Value) -> Result<Value, String
             listen::dictate(hub, config, device(), on).map(Value::from)
         }
         "voice.heard" => {
-            hush(config, false);
+            listen::stop(hub, device(), Ask::Drop);
             let ready = ready(config, &message["pages"]);
             hear(
                 hub,

@@ -2,6 +2,7 @@ use crate::collect::assistants::approvals;
 use crate::collect::extrascreen::driver;
 use crate::collect::sensors::helper;
 use crate::collect::startup;
+use crate::collect::voice::model;
 use crate::{config, credentials};
 use std::path::Path;
 use std::{env, fs, io};
@@ -49,8 +50,18 @@ fn remove_what_needs_an_administrator(program: &Path) -> Vec<String> {
 }
 
 pub fn run(report: &Path, forget: bool) -> io::Result<()> {
-    let mut left = approvals::disconnect(&config::folder()?);
+    let folder = config::folder()?;
+    let mut left = approvals::disconnect(&folder);
     left.extend(remove_what_needs_an_administrator(&env::current_exe()?));
+    let speech = model::folder(&folder);
+    if let Err(error) = fs::remove_dir_all(&speech)
+        && error.kind() != io::ErrorKind::NotFound
+    {
+        left.push(format!(
+            "The speech model stays in {}: {error}",
+            speech.display()
+        ));
+    }
     if forget && let Err(error) = credentials::forget("Slate/") {
         left.push(format!(
             "Some saved sign-ins stay in Windows Credential Manager: {error}"

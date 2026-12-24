@@ -25,16 +25,24 @@ data class VoiceHeard(val at: Long, val text: String, val did: String? = null, v
 data class VoiceSlot(val slot: String, val about: String)
 
 @Serializable
+data class VoiceModel(val ready: Boolean = true, val size: Long = 0, val done: Long? = null, val failed: String? = null)
+
+@Serializable
 data class VoiceState(
     val commands: List<VoiceCommand> = emptyList(),
     val heard: List<VoiceHeard> = emptyList(),
     val quiet: Boolean = true,
     val slots: List<VoiceSlot> = emptyList(),
     val keys: String = "",
+    val dictation: String = "",
     val keyword: String = "",
-    val trouble: String? = null,
+    val trouble: List<String?> = emptyList(),
+    val model: VoiceModel = VoiceModel(),
 ) {
-    val shortcut get() = keys.takeIf { it.isNotEmpty() && trouble == null }?.split('+')?.joinToString(" + ") { it.replaceFirstChar(Char::uppercase) }
+    val shortcut get() = shown(keys, 0)
+    val typing get() = shown(dictation, 1)
+
+    private fun shown(keys: String, at: Int) = keys.takeIf { it.isNotEmpty() && trouble.getOrNull(at) == null }?.split('+')?.joinToString(" + ") { it.replaceFirstChar(Char::uppercase) }
 }
 
 @Serializable

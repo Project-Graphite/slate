@@ -1,6 +1,6 @@
 use super::gate::{Gate, RATE};
 use super::phrases::{Understood, calls};
-use super::{Ready, hear, hush, model, ready, reply, tell};
+use super::{ANSWERABLE, Ready, hear, hush, model, ready, reply, tell};
 use crate::collect::library::sound::answer;
 use crate::collect::routines;
 use crate::config::Config;
@@ -207,6 +207,7 @@ struct Turn {
     alone: Option<usize>,
     let_go: Option<Duration>,
     did: bool,
+    asks: bool,
     since: Duration,
     ready: Ready,
     words: String,
@@ -407,6 +408,7 @@ impl<'a> Listener<'a> {
             alone: None,
             let_go: None,
             did: false,
+            asks: false,
             since: self.clock,
             ready: self.ready(),
             words: String::new(),
@@ -427,10 +429,15 @@ impl<'a> Listener<'a> {
             (Ask::Start { dictates }, Some(turn)) if !turn.held && turn.dictates == dictates => {
                 turn.let_go = Some(self.clock);
             }
-            (Ask::Start { dictates }, _) => self.begin(dictates, true, false),
+            (Ask::Start { dictates }, turn) => {
+                if turn.is_some() {
+                    self.finish();
+                }
+                self.begin(dictates, true, false);
+            }
             (Ask::Stop { tap: true }, Some(turn)) => turn.held = false,
             (Ask::Stop { tap: false }, Some(turn)) => turn.let_go = Some(self.clock),
-            (Ask::Drop, Some(_)) => self.end(Some(json!({"hold": false}))),
+            (Ask::Drop, Some(_)) => self.end(None),
             (_, None) => {}
         }
     }
@@ -516,7 +523,11 @@ impl<'a> Listener<'a> {
             return;
         }
         let lasts = self.clock - turn.since;
-        let patience = if turn.dictates { RESTING } else { UNUSED };
+        let patience = match (turn.dictates, turn.asks) {
+            (true, _) => RESTING,
+            (_, true) => ANSWERABLE,
+            _ => UNUSED,
+        };
         if !turn.held && turn.words.is_empty() && lasts >= patience {
             self.finish();
             return;
@@ -567,7 +578,7 @@ impl<'a> Listener<'a> {
         };
         if done {
             let stays = turn.held || turn.dictates;
-            if self.carry_out() && !stays {
+            if self.carry_out() && !stays && !self.asks() {
                 self.end(None);
             }
         }
@@ -585,6 +596,10 @@ impl<'a> Listener<'a> {
                 turn.since = clock;
             }
         }
+    }
+
+    fn asks(&self) -> bool {
+        self.turn.as_ref().is_some_and(|turn| turn.asks)
     }
 
     fn carry_out(&mut self) -> bool {
@@ -614,6 +629,7 @@ impl<'a> Listener<'a> {
         } else {
             let texts = [words];
             let done = hear(self.hub, &turn.ready, Some(self.device), &texts, false);
+            turn.asks = done.as_ref().is_ok_and(|done| done["sure"].is_string());
             self.tell(match done {
                 Ok(answer) => json!({"answer": answer}),
                 Err(why) => json!({"failed": why}),
@@ -636,8 +652,12 @@ impl<'a> Listener<'a> {
         };
         let (did, dictates) = (turn.did, turn.dictates);
         if !turn.words.is_empty() {
-            if self.carry_out() {
-                self.end(dictates.then(|| json!({"hold": false})));
+            if !self.carry_out() {
+                return;
+            }
+            match self.turn.as_mut().filter(|turn| turn.asks) {
+                Some(turn) => (turn.held, turn.let_go) = (false, None),
+                None => self.end(dictates.then(|| json!({"hold": false}))),
             }
         } else if did || dictates {
             self.end(Some(json!({"hold": false})));
@@ -743,6 +763,7 @@ mod tests {
     use super::*;
     use std::cell::RefCell;
     use std::sync::mpsc::Receiver;
+    use std::sync::{MutexGuard, PoisonError};
 
     fn tone(milliseconds: usize, loud: f32) -> Vec<u8> {
         (0..RATE / 1_000 * milliseconds)
@@ -751,7 +772,10 @@ mod tests {
             .collect()
     }
 
+    static ROOMS: Mutex<()> = Mutex::new(());
+
     struct Room {
+        _only: MutexGuard<'static, ()>,
         hub: Hub,
         config: Config,
         told: Receiver<Arc<str>>,
@@ -760,6 +784,8 @@ mod tests {
 
     impl Room {
         fn new(device: &str, keyword: &str) -> Self {
+            let only = ROOMS.lock().unwrap_or_else(PoisonError::into_inner);
+            *CALLED.lock().unwrap() = None;
             let folder =
                 std::env::temp_dir().join(format!("slate-listen-{device}-{}", std::process::id()));
             let config = Config::at(folder).unwrap();
@@ -782,6 +808,7 @@ mod tests {
                 &json!({"hears": true, "pages": [{"id": "p1", "name": "Agents"}, {"id": "p2", "name": "Deck"}]}),
             );
             Self {
+                _only: only,
                 hub,
                 config,
                 told,
@@ -800,6 +827,7 @@ mod tests {
                         .map(|key| match line[*key]["did"].as_str() {
                             Some(did) => format!("did {did}"),
                             None if line[*key]["maybe"].is_array() => "unsure".to_owned(),
+                            None if line[*key]["sure"].is_string() => "answer sure".to_owned(),
                             None => format!("{key} {}", line[*key]),
                         })
                         .unwrap()
@@ -888,6 +916,29 @@ mod tests {
         listener.asked(Ask::Stop { tap: false });
         play(&mut listener, &tone(200, 0.002));
         assert_eq!(room.told().last().unwrap(), "unsure");
+    }
+
+    #[test]
+    fn what_ends_the_session_waits_for_a_yes_without_the_keyword() {
+        let room = Room::new("sure", "slate");
+        room.config
+            .update(|settings| {
+                settings.voice.off.remove("shutdown");
+            })
+            .unwrap();
+        let said = RefCell::new("Slate, shut down the PC.");
+        let mut ear = |_: &[f32]| Ok((*said.borrow()).to_owned());
+        let mut listener = Listener::new(&room.hub, &room.config, &room.device, &mut ear);
+        play(&mut listener, &tone(1_000, 0.002));
+        play(&mut listener, &tone(1_500, 0.05));
+        play(&mut listener, &tone(700, 0.002));
+        assert!(listener.asks());
+        assert_eq!(room.told().last().unwrap(), "answer sure");
+        *said.borrow_mut() = "No.";
+        play(&mut listener, &tone(300, 0.05));
+        play(&mut listener, &tone(400, 0.002));
+        assert_eq!(room.told().last().unwrap(), "did Cancelled");
+        assert!(listener.turn.is_none());
     }
 
     #[test]

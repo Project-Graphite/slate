@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.link.VoiceCommand
+import com.projectgraphite.slate.link.VoiceModel
 import com.projectgraphite.slate.link.VoiceState
 import com.projectgraphite.slate.link.wire
 import kotlinx.coroutines.launch
@@ -56,6 +57,22 @@ private fun KeywordRow(known: String) {
     )
 }
 
+@Composable
+private fun ModelRow(model: VoiceModel) {
+    val slate = LocalSlate.current
+    val palette = LocalPalette.current
+    val megabytes = { bytes: Long -> "${bytes / 1_000_000} MB" }
+    val done = model.done
+    Text("Speech is understood on your PC by one speech model, ${megabytes(model.size)}. It is downloaded once and works without the internet after that.", color = palette.muted)
+    if (done != null) {
+        Bar(done.toFloat() / model.size.coerceAtLeast(1), Modifier.fillMaxWidth())
+        Text("${megabytes(done)} of ${megabytes(model.size)}", color = palette.muted, style = Type.small)
+        return
+    }
+    model.failed?.let { Text(it, color = palette.danger, style = Type.small) }
+    TextButton(if (model.failed == null) "Download the speech model" else "Try again", Modifier.fillMaxWidth(), "download", strong = true) { slate.act("voice.model") }
+}
+
 class VoiceCommandsSheet : Sheet("Voice commands", wide = true) {
     override val topics = listOf("voice")
     private var which by mutableStateOf<String?>(null)
@@ -77,9 +94,13 @@ class VoiceCommandsSheet : Sheet("Voice commands", wide = true) {
             }
         }
         val known = voiceState() ?: return Text("Waiting for the PC", color = palette.muted)
-        Text("Hold ${known.shortcut?.let { "$it on the PC, or hold " }.orEmpty()}the Voice commands widget, and say one of these. A tap on a microphone works too. What you say stays on this device and your PC.", color = palette.muted)
-        known.trouble?.let { Text("The shortcut ${known.keys} does not work: $it", color = palette.danger, style = Type.small) }
-        if (allowed(Manifest.permission.RECORD_AUDIO, "Allow the microphone")) TextButton("Say something", Modifier.fillMaxWidth(), "mic", strong = true, onClick = slate.voice::listen)
+        if (!known.model.ready) ModelRow(known.model)
+        Text("Hold ${known.shortcut?.let { "$it on the PC, or hold " }.orEmpty()}the Voice commands widget, and say one of these. A tap on a microphone works too. This device only listens: your PC does the rest, and nothing you say is kept.", color = palette.muted)
+        listOf(known.keys, known.dictation).zip(known.trouble).forEach { (keys, why) -> if (why != null) Text("The shortcut $keys does not work: $why", color = palette.danger, style = Type.small) }
+        if (allowed(Manifest.permission.RECORD_AUDIO, "Allow the microphone") && known.model.ready) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+            TextButton("Say a command", Modifier.weight(1f), "mic", strong = true) { slate.voice.listen() }
+            TextButton("Dictate", Modifier.weight(1f), "keyboard") { slate.voice.listen(dictating = true) }
+        }
         Heading("Keyword")
         KeywordRow(known.keyword)
         Heading("Commands")

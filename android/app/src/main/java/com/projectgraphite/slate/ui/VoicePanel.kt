@@ -40,8 +40,9 @@ fun VoicePanel() {
     if (simple && !slate.voice.button.isEmpty && sheets.stack.isEmpty()) return
     val (words, under) = when (val now = hearing) {
         Hearing.Quiet -> return
-        Hearing.Barred -> "Slate may not use the microphone yet" to "What you say stays on this device and your PC."
-        is Hearing.Listening -> now.words.ifEmpty { "Listening" } to "Try “volume 30”, “open Chrome”, “timer 10 minutes” or “help”"
+        Hearing.Barred -> "Slate may not use the microphone yet" to "What you say goes only to your PC, and nothing of it is kept."
+        Hearing.Missing -> "Voice needs its speech model first" to "It is downloaded to the PC once. After that it works without the internet."
+        is Hearing.Listening -> now.words.ifEmpty { "Listening" } to if (now.dictates) "It is typed into the window in front. Say “new line”, “scratch that” or “stop dictating”" else "Try “volume 30”, “open Chrome”, “timer 10 minutes” or “help”"
         is Hearing.Working -> if (now.words.isEmpty()) "One moment" to "" else now.words to "One moment"
         is Hearing.Done -> now.did to "“${now.words}”"
         is Hearing.Asking -> "${now.what}?" to "“${now.words}”"
@@ -63,6 +64,11 @@ fun VoicePanel() {
             }
             when (val now = hearing) {
                 Hearing.Barred -> if (allowed(Manifest.permission.RECORD_AUDIO, "Allow the microphone")) LaunchedEffect(Unit) { slate.voice.listen() }
+                Hearing.Missing -> TextButton("Get it", Modifier.fillMaxWidth(), "download", strong = true) {
+                    slate.act("voice.model")
+                    slate.voice.close()
+                    sheets.open(VoiceCommandsSheet())
+                }
                 is Hearing.Asking -> Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
                     TextButton("No", Modifier.weight(1f), onClick = slate.voice::close)
                     TextButton("Yes, do it", Modifier.weight(1f), strong = true) { slate.voice.say(listOf(now.words), sure = true) }
@@ -73,9 +79,9 @@ fun VoicePanel() {
                         slate.voice.close()
                         sheets.open(VoiceCommandSheet(VoiceCommand(say = listOf(now.words))))
                     }
-                    Choice("Try again", null, onClick = slate.voice::listen)
+                    Choice("Try again", null) { slate.voice.listen() }
                 }
-                is Hearing.Failed -> TextButton("Try again", Modifier.fillMaxWidth(), "mic", onClick = slate.voice::listen)
+                is Hearing.Failed -> TextButton("Try again", Modifier.fillMaxWidth(), "mic") { slate.voice.listen() }
                 else -> Unit
             }
         }
@@ -88,7 +94,7 @@ fun VoiceBubble(small: Boolean = false) {
     val off by slate.link.topics.off.value.collectAsStateWithLifecycle()
     if (off?.topics?.contains("voice") == true) return
     val hearing by slate.voice.hearing.collectAsStateWithLifecycle()
-    Bubble("Voice command", "mic", small = small, active = hearing is Hearing.Listening, onClick = slate.voice::tap)
+    Bubble("Voice command", "mic", small = small, active = hearing is Hearing.Listening) { slate.voice.tap() }
 }
 
 @Composable
@@ -97,7 +103,7 @@ private fun Ear(hearing: Hearing) {
     val palette = LocalPalette.current
     val loudness by slate.voice.loudness.collectAsStateWithLifecycle()
     val listening = hearing is Hearing.Listening
-    Box(Modifier.size(56.dp).clickable(enabled = listening, onClickLabel = "Done speaking", onClick = slate.voice::tap), Alignment.Center) {
+    Box(Modifier.size(56.dp).clickable(enabled = listening, onClickLabel = "Done speaking") { slate.voice.tap() }, Alignment.Center) {
         if (listening) Box(
             Modifier.size(40.dp).graphicsLayer {
                 val scale = 1f + loudness * 0.4f

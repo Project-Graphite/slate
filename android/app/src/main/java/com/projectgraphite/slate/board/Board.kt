@@ -129,7 +129,7 @@ enum class Kind(
     SCREEN_TIME(Group.PC, "clock", "Computer time", "How long you used each app", 4, 5, 2, 2, listOf(TIME_SPAN, TIME_CHART)),
     JOBS(Group.CONTROL, "play", "Jobs", "Builds, tests, servers and Windows services to start and stop", 4, 5, 2, 2),
 
-    DICTATION(Group.CONTROL, "mic", "Voice typing", "Windows voice typing on the PC, into the window in front", 3, 3, 2, 1),
+    DICTATION(Group.CONTROL, "mic", "Voice typing", "Speak, and the PC types it into the window in front", 3, 3, 2, 1),
     APP_KEYS(Group.CONTROL, "keyboard", "App keys", "Keys that follow the app in front on the PC", 5, 4, 2, 1, listOf(KEY_NAMES, APP_DIAL)),
     PC_NOTICES(Group.PC, "bell", "PC notifications", "What your PC apps tell you", 4, 5, 2, 2, listOf(NOTICE_TEXT)),
 

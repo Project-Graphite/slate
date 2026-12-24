@@ -27,11 +27,13 @@ import java.io.InputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.abs
+import kotlin.math.sqrt
 
 private const val RATE = 48_000
 private const val VOICE_SAMPLES = 960
-private const val KEYWORD_RATE = 16_000
-private const val KEYWORD_SAMPLES = 640
+private const val SPEECH_RATE = 16_000
+private const val SPEECH_SAMPLES = 320
+private const val LOUD = 8f
 
 fun shape(samples: ShortArray, count: Int, gain: Int, muted: Boolean): Int {
     var peak = 0
@@ -41,6 +43,12 @@ fun shape(samples: ShortArray, count: Int, gain: Int, muted: Boolean): Int {
         peak = maxOf(peak, abs(value))
     }
     return (peak * 100L / Short.MAX_VALUE).toInt().coerceAtMost(100)
+}
+
+fun loudness(samples: ShortArray, count: Int): Float {
+    var sum = 0.0
+    for (index in 0 until count) sum += samples[index].toDouble() * samples[index]
+    return (sqrt(sum / count.coerceAtLeast(1)) / Short.MAX_VALUE * LOUD).toFloat().coerceAtMost(1f)
 }
 
 fun pour(input: InputStream, frame: Int, play: (ByteArray, Int) -> Unit) {
@@ -119,16 +127,42 @@ class TabletSound(private val scope: CoroutineScope, private val link: Link, pri
         stopSpeaking()
     }
 
-    suspend fun forKeyword() = withContext(Dispatchers.IO) {
+    suspend fun forVoice(loud: (Float) -> Unit) = withContext(Dispatchers.IO) {
         while (true) {
             try {
-                held("keyword") { open -> record(MediaRecorder.AudioSource.VOICE_RECOGNITION, KEYWORD_RATE, KEYWORD_SAMPLES, open) { _, _ -> } }
+                held("voice") { open ->
+                    open.waitLong()
+                    var recording: Job? = null
+                    while (true) {
+                        val wanted = open.input.read()
+                        if (wanted == 1 && recording?.isActive == true) continue
+                        recording?.cancel()
+                        if (wanted < 0) break
+                        recording = if (wanted == 1) launch { hear(open, loud) } else null
+                    }
+                }
             } catch (_: IOException) {
                 ensureActive()
                 delay(5_000)
             } catch (error: ActionFailed) {
                 return@withContext notify(error.message.orEmpty(), false)
             }
+        }
+    }
+
+    private suspend fun CoroutineScope.hear(open: Streamed, loud: (Float) -> Unit) {
+        try {
+            while (true) {
+                try {
+                    record(MediaRecorder.AudioSource.VOICE_RECOGNITION, SPEECH_RATE, SPEECH_SAMPLES, open) { samples, count -> loud(loudness(samples, count)) }
+                } catch (_: ActionFailed) {
+                    delay(2_000)
+                }
+            }
+        } catch (_: IOException) {
+            open.close()
+        } finally {
+            loud(0f)
         }
     }
 

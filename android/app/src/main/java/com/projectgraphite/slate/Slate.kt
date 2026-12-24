@@ -100,7 +100,7 @@ class Slate(context: Context, val scope: CoroutineScope) {
     val tabletSound = TabletSound(scope, link, ::notify)
     val extraScreen = ExtraScreen(context, scope, link, ::notify)
     val senses = Senses(context, this)
-    val voice = Voice(context, this)
+    val voice = Voice(this)
     val pictures = Pictures(File(context.filesDir, "pictures"))
     val sync = BoardSync(context, this)
     val turns = MutableSharedFlow<Int>(extraBufferCapacity = 4)

@@ -208,6 +208,19 @@ fn ready() -> Vec<Ready> {
                 json!({"act": "link", "url": "https://www.youtube.com/results?search_query={text}"}),
             ),
         ),
+        does(
+            APPS,
+            "dictate",
+            "Type what you say",
+            &[
+                "dictate",
+                "start dictating",
+                "start dictation",
+                "start typing",
+                "take dictation",
+            ],
+            json!({"act": "dictation.start"}),
+        ),
         one(
             APPS,
             "type",
