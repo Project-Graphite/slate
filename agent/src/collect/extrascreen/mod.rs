@@ -1,5 +1,6 @@
 pub mod display;
 pub mod driver;
+pub mod guard;
 mod picture;
 mod touch;
 
@@ -10,6 +11,7 @@ use crate::icons;
 use crate::mods::{CONTROL, Health, Mod};
 use crate::registry::{Apart, Pipe, Registry};
 use display::{Shown, Size, Wanted};
+use guard::Mouse;
 use picture::{Event, Film};
 use serde_json::{Value, json};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
@@ -17,6 +19,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 use touch::Fingers;
+use windows::Win32::Foundation::RECT;
 
 const CHECK: Duration = Duration::from_secs(1);
 const GRACE: Duration = Duration::from_secs(15);
@@ -24,6 +27,7 @@ const HOLD: Duration = Duration::from_millis(40);
 const SHARPEN: Duration = Duration::from_millis(33);
 const SHARPENINGS: u8 = 8;
 const ON_THE_WAY: u64 = 4;
+const NOTE: u32 = 1 << 31;
 
 static MOD: Mod = Mod::new(
     CONTROL,
@@ -61,8 +65,12 @@ fn health(_: &Actions) -> Health {
     }
 }
 
-pub fn state() -> Value {
-    json!({"on": driver::installed(), "ours": driver::ours()})
+pub fn state(config: &Config) -> Value {
+    json!({
+        "on": driver::installed(),
+        "ours": driver::ours(),
+        "roams": config.read(|settings| settings.mouse_roams),
+    })
 }
 
 pub fn switch(on: bool) -> Result<String, String> {
@@ -88,6 +96,7 @@ fn wanted(hello: &Value) -> Option<Wanted> {
 
 fn put_away(config: &Config, turn: &mut Turn) {
     turn.wanted = None;
+    guard::forget();
     if std::mem::take(&mut turn.borrowed) {
         return;
     }
@@ -196,21 +205,9 @@ fn show(config: &Arc<Config>, hello: &Value, pipe: &mut dyn Pipe) {
             }
         }
     });
-    let stopped = match Fingers::on(area) {
-        Ok(fingers) => follow(
-            config,
-            number,
-            pipe,
-            fingers,
-            &events,
-            || filming.is_finished(),
-            || monitors::named(&name).is_some_and(|(_, now)| now == area),
-        ),
-        Err(error) => {
-            crate::log::write(&format!("extra screen: {}", error.message()));
-            false
-        }
-    };
+    let stopped = hold(config, number, pipe, &name, area, &events, || {
+        filming.is_finished()
+    });
     let _ = events.send(Event::Left);
     let _ = filming.join();
     crate::log::write(&format!(
@@ -218,6 +215,34 @@ fn show(config: &Arc<Config>, hello: &Value, pipe: &mut dyn Pipe) {
         size.width, size.height
     ));
     end(config, number, stopped);
+}
+
+fn hold(
+    config: &Config,
+    number: u64,
+    pipe: &mut dyn Pipe,
+    name: &str,
+    area: RECT,
+    events: &Sender<Event>,
+    filmed: impl Fn() -> bool,
+) -> bool {
+    let (busy, left) = channel();
+    let clearing = thread::spawn({
+        let name = name.to_owned();
+        move || guard::keep_clear(&name, &left)
+    });
+    let stopped = match Fingers::on(area) {
+        Ok(fingers) => follow(config, number, pipe, fingers, events, filmed, || {
+            monitors::named(name).is_some_and(|(_, now)| now == area)
+        }),
+        Err(error) => {
+            crate::log::write(&format!("extra screen: {}", error.message()));
+            false
+        }
+    };
+    drop(busy);
+    let _ = clearing.join();
+    stopped
 }
 
 fn follow(
@@ -231,6 +256,8 @@ fn follow(
 ) -> bool {
     let mut heard = Vec::new();
     let mut checked = Instant::now();
+    let mut mouse = Mouse::around(fingers.area);
+    let mut shown = false;
     loop {
         let Ok(bytes) = pipe.take(HOLD) else {
             return false;
@@ -257,8 +284,12 @@ fn follow(
                 let _ = events.send(Event::Key);
             }
             if let Some(visible) = said["visible"].as_bool() {
+                shown = visible;
                 let _ = events.send(Event::Visible(visible));
             }
+        }
+        if let Some(here) = mouse.tick(shown || config.read(|settings| settings.mouse_roams)) {
+            let _ = events.send(Event::Mouse(here));
         }
         if filmed() || heard.len() > 64 * 1024 {
             return false;
@@ -371,6 +402,11 @@ fn film(
             Ok(Event::Seen(seen)) => flow.seen = seen,
             Ok(Event::Key) => flow.restart(),
             Ok(Event::Visible(visible)) => flow.visible = visible,
+            Ok(Event::Mouse(here)) => {
+                if send(&(NOTE | u32::from(here)).to_be_bytes()).is_err() {
+                    return Ok(());
+                }
+            }
             Ok(Event::Failed) => return Err("the picture stopped".to_owned()),
             Ok(Event::Left) | Err(RecvTimeoutError::Disconnected) => return Ok(()),
             Err(RecvTimeoutError::Timeout) => {
@@ -440,7 +476,10 @@ mod tests {
         let mut rest = &bytes[end + 1..];
         let mut found = Vec::new();
         while let Some((length, more)) = rest.split_first_chunk::<4>() {
-            let length = u32::from_be_bytes(*length) as usize;
+            let length = match u32::from_be_bytes(*length) {
+                note if note >= NOTE => 0,
+                length => length as usize,
+            };
             if more.len() < length {
                 break;
             }

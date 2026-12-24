@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.flowOf
 private const val HOT_CPU = 90
 private const val HOT_GPU = 85
 
-enum class Sign(val caption: String) { ON("On now"), WORKS("Working"), CALLS("Needs you") }
+enum class Sign(val caption: String) { ON("On now"), WORKS("Working"), MOUSE("The mouse is here"), CALLS("Needs you") }
 
 class Signal<T : Any>(val source: StateFlow<T?>, val topic: String? = null, private val read: (T) -> Sign?) {
     val sign get() = source.value?.let(read)
@@ -45,7 +45,7 @@ fun Topics.signals(kind: Kind): List<Signal<*>> = when (kind) {
 
 private fun Slate.signals(page: Page): List<Signal<*>> = page.tiles.flatMap(Tile::withStacked).flatMap {
     when (it.kind) {
-        Kind.EXTRA_SCREEN -> listOf(Signal(extraScreen.state) { now -> on(now is Extra.On) })
+        Kind.EXTRA_SCREEN -> listOf(Signal(extraScreen.state) { now -> on(now is Extra.On) }, Signal(extraScreen.mouse) { here -> Sign.MOUSE.takeIf { here } })
         Kind.LISTEN -> listOf(Signal(tabletSound.listening, read = ::on))
         Kind.TABLET_MIC -> listOf(Signal(tabletSound.speaking, read = ::on))
         else -> link.topics.signals(it.kind)

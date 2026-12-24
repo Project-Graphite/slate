@@ -46,7 +46,7 @@ pub fn state(server: &Server) -> Value {
         "update": updates::state(),
         "rules": server.hub.last("rules"),
         "sensors": {"on": helper::installed(), "driver": helper::driver()},
-        "extrascreen": extrascreen::state(),
+        "extrascreen": extrascreen::state(&server.config),
     })
 }
 
@@ -151,6 +151,11 @@ pub fn act(server: &Server, body: &Value) -> Result<Value, String> {
         "sensors.switch" => helper::switch(body["on"] == true)?,
         "sensors.driver" => apps::open_link(helper::DRIVER_PAGE)?,
         "extrascreen.driver" => extrascreen::switch(body["on"] == true)?,
+        "extrascreen.mouse" => {
+            let roams = body["roams"] == true;
+            save(&|settings| settings.mouse_roams = roams)?;
+            String::new()
+        }
         "notify" => {
             let quiet = body["on"] != true;
             save(&|settings| settings.quiet = quiet)?;

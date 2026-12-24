@@ -553,6 +553,34 @@ fn every_operation_of_the_window_is_understood() {
 }
 
 #[test]
+fn a_page_that_drops_from_the_top_is_never_the_home_page() {
+    let board = after(
+        &home(),
+        json!({"op": "page.add", "after": "a", "name": "Second"}),
+    );
+    let second = board.pages[1].id.clone();
+    let dropped = after(
+        &board,
+        json!({"op": "page.drop", "page": second, "on": true}),
+    );
+    assert_eq!(dropped.preference("dropPage"), second);
+    assert!(refused(
+        &dropped,
+        json!({"op": "page.drop", "page": "a", "on": true})
+    ));
+    let first = after(
+        &dropped,
+        json!({"op": "page.move", "page": second, "to": 0}),
+    );
+    assert_eq!(first.pages[first.home()].id, "a");
+    let back = after(
+        &dropped,
+        json!({"op": "page.drop", "page": second, "on": false}),
+    );
+    assert_eq!(back.preference("dropPage"), "");
+}
+
+#[test]
 fn keys_are_customised_moved_and_deleted() {
     let board = board(json!({"pages": [{"id": "a", "name": "Home", "tiles": [
         {"id": "k", "kind": "APP_KEYS", "x": 0, "y": 0},

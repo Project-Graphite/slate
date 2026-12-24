@@ -1,41 +1,76 @@
 package com.projectgraphite.slate.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.BuildConfig
 import com.projectgraphite.slate.LocalSlate
+import com.projectgraphite.slate.board.BRIDGE
+import com.projectgraphite.slate.board.CARDS
+import com.projectgraphite.slate.board.DEVICE
+import com.projectgraphite.slate.board.Face
+import com.projectgraphite.slate.board.HERE
+import com.projectgraphite.slate.board.LAYOUT
+import com.projectgraphite.slate.board.LOOKS
+import com.projectgraphite.slate.board.PAGES
+import com.projectgraphite.slate.board.PICTURE
+import com.projectgraphite.slate.board.Part
+import com.projectgraphite.slate.board.RARE
+import com.projectgraphite.slate.board.RESULTS
+import com.projectgraphite.slate.board.SCREEN
+import com.projectgraphite.slate.board.SOUNDS
 import com.projectgraphite.slate.board.STYLES
-import com.projectgraphite.slate.board.over
+import com.projectgraphite.slate.board.Setting
+import com.projectgraphite.slate.board.TEXT
+import com.projectgraphite.slate.board.Tone
 import com.projectgraphite.slate.board.defaultBoard
-import com.projectgraphite.slate.board.SAFETY
-import com.projectgraphite.slate.board.WALLPAPER
+import com.projectgraphite.slate.board.over
 import com.projectgraphite.slate.board.settings
-import com.projectgraphite.slate.board.NIGHT
-import com.projectgraphite.slate.board.clockMinutes
-import com.projectgraphite.slate.board.groupAbout
-import com.projectgraphite.slate.board.screenGroups
 import com.projectgraphite.slate.link.LinkState
 import com.projectgraphite.slate.link.Route
 import com.projectgraphite.slate.offers
+import com.projectgraphite.slate.tools.play
 import com.projectgraphite.slate.widgets.ago
+import kotlinx.coroutines.launch
 
-private val groups = settings.groupBy { it.group }
+private const val AUTOMATIONS = "Automations"
+
+private class Area(val title: String, val icon: String, val about: String)
+
+private val areas = listOf(
+    Area(LOOKS, "sun", "Colours, text, cards and picture"),
+    Area(PAGES, "dashboard", "Dock, turning pages and layouts"),
+    Area(SCREEN, "moon", "Always-on display, night clock and battery"),
+    Area(SOUNDS, "bell", "Results, sounds and notifications"),
+    Area(AUTOMATIONS, "sparkle", "Senses and rules"),
+    Area(DEVICE, "tablet", "Connection, mods, lock and language"),
+    Area(RARE, "settings", "Most people leave these as they are"),
+)
 
 @Composable
 private fun linkText(state: LinkState) = when (state) {
@@ -45,67 +80,133 @@ private fun linkText(state: LinkState) = when (state) {
     LinkState.Unpaired -> "No PC is paired"
 }
 
-class SettingsSheet : Sheet("Settings") {
+class SettingsSheet : Sheet("Settings", wide = true, scrolls = false) {
+    private var area by mutableStateOf(areas.first())
+    private var query by mutableStateOf("")
+
     @Composable
     override fun ColumnScope.Content() {
-        val slate = LocalSlate.current
         val sheets = LocalSheets.current
-        val board by slate.store.board.collectAsStateWithLifecycle()
-        val state by slate.link.state.collectAsStateWithLifecycle()
-        val notices by slate.notices.collectAsStateWithLifecycle()
-        val preferences = board.preferences
-        val into = { title: String, detail: String, sheet: () -> Sheet -> Triple(title, detail, sheet) }
-        val rows = groups.keys.filter { it == NIGHT || it !in screenGroups }.map { group ->
-            if (group == NIGHT) into("Screen and night", "Night clock, always-on display and brightness") { GroupSheet("Screen and night", screenGroups) }
-            else into(group, groupAbout.getValue(group)) { GroupSheet(group, listOf(group)) }
-        } + into("Mods", "What Slate uses on the PC, on or off") { ModsSheet() } +
-            into("Layouts and backup", if (board.saved.isEmpty()) "Save, switch, back up" else board.saved.joinToString(", ") { it.name }) { LayoutsSheet() } +
-            into("Rules", "When this happens, do that") { RulesSheet() } +
-            into("Senses", "What this device sees, hears and feels starts things") { SensesSheet() } +
-            into("This device's notifications", if (preferences.tabletNoticesAll) "All apps" else "${preferences.tabletNoticeApps.size} chosen") { TabletNoticesSheet() } +
-            into("Lock to Slate", if (preferences.kiosk) "On" else "Off") { KioskSheet() } +
-            into("What was done", notices.lastOrNull()?.text ?: "Nothing yet") { DoneSheet() } +
-            into("PC", linkText(state)) { PcSheet() }
-        rows.forEach { (title, detail, sheet) -> Choice(title, null, Modifier.fillMaxWidth(), detail) { sheets.open(sheet()) } }
-        Heading("Layout")
-        val phone = LocalConfiguration.current.smallestScreenWidthDp < 600
-        if (!preferences.locked) HoldButton("Hold to bring back the first layout", Modifier.fillMaxWidth(), "refresh") { slate.store.changeUndoably { it.copy(pages = defaultBoard(slate.abilities(), phone = phone).pages) } }
-        UndoButton(board)
+        val narrow = LocalConfiguration.current.screenWidthDp < 600
+        val sought = query.trim()
+        Row(Modifier.fillMaxWidth().weight(1f), Arrangement.spacedBy(24.dp)) {
+            Column(
+                (if (narrow) Modifier.weight(1f) else Modifier.width(210.dp)).fillMaxHeight().verticalScroll(rememberScrollState()).padding(bottom = 24.dp),
+                Arrangement.spacedBy(if (narrow) 10.dp else 4.dp),
+            ) {
+                TextBox(query, "Search settings", draft = false) { query = it }
+                if (narrow && sought.isNotEmpty()) Found(sought)
+                else areas.forEach { one ->
+                    if (narrow) Choice(one.title, null, Modifier.fillMaxWidth(), one.about) { sheets.open(AreaSheet(one.title)) }
+                    else AreaTab(one, sought.isEmpty() && one == area) {
+                        query = ""
+                        area = one
+                    }
+                }
+            }
+            if (!narrow) key(area, sought.isEmpty()) {
+                Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(bottom = 24.dp), Arrangement.spacedBy(10.dp)) {
+                    if (sought.isEmpty()) AreaContent(area.title) else Found(sought)
+                }
+            }
+        }
+    }
+}
+
+private class AreaSheet(private val area: String) : Sheet(area) {
+    @Composable
+    override fun ColumnScope.Content() = AreaContent(area)
+}
+
+@Composable
+private fun AreaTab(area: Area, on: Boolean, onClick: () -> Unit) {
+    val palette = LocalPalette.current
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(ControlShape).background(if (on) palette.raised else palette.surface)
+            .selectable(on, role = Role.Tab, onClick = rememberPress(onClick)).padding(horizontal = 12.dp, vertical = 8.dp),
+        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+    ) {
+        Glyph(area.icon, tint = if (on) palette.ink else palette.muted, size = 20.dp)
+        Text(area.title, color = if (on) palette.ink else palette.muted, style = Type.strong)
+    }
+}
+
+@Composable
+private fun Parts(shown: List<Setting>, around: @Composable (Part, @Composable () -> Unit) -> Unit) {
+    val slate = LocalSlate.current
+    val store = slate.store
+    val context = LocalContext.current
+    val board by store.board.collectAsStateWithLifecycle()
+    shown.filter(context::offers).groupBy { it.part }.forEach { (part, all) ->
+        around(part) {
+            SettingCard(all, board.preferences) { setting, chosen ->
+                store.change { it.copy(preferences = setting.write(it.preferences, chosen)) }
+                if (setting.key.startsWith("tone")) slate.scope.launch { play(Tone.valueOf(chosen), board.preferences.volume) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Found(sought: String) {
+    val found = settings.filter { setting -> (listOf(setting.title, setting.part.title, setting.part.area) + setting.choices.map { it.second }).any { tr(it).contains(sought, ignoreCase = true) } }
+    if (found.isEmpty()) Text("No setting is called that.", color = LocalPalette.current.muted)
+    Parts(found) { part, card ->
+        Heading(part.title)
+        card()
+    }
+}
+
+@Composable
+private fun Link(title: String, detail: String, sheet: () -> Sheet) {
+    val sheets = LocalSheets.current
+    Choice(title, null, Modifier.fillMaxWidth(), detail) { sheets.open(sheet()) }
+}
+
+@Composable
+private fun AreaContent(area: String) {
+    val slate = LocalSlate.current
+    val store = slate.store
+    val board by store.board.collectAsStateWithLifecycle()
+    val state by slate.link.state.collectAsStateWithLifecycle()
+    val preferences = board.preferences
+    if (area == AUTOMATIONS) {
+        Link("Senses", "What this device sees, hears and feels starts things") { SensesSheet() }
+        Link("Rules", "When this happens, do that") { RulesSheet() }
+    }
+    if (area == DEVICE) {
+        Link("PC", linkText(state)) { PcSheet() }
+        Link("Mods", "What Slate uses on the PC, on or off") { ModsSheet() }
+        Link("Lock to Slate", if (preferences.kiosk) "On" else "Off") { KioskSheet() }
+    }
+    Parts(settings.filter { it.part.area == area && it.matters(preferences) }) { part, card ->
+        if (part == PICTURE) WallpaperChooser(preferences.wallpaper) { chosen -> store.change { it.copy(preferences = it.preferences.copy(wallpaper = chosen)) } }
+        else Heading(part.title)
+        if (part == CARDS) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+            STYLES.forEach { (title, look) -> TextButton(title, Modifier.weight(1f)) { store.change { it.copy(preferences = it.preferences.over(look)) } } }
+        }
+        card()
+        when (part) {
+            TEXT -> if (preferences.font == Face.OWN) FontChooser()
+            LAYOUT -> {
+                Link("Layouts and backup", if (board.saved.isEmpty()) "Save, switch, back up" else board.saved.joinToString(", ") { it.name }) { LayoutsSheet() }
+                val phone = LocalConfiguration.current.smallestScreenWidthDp < 600
+                if (!preferences.locked) HoldButton("Hold to bring back the first layout", Modifier.fillMaxWidth(), "refresh") { store.changeUndoably { it.copy(pages = defaultBoard(slate.abilities(), phone = phone).pages) } }
+                UndoButton(board)
+            }
+            RESULTS -> {
+                val notices by slate.notices.collectAsStateWithLifecycle()
+                Link("What was done", notices.lastOrNull()?.text ?: "Nothing yet") { DoneSheet() }
+            }
+            BRIDGE -> if (preferences.tabletNotices) Link("Apps whose notifications the PC shows", if (preferences.tabletNoticesAll) "All apps" else "${preferences.tabletNoticeApps.size} chosen") { TabletNoticesSheet() }
+            HERE -> StartOnBoot()
+        }
+    }
+    if (area == DEVICE) {
+        SettingsPin()
         Text("Slate ${BuildConfig.VERSION_NAME}. Weather by Open-Meteo.", color = LocalPalette.current.muted, style = Type.small)
     }
 }
-
-class GroupSheet(title: String, private val shown: List<String>) : Sheet(title) {
-    @Composable
-    override fun ColumnScope.Content() {
-        val store = LocalSlate.current.store
-        val context = LocalContext.current
-        val board by store.board.collectAsStateWithLifecycle()
-        if (WALLPAPER in shown) WallpaperChooser(board.preferences.wallpaper) { chosen -> store.change { it.copy(preferences = it.preferences.copy(wallpaper = chosen)) } }
-        if (STYLES.first().second.keys.all { key -> shown.any { group -> groups.getValue(group).any { it.key == key } } }) {
-            Heading("One tap looks")
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-                STYLES.forEach { (title, look) -> TextButton(title, Modifier.weight(1f)) { store.change { it.copy(preferences = it.preferences.over(look)) } } }
-            }
-        }
-        shown.forEach { group ->
-            if (shown.size > 1) Text(group, Modifier.padding(top = 12.dp), style = Type.headline)
-            groups.getValue(group).filter(context::offers).forEach { setting ->
-                Heading(setting.title)
-                val value = setting.read(board.preferences)
-                val write = { chosen: String -> store.change { it.copy(preferences = setting.write(it.preferences, chosen)) } }
-                if (setting.typed != null) {
-                    TextBox(value, setting.typed, draft = false) { write(it) }
-                    if (group == NIGHT && clockMinutes(value) == null) Text("Write the time like ${setting.typed}", color = LocalPalette.current.danger)
-                } else Options(setting.choices, setting.choices.firstOrNull { it.first == value }, { it?.second.orEmpty() }) { chosen -> if (chosen != null) write(chosen.first) }
-                if (setting.key == "font") FontChooser()
-                if (setting.key == "startOnBoot") StartOnBoot()
-            }
-        }
-        if (SAFETY in shown) SettingsPin()
-    }
-}
-
 class PcSheet : Sheet("PC") {
     @Composable
     override fun ColumnScope.Content() {
@@ -147,6 +248,21 @@ fun noticeIcon(worked: Boolean?) = when (worked) {
     null -> "info"
 }
 
+class VisitSheet(private val leave: () -> Unit) : Sheet("Enter the PIN") {
+    @Composable
+    override fun ColumnScope.Content() {
+        val slate = LocalSlate.current
+        var pin by remember { mutableStateOf("") }
+        TextBox(pin, "PIN to unlock", keyboard = KeyboardType.NumberPassword) { typed ->
+            pin = typed
+            if (slate.kiosk.unlocks(typed)) {
+                slate.sheets.close()
+                leave()
+            }
+        }
+    }
+}
+
 class KioskSheet : Sheet("Lock to Slate") {
     @Composable
     override fun ColumnScope.Content() {
@@ -177,6 +293,6 @@ class KioskSheet : Sheet("Lock to Slate") {
         if (slate.kiosk.complete) {
             Text("Slate manages this profile, so there is no way out except the one above.", color = palette.muted)
             if (!on) HoldButton("Hold to stop managing this profile", Modifier.fillMaxWidth(), "close") { slate.kiosk.giveUp() }
-        } else Text("Android pins the app. Holding Back and Recents together unpins it for a moment. To close that way out too, follow “Lock the device” in Slate's README on the PC once.", color = palette.muted)
+        } else Text("Android pins the app, and Slate hides Android's buttons again as soon as a swipe brings them up. To close every other way out too, follow “Lock the device” in Slate's README on the PC once.", color = palette.muted)
     }
 }

@@ -144,7 +144,7 @@ class Slate(context: Context, val scope: CoroutineScope) {
                 val preferences = store.board.value.preferences
                 var times = 0
                 while (times++ < 3 || loud.any { it.insists }) {
-                    play(preferences.timerTone, preferences.volume, AudioAttributes.USAGE_ALARM)
+                    play(preferences.toneTimer, preferences.volume, AudioAttributes.USAGE_ALARM)
                     delay(500)
                 }
             }

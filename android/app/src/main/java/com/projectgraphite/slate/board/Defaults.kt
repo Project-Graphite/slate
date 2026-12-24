@@ -3,6 +3,8 @@ package com.projectgraphite.slate.board
 import com.projectgraphite.slate.link.PcApp
 import java.util.TimeZone
 
+private const val CONTROL_CENTRE = "Control centre"
+
 private fun app(label: String, id: String) = DeckKey(label = label, icon = APP_ICON, action = KeyAction.App(id))
 
 private fun hotkey(label: String, icon: String, keys: String) = DeckKey(label = label, icon = icon, action = KeyAction.Hotkey(keys))
@@ -94,6 +96,38 @@ private fun firstPages() = listOf(
                 Tile(kind = Kind.NOTE, x = 4, y = 5, w = 4, h = 3),
                 Tile(kind = Kind.WORLD_CLOCK, x = 8, y = 5, w = 4, h = 3, zones = listOf("UTC", "Europe/London", "America/New_York").filter { it != TimeZone.getDefault().id }),
             ),
+        ),
+    )
+
+private val controls
+    get() = listOf(
+        DeckKey(label = "Lock", icon = "lock", action = KeyAction.System("lock")),
+        DeckKey(label = "Displays off", icon = "monitor", action = KeyAction.System("displays-off")),
+        DeckKey(label = "Sleep", icon = "moon", action = KeyAction.System("sleep")),
+        DeckKey(label = "Mute", icon = "volumeMute", action = KeyAction.WindowsMute("output")),
+        DeckKey(label = "Mic", icon = "mic", action = KeyAction.WindowsMute("input")),
+        hotkey("Snip", "scissors", "win+shift+s"),
+        hotkey("Show desktop", "windows", "win+d"),
+        hotkey("Task view", "copy", "win+tab"),
+    )
+
+fun controlPage(phone: Boolean) =
+    if (phone) phonePage(
+        CONTROL_CENTRE,
+        Tile(kind = Kind.KEYS, x = 0, y = 0, w = 4, h = 2, keys = controls),
+        Tile(kind = Kind.MONITORS, x = 0, y = 2, w = 4, h = 2),
+        Tile(kind = Kind.OUTPUTS, x = 0, y = 4, w = 4, h = 2),
+        Tile(kind = Kind.MEDIA, x = 0, y = 6, w = 4, h = 2),
+    ).copy(icon = "sliders")
+    else Page(
+        name = CONTROL_CENTRE,
+        icon = "sliders",
+        tiles = listOf(
+            Tile(kind = Kind.KEYS, x = 0, y = 0, w = 12, h = 2, keys = controls),
+            Tile(kind = Kind.MONITORS, x = 0, y = 2, w = 4, h = 4),
+            Tile(kind = Kind.VOICE, x = 0, y = 6, w = 4, h = 2),
+            Tile(kind = Kind.OUTPUTS, x = 4, y = 2, w = 4, h = 6, options = mapOf(OUTPUTS_WHICH.key to "outputs")),
+            Tile(kind = Kind.MEDIA, x = 8, y = 2, w = 4, h = 6),
         ),
     )
 

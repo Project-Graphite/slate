@@ -156,13 +156,14 @@ fn area(corner: POINTL, width: u32, height: u32) -> RECT {
     }
 }
 
+pub fn meets(one: &RECT, other: &RECT, gap: i32) -> bool {
+    one.left < other.right + gap
+        && other.left < one.right + gap
+        && one.top < other.bottom + gap
+        && other.top < one.bottom + gap
+}
+
 fn corner(last: Option<(i32, i32)>, size: Size, others: &[RECT]) -> POINTL {
-    let meets = |one: &RECT, other: &RECT, gap: i32| {
-        one.left < other.right + gap
-            && other.left < one.right + gap
-            && one.top < other.bottom + gap
-            && other.top < one.bottom + gap
-    };
     last.map(|(x, y)| POINTL { x, y })
         .filter(|corner| {
             let ours = area(*corner, size.width, size.height);

@@ -1,16 +1,17 @@
 use crate::apps;
 use crate::collect::audio::{prepare, process_path};
+use crate::collect::extrascreen::guard;
 use crate::hub::Hub;
 use crate::wait::until;
 use serde_json::{Value, json};
 use std::time::Duration;
-use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{
     DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute,
 };
 use windows::Win32::Graphics::Gdi::{
-    EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITOR_DEFAULTTONEAREST, MONITORINFO,
-    MonitorFromWindow,
+    EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITOR_DEFAULTTONEAREST,
+    MONITOR_DEFAULTTOPRIMARY, MONITORINFO, MonitorFromPoint, MonitorFromWindow,
 };
 use windows::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetThreadDpiAwarenessContext,
@@ -159,23 +160,14 @@ impl OpenWindows {
                     ],
                     None => (1..screens.len())
                         .map(|step| (from + step) % screens.len())
-                        .collect(),
+                        .filter(|to| !guard::is_extra(screens[*to].0))
+                        .collect::<Vec<_>>(),
                 };
-                let large = maximised(handle);
-                unshrink(handle).ok_or_else(refused)?;
-                let before = frame(handle);
-                let there = targets.into_iter().find(|to| {
-                    place(handle, moved(before, screens[from].1, screens[*to].1));
-                    std::thread::sleep(SETTLED);
-                    screen_of(&screens, handle) == *to
-                });
-                if there.is_none() {
-                    place(handle, before);
+                if targets.is_empty() {
+                    return Err("There is only one screen".to_owned());
                 }
-                if large {
-                    show(handle, SW_MAXIMIZE);
-                    expect(&mut || maximised(handle))?;
-                }
+                let there = guard::by_hand([handle], || carry(handle, &screens, from, targets))
+                    .ok_or_else(refused)?;
                 match (there, wanted) {
                     (Some(to), _) => format!("{app} is on screen {}", to + 1),
                     (None, Some(number)) => {
@@ -188,6 +180,46 @@ impl OpenWindows {
         };
         Ok(said.into())
     }
+}
+
+fn carry(
+    handle: HWND,
+    screens: &[(HMONITOR, RECT)],
+    from: usize,
+    targets: Vec<usize>,
+) -> Option<Option<usize>> {
+    let large = maximised(handle);
+    unshrink(handle)?;
+    let before = frame(handle);
+    let there = targets.into_iter().find(|to| {
+        place(handle, moved(before, screens[from].1, screens[*to].1));
+        std::thread::sleep(SETTLED);
+        screen_of(screens, handle) == *to
+    });
+    if there.is_none() {
+        place(handle, before);
+    }
+    if large {
+        show(handle, SW_MAXIMIZE);
+        until(PATIENCE, || maximised(handle)).then_some(())?;
+    }
+    Some(there)
+}
+
+pub fn bring_back(handle: HWND, from: HMONITOR, home: Option<HMONITOR>) -> bool {
+    let screens = screens();
+    let at = |wanted: HMONITOR| screens.iter().position(|(screen, _)| *screen == wanted);
+    let main = unsafe { MonitorFromPoint(POINT::default(), MONITOR_DEFAULTTOPRIMARY) };
+    let targets = home
+        .into_iter()
+        .chain([main])
+        .chain(screens.iter().map(|(screen, _)| *screen))
+        .filter(|screen| *screen != from)
+        .filter_map(at)
+        .collect();
+    at(from)
+        .and_then(|from| carry(handle, &screens, from, targets).flatten())
+        .is_some()
 }
 
 pub fn front(program_path: &str) -> Result<String, String> {
@@ -294,8 +326,19 @@ pub fn arrange(spots: &[Spot]) -> Result<String, String> {
         .iter()
         .map(|open| (open.path.as_str(), open.title.as_str()))
         .collect::<Vec<_>>();
+    let picked = pick(spots, &names);
+    let moved = picked.iter().flatten().map(|at| open[*at].handle);
+    guard::by_hand(moved, || put_back(spots, &picked, &open, &screens))
+}
+
+fn put_back(
+    spots: &[Spot],
+    picked: &[Option<usize>],
+    open: &[Open],
+    screens: &[(HMONITOR, RECT)],
+) -> Result<String, String> {
     let (mut placed, mut stuck) = (0, Vec::new());
-    for (spot, at) in spots.iter().zip(pick(spots, &names)) {
+    for (spot, at) in spots.iter().zip(picked) {
         let Some(window) = at.map(|at| &open[at]) else {
             continue;
         };
@@ -408,16 +451,35 @@ unsafe extern "system" fn keep_window(handle: HWND, list: LPARAM) -> BOOL {
     true.into()
 }
 
-fn list() -> Vec<Open> {
+fn handles() -> Vec<HWND> {
     let mut handles = Vec::<HWND>::new();
     let _ = unsafe { EnumWindows(Some(keep_window), LPARAM((&raw mut handles) as isize)) };
-    handles.into_iter().filter_map(read).collect()
+    handles.retain(|handle| unsafe { IsWindowVisible(*handle) }.as_bool());
+    handles
 }
 
-fn read(handle: HWND) -> Option<Open> {
-    if !unsafe { IsWindowVisible(handle) }.as_bool() {
-        return None;
-    }
+fn list() -> Vec<Open> {
+    handles().into_iter().filter_map(read).collect()
+}
+
+pub fn places() -> Vec<(HWND, Option<HMONITOR>)> {
+    handles()
+        .into_iter()
+        .filter(|handle| is_app(*handle, false, &title(*handle)))
+        .map(|handle| {
+            let there = !cloaked(handle) && !minimised(handle);
+            let screen =
+                there.then(|| unsafe { MonitorFromWindow(handle, MONITOR_DEFAULTTONEAREST) });
+            (handle, screen)
+        })
+        .collect()
+}
+
+fn title(handle: HWND) -> String {
+    text(|buffer| unsafe { GetWindowTextW(handle, buffer) })
+}
+
+fn cloaked(handle: HWND) -> bool {
     let mut cloaked = 0u32;
     let _ = unsafe {
         DwmGetWindowAttribute(
@@ -427,11 +489,18 @@ fn read(handle: HWND) -> Option<Open> {
             size_of::<u32>() as u32,
         )
     };
+    cloaked != 0
+}
+
+fn is_app(handle: HWND, cloaked: bool, title: &str) -> bool {
     let owned = unsafe { GetWindow(handle, GW_OWNER) }.is_ok_and(|owner| !owner.is_invalid());
-    let title = text(|buffer| unsafe { GetWindowTextW(handle, buffer) });
-    if !listed(cloaked != 0, &title, style(handle), owned)
-        || text(|buffer| unsafe { GetClassNameW(handle, buffer) }) == "Progman"
-    {
+    listed(cloaked, title, style(handle), owned)
+        && text(|buffer| unsafe { GetClassNameW(handle, buffer) }) != "Progman"
+}
+
+fn read(handle: HWND) -> Option<Open> {
+    let title = title(handle);
+    if !is_app(handle, cloaked(handle), &title) {
         return None;
     }
     let path = program_path(handle).unwrap_or_default();
@@ -535,7 +604,7 @@ unsafe extern "system" fn keep_screen(
     true.into()
 }
 
-fn screens() -> Vec<(HMONITOR, RECT)> {
+pub fn screens() -> Vec<(HMONITOR, RECT)> {
     let mut screens = Vec::<(HMONITOR, RECT)>::new();
     let _ = unsafe {
         EnumDisplayMonitors(

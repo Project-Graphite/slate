@@ -74,6 +74,7 @@ pub enum Event {
     Seen(u64),
     Key,
     Visible(bool),
+    Mouse(bool),
     Left,
 }
 

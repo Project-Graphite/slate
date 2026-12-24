@@ -1,6 +1,6 @@
 use super::catalog::{Catalog, Kind};
 use super::edit::{self, Context, read_setting};
-use super::model::{Board, COLUMNS, Page, ROWS, Tile};
+use super::model::{Board, COLUMNS, DROP_PAGE, Page, ROWS, Tile};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
@@ -246,6 +246,7 @@ pub fn document(shown: &Shown, context: &Context) -> Value {
         "pages": pages,
         "settings": settings,
         "home": board.pages.get(board.home()).map(|page| &page.id),
+        "dropped": board.preference(DROP_PAGE),
         "wallpaper": board.preference("wallpaper"),
         "locked": board.preferences.get("locked") == Some(&true.into()),
         "layouts": board.saved.iter().map(|layout| &layout.name).collect::<Vec<_>>(),

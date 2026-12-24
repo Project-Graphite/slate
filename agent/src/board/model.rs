@@ -143,6 +143,7 @@ pub struct Board {
 
 const PICTURE: &str = "pic:";
 pub const FONT: &str = "font";
+pub const DROP_PAGE: &str = "dropPage";
 
 fn marks(value: &Value, found: &mut BTreeSet<String>) {
     match value {
@@ -187,6 +188,10 @@ impl Board {
         self.pages
             .iter()
             .position(|page| page.id == home)
+            .or_else(|| {
+                let dropped = self.preference(DROP_PAGE);
+                self.pages.iter().position(|page| page.id != dropped)
+            })
             .unwrap_or(0)
     }
 

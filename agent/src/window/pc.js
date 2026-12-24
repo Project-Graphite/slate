@@ -16,50 +16,96 @@ const words = (title, detail, bad) => [h("strong", null, title), detail ? h("p",
 
 const button = (key, label, act, kind) => h("button", { type: "button", "data-key": key, class: kind, onclick: act }, label);
 
+const fitting = (desk) => {
+  const values = new Map(desk.settings.map((setting) => [setting.key, setting.value]));
+  values.set("wallpaper", desk.wallpaper ?? "");
+  return (setting) =>
+    !setting.only ||
+    setting.only.some((wish) => {
+      const [, key, not, value] = wish.match(/^(\w+)(!?)=(.*)$/);
+      return (values.get(key) === value) !== Boolean(not);
+    });
+};
+
+const pressed = (key, label, on, act, kind, ...children) =>
+  h("button", { type: "button", "data-key": key, class: kind, "aria-pressed": String(on), "aria-label": label, title: label, onclick: act }, children);
+
+function painted(tag, colour, ...children) {
+  const element = h(tag, null, children);
+  element.style.background = colour;
+  return element;
+}
+
+function steps(setting, title, set) {
+  const names = setting.choices.map(([, label]) => tr(label));
+  const at = setting.choices.findIndex(([value]) => value === setting.value);
+  const said = h("output", null, names[at] ?? "");
+  const range = h("input", { type: "range", "data-key": setting.key, "aria-label": title, "aria-valuetext": names[at], min: 0, max: names.length - 1, step: 1, value: at, onchange: (event) => set(setting.choices[event.target.value][0]) });
+  const follow = () => {
+    said.textContent = names[range.value];
+    range.setAttribute("aria-valuetext", names[range.value]);
+  };
+  return h("div", { class: "steps", oninput: follow }, range, said);
+}
+
+function control(setting, own, set) {
+  const { key, value, choices, way, colours } = setting;
+  const title = tr(setting.title);
+  if (way === "steps") return steps(setting, title, set);
+  if (way === "theme" || way === "accent")
+    return h("div", { class: `swatches ${way}`, role: "group", "aria-label": title }, choices.map(([id, label]) => {
+      const [back, card, ink, accent] = id === "OWN" ? [null, null, null, own] : colours[id];
+      const look = way === "theme" ? painted("i", back, painted("b", card, painted("u", accent), painted("s", ink))) : painted("i", accent);
+      return pressed(`${key} ${id}`, tr(label), id === value, () => set(id), "quiet", look, way === "theme" ? h("span", null, tr(label)) : null);
+    }));
+  if (way === "pick" && choices.length <= 4 && choices.map(([, label]) => tr(label)).join("").length <= 40)
+    return h("div", { class: "segments", role: "group", "aria-label": title }, choices.map(([id, label]) => pressed(`${key} ${id}`, tr(label), id === value, () => set(id), "quiet", tr(label))));
+  if (setting.typed !== undefined)
+    return h("input", { type: way === "time" ? "time" : "text", "data-key": key, "aria-label": title, value, placeholder: tr(setting.typed), onchange: (event) => set(event.target.value || setting.typed) });
+  return picker(key, title, choices, value, set);
+}
+
 export function tabletSettings() {
   let query = "";
+  let area = null;
   return sheet(tr("Device settings"), (draw) => {
     const tablet = current();
     const desk = tablet?.desk;
     const chooser = store.desks.length > 1 ? h("div", { class: "chips", role: "group", "aria-label": tr("Settings for") }, h("span", null, tr("Settings for")), devicePicker()) : null;
     if (!desk) return [chooser, h("p", { class: "hint" }, tr("These appear once the phone or tablet has connected."))];
     const text = query.trim().toLowerCase();
-    const found = desk.settings.filter((setting) => [setting.title, setting.group ?? "", ...setting.choices.map(([, label]) => label)].some((said) => tr(said).toLowerCase().includes(text)));
-    const groups = [...new Set(found.map((setting) => setting.group ?? ""))];
+    const areas = [...new Set(desk.settings.map((setting) => setting.group))];
+    if (!areas.includes(area)) area = areas[0];
+    const matches = (setting) => [setting.title, setting.part, setting.group, ...setting.choices.map(([, label]) => label)].some((said) => tr(said).toLowerCase().includes(text));
+    const fits = fitting(desk);
+    const found = desk.settings.filter(text ? matches : (setting) => setting.group === area && fits(setting));
     const set = (key, value) => edit({ op: "setting", key, value });
+    const several = (title, shown) =>
+      row(words(tr(title)), h("div", { class: "chips", role: "group", "aria-label": tr(title) }, shown.map((one) => pressed(one.key, tr(one.title), one.value === "true", () => set(one.key, String(one.value !== "true")), null, tr(one.title)))));
+    const line = (setting, at, all) => {
+      if (!setting.together) return row(words(tr(setting.title)), control(setting, desk.settings.find((one) => one.key === "ownAccent").value, (value) => set(setting.key, value)));
+      const shown = all.filter((one) => one.together === setting.together);
+      return shown[0] === setting ? several(setting.together, shown) : null;
+    };
+    const extras = {
+      Cards: () => row(words(tr("One tap looks")), h("div", { class: "actions" }, desk.styles.map((style) => button(`style ${style.title}`, tr(style.title), () => edit({ op: "settings", values: style.set }))))),
+      "Picture behind the page": () => row(words(tr("Your own picture")), h("fieldset", { class: "all actions", disabled: desk.locked },
+        pictureInput(tr("Choose a picture from this PC"), 1920, (id) => edit({ op: "wallpaper", value: id })),
+        desk.wallpaper ? button("wallpaper none", tr("Remove the picture"), () => edit({ op: "wallpaper", value: "" })) : null,
+      )),
+    };
     return [
       chooser,
       tablet.live ? null : h("div", { class: "notice" }, tr("{name} is not connected. Changes are kept on this PC and it gets them when it connects.", { name: tablet.name })),
       desk.locked ? h("div", { class: "notice" }, tr("The layout is locked."), " ", button("unlock", tr("Unlock"), () => set("locked", "false"))) : null,
       h("div", { class: "find" }, h("input", { type: "search", "data-key": "find setting", "aria-label": tr("Search settings"), placeholder: tr("Search settings"), value: query, oninput: (event) => ((query = event.target.value), draw()) }),
-        h("div", { class: "chips", role: "group", "aria-label": tr("Jump to") }, groups.map((name) => button(`to ${name}`, tr(name), () => document.querySelector(`[data-group="${CSS.escape(name)}"]`).scrollIntoView({ block: "start" }), "quiet"))),
+        h("div", { class: "chips", role: "group", "aria-label": tr("Settings") }, areas.map((name) => pressed(`area ${name}`, tr(name), !text && name === area, () => ((area = name), (query = ""), draw()), "quiet", tr(name)))),
       ),
-      groups.length ? null : h("p", { class: "hint" }, tr("No setting is called that.")),
-      groups.map((name) =>
-        h("div", { "data-group": name }, group(
-          tr(name),
-          name === "Look" ? row(words(tr("One tap looks")), h("div", { class: "actions" }, desk.styles.map((style) => button(`style ${style.title}`, tr(style.title), () => edit({ op: "settings", values: style.set }))))) : null,
-          name === "Wallpaper" ? row(words(tr("Your own picture")), h("fieldset", { class: "all actions", disabled: desk.locked },
-            pictureInput(tr("Choose a picture from this PC"), 1920, (id) => edit({ op: "wallpaper", value: id })),
-            desk.wallpaper ? button("wallpaper none", tr("Remove the picture"), () => edit({ op: "wallpaper", value: "" })) : null,
-          )) : null,
-          found
-            .filter((setting) => (setting.group ?? "") === name)
-            .map((setting) => {
-              const title = tr(setting.title);
-              return row(
-                words(title),
-                setting.typed === undefined
-                  ? picker(setting.key, title, setting.choices, setting.value, (value) => set(setting.key, value))
-                  : h("input", { type: "text", "data-key": setting.key, "aria-label": title, value: setting.value, placeholder: tr(setting.typed), onchange: (event) => set(setting.key, event.target.value) }),
-              );
-            }),
-        )),
-      ),
+      found.length ? null : h("p", { class: "hint" }, tr("No setting is called that.")),
+      [...new Set(found.map((setting) => setting.part))].map((name) => group(tr(name), extras[name]?.(), found.filter((setting) => setting.part === name).map(line))),
     ];
   });
 }
-
 const access = [
   ["everything", tr("Everything")],
   ["media", tr("Media and sound only")],
@@ -422,7 +468,7 @@ export function actions() {
     return [
       group(
         tr("On this PC's screen"),
-        row(words(tr("Results"), tr("Shows here whether what you did on the device really worked. The device setting “Say so” chooses which results.")), toggle("notify", tr("Results"), notify, (on) => pc({ do: "notify", on }))),
+        row(words(tr("Results"), tr("Shows here whether what you did on the device really worked. The device setting “Show results” chooses which results.")), toggle("notify", tr("Results"), notify, (on) => pc({ do: "notify", on }))),
         choice("overlay place", tr("Place"), null, places, overlay.place, home),
         choice("overlay screen", tr("Screen"), null, known, overlay.screen, (screen) => ({ screen })),
         choice("overlay seconds", tr("Stays for"), tr("A click closes it sooner."), lengths, String(overlay.seconds), (seconds) => ({ seconds: Number(seconds) })),
@@ -686,6 +732,10 @@ export function extraScreenPanel() {
           : extrascreen.ours
             ? button("extra screen off", tr("Remove"), () => pc({ do: "extrascreen.driver", on: false }), "danger")
             : null,
+      ),
+      row(
+        words(tr("Keep the mouse off it while its page is closed"), tr("The mouse goes there only while the Extra screen page is open on the device. When this is off, a pointer on its page in the dock shows when the mouse is there.")),
+        toggle("extra screen mouse", tr("Keep the mouse off it while its page is closed"), !extrascreen.roams, (kept) => pc({ do: "extrascreen.mouse", roams: !kept })),
       ),
     );
   };

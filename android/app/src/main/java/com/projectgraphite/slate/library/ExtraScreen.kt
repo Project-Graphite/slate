@@ -80,6 +80,8 @@ class ExtraScreen(private val context: Context, private val scope: CoroutineScop
     val full: StateFlow<Boolean> = whole
     private val sight = MutableStateFlow(false)
     val inSight: StateFlow<Boolean> = sight
+    private val pointed = MutableStateFlow(false)
+    val mouse: StateFlow<Boolean> = pointed
 
     private var wanted = false
     private var running: Job? = null
@@ -224,12 +226,14 @@ class ExtraScreen(private val context: Context, private val scope: CoroutineScop
                 val length = input.readInt()
                 playing.check()
                 if (length > 0) playing.play(ByteArray(length).also(input::readFully))
+                else if (length < 0) pointed.value = length and 1 == 1
             }
         } catch (_: IOException) {
             ensureActive()
         } finally {
             out = null
             player = null
+            pointed.value = false
             playing.close()
             writer.cancel()
             closer.cancel()

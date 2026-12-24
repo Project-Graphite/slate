@@ -150,27 +150,32 @@ export function failure(why, again) {
 }
 
 const sections = [
-  ["board", tr("Board"), "M5 4h4a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM15 4h4a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM15 12h4a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1zM5 16h4a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-2a1 1 0 0 1 1-1z", board],
-  ["tablet", tr("Device settings"), "M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4", tabletSettings],
-  ["tablets", tr("Devices"), "M5 3h14a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2", tablets],
-  ["mods", tr("Mods"), "M8 6h8a4 4 0 0 1 0 8H8a4 4 0 0 1 0-8zM8 8.5v3M10 18h4", mods],
-  ["actions", tr("Notifications"), "M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 20.5a2 2 0 0 0 4 0", actions],
-  ["commands", tr("Commands"), "M4 6h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zM7 10l3 2-3 2M12.5 15h4", commands],
-  ["routines", tr("Routines"), "M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7", routines],
-  ["senses", tr("Senses"), "M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z", senses],
-  ["time", tr("Time and notes"), "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4l3 2", pad],
-  ["pc", tr("This PC"), "M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM9 21h6M12 17v4", thisPc],
+  [tr("Board"), "M5 4h4a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM15 4h4a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM15 12h4a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1zM5 16h4a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-2a1 1 0 0 1 1-1z", [["board", tr("Board"), board]]],
+  [tr("Devices"), "M5 3h14a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2", [["tablet", tr("Settings"), tabletSettings], ["tablets", tr("Pairing and cable"), tablets]]],
+  [tr("Mods"), "M8 6h8a4 4 0 0 1 0 8H8a4 4 0 0 1 0-8zM8 8.5v3M10 18h4", [["mods", tr("Mods"), mods]]],
+  [tr("Automations"), "M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z", [["senses", tr("Senses"), senses], ["routines", tr("Routines"), routines], ["commands", tr("Commands"), commands]]],
+  [tr("Time and notes"), "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4l3 2", [["time", tr("Time and notes"), pad]]],
+  [tr("This PC"), "M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM9 21h6M12 17v4", [["pc", "Slate", thisPc], ["actions", tr("Notifications"), actions]]],
 ];
 
 const rail = document.querySelector(".rail");
 const main = document.querySelector("main");
 const curtain = document.querySelector(".curtain");
+const tabs = h("div", { class: "tabs", role: "tablist" });
 const views = {};
+const opened = {};
 let view;
 let shown;
 
+const named = () => location.hash.slice(1).split("/")[0];
+
 function section() {
-  return sections.find(([id]) => id === location.hash.slice(1).split("/")[0]) ?? sections[0];
+  return sections.find(([, , parts]) => parts.some(([id]) => id === named())) ?? sections[0];
+}
+
+function part() {
+  const [, , parts] = section();
+  return parts.find(([id]) => id === named()) ?? parts[0];
 }
 
 function drawRail() {
@@ -178,8 +183,8 @@ function drawRail() {
   redraw(
     rail,
     h("div", { class: "brand" }, "Slate"),
-    sections.map(([id, title, icon]) =>
-      h("button", { "data-key": id, title, "aria-current": id === section()[0] ? "page" : null, onclick: () => (location.hash = id) }, glyph(icon), h("span", null, title)),
+    sections.map(([title, icon, parts]) =>
+      h("button", { "data-key": title, title, "aria-current": title === section()[0] ? "page" : null, onclick: () => (location.hash = opened[title] ?? parts[0][0]) }, glyph(icon), h("span", null, title)),
     ),
     h("div", { class: "foot" }, h("span", { class: live.length ? "dot on" : "dot" }), h("span", { dir: "auto" }, live.length ? live.map((desk) => desk.name).join(", ") : tr("No device connected"))),
   );
@@ -187,17 +192,21 @@ function drawRail() {
 
 export function render() {
   drawRail();
-  if (shown !== section()[0]) {
-    shown = section()[0];
-    view = views[shown] ||= section()[3]();
-    main.replaceChildren(view.element);
+  const [id, , make] = part();
+  if (shown !== id) {
+    const [title, , parts] = section();
+    shown = opened[title] = id;
+    view = views[id] ||= make();
+    tabs.hidden = parts.length === 1;
+    redraw(tabs, parts.map(([one, name]) => h("button", { type: "button", role: "tab", "data-key": `tab ${one}`, "aria-selected": String(one === id), onclick: () => (location.hash = one) }, name)));
+    if (tabs.isConnected) tabs.nextElementSibling.replaceWith(view.element);
+    else main.replaceChildren(tabs, view.element);
     main.scrollTop = 0;
     view.enter?.();
   }
   if (store.pc) view.draw();
 }
-
-const watched = () => pc({ do: "screen.watch", on: !document.hidden && section()[0] === "board" });
+const watched = () => pc({ do: "screen.watch", on: !document.hidden && part()[0] === "board" });
 
 window.onhashchange = () => {
   render();

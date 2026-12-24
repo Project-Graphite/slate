@@ -1,6 +1,6 @@
 use super::catalog::{Catalog, Setting, Template};
 use super::document::places;
-use super::model::{Board, Layout, Page, ROWS, Tile, new_id};
+use super::model::{Board, DROP_PAGE, Layout, Page, ROWS, Tile, new_id};
 use crate::apps::web_link;
 use crate::keys;
 use serde_json::{Map, Value, json};
@@ -574,6 +574,14 @@ pub fn apply(board: &Board, op: &Value, context: &Context) -> Result<Board, Stri
         "page.home" => {
             let id = board.page(&text(op, "page")?)?.id.clone();
             next.preferences.insert("homePage".to_owned(), id.into());
+        }
+        "page.drop" => {
+            let page = board.page(&text(op, "page")?)?;
+            if board.pages[board.home()].id == page.id {
+                return Err("The home page stays in the dock".to_owned());
+            }
+            let id = if op["on"] == true { &page.id } else { "" };
+            next.preferences.insert(DROP_PAGE.to_owned(), id.into());
         }
         "wallpaper" => {
             next.preferences

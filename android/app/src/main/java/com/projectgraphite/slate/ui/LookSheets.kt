@@ -27,6 +27,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.Slate
 import com.projectgraphite.slate.board.COLUMNS
+import com.projectgraphite.slate.board.homeIndex
 import com.projectgraphite.slate.board.Layout
 import com.projectgraphite.slate.board.MARK_PICTURE
 import com.projectgraphite.slate.board.MARK_TEXT
@@ -214,7 +215,7 @@ class PageLookSheet(private val id: String) : Sheet("Look of this page") {
     }
 }
 
-private val grids = listOf(4 to ROWS, 6 to 12, COLUMNS to ROWS, 16 to 10, 20 to 12)
+private val grids = listOf(4 to ROWS, 6 to 12, COLUMNS to ROWS, 16 to 10, 16 to 12, 20 to 12)
 
 @Composable
 fun PageExtras(page: Page) {
@@ -224,8 +225,12 @@ fun PageExtras(page: Page) {
     val board by store.board.collectAsStateWithLifecycle()
     val change = { edit: (Page) -> Page -> store.change { known -> known.update(edit(known.pages.first { it.id == page.id })) } }
     TextButton("Look of this page", Modifier.fillMaxWidth(), "image") { sheets.open(PageLookSheet(page.id)) }
-    TextButton("Make this the home page", Modifier.fillMaxWidth(), "home", enabled = board.preferences.homePage != page.id) {
+    val drops = board.dropped?.id == page.id
+    TextButton("Make this the home page", Modifier.fillMaxWidth(), "home", enabled = !drops && board.preferences.homePage != page.id) {
         store.change { it.copy(preferences = it.preferences.copy(homePage = page.id)) }
+    }
+    TextButton(if (drops) "Put this page back in the dock" else "Drop this page from the top", Modifier.fillMaxWidth(), if (drops) "undo" else "arrowDown", enabled = board.pages[board.homeIndex()].id != page.id) {
+        store.change { it.copy(preferences = it.preferences.copy(dropPage = if (drops) "" else page.id)) }
     }
     Heading("Grid")
     Options(grids, page.columns to page.rows, { "${it.first} by ${it.second}" }) { (columns, rows) ->

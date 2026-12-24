@@ -186,7 +186,7 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(preferences.kiosk) {
                 repeatOnLifecycle(Lifecycle.State.RESUMED) {
                     do {
-                        if (hasWindowFocus()) slate.kiosk.apply(this@MainActivity, preferences.kiosk)
+                        if (hasWindowFocus() && !slate.kiosk.visiting) slate.kiosk.apply(this@MainActivity, preferences.kiosk)
                         delay(1_000)
                     } while (preferences.kiosk)
                 }
@@ -212,6 +212,11 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         wake(SystemClock.uptimeMillis())
         slate.bridge.shown()
+    }
+
+    override fun onResume() {
+        slate.kiosk.visiting = false
+        super.onResume()
     }
 
     override fun onStop() {

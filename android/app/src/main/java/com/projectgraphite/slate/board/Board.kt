@@ -363,6 +363,8 @@ data class Preferences(
     val volumeTurns: Boolean = false,
     val homeAfter: Int = 0,
     val homePage: String = "",
+    val dropPage: String = "",
+    val topApps: List<String> = emptyList(),
     val turnEvery: Int = 0,
     val switchCountdown: Int = 0,
     val switchGap: Int = 0,
@@ -393,7 +395,7 @@ data class Preferences(
     val toneFailed: Tone = Tone.FALLING,
     val toneApproval: Tone = Tone.OFF,
     val toneMessage: Tone = Tone.OFF,
-    val toneTimer: Tone = Tone.OFF,
+    val toneTimer: Tone = Tone.RISING,
     val volume: Int = 70,
     val buzz: Buzz = Buzz.OFF,
     val aodMusic: Boolean = true,
@@ -418,7 +420,6 @@ data class Preferences(
     val units: Units = Units(),
     val language: String = "auto",
 ) {
-    val timerTone get() = toneTimer.takeIf { it != Tone.OFF } ?: Tone.RISING
     val dimMillis get() = if (dimAfter < 0) dimAfter * -1_000L else dimAfter * 60_000L
 }
 
@@ -436,6 +437,10 @@ data class Board(
     fun update(page: Page) = copy(pages = pages.map { if (it.id == page.id) page else it })
 
     val tiles get() = pages.flatMap { page -> page.tiles.flatMap { it.withStacked } }
+
+    val dropped get() = pages.firstOrNull { it.id == preferences.dropPage && pages.size > 1 }
+
+    val turning: Board by lazy { dropped?.let { copy(pages = pages - it) } ?: this }
 
     fun tileOf(id: String) = tiles.firstOrNull { it.id == id }
 

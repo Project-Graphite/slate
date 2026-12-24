@@ -477,9 +477,15 @@ fun SwitchRow(title: String, words: String, on: Boolean, modifier: Modifier = Mo
             Line(title, style = Type.label)
             Text(words, color = if (trouble) palette.danger else palette.muted, style = Type.small)
         }
-        Box(Modifier.size(40.dp, 24.dp).clip(CircleShape).background(if (on) palette.accent else palette.surface).padding(3.dp), if (on) Alignment.CenterEnd else Alignment.CenterStart) {
-            Box(Modifier.size(18.dp).clip(CircleShape).background(if (on) palette.onInk else palette.muted))
-        }
+        Knob(on, palette.surface)
+    }
+}
+
+@Composable
+fun Knob(on: Boolean, off: Color = LocalPalette.current.raised) {
+    val palette = LocalPalette.current
+    Box(Modifier.size(40.dp, 24.dp).clip(CircleShape).background(if (on) palette.accent else off).padding(3.dp), if (on) Alignment.CenterEnd else Alignment.CenterStart) {
+        Box(Modifier.size(18.dp).clip(CircleShape).background(if (on) palette.onInk else palette.muted))
     }
 }
 

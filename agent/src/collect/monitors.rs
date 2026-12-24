@@ -534,6 +534,14 @@ pub fn named(name: &str) -> Option<(HMONITOR, RECT)> {
         .map(|(monitor, about)| (monitor, about.monitorInfo.rcMonitor))
 }
 
+pub fn areas() -> Vec<RECT> {
+    unsafe { SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
+    attached()
+        .into_iter()
+        .map(|(_, about)| about.monitorInfo.rcMonitor)
+        .collect()
+}
+
 pub fn matching(wanted: impl Fn(HMONITOR, &str) -> bool) -> Option<(HMONITOR, String)> {
     let targets = targets();
     attached()

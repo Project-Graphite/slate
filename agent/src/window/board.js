@@ -204,6 +204,7 @@ export function board() {
 
   function pageSettings(desk, shownPage) {
     const look = (key, value) => send({ op: "page.look", page: shownPage.id, key, value });
+    const dropped = desk.dropped === shownPage.id;
     const grids = [[4, 8], [6, 12], [12, 8], [16, 10], [16, 12], [20, 12]];
     return [
       h("h3", null, tr("Look of this page")),
@@ -231,7 +232,8 @@ export function board() {
         ),
       ),
       shownPage.own ? h("button", { type: "button", "data-key": "page arrange", onclick: () => send({ op: "page.arrange", page: shownPage.id }, tr("Other sizes are arranged by themselves again")) }, tr("Arrange other screen sizes by themselves again")) : null,
-      h("button", { type: "button", "data-key": "home page", disabled: desk.home === shownPage.id, onclick: () => send({ op: "page.home", page: shownPage.id }, tr("This is the home page now")) }, tr("Make this the home page")),
+      h("button", { type: "button", "data-key": "home page", disabled: desk.home === shownPage.id || dropped, onclick: () => send({ op: "page.home", page: shownPage.id }, tr("This is the home page now")) }, tr("Make this the home page")),
+      h("button", { type: "button", "data-key": "drop page", disabled: desk.home === shownPage.id, onclick: () => send({ op: "page.drop", page: shownPage.id, on: !dropped }) }, dropped ? tr("Put this page back in the dock") : tr("Drop this page from the top")),
     ];
   }
 
@@ -528,6 +530,7 @@ export function board() {
               role: "tab",
               "data-key": `page ${one.id}`,
               "aria-selected": String(one.id === page),
+              title: desk.dropped === one.id ? tr("Drops from the top") : null,
               onclick: () => turn(one.id),
               onkeydown: (event) => {
                 const next = desk.pages[at + { ArrowLeft: -1, ArrowRight: 1 }[event.key]];
@@ -537,6 +540,7 @@ export function board() {
               },
             },
             one.name,
+            desk.dropped === one.id ? glyph(desk.icons?.arrowDown) : null,
           ),
         ),
       ),

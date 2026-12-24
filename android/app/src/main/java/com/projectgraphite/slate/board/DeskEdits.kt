@@ -4,7 +4,7 @@ import kotlinx.serialization.SerializationException
 
 class Refused(message: String) : Exception(message)
 
-val deskSettings = settings + Setting("Lock to Slate", "kiosk", "Lock to Slate", listOf("true" to "On", "false" to "Off"), null, { "${it.kiosk}" }) { copy(kiosk = it.toBoolean()) }
+val deskSettings = settings + Setting(HERE, "kiosk", "Lock to Slate", listOf("true" to "On", "false" to "Off"), Way.SWITCH, read = { "${it.kiosk}" }) { copy(kiosk = it.toBoolean()) }
 
 const val STACK_LIMIT = 12
 

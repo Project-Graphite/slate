@@ -1,5 +1,7 @@
 package com.projectgraphite.slate.link
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import com.projectgraphite.slate.board.STYLES
 import com.projectgraphite.slate.board.COMMON
 import com.projectgraphite.slate.board.Kind
@@ -8,6 +10,7 @@ import com.projectgraphite.slate.board.PAGE_LOOKS
 import com.projectgraphite.slate.board.Preferences
 import com.projectgraphite.slate.board.READING
 import com.projectgraphite.slate.board.Reading
+import com.projectgraphite.slate.board.Way
 import com.projectgraphite.slate.board.neededActions
 import com.projectgraphite.slate.board.defaultBoard
 import com.projectgraphite.slate.board.defaultKeySet
@@ -19,6 +22,7 @@ import com.projectgraphite.slate.board.shows
 import com.projectgraphite.slate.board.templates
 import com.projectgraphite.slate.board.uses
 import com.projectgraphite.slate.ui.Icons
+import com.projectgraphite.slate.ui.paletteFor
 import com.projectgraphite.slate.widgets.Ready
 import com.projectgraphite.slate.widgets.catalogue
 import com.projectgraphite.slate.widgets.cityName
@@ -35,6 +39,7 @@ import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import java.util.Locale
 import java.util.TimeZone
 
 private val whole = Json { encodeDefaults = true }
@@ -90,6 +95,8 @@ private fun ready(ready: Ready, topics: Topics) = buildJsonObject {
 
 fun readyKeys(keys: List<Ready>, topics: Topics = Topics()) = JsonArray(keys.map { ready(it, topics) })
 
+private val Color.css get() = toArgb().let { "#%06x%02x".format(Locale.ROOT, it and 0xFFFFFF, it ushr 24) }
+
 fun catalogue(zoneIds: List<String>): JsonObject = buildJsonObject {
     val zones = zoneIds.map { it to cityName(it) }
     val topics = Topics()
@@ -118,11 +125,21 @@ fun catalogue(zoneIds: List<String>): JsonObject = buildJsonObject {
     putJsonArray("settings") {
         deskSettings.forEach { setting ->
             addJsonObject {
-                put("group", setting.group)
+                put("group", setting.part.area)
+                put("part", setting.part.title)
                 put("key", setting.key)
                 put("title", setting.title)
                 put("choices", pairs(setting.choices))
                 setting.typed?.let { put("typed", it) }
+                put("way", setting.way.name.lowercase())
+                if (setting.only.isNotEmpty()) put("only", JsonArray(setting.only.map(::JsonPrimitive)))
+                setting.together?.let { put("together", it) }
+                if (setting.way == Way.THEME || setting.way == Way.ACCENT) putJsonObject("colours") {
+                    setting.choices.forEach { (id) ->
+                        val look = paletteFor(setting.write(Preferences(), id))
+                        put(id, JsonArray(listOf(look.background, look.surface, look.ink, look.accent).map { JsonPrimitive(it.css) }))
+                    }
+                }
             }
         }
     }

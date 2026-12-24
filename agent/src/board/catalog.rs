@@ -47,11 +47,19 @@ impl Kind {
 #[serde(default)]
 pub struct Setting {
     pub group: String,
+    pub part: String,
     pub key: String,
     pub title: String,
     pub choices: Vec<(String, String)>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub typed: Option<String>,
+    pub way: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub only: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub together: Option<String>,
+    #[serde(skip_serializing_if = "Map::is_empty")]
+    pub colours: Map<String, Value>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]

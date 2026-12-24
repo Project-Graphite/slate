@@ -10,6 +10,9 @@ import com.projectgraphite.slate.board.ScreenOff
 import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.board.arrange
 import com.projectgraphite.slate.board.decodeBoard
+import com.projectgraphite.slate.board.Preferences
+import com.projectgraphite.slate.board.controlPage
+import com.projectgraphite.slate.board.homeIndex
 import com.projectgraphite.slate.board.defaultBoard
 import com.projectgraphite.slate.board.encodeBoard
 import com.projectgraphite.slate.board.fitted
@@ -59,6 +62,23 @@ class BoardTest {
         assertEquals(1, nearest("c", "abcd", "abd"))
         assertEquals(0, nearest("a", "abc", "bc"))
         assertEquals(0, nearest("b", "abc", "xyz"))
+    }
+
+    @Test
+    fun aPageThatDropsFromTheTopLeavesTheDock() {
+        val board = Board("abc".map { Page(id = "$it", name = "") }, Preferences(dropPage = "a"))
+        assertEquals("a", board.dropped?.id)
+        assertEquals(listOf("b", "c"), board.turning.pages.map(Page::id))
+        assertEquals(1, board.homeIndex())
+        assertEquals(0, board.turning.homeIndex())
+        assertNull(board.copy(pages = board.pages.take(1)).dropped)
+        assertEquals(3, board.copy(preferences = Preferences(dropPage = "gone")).turning.pages.size)
+        assertEquals("a", decodeBoard(encodeBoard(board)).dropped?.id)
+    }
+
+    @Test
+    fun theControlCentreFitsItsPage() = listOf(controlPage(phone = false), controlPage(phone = true)).forEach { page ->
+        page.tiles.forEach { assertTrue("${it.kind}", page.accepts(it)) }
     }
 
     @Test

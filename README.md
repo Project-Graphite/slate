@@ -26,7 +26,7 @@ To remove Slate, use **Installed apps** in Windows Settings. Uninstalling closes
 
 ## The window on the PC
 
-Click the tray icon, or start Slate again from the Start menu, to open its window. It shows the device's screen live, or draws any page at another screen size, and you can move, resize, add and set up widgets there, copy and paste them (Ctrl+C and Ctrl+V), edit pages and keys, undo and redo (Ctrl+Z and Ctrl+Y, also for changes made on the device), and back up or restore the whole layout. It works with no device connected too, and the device gets your changes when it connects. It also pairs, renames and forgets devices, holds every integration under **Mods**, shows what the last actions did, edits your own commands, and sets the weather place and start with Windows.
+Click the tray icon, or start Slate again from the Start menu, to open its window. It shows the device's screen live, or draws any page at another screen size, and you can move, resize, add and set up widgets there, copy and paste them (Ctrl+C and Ctrl+V), edit pages and keys, undo and redo (Ctrl+Z and Ctrl+Y, also for changes made on the device), and back up or restore the whole layout. It works with no device connected too, and the device gets your changes when it connects. It also pairs, renames and forgets devices and holds every integration under **Mods**. **Devices** has each device's settings, pairing and the cable, **Automations** has Senses, routines and your own commands, and **This PC** has start with Windows, what the last actions did and how messages look.
 
 **Screen sizes.** The grid follows the window. On a screen too small or the wrong way round for a page, Slate arranges its widgets into fewer or more columns and scrolls when needed. The saved page stays as it is until you edit it at that size, and that arrangement is then kept beside it. A phone starts with its own first layout. The size picker in the window shows and edits these arrangements.
 
@@ -92,9 +92,15 @@ Tap a widget to open what is behind it. Tap the pencil to edit a page, or hold a
 
 Sideways swipes turn the page. Only a mixer with more faders than fit scrolls first. Faders move up and down from where they are, and approving an agent, ending a process, sleeping, restarting or shutting down the PC and forgetting it all need a hold.
 
-The dock also shows what happens on the other pages. A page that glows green has something on, such as the extra screen, music or a call. Three moving dots mean that something works there, such as an agent, a timer or a print. An orange dot means that something needs you: an agent that waits, a timer that rings, a paused print, a processor at 90 °C or a graphics card at 85 °C.
+The dock also shows what happens on the other pages. A page that glows green has something on, such as the extra screen, music or a call. Three moving dots mean that something works there, such as an agent, a timer or a print. An orange dot means that something needs you: an agent that waits, a timer that rings, a paused print, a processor at 90 °C or a graphics card at 85 °C. A mouse pointer means that the PC's mouse is on the extra screen.
 
 Swipe along the dock to turn the page, also where the page itself takes your swipes. When not all pages fit in the dock, a swipe scrolls it instead. **Dock at**, in the device's settings, chooses the edge. **Floating** gives the page the whole screen, with a small bar over it whose last button brings the full dock for a few seconds. **Hidden** leaves only that button.
+
+Swipe down from the top edge, on any page, for the **control centre**: brightness, volume, the microphone, what is playing, and lock, displays off and sleep for the PC. It is a page like the others, so **Edit this page** there adds, moves and removes widgets. Any page except the home page can take its place: choose **Drop this page from the top** for it, and it leaves the dock.
+
+Swipe up from the bottom edge, or from the dock, for the **app drawer**. One search finds the apps on the PC and the apps on the device. Hold an app to keep it at the top.
+
+The device's settings are in a few areas, with one search over all of them. What hardly anybody changes is under **Rarely changed**.
 
 ### Batteries
 
@@ -157,7 +163,7 @@ Keys can approve the next request (held) and show how many agents wait. With Bea
 
 ### Your own commands
 
-A device can only start commands that you list on the PC. Add them under **Commands** in the window on the PC, where you can also test them. They are kept in `config.json` in the settings folder:
+A device can only start commands that you list on the PC. Add them under **Automations**, **Commands** in the window on the PC, where you can also test them. They are kept in `config.json` in the settings folder:
 
 ```json
 "commands": {
@@ -213,6 +219,10 @@ Slate picks the resolution and text size that fit the device, and leaves your ot
 
 **Full screen** fills the device with the picture; the small tab at the left edge or Back leaves it. The screen stays on when you turn to another page, and its page glows green in the dock meanwhile. It stops when you remove the last extra screen from your pages. The device does not dim while it shows the picture, unless the PC is locked or asleep. When you press **Stop**, or the device is gone for 15 seconds, Windows takes the screen away and moves its windows to the others.
 
+**Apps do not open there.** A window that opens on the extra screen, or that Windows puts there, goes back to your own screens at once. What you put there yourself stays: a window you drag, move with Windows+Shift+arrow or from the device, or bring back with a saved window layout. Slate cannot move the window of an app that runs as administrator.
+
+**The mouse goes there only while its page is open on the device.** When you turn to another page, the mouse returns to where it was before. A switch under **Mods**, **Extra screen** lets it go there at any time, and a pointer on the page in the dock then shows that it is there.
+
 One device at a time can be the extra screen. **Remove** in the same place takes the driver away again.
 
 ## PC and device
@@ -220,9 +230,9 @@ One device at a time can be the extra screen. **Remove** in the same place takes
 Each of these is off until you turn it on.
 
 - **PC notifications** are switched on in the window on the PC, under **Mods**, where you can also hide apps or show titles only. Dismissing on the device dismisses on the PC.
-- **The device's notifications on the PC.** In the device's settings, under **PC and device**. Android asks you to allow Slate to read them, you choose the apps, and login codes can go to the PC's clipboard.
+- **The device's notifications on the PC.** In the device's settings, under **Sounds and notices**. Android asks you to allow Slate to read them, you choose the apps, and login codes can go to the PC's clipboard.
 - **Clipboard.** Send either way by button, or by itself when switched on. What an app marks as private is not sent.
-- **Following the PC.** The device dims when the PC locks, sleeps or is idle, and can wake a sleeping PC over the network. **Screen off when the PC**, under **Screen and battery** in its settings, turns the screen off at once when the PC shuts down, restarts or sleeps, or also when it is locked, and on again when Slate is back on the PC. Android asks once to let Slate lock the screen. It works while Slate is on the screen, comes back by itself while the device is charging, and a device with a PIN asks for it. When the PC disappears without a word, the screen goes off after a minute without a touch.
+- **Following the PC.** The device dims when the PC locks, sleeps or is idle, and can wake a sleeping PC over the network. **Screen off when the PC**, under **Screen and night** in its settings, turns the screen off at once when the PC shuts down, restarts or sleeps, or also when it is locked, and on again when Slate is back on the PC. Android asks once to let Slate lock the screen. It works while Slate is on the screen, comes back by itself while the device is charging, and a device with a PIN asks for it. When the PC disappears without a word, the screen goes off after a minute without a touch.
 - **USB cable.** Switch on **USB cable** once in the window on the PC, under **Devices**. From then on Slate uses the cable by itself while a device is plugged into the PC, and Wi-Fi when it is not. It needs `adb` on the PC and USB debugging allowed on the device. The dock on the device shows **USB cable** or **Wi-Fi**, and **Devices** on the PC says the same. A new device can be paired over the cable too. Under **Mods**, **USB cable** ignores single devices and installs `Slate.apk` from the folder of `Slate.exe` on a device without Slate.
 - **Charging.** For a device that is always plugged in, Slate reminds you to unplug and plug it in at the levels you choose, or switches a smart charger through two web addresses or commands set on the PC.
 - **What a device may do.** Under **Devices**, each one may do everything, control only media and sound, or only look.
@@ -230,13 +240,13 @@ Each of these is off until you turn it on.
 
 ## Results
 
-The PC checks that an action really happened before it says so. The device then shows the result, such as “Recording saved” or the reason it failed, and Settings keeps the list under **What was done**. Choose there whether results show on the device, on the PC, on both, or only when something goes wrong.
+The PC checks that an action really happened before it says so. The device then shows the result, such as “Recording saved” or the reason it failed, and **Sounds and notices** in its settings keeps the list under **What was done**. Choose there whether results show on the device, on the PC, on both, or only when something goes wrong.
 
-On the PC, results, reminders and other news from Slate show as a small card over your windows, not as a Windows notification. Drag one to where you want them, or click it away. The window on the PC also chooses the place, the screen, how long they stay and whether they show over full-screen games and videos, under **Notifications**. What arrives while the PC is locked or its screens are off shows when you are back.
+On the PC, results, reminders and other news from Slate show as a small card over your windows, not as a Windows notification. Drag one to where you want them, or click it away. The window on the PC also chooses the place, the screen, how long they stay and whether they show over full-screen games and videos, under **This PC**, **Notifications**. What arrives while the PC is locked or its screens are off shows when you are back.
 
 ## Senses
 
-A device on your desk can see and feel. **Senses** in the window on the PC, or in a device's settings, lists 20 ready automations in groups: when you leave and come back, looking after you, what you do at the desk, and keeping watch. The mod is off until you switch it on, and then every automation starts off too. None of them listens, so music and shows on your speakers start nothing.
+A device on your desk can see and feel. **Senses**, under **Automations** in the window on the PC and in a device's settings, lists 20 ready automations in groups: when you leave and come back, looking after you, what you do at the desk, and keeping watch. The mod is off until you switch it on, and then every automation starts off too. None of them listens, so music and shows on your speakers start nothing.
 
 - **Your own times and choices** are on the PC under each automation, and on the device behind the button beside it: how long you must be away before the PC locks or the displays go off, what two or three knocks do, whether it waits while an app fills the screen, and whether it is undone when you are back.
 - **Try** does an automation once, at once and for real.
@@ -261,7 +271,9 @@ What the sensors notice can start your own rules as well: choose **A device sens
 
 ## Lock the device
 
-**Settings, Lock to Slate** keeps the device in Slate: Home opens Slate, and Recents and notifications stop working. A PIN is optional and is the only way to unlock it when set. Unlocking while the PC is away lasts until the PC connects again.
+**Lock to Slate**, under **PC and this device** in the settings, keeps the device in Slate: Home opens Slate, and Recents and notifications stop working. A swipe from an edge that brings up Android's own bars opens Slate's instead, and the bars go away again. A PIN is optional and is the only way to unlock it when set. Unlocking while the PC is away lasts until the PC connects again.
+
+An app of the device that you open from the app drawer leaves the lock while you use it, and Slate locks again when you come back. With a PIN set, Slate asks for it first.
 
 Android asks twice the first time: to make Slate the Home app, and to pin it. Accept both. Unlocking brings your usual Home back.
 
@@ -276,7 +288,7 @@ By itself this is Android's app pinning. Holding Back and Recents together unpin
 
 3. Add the accounts back.
 
-It covers the profile Slate runs in. **Settings, Lock to Slate** also has the button that ends it, and Android does not remove Slate before that.
+It covers the profile Slate runs in. **Lock to Slate** also has the button that ends it, and Android does not remove Slate before that.
 
 ## Battery and speed
 
@@ -284,7 +296,7 @@ The PC only reads what a device is showing. With no device connected, nothing is
 
 When nobody touches the device it switches to an always-on display: a large clock with the date, the weather, the next event, what is playing, a running timer, agents that wait for you and low batteries. It redraws about once a minute, moves a little to spare the screen, and comes sooner when the PC is locked. The moon button shows it right away, and a touch brings the page back. The button next to it turns the screen off completely, until you wake the device the way you always do. Android asks once to let Slate lock the screen; to uninstall Slate later, switch that off in Android's settings first. Settings has its delay and brightness, or the dimmed page instead.
 
-The time zone, 12 or 24 hour clock, first day of the week, country and units follow the PC unless you choose otherwise in the settings.
+The time zone, 12 or 24 hour clock, first day of the week, country and units follow the PC unless you choose otherwise in the settings, under **Rarely changed**.
 
 When an action fails, `slate.log` in the settings folder keeps the reason too.
 

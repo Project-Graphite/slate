@@ -156,7 +156,7 @@ fun Capsule(modifier: Modifier = Modifier, upright: Boolean = false, content: @C
 private fun Modifier.signed(sign: Sign?, beat: () -> Float, palette: Palette) = if (sign == null) this else drawBehind {
     val now = beat()
     when (sign) {
-        Sign.ON -> drawRect(palette.positive.copy(alpha = 0.2f + 0.25f * sin(PI.toFloat() * now)))
+        Sign.ON, Sign.MOUSE -> drawRect(palette.positive.copy(alpha = 0.2f + 0.25f * sin(PI.toFloat() * now)))
         Sign.WORKS -> repeat(3) { dot ->
             val swell = sin(PI.toFloat() * (now * 1.6f - dot * 0.3f).coerceIn(0f, 1f))
             drawCircle(palette.accent.copy(alpha = 0.45f + 0.55f * swell), (1.5f + swell).dp.toPx(), Offset(center.x + ((dot - 1) * 7).dp.toPx(), size.height - 5.dp.toPx()))
@@ -184,25 +184,26 @@ fun Bubble(
     val pressed by touch.collectIsPressedAsState()
     val size by animateFloatAsState(if (pressed) 0.9f else 1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium))
     val back by animateColorAsState(if (active) palette.accent else palette.accent.copy(alpha = 0f), tween(200))
-    val ink by animateColorAsState(if (active) palette.onInk else if (sign == Sign.ON) palette.positive else tint, tween(200))
+    val ink by animateColorAsState(if (active) palette.onInk else if (sign == Sign.ON || sign == Sign.MOUSE) palette.positive else tint, tween(200))
     val tall = if (small) 36.dp else 48.dp
     val spoken = listOfNotNull(name, sign?.caption?.let { tr(it) }).joinToString()
     Row(
         modifier.graphicsLayer {
             scaleX = size
             scaleY = size
-            if (sign == Sign.CALLS) translationY = beat().let { abs(sin(2 * PI.toFloat() * it)) * (it - 1) } * 7.dp.toPx()
+            if (sign == Sign.CALLS || sign == Sign.MOUSE) translationY = beat().let { abs(sin(2 * PI.toFloat() * it)) * (it - 1) } * 7.dp.toPx()
         }.height(tall).defaultMinSize(minWidth = tall).clip(CircleShape).background(back).signed(sign, beat, palette)
             .combinedClickable(touch, null, role = Role.Tab, onLongClick = onHold, onClick = rememberPress(onClick))
             .semantics { contentDescription = spoken; selected = active }.padding(horizontal = if (small) 9.dp else 13.dp),
         Arrangement.Center,
         Alignment.CenterVertically,
     ) {
-        if (icon != null) Glyph(icon, tint = ink, size = if (small) 18.dp else 22.dp)
+        val glyph = if (sign == Sign.MOUSE) "cursor" else icon
+        if (glyph != null) Glyph(glyph, tint = ink, size = if (small) 18.dp else 22.dp)
         AnimatedVisibility(
             named,
             enter = expandHorizontally(spring(stiffness = Spring.StiffnessMediumLow)) + fadeIn(tween(200)),
             exit = shrinkHorizontally(spring(stiffness = Spring.StiffnessMediumLow)) + fadeOut(tween(100)),
-        ) { Line(name, Modifier.padding(start = if (icon == null) 4.dp else 9.dp, end = 4.dp), Type.strong, ink) }
+        ) { Line(name, Modifier.padding(start = if (glyph == null) 4.dp else 9.dp, end = 4.dp), Type.strong, ink) }
     }
 }

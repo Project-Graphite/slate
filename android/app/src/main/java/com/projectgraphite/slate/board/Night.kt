@@ -19,7 +19,7 @@ fun Preferences.nightNow(minute: Int, lux: Float?, awayMillis: Long): Boolean {
 
 fun roomBrightness(lux: Float): Float = (0.04f + 0.96f * ln(1f + lux) / ln(1f + BRIGHT_ROOM)).coerceIn(0.04f, 1f)
 
-fun Board.homeIndex() = pages.indexOfFirst { it.id == preferences.homePage }.coerceAtLeast(0)
+fun Board.homeIndex() = pages.indexOfFirst { it.id == preferences.homePage }.takeIf { it >= 0 } ?: pages.indexOfFirst { it.id != preferences.dropPage }.coerceAtLeast(0)
 
 fun Board.nearestTo(id: String, before: List<String>) = pages.map(Page::id).let { now -> now.indexOf((before.takeWhile { it != id } + id).lastOrNull(now::contains)).coerceAtLeast(0) }
 

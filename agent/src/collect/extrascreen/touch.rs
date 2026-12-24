@@ -26,7 +26,7 @@ struct Finger {
 
 pub struct Fingers {
     device: HSYNTHETICPOINTERDEVICE,
-    area: RECT,
+    pub area: RECT,
     down: Vec<Finger>,
 }
 

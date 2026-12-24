@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.board.Board
 import com.projectgraphite.slate.board.Kind
@@ -258,14 +259,16 @@ private fun ResizeMark(color: Color) = Box(
 
 @Composable
 fun EditBar(board: Board, current: Int, goTo: (String) -> Unit, upright: Boolean, onDone: () -> Unit) {
+    val named = !upright && LocalConfiguration.current.screenWidthDp >= 600
+    DockBar(board, current, goTo, upright) { EditTools(board.pages[current.coerceAtMost(board.pages.lastIndex)].id, named, onDone) }
+}
+
+@Composable
+fun EditTools(page: String, named: Boolean, onDone: () -> Unit) {
     val sheets = LocalSheets.current
     val store = LocalSlate.current.store
-    val page = board.pages[current.coerceAtMost(board.pages.lastIndex)]
-    val named = !upright && LocalConfiguration.current.screenWidthDp >= 600
-    DockBar(board, current, goTo, upright) {
-        if (board.undoable() != null) Bubble("Undo", "undo", named = named, onClick = store::undo)
-        Bubble("Page", "edit", named = named) { sheets.open(PageSheet(page.id)) }
-        Bubble("Widget", "plus", named = named) { sheets.open(AddTileSheet(page.id)) }
-        Bubble("Done", "check", named = named, active = true, onClick = onDone)
-    }
+    if (store.board.collectAsStateWithLifecycle().value.undoable() != null) Bubble("Undo", "undo", named = named, onClick = store::undo)
+    Bubble("Page", "edit", named = named) { sheets.open(PageSheet(page)) }
+    Bubble("Widget", "plus", named = named) { sheets.open(AddTileSheet(page)) }
+    Bubble("Done", "check", named = named, active = true, onClick = onDone)
 }

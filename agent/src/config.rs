@@ -154,6 +154,7 @@ pub struct Settings {
     pub calendar: crate::collect::calendar::Prefs,
     pub senses: crate::collect::senses::Kept,
     pub extra_screen: Option<(i32, i32)>,
+    pub mouse_roams: bool,
 }
 
 impl Settings {
