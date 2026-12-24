@@ -355,13 +355,23 @@ fn blocked(
             unready(topics, config, kind.topics.first()?)
         }
     });
-    waited.or_else(|| senses::missing(&leaves)).or_else(|| {
-        rule.then
-            .iter()
-            .chain(&rule.after)
-            .filter(|step| step.kind == "run")
-            .find_map(|step| actions.mods.refuses(family(&step.run)))
-    })
+    waited
+        .or_else(|| senses::missing(&leaves))
+        .or_else(|| refused(actions, rule.then.iter().chain(&rule.after)))
+}
+
+fn refused<'a>(actions: &Actions, steps: impl IntoIterator<Item = &'a Step>) -> Option<String> {
+    steps
+        .into_iter()
+        .filter(|step| step.kind == "run")
+        .find_map(|step| actions.mods.refuses(step.run["act"].as_str()?))
+}
+
+pub fn allowed(steps: &[Step]) -> bool {
+    SHARED
+        .actions
+        .get()
+        .is_none_or(|actions| refused(actions, steps).is_none())
 }
 
 pub fn ask(message: &Value) -> Result<Value, String> {

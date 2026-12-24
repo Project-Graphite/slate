@@ -7,7 +7,7 @@ use crate::hub::Hub;
 use crate::identity::Identity;
 use crate::input::Held;
 use crate::local::fake;
-use crate::mods::{Health, Mod, Mods, connection_off, standing};
+use crate::mods::{Health, Mod, Mods, answered, connection_off, standing};
 use crate::registry::Registry;
 use crate::server::Server;
 use serde_json::{Value, json};
@@ -1209,6 +1209,22 @@ fn an_app_says_where_it_stands_and_where_to_get_it() {
         ("ready", "Lattice is running".to_owned())
     );
     fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn an_app_that_refuses_slate_is_shown_with_its_own_words() {
+    let refusal = "Lattice has this app switched off";
+    let requests = fake::serve(
+        &fake::REFUSING,
+        move |_| json!({"ok": false, "error": refusal}),
+    );
+    let running = Health::Ready("Lattice is running".to_owned());
+    let Health::Setup(words) = answered(&fake::REFUSING, running) else {
+        panic!("Lattice refused and still counts as connected");
+    };
+    assert_eq!(words, refusal);
+    assert_eq!(requests.recv().unwrap()["op"], "subscribe");
+    fake::clear(&fake::REFUSING);
 }
 
 #[test]

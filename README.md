@@ -54,7 +54,7 @@ Every integration is a mod: one row under **Mods** with its state in plain words
 
 Settings on a device also has **Mods**, to see each state and switch one on or off. That needs full access for the device. Accounts are set up on the PC. Approval hooks change how other programs behave, so that mod is off until you switch it on. Mods that need an account show **Not set up** until they have one.
 
-**Lattice**, **Beacon**, **Strata** and **Stagehand** each have a mod of their own, off at first on a new install. Each says whether it is off, not installed, needs setting up, working or has a problem, with a button to get what is missing. An update keeps what you had: whoever had **Coding agents** or **Calendar** switched off does not get Lattice and Beacon, or Strata, switched back on.
+**Lattice**, **Beacon**, **Strata** and **Stagehand** each have a mod of their own, off at first on a new install. Each says whether it is off, not installed, needs setting up or an update, working or has a problem, with a button to get what is missing. An update keeps what you had: whoever had **Coding agents** or **Calendar** switched off does not get Lattice and Beacon, or Strata, switched back on.
 
 ## Widgets
 
@@ -164,7 +164,9 @@ An event that is in two calendars is shown once.
 
 ### Stagehand
 
-With the **Stagehand** mod on and [Stagehand](https://github.com/Project-Graphite/stagehand) running on the PC, its shortcuts are offered as keys: **Lights**, **Screens** and **Everything off**. They light up with what is really on. Otherwise they are not shown.
+With the **Stagehand** mod on and [Stagehand](https://github.com/Project-Graphite/stagehand) running on the PC, its shortcuts are offered as keys: **Lights**, **Screens** and **Everything off**. They light up with what is really on. **Lights off when I leave** and the lights as an answer to a knock, both under Senses, use Stagehand too. Otherwise none of them are shown.
+
+Without Stagehand, make a rule of your own for lights in Home Assistant: **You are away from the desk**, then the light to switch.
 
 ### Lattice and Beacon
 

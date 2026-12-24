@@ -246,7 +246,7 @@ fn sleep() -> Step {
     )
 }
 
-fn knocked(what: &str) -> Vec<Step> {
+pub fn knocked(what: &str) -> Vec<Step> {
     let one = |label: &str, message: Value| vec![run(label, message)];
     match what {
         "play" => one("play or pause", json!({"act": "media.toggle"})),

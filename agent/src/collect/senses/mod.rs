@@ -7,7 +7,7 @@ mod signs;
 
 use crate::actions::Actions;
 use crate::collect::people::mime;
-use crate::collect::routines::{self, Condition, Rule};
+use crate::collect::routines::{self, Condition, Rule, Step};
 use crate::config::Config;
 use crate::hub::Hub;
 use crate::icons;
@@ -15,7 +15,7 @@ use crate::mods::{DEVICES, Health, Mod};
 use crate::overlay::{self, Tone};
 use crate::registry::Registry;
 use crate::server::now_ms;
-use automations::{Automation, Chosen, PREFIX, automations};
+use automations::{Automation, Chosen, PREFIX, automations, knocked};
 use doing::Doing;
 use presence::{Desk, Found, Presence};
 use serde::{Deserialize, Serialize};
@@ -337,10 +337,15 @@ pub fn missing(leaves: &[&Condition]) -> Option<String> {
         })
 }
 
-fn state(hub: &Hub, config: &Config) -> Value {
+fn state(hub: &Hub, config: &Config, allowed: fn(&[Step]) -> bool) -> Value {
     let kept = config.read(|settings| settings.senses.clone());
     let shown = automations(&kept.chosen)
         .iter()
+        .filter(|one| {
+            kept.on.contains(one.id)
+                || allowed(&one.rule.then)
+                || one.settings.iter().any(|setting| setting.id == "does")
+        })
         .map(|one| {
             let mut leaves = Vec::new();
             if let Some(condition) = &one.rule.when {
@@ -362,7 +367,12 @@ fn state(hub: &Hub, config: &Config) -> Value {
                     "id": setting.id,
                     "title": setting.title,
                     "value": setting.value,
-                    "choices": setting.choices.iter().map(|(value, title)| json!({"value": value, "title": title})).collect::<Vec<_>>(),
+                    "choices": setting
+                        .choices
+                        .iter()
+                        .filter(|(value, _)| setting.id != "does" || *value == setting.value || allowed(&knocked(value)))
+                        .map(|(value, title)| json!({"value": value, "title": title}))
+                        .collect::<Vec<_>>(),
                 })).collect::<Vec<_>>(),
                 "needs": needs,
                 "on": on,
@@ -467,7 +477,7 @@ fn act(hub: &Hub, config: &Config, message: &Value) -> Result<Value, String> {
             if opened {
                 routines::wake_rules();
             }
-            Ok(state(hub, config))
+            Ok(state(hub, config, routines::allowed))
         }
         "senses.enable" => {
             let one = known(text("id"))?;
@@ -628,7 +638,7 @@ pub fn register(registry: &mut Registry) {
     registry.topic("senses", move |hub| {
         let shown = hub.clone();
         hub.collect("senses", Duration::from_secs(1), move || {
-            Some(state(&shown, &config))
+            Some(state(&shown, &config, routines::allowed))
         })
     });
 }
@@ -636,6 +646,44 @@ pub fn register(registry: &mut Registry) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_a_switched_off_mod_does_is_not_offered() {
+        let folder = std::env::temp_dir().join(format!("slate-senses-{}", std::process::id()));
+        let config = Config::at(folder.clone()).unwrap();
+        let without_lights = |steps: &[Step]| {
+            !steps.iter().any(|step| {
+                step.run["act"]
+                    .as_str()
+                    .is_some_and(|act| act.ends_with(".lights"))
+            })
+        };
+        let shown = |allowed: fn(&[Step]) -> bool| {
+            let state = state(&Hub::default(), &config, allowed);
+            let shown = state["automations"].as_array().unwrap();
+            let lights = shown.iter().filter(|one| one["id"] == "lights-off").count();
+            let knocks = shown
+                .iter()
+                .flat_map(|one| one["settings"].as_array().unwrap())
+                .filter(|setting| setting["id"] == "does")
+                .flat_map(|setting| setting["choices"].as_array().unwrap())
+                .filter(|choice| choice["value"] == "lights")
+                .count();
+            (shown.len(), lights, knocks)
+        };
+        let (every, lights, knocks) = shown(|_| true);
+        assert_eq!((lights, knocks), (1, 2));
+        assert_eq!(shown(without_lights), (every - 1, 0, 0));
+        config
+            .update(|settings| {
+                settings.senses.on.insert("lights-off".to_owned());
+                let does = BTreeMap::from([("does".to_owned(), "lights".to_owned())]);
+                settings.senses.chosen.insert("knock-two".to_owned(), does);
+            })
+            .unwrap();
+        assert_eq!(shown(without_lights), (every, 1, 1));
+        std::fs::remove_dir_all(folder).unwrap();
+    }
 
     fn report(states: &[&str], present: Option<bool>, touched: Option<u64>) -> Report {
         Report {

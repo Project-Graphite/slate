@@ -17,7 +17,7 @@ static SHORTCUTS: Mod = Mod::new(
     "Lights, screens and everything off, when Stagehand runs on this PC",
     icons::BOLT,
     &["stagehand"],
-    &["stagehand"],
+    &["stagehand", "senses.lights"],
 )
 .checked(health)
 .from("https://github.com/Project-Graphite/stagehand/releases/latest")
