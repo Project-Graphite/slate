@@ -2,7 +2,6 @@ package com.projectgraphite.slate.widgets
 
 import androidx.compose.runtime.key
 import com.projectgraphite.slate.board.get
-import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -76,7 +75,6 @@ import com.projectgraphite.slate.ui.Glyph
 import com.projectgraphite.slate.ui.Hint
 import com.projectgraphite.slate.ui.Line
 import com.projectgraphite.slate.ui.LocalGoTo
-import com.projectgraphite.slate.ui.VisitSheet
 import com.projectgraphite.slate.ui.LocalPalette
 import com.projectgraphite.slate.ui.LocalShown
 import com.projectgraphite.slate.ui.LocalTile
@@ -213,30 +211,14 @@ fun launchRefusal(locked: Boolean, app: String) = if (locked) "This device is lo
 
 fun Slate.openApp(context: Context, app: TabletApp) {
     launchRefusal(store.board.value.preferences.kiosk, app.name)?.let { return notify(it, false) }
-    launch(context, app)
-}
-
-fun Slate.visit(activity: Activity, app: TabletApp) {
-    if (store.board.value.preferences.kiosk && kiosk.hasPin) sheets.open(VisitSheet { leaveFor(activity, app) }) else leaveFor(activity, app)
-}
-
-private fun Slate.leaveFor(activity: Activity, app: TabletApp) {
-    kiosk.leave(activity)
-    if (!launch(activity, app)) kiosk.visiting = false
-}
-
-private fun Slate.launch(context: Context, app: TabletApp): Boolean {
-    val problem = try {
-        val start = context.packageManager.getLaunchIntentForPackage(app.id)
-        if (start != null) context.startActivity(start.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        if (start == null) "${app.name} is not installed any more" else null
+    val start = context.packageManager.getLaunchIntentForPackage(app.id) ?: return notify("${app.name} is not installed any more", false)
+    try {
+        context.startActivity(start.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     } catch (_: ActivityNotFoundException) {
-        "${app.name} could not be opened"
+        notify("${app.name} could not be opened", false)
     } catch (_: SecurityException) {
-        "Android does not let Slate open ${app.name}"
+        notify("Android does not let Slate open ${app.name}", false)
     }
-    if (problem != null) notify(problem, false)
-    return problem == null
 }
 
 @Composable

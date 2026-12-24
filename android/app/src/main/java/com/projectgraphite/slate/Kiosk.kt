@@ -23,7 +23,6 @@ class Kiosk(private val context: Context) {
     private val keeper = ComponentName(context, Keeper::class.java)
     private val home = ComponentName(context, "${context.packageName}.Home")
     private var asked = false
-    var visiting = false
     private val saved = context.getSharedPreferences("kiosk", Context.MODE_PRIVATE)
 
     val hasPin get() = saved.contains("pin")
@@ -39,11 +38,6 @@ class Kiosk(private val context: Context) {
     fun darken() = mayDarken.also { if (it) policy.lockNow() }
 
     private val pinned get() = context.getSystemService(ActivityManager::class.java).lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE
-
-    fun leave(activity: Activity) {
-        visiting = true
-        if (pinned) activity.stopLockTask()
-    }
 
     fun apply(activity: Activity, on: Boolean) {
         val pinned = pinned

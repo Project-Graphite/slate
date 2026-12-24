@@ -150,6 +150,22 @@ impl Games {
             .unwrap_or_default()
     }
 
+    pub fn owner(&self) -> impl Fn(&apps::App) -> bool + use<> {
+        if self.library.lock().unwrap().is_none() {
+            self.scan();
+        }
+        let games = self.listed();
+        let hidden = self.settings("hidden");
+        move |app| {
+            let name = plain(&app.name);
+            let found = app.target.starts_with("steam://rungameid/")
+                || games.iter().any(|game| {
+                    game.id.strip_prefix("xbox:") == Some(&app.id) || plain(&game.name) == name
+                });
+            found && hidden.iter().all(|hidden| plain(hidden) != name)
+        }
+    }
+
     fn stale(&self) -> bool {
         self.library.lock().unwrap().as_ref().is_none_or(|library| {
             library.at.elapsed() > FRESH || library.nvidia != nvidia::changed()
@@ -954,6 +970,26 @@ mod tests {
             "https://shared.steamstatic.com/store_item_assets/steam/apps/5/abc/library_capsule.jpg?t=1"
         );
         assert_eq!(portrait(&json!({})), None);
+    }
+
+    #[test]
+    #[ignore = "reads this PC's apps and game libraries"]
+    fn show_the_app_groups() {
+        let games = Games::new(Arc::new(Config::load().unwrap()));
+        let owner = games.owner();
+        let began = Instant::now();
+        let apps = apps::grouped(owner).unwrap();
+        println!("sorted in {} ms", began.elapsed().as_millis());
+        let mut groups = BTreeMap::<&str, Vec<&str>>::new();
+        for app in apps.as_array().unwrap() {
+            groups
+                .entry(app["group"].as_str().unwrap())
+                .or_default()
+                .push(app["name"].as_str().unwrap());
+        }
+        for (group, names) in groups {
+            println!("{group}: {} | {}", names.len(), names.join(", "));
+        }
     }
 
     #[test]

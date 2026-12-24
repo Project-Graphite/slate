@@ -19,9 +19,13 @@ use windows::Win32::UI::Shell::{
     SIIGBF_ICONONLY, ShellExecuteW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SW_SHOWNORMAL};
-use windows::core::{GUID, HSTRING, PWSTR, Result, w};
+use windows::core::{GUID, HSTRING, Interface, PWSTR, Result, w};
 
 const ICON: i32 = 96;
+const LINK_TARGET: PROPERTYKEY = PROPERTYKEY {
+    fmtid: GUID::from_u128(0xb9b4b3fc_2b51_4a42_b5d8_324146afcf25),
+    pid: 2,
+};
 const FILE_DESCRIPTION: PROPERTYKEY = PROPERTYKEY {
     fmtid: GUID::from_u128(0x0cef7d53_fa64_11d1_a203_0000f81fedee),
     pid: 3,
@@ -79,7 +83,65 @@ fn take(text: PWSTR) -> String {
 
 static KNOWN: Mutex<Value> = Mutex::new(Value::Null);
 
+pub struct App {
+    pub name: String,
+    pub id: String,
+    pub target: String,
+}
+
+impl App {
+    fn group(&self, windows: &str) -> &'static str {
+        let target = self.target.to_lowercase();
+        let file = target.rsplit(['\\', '/']).next().unwrap_or_default();
+        let link = ["http:", "https:", "file:"]
+            .iter()
+            .any(|start| target.starts_with(start));
+        let page = target.get(1..3) == Some(r":\")
+            && match file.rsplit_once('.') {
+                Some((_, kind)) => matches!(
+                    kind,
+                    "chm" | "htm" | "html" | "md" | "pdf" | "rtf" | "txt" | "url"
+                ),
+                None => true,
+            };
+        if link || page || file == "msiexec.exe" || self.name.starts_with("Uninstall ") {
+            "extra"
+        } else if self.id.contains("_cw5n1h2txyewy!")
+            || target.starts_with(&format!(r"{}\", windows.to_lowercase()))
+        {
+            "system"
+        } else {
+            "app"
+        }
+    }
+}
+
 pub fn list() -> Result<Value> {
+    let apps = found()?
+        .iter()
+        .map(|app| json!({"name": app.name, "id": app.id}))
+        .collect::<Value>();
+    *KNOWN.lock().unwrap() = apps.clone();
+    Ok(apps)
+}
+
+pub fn grouped(is_game: impl Fn(&App) -> bool) -> std::result::Result<Value, String> {
+    let windows = std::env::var("SystemRoot").map_err(|error| error.to_string())?;
+    Ok(found()
+        .map_err(|error| error.message())?
+        .iter()
+        .map(|app| {
+            let group = if is_game(app) {
+                "game"
+            } else {
+                app.group(&windows)
+            };
+            json!({"name": app.name, "id": app.id, "group": group})
+        })
+        .collect())
+}
+
+fn found() -> Result<Vec<App>> {
     crate::collect::audio::prepare();
     unsafe {
         let folder: IShellItem = SHGetKnownFolderItem(&FOLDERID_AppsFolder, KF_FLAG_DEFAULT, None)?;
@@ -92,17 +154,26 @@ pub fn list() -> Result<Value> {
                 break;
             }
             let Some(item) = item[0].take() else { break };
-            found.push((
-                take(item.GetDisplayName(SIGDN_NORMALDISPLAY)?),
-                take(item.GetDisplayName(SIGDN_PARENTRELATIVEPARSING)?),
-            ));
+            found.push(App {
+                name: take(item.GetDisplayName(SIGDN_NORMALDISPLAY)?),
+                id: take(item.GetDisplayName(SIGDN_PARENTRELATIVEPARSING)?),
+                target: item
+                    .cast::<IShellItem2>()?
+                    .GetString(&LINK_TARGET)
+                    .map(take)
+                    .unwrap_or_default(),
+            });
         }
-        found.sort_by_key(|(name, _)| name.to_lowercase());
-        let apps = found
-            .into_iter()
-            .map(|(name, id)| json!({"name": name, "id": id}))
-            .collect::<Value>();
-        *KNOWN.lock().unwrap() = apps.clone();
+        found.sort_by_key(|app| app.name.to_lowercase());
+        Ok(found)
+    }
+}
+
+pub fn known() -> std::result::Result<Value, String> {
+    let apps = KNOWN.lock().unwrap().clone();
+    if apps.is_null() {
+        list().map_err(|error| error.message())
+    } else {
         Ok(apps)
     }
 }
@@ -328,6 +399,55 @@ mod tests {
                 .unwrap()
                 .starts_with("iVBOR")
         );
+    }
+
+    #[test]
+    fn help_and_windows_tools_are_kept_apart_from_apps() {
+        let group = |name: &str, id: &str, target: &str| {
+            App {
+                name: name.to_owned(),
+                id: id.to_owned(),
+                target: target.to_owned(),
+            }
+            .group(r"C:\Windows")
+        };
+        for (name, target) in [
+            ("7-Zip Help", r"C:\Program Files\7-Zip\7-zip.chm"),
+            ("What is new", r"C:\Program Files\WinRAR\WhatsNew.txt"),
+            ("Example Scripts", r"C:\Tools\Inno Setup 6\Examples"),
+            ("Homepage", "https://nodejs.org/"),
+            ("Release notes", "file://C:/PostgreSQL/release.html"),
+            ("Uninstall Node.js", r"C:\Windows\SysWOW64\msiexec.exe"),
+            ("Uninstall Tool X", r"C:\Tools\unins000.exe"),
+        ] {
+            assert_eq!(group(name, "x", target), "extra", "{name}");
+        }
+        for (name, id, target) in [
+            ("Task Manager", "x", r"C:\WINDOWS\system32\taskmgr.exe"),
+            ("Services", "x", r"C:\Windows\system32\services.msc"),
+            (
+                "Settings",
+                "windows.immersivecontrolpanel_cw5n1h2txyewy!settings",
+                "",
+            ),
+        ] {
+            assert_eq!(group(name, id, target), "system", "{name}");
+        }
+        for (name, id, target) in [
+            (
+                "Notepad++",
+                "x",
+                r"C:\Program Files\Notepad++\notepad++.exe",
+            ),
+            (
+                "Terminal",
+                "Microsoft.WindowsTerminal_8wekyb3d8bbwe!App",
+                "",
+            ),
+            ("Terraria", "x", "steam://rungameid/105600"),
+        ] {
+            assert_eq!(group(name, id, target), "app", "{name}");
+        }
     }
 
     #[test]

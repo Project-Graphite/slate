@@ -272,7 +272,7 @@ data class EventDetails(
 )
 
 @Serializable
-data class PcApp(val name: String, val id: String)
+data class PcApp(val name: String, val id: String, val group: String = "app")
 
 @Serializable
 data class FoundPlace(val name: String, val region: String = "", val latitude: Double, val longitude: Double)

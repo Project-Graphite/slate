@@ -248,21 +248,6 @@ fun noticeIcon(worked: Boolean?) = when (worked) {
     null -> "info"
 }
 
-class VisitSheet(private val leave: () -> Unit) : Sheet("Enter the PIN") {
-    @Composable
-    override fun ColumnScope.Content() {
-        val slate = LocalSlate.current
-        var pin by remember { mutableStateOf("") }
-        TextBox(pin, "PIN to unlock", keyboard = KeyboardType.NumberPassword) { typed ->
-            pin = typed
-            if (slate.kiosk.unlocks(typed)) {
-                slate.sheets.close()
-                leave()
-            }
-        }
-    }
-}
-
 class KioskSheet : Sheet("Lock to Slate") {
     @Composable
     override fun ColumnScope.Content() {

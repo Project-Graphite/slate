@@ -98,7 +98,7 @@ Swipe along the dock to turn the page, also where the page itself takes your swi
 
 Swipe down from the top edge, on any page, for the **control centre**: brightness, volume, the microphone, what is playing, and lock, displays off and sleep for the PC. It is a page like the others, so **Edit this page** there adds, moves and removes widgets. Any page except the home page can take its place: choose **Drop this page from the top** for it, and it leaves the dock.
 
-Swipe up from the bottom edge, or from the dock, for the **app drawer**. One search finds the apps on the PC and the apps on the device. Hold an app to keep it at the top.
+Swipe up from the bottom edge for the **app drawer** with the apps on the PC. **Apps**, **Games**, **System tools** and **Extras** (help files, web links and uninstallers) keep the long list apart, and a search looks through all of them. Hold an app to keep it at the top. A swipe that starts on a button of the dock opens it too, once it goes well above the dock; shorter ones and sideways ones stay with the dock.
 
 The device's settings are in a few areas, with one search over all of them. What hardly anybody changes is under **Rarely changed**.
 
@@ -272,8 +272,6 @@ What the sensors notice can start your own rules as well: choose **A device sens
 ## Lock the device
 
 **Lock to Slate**, under **PC and this device** in the settings, keeps the device in Slate: Home opens Slate, and Recents and notifications stop working. A swipe from an edge that brings up Android's own bars opens Slate's instead, and the bars go away again. A PIN is optional and is the only way to unlock it when set. Unlocking while the PC is away lasts until the PC connects again.
-
-An app of the device that you open from the app drawer leaves the lock while you use it, and Slate locks again when you come back. With a PIN set, Slate asks for it first.
 
 Android asks twice the first time: to make Slate the Home app, and to pin it. Accept both. Unlocking brings your usual Home back.
 

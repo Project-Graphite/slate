@@ -235,7 +235,7 @@ impl Actions {
                 then_poke("weather", done.map(Value::from))
             }
             "places" => weather::search(text("query")?),
-            "apps" => apps::list().map_err(|error| error.message()),
+            "apps" => apps::grouped(self.games.owner()),
             "icon" => apps::icon(message),
             "commands" => Ok(self
                 .config
