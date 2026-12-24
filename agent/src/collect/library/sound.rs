@@ -12,8 +12,9 @@ use std::time::{Duration, Instant};
 use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
 use windows::Win32::Media::Audio::{
     AUDCLNT_BUFFERFLAGS_SILENT, AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM,
-    AUDCLNT_STREAMFLAGS_LOOPBACK, AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY, IAudioCaptureClient,
-    IAudioClient, IAudioRenderClient, IMMDevice, WAVE_FORMAT_PCM, WAVEFORMATEX, eRender,
+    AUDCLNT_STREAMFLAGS_LOOPBACK, AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY, EDataFlow,
+    IAudioCaptureClient, IAudioClient, IAudioRenderClient, IMMDevice, WAVE_FORMAT_PCM,
+    WAVEFORMATEX, eRender,
 };
 use windows::Win32::System::Com::CLSCTX_ALL;
 use windows::core::HSTRING;
@@ -124,7 +125,7 @@ fn chosen(config: &Config, key: &str) -> String {
         .map_or_else(String::new, |account| account.text(key).to_owned())
 }
 
-fn answer(pipe: &mut dyn Pipe, said: Result<&str, &str>) -> bool {
+pub fn answer(pipe: &mut dyn Pipe, said: Result<&str, &str>) -> bool {
     let line = match said {
         Ok(say) => json!({"ok": true, "say": say, "rate": RATE}),
         Err(say) => json!({"ok": false, "say": say}),
@@ -133,8 +134,12 @@ fn answer(pipe: &mut dyn Pipe, said: Result<&str, &str>) -> bool {
 }
 
 fn device(id: &str) -> windows::core::Result<IMMDevice> {
+    found(id, eRender)
+}
+
+pub fn found(id: &str, flow: EDataFlow) -> windows::core::Result<IMMDevice> {
     if id.is_empty() {
-        audio::default_device(eRender)
+        audio::default_device(flow)
     } else {
         unsafe { audio::enumerator()?.GetDevice(&HSTRING::from(id)) }
     }
@@ -144,13 +149,18 @@ fn identity(device: &IMMDevice) -> windows::core::Result<String> {
     Ok(audio::take(unsafe { device.GetId()? }))
 }
 
-fn client(device: &IMMDevice, channels: u16, flags: u32) -> windows::core::Result<IAudioClient> {
+fn client(
+    device: &IMMDevice,
+    rate: u32,
+    channels: u16,
+    flags: u32,
+) -> windows::core::Result<IAudioClient> {
     let block = channels * 2;
     let format = WAVEFORMATEX {
         wFormatTag: WAVE_FORMAT_PCM as u16,
         nChannels: channels,
-        nSamplesPerSec: RATE,
-        nAvgBytesPerSec: RATE * u32::from(block),
+        nSamplesPerSec: rate,
+        nAvgBytesPerSec: rate * u32::from(block),
         nBlockAlign: block,
         wBitsPerSample: 16,
         cbSize: 0,
@@ -169,15 +179,21 @@ fn client(device: &IMMDevice, channels: u16, flags: u32) -> windows::core::Resul
     }
 }
 
-struct Loopback {
+pub struct Capture {
     client: IAudioClient,
     capture: IAudioCaptureClient,
     id: String,
+    block: usize,
 }
 
-impl Loopback {
-    fn open(device: &IMMDevice) -> windows::core::Result<Self> {
-        let client = client(device, 2, AUDCLNT_STREAMFLAGS_LOOPBACK)?;
+impl Capture {
+    pub fn open(
+        device: &IMMDevice,
+        rate: u32,
+        channels: u16,
+        flags: u32,
+    ) -> windows::core::Result<Self> {
+        let client = client(device, rate, channels, flags)?;
         unsafe {
             let capture = client.GetService()?;
             client.Start()?;
@@ -185,18 +201,19 @@ impl Loopback {
                 client,
                 capture,
                 id: identity(device)?,
+                block: usize::from(channels) * 2,
             })
         }
     }
 
-    fn read(&self) -> windows::core::Result<Vec<u8>> {
+    pub fn read(&self) -> windows::core::Result<Vec<u8>> {
         let mut sound = Vec::new();
         unsafe {
             while self.capture.GetNextPacketSize()? > 0 {
                 let (mut data, mut frames, mut flags) = (std::ptr::null_mut(), 0, 0);
                 self.capture
                     .GetBuffer(&mut data, &mut frames, &mut flags, None, None)?;
-                let length = frames as usize * 4;
+                let length = frames as usize * self.block;
                 if flags & AUDCLNT_BUFFERFLAGS_SILENT.0 as u32 == 0 {
                     sound.extend_from_slice(std::slice::from_raw_parts(data, length));
                 } else {
@@ -209,7 +226,7 @@ impl Loopback {
     }
 }
 
-impl Drop for Loopback {
+impl Drop for Capture {
     fn drop(&mut self) {
         if let Err(error) = unsafe { self.client.Stop() } {
             crate::log::write(&format!("listen: {}", error.message()));
@@ -269,7 +286,10 @@ fn listen(config: &Config, hello: &Value, pipe: &mut dyn Pipe) {
     }
     audio::prepare();
     let from = chosen(config, "from");
-    let opened = device(&from).and_then(|device| Ok((Loopback::open(&device)?, device)));
+    let opened = device(&from).and_then(|device| {
+        let loopback = Capture::open(&device, RATE, 2, AUDCLNT_STREAMFLAGS_LOOPBACK)?;
+        Ok((loopback, device))
+    });
     let Ok((loopback, device)) = opened else {
         answer(pipe, Err("The PC could not capture its sound"));
         return;
@@ -301,7 +321,7 @@ fn listen(config: &Config, hello: &Value, pipe: &mut dyn Pipe) {
 fn send_sound(
     config: &Config,
     from: &str,
-    loopback: &Loopback,
+    loopback: &Capture,
     pipe: &mut dyn Pipe,
 ) -> windows::core::Result<()> {
     let mut sent = Instant::now();
@@ -365,7 +385,7 @@ struct Speaker {
 
 impl Speaker {
     fn open(id: &str) -> windows::core::Result<Self> {
-        let client = client(&device(id)?, 1, 0)?;
+        let client = client(&device(id)?, RATE, 1, 0)?;
         unsafe {
             let render = client.GetService()?;
             client.Start()?;

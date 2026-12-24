@@ -692,6 +692,30 @@ fn a_voice_command_can_be_changed_added_and_switched_off() {
         "voice.list"
     );
     assert_eq!(hear("shut down").unwrap()["sure"], "Shut down the PC");
+    assert_eq!(hear("no").unwrap()["did"], "Cancelled");
+    assert!(hear("no").unwrap()["did"].is_null());
+    assert_eq!(hear("shut down").unwrap()["sure"], "Shut down the PC");
+    ask(json!({"act": "voice.hold", "on": false, "drop": true})).unwrap();
+    assert!(hear("no").unwrap()["did"].is_null());
+    ask(json!({"act": "voice.keys", "keys": "ctrl+alt+f9"})).unwrap();
+    assert!(ask(json!({"act": "voice.keys", "keys": "shift+a"})).is_err());
+    assert!(ask(json!({"act": "voice.mic", "id": "no such microphone"})).is_err());
+    ask(json!({"act": "voice.mic", "id": ""})).unwrap();
+    let state = ask(json!({"act": "voice.state"})).unwrap();
+    assert_eq!(state["keys"], "ctrl+alt+f9");
+    assert_eq!(state["keyword"], "");
+    ask(json!({"act": "voice.keyword", "keyword": " Slate "})).unwrap();
+    assert!(
+        lines
+            .try_iter()
+            .any(|line| line.contains("\"keyword\":\"slate\""))
+    );
+    assert!(ask(json!({"act": "voice.keyword", "keyword": "ok"})).is_err());
+    let keyword = || ask(json!({"act": "voice.state"})).unwrap()["keyword"].clone();
+    assert_eq!(keyword(), "slate");
+    ask(json!({"act": "voice.keyword", "keyword": ""})).unwrap();
+    assert_eq!(keyword(), "");
+    assert!(state["mics"].is_array());
     assert_eq!(hear("the purple elephant").unwrap()["maybe"], json!([]));
     assert!(hear("  ").is_err());
 

@@ -1,6 +1,6 @@
 import { tr } from "/lang.js";
 import { store, h, redraw, field, arrow, toggle, pc } from "/app.js";
-import { button, input, readChoices, readOffered, select, steps } from "/steps.js";
+import { button, input, readOffered, select, steps } from "/steps.js";
 
 const run = async (message) => pc({ do: "routine", message });
 const comparisons = { ">": tr("Above"), "<": tr("Below"), ">=": tr("At least"), "<=": tr("At most"), "=": tr("Equal to"), "!=": tr("Not equal to"), on: tr("On"), stale: tr("Not updated for") };
@@ -19,7 +19,7 @@ export function routines() {
   const number = (text) => (text.trim() === "" || Number.isNaN(Number(text)) ? null : Number(text));
 
   async function refresh() {
-    const [asked] = await Promise.all([run({ act: "routine.state" }), readChoices()]);
+    const asked = await run({ act: "routine.state" });
     if (asked.ok) state = asked.v;
     draw();
     clearTimeout(trial);

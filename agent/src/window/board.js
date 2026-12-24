@@ -27,7 +27,7 @@ const SIDES = ["x", "y", "w", "h"];
 const actionTypes = [
   ["ready", tr("Ready-made")],
   ["app", tr("Open an app")],
-  ["link", tr("Open a link")],
+  ["link", tr("Open web pages")],
   ["keys", tr("Press keys")],
   ["text", tr("Type text")],
   ["command", tr("Run a command")],
@@ -821,7 +821,7 @@ export function board() {
         editing.icon = "app";
         setAction({ type, id });
       });
-    } else if (type === "link") detail = typedField(tr("Link"), "url", "https://");
+    } else if (type === "link") detail = field(tr("Web pages, one on each line"), h("textarea", { "data-key": "action value", required: true, rows: "3", placeholder: "https://", value: action.url, oninput: (event) => (action.url = event.target.value) }));
     else if (type === "keys") detail = typedField(tr("Keys"), "keys", "ctrl+shift+m");
     else if (type === "text") detail = field(tr("Text"), h("textarea", { "data-key": "action value", required: true, value: action.text, oninput: (event) => (action.text = event.target.value) }));
     else if (type === "command") detail = choose(tr("Command"), Object.keys(store.pc.commands).map((name) => [name, name]), action.name, (name) => setAction({ type, name }));

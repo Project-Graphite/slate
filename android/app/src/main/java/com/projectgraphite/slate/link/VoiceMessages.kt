@@ -30,7 +30,12 @@ data class VoiceState(
     val heard: List<VoiceHeard> = emptyList(),
     val quiet: Boolean = true,
     val slots: List<VoiceSlot> = emptyList(),
-)
+    val keys: String = "",
+    val keyword: String = "",
+    val trouble: String? = null,
+) {
+    val shortcut get() = keys.takeIf { it.isNotEmpty() && trouble == null }?.split('+')?.joinToString(" + ") { it.replaceFirstChar(Char::uppercase) }
+}
 
 @Serializable
 data class VoiceGuess(val name: String, val say: String) {

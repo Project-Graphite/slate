@@ -3,7 +3,8 @@ use super::presets::presets;
 use super::rules::{self, Condition, Engine, Event, Rule, Step};
 use super::world::{self, Device, Power, World};
 use crate::actions::{Actions, family};
-use crate::collect::{house, pad, senses};
+use crate::collect::monitors::capital;
+use crate::collect::{house, pad, senses, voice};
 use crate::config::{self, Config};
 use crate::hub::Hub;
 use crate::input::Held;
@@ -528,18 +529,91 @@ fn report_power(message: &Value) -> Result<Value, String> {
     Ok(Value::Null)
 }
 
-fn offered() -> Value {
+const YOURS: &str = "Your own";
+const JOINED: [(&str, &str); 7] = [
+    ("obs", "OBS Studio"),
+    ("sound", "Soundboard"),
+    ("radio", "Radio"),
+    ("device", "Speakers and microphones"),
+    ("console", "Voicemeeter"),
+    ("midi", "MIDI and OSC"),
+    ("osc", "MIDI and OSC"),
+];
+
+fn placed(group: &str, label: &str) -> (&'static str, String) {
+    match group {
+        "Window layouts" => ("Windows", format!("Layout: {label}")),
+        "Screen profiles" => ("Windows", format!("Screens: {label}")),
+        "Power plans" => ("The PC", format!("Power plan: {label}")),
+        "Windows services" => (YOURS, format!("Start or stop {label}")),
+        "Profiles" => (YOURS, format!("Profile: {label}")),
+        _ => (YOURS, label.to_owned()),
+    }
+}
+
+fn titled(act: &str, with: &Value) -> String {
+    let what = act.split_once('.').map_or(act, |(_, what)| what);
+    let Some(name) = with["name"].as_str() else {
+        return capital(what);
+    };
+    match (what, with["what"].as_str()) {
+        ("toggle" | "send", None) => name.to_owned(),
+        ("toggle", Some(part)) => format!("{name}: {part}"),
+        ("default", _) => format!("Use {name}"),
+        _ => format!("{}: {name}", capital(what)),
+    }
+}
+
+fn offered(config: &Config) -> Value {
+    let item =
+        |group: &str, name: &str, step: Step| json!({"group": group, "name": name, "step": step});
+    let runs = |(group, name): (&str, String), act: &Value, with: &Value| {
+        let mut run = if with.is_object() {
+            with.clone()
+        } else {
+            json!({})
+        };
+        run["act"] = act.clone();
+        let step = Step {
+            kind: "run".to_owned(),
+            label: name.clone(),
+            run,
+            ..Step::default()
+        };
+        item(group, &name, step)
+    };
     let actions = SHARED.actions.get();
-    ["obs", "sound", "radio", "device", "console", "midi", "osc"]
-        .iter()
-        .filter_map(|family| {
-            let asked = json!({"act": format!("{family}.keys")});
-            actions?.run(&asked, &mut Held::default()).ok()
-        })
-        .filter_map(|keys| keys.as_array().cloned())
-        .flatten()
-        .collect::<Vec<_>>()
-        .into()
+    let allows = |act: &str| actions.is_none_or(|actions| actions.allows(act));
+    let mut all = voice::offered()
+        .filter(|(_, _, step)| step.run["act"].as_str().is_none_or(allows))
+        .map(|(group, name, step)| item(group, name, step))
+        .collect::<Vec<_>>();
+    for choice in super::choices(config).as_array().into_iter().flatten() {
+        let (group, label) = (choice["group"].as_str(), choice["label"].as_str());
+        let act = choice["act"].as_str().unwrap_or_default();
+        if act != "routine.range" && allows(act) {
+            all.push(runs(
+                placed(group.unwrap_or_default(), label.unwrap_or_default()),
+                &choice["act"],
+                &choice["with"],
+            ));
+        }
+    }
+    for (family, group) in JOINED {
+        let asked = json!({"act": format!("{family}.keys")});
+        let keys = actions
+            .filter(|_| allows(family))
+            .and_then(|actions| actions.run(&asked, &mut Held::default()).ok());
+        for key in keys.iter().filter_map(Value::as_array).flatten() {
+            let act = key["act"].as_str().unwrap_or_default();
+            all.push(runs(
+                (group, titled(act, &key["with"])),
+                &key["act"],
+                &key["with"],
+            ));
+        }
+    }
+    all.into()
 }
 
 pub fn act(config: &Config, message: &Value) -> Result<Value, String> {
@@ -559,7 +633,7 @@ pub fn act(config: &Config, message: &Value) -> Result<Value, String> {
     let said = match action {
         "rules.kinds" => return Ok(json!(kinds::KINDS)),
         "rules.presets" => return Ok(json!(presets())),
-        "rules.actions" => return Ok(offered()),
+        "rules.actions" => return Ok(offered(config)),
         "rules.power" => return report_power(message),
         "rules.save" => {
             let rule: Rule = serde_json::from_value(message["rule"].clone())
@@ -690,6 +764,38 @@ mod tests {
             })
             .is_empty()
         );
+    }
+
+    #[test]
+    fn offered_actions_have_a_kind_and_a_name_to_tell_them_apart() {
+        let folder = std::env::temp_dir().join(format!("slate-offered-{}", std::process::id()));
+        let config = Config::at(folder.clone()).unwrap();
+        let offered = offered(&config);
+        let all = offered.as_array().unwrap();
+        let mut seen = std::collections::HashSet::new();
+        for one in all {
+            let (group, name) = (
+                one["group"].as_str().unwrap(),
+                one["name"].as_str().unwrap(),
+            );
+            assert!(!group.is_empty() && !name.is_empty());
+            assert!(seen.insert((group, name)), "{group}: {name}");
+            assert!(!one["step"]["run"].to_string().contains("\"{"), "{name}");
+        }
+        assert_eq!(
+            all.iter()
+                .find(|one| one["step"]["run"]["act"] == "audio.volume")
+                .unwrap()["step"]["run"]["value"],
+            50
+        );
+        assert_eq!(titled("obs.scene", &json!({"name": "Desk"})), "Scene: Desk");
+        assert_eq!(
+            titled("device.default", &json!({"name": "Headset"})),
+            "Use Headset"
+        );
+        assert_eq!(placed("Screen profiles", "Desk").1, "Screens: Desk");
+        drop(config);
+        fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]

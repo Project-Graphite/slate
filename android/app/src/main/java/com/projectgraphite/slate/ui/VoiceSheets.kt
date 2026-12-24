@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -24,13 +25,6 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
-
-private enum class Said(val title: String, val fits: (VoiceCommand) -> Boolean) {
-    ALL("All", { true }),
-    OWN("Your own", { it.own }),
-    CHANGED("Changed", { it.changed }),
-    OFF("Off", { !it.on }),
-}
 
 @Composable
 private fun voiceState(): VoiceState? {
@@ -47,9 +41,24 @@ private fun SlotHints() {
     voiceState()?.slots?.forEach { Text("${it.slot}  ${it.about}", color = palette.muted, style = Type.small) }
 }
 
+@Composable
+private fun KeywordRow(known: String) {
+    val slate = LocalSlate.current
+    var word by remember(known) { mutableStateOf(known) }
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        TextBox(word, "A word to start with, like “slate”", Modifier.weight(1f), draft = false) { word = it }
+        TextButton(if (word.isBlank() && known.isNotEmpty()) "Remove" else "Save", enabled = word.trim() != known, strong = true) { slate.act("voice.keyword") { put("keyword", word) } }
+    }
+    Text(
+        "Say “${known.ifEmpty { "slate" }}, open Slack” in one go, or only the keyword and then the command. This keeps the microphone on while Slate is on the screen. The sound goes only to your PC, and nothing of it is kept.",
+        color = LocalPalette.current.muted,
+        style = Type.small,
+    )
+}
+
 class VoiceCommandsSheet : Sheet("Voice commands", wide = true) {
     override val topics = listOf("voice")
-    private var which by mutableStateOf(Said.ALL)
+    private var which by mutableStateOf<String?>(null)
 
     @Composable
     override fun ColumnScope.Content() {
@@ -68,22 +77,25 @@ class VoiceCommandsSheet : Sheet("Voice commands", wide = true) {
             }
         }
         val known = voiceState() ?: return Text("Waiting for the PC", color = palette.muted)
-        Text("Tap the microphone in the dock and say one of these. It listens only after a tap, and what you say stays on this device and your PC.", color = palette.muted)
+        Text("Hold ${known.shortcut?.let { "$it on the PC, or hold " }.orEmpty()}the Voice commands widget, and say one of these. A tap on a microphone works too. What you say stays on this device and your PC.", color = palette.muted)
+        known.trouble?.let { Text("The shortcut ${known.keys} does not work: $it", color = palette.danger, style = Type.small) }
         if (allowed(Manifest.permission.RECORD_AUDIO, "Allow the microphone")) TextButton("Say something", Modifier.fillMaxWidth(), "mic", strong = true, onClick = slate.voice::listen)
+        Heading("Keyword")
+        KeywordRow(known.keyword)
+        Heading("Commands")
         TextButton("Add a command", Modifier.fillMaxWidth(), "plus") { sheets.open(VoiceCommandSheet(VoiceCommand())) }
-        Options(Said.entries, which, { "${it.title} ${known.commands.count(it.fits)}" }) { which = it }
-        known.commands.filter(which.fits).groupBy { it.group }.forEach { (group, all) ->
-            Heading(group)
-            all.forEach { one ->
-                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                    SwitchRow(one.name, one.quoted, one.on, Modifier.weight(1f)) { on ->
-                        slate.act("voice.enable") {
-                            put("id", one.id)
-                            put("on", on)
-                        }
+        val groups = known.commands.groupBy { it.group } + mapOf("Changed" to known.commands.filter { it.changed }, "Off" to known.commands.filter { !it.on }).filterValues { it.isNotEmpty() }
+        val group = which.takeIf(groups::containsKey) ?: groups.keys.first()
+        Options(groups.keys.toList(), group, { "$it ${groups.getValue(it).size}" }) { which = it }
+        groups.getValue(group).forEach { one ->
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                SwitchRow(one.name, one.quoted, one.on, Modifier.weight(1f)) { on ->
+                    slate.act("voice.enable") {
+                        put("id", one.id)
+                        put("on", on)
                     }
-                    GlyphButton("edit", "Change ${one.name}") { sheets.open(if (one.own) VoiceCommandSheet(one) else VoiceWordsSheet(one)) }
                 }
+                GlyphButton("edit", "Change ${one.name}") { sheets.open(if (one.own) VoiceCommandSheet(one) else VoiceWordsSheet(one)) }
             }
         }
         Heading("While you speak")

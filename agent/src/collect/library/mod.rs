@@ -4,7 +4,7 @@ mod onvif;
 mod photos;
 mod picture;
 mod plex;
-mod sound;
+pub mod sound;
 pub mod spotify_web;
 mod xml;
 

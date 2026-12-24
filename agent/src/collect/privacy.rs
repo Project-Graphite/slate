@@ -118,10 +118,12 @@ pub fn recording(microphones: &IMMDeviceEnumerator) -> Result<Vec<String>> {
             let sessions = manager.GetSessionEnumerator()?;
             for index in 0..sessions.GetCount()? {
                 let session: IAudioSessionControl2 = sessions.GetSession(index)?.cast()?;
+                let process = session.GetProcessId().unwrap_or_default();
                 if session.GetState()? == AudioSessionStateActive
                     && session.IsSystemSoundsSession() != S_OK
+                    && process != std::process::id()
                 {
-                    paths.extend(process_path(session.GetProcessId().unwrap_or_default()));
+                    paths.extend(process_path(process));
                 }
             }
         }

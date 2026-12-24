@@ -139,7 +139,7 @@ main:focus { outline: none; }
 .list { display: flex; flex-direction: column; border: 1px solid var(--outline); border-radius: var(--card); background: var(--surface); }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; min-height: 60px; padding: 11px 16px; }
 .row + .row { border-top: 1px solid var(--outline); }
-.list > details { border-top: 1px solid var(--outline); }
+.list > details + details, .list > .row + details { border-top: 1px solid var(--outline); }
 .list > details > summary { padding: 14px 16px; color: var(--muted); cursor: pointer; }
 .list > details[open] > summary { border-bottom: 1px solid var(--outline); }
 .row > .words { flex: 1 1 220px; min-width: 0; }
@@ -154,11 +154,14 @@ main:focus { outline: none; }
 .list > .entry { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 11px 16px; }
 .list > .entry + .entry { border-top: 1px solid var(--outline); }
 .list > .entry > strong { flex-basis: 100%; font-weight: 500; }
+.list > .entry > strong:has(+ button) { flex: 1; }
 .editor > .entry { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .entry > input, .entry > select { flex: 1; min-width: 180px; }
 .entry > label, .actions > label { display: flex; align-items: center; gap: 8px; padding-inline: 4px; }
-.list > select { border-color: transparent; border-radius: var(--card); }
-.list > .entry + select { border-top: 1px solid var(--outline); border-top-left-radius: 0; border-top-right-radius: 0; }
+.list > .entry > textarea { flex: 1; min-width: 180px; }
+.chooser .offers { display: flex; flex-direction: column; gap: 10px; max-height: 280px; overflow: auto; }
+.chooser .offers button { border-color: var(--outline); }
+.list > .chooser:first-child { border-top: 0; border-radius: var(--card); }
 .row > pre { flex-basis: 100%; max-height: 240px; overflow: auto; padding: 10px 12px; border-radius: var(--control); background: var(--background); font-size: 13px; line-height: 18px; }
 .list > .editor { border: 0; border-top: 1px solid var(--outline); border-radius: 0 0 var(--card) var(--card); }
 .row .chips button { padding-inline: 9px; }

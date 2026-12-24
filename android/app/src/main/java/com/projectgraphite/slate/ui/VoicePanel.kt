@@ -36,11 +36,13 @@ fun VoicePanel() {
     val sheets = LocalSheets.current
     val palette = LocalPalette.current
     val hearing by slate.voice.hearing.collectAsStateWithLifecycle()
+    val simple = hearing is Hearing.Listening || hearing is Hearing.Working || hearing is Hearing.Done
+    if (simple && !slate.voice.button.isEmpty && sheets.stack.isEmpty()) return
     val (words, under) = when (val now = hearing) {
         Hearing.Quiet -> return
-        Hearing.Barred -> "Slate may not use the microphone yet" to "It listens only after you tap, and what you say stays on this device and your PC."
+        Hearing.Barred -> "Slate may not use the microphone yet" to "What you say stays on this device and your PC."
         is Hearing.Listening -> now.words.ifEmpty { "Listening" } to "Try “volume 30”, “open Chrome”, “timer 10 minutes” or “help”"
-        is Hearing.Working -> now.words to "One moment"
+        is Hearing.Working -> if (now.words.isEmpty()) "One moment" to "" else now.words to "One moment"
         is Hearing.Done -> now.did to "“${now.words}”"
         is Hearing.Asking -> "${now.what}?" to "“${now.words}”"
         is Hearing.Unsure -> "“${now.words}”" to if (now.maybe.isEmpty()) "Not one of your commands" else "Not one of your commands. Close to it:"

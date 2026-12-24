@@ -61,7 +61,7 @@ class ActionSheet(private val onPick: (String, String, KeyAction) -> Unit) : She
                 TextButton("Use it", Modifier.fillMaxWidth(), strong = true, enabled = written.isNotEmpty()) { choose(written.take(16), "edit", KeyAction.Text(written)) }
             }
             Pick.LINK -> {
-                TextBox(written, "https://") { written = it }
+                TextBox(written, "A web address, or several with one on each line", lines = 4) { written = it }
                 TextButton("Use it", Modifier.fillMaxWidth(), strong = true, enabled = written.isNotEmpty()) { choose(written, "link", KeyAction.Link(written)) }
             }
             Pick.PAGE -> Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) {

@@ -95,7 +95,7 @@ Settings on a device also has **Mods**, to see each state and switch one on or o
 | PC notifications | What your Windows apps tell you, with dismiss, open, hide an app and one-tap login codes. Off until you turn it on in the window on the PC |
 | Weather | Current weather, sunrise, sunset and rain, with hours, days, air quality and saved places behind it |
 | Senses | What the device notices right now and which of its automations are on. See **Senses** |
-| Voice commands | A button to tap and speak a command, and the last one heard. See **Voice commands** |
+| Voice commands | A big button to hold while you speak a command. Your words, and what the PC did, appear in it. See **Voice commands** |
 | Plex, Jellyfin | What plays where, with position, controls, volume, audio and subtitle tracks and the queue, and continue watching, new items and the libraries to start on a chosen player |
 | Photo frame | Pictures from folders on the PC or an Immich album, shrunk on the PC before they are sent |
 | Camera | An IP camera over RTSP, MJPEG or snapshots, with ONVIF pan, tilt and zoom, or a PC screen or window you allow |
@@ -286,16 +286,21 @@ What the sensors notice can start your own rules as well: choose **A device sens
 
 ## Voice commands
 
-Tap the microphone in the dock and say what the PC should do: “next song”, “volume 30”, “open Chrome”, “timer 10 minutes”, “remind me to call Sam in half an hour”, “show agents”, “lock the PC”. Your words appear while you speak, and the PC does it as soon as you stop. Say “help” for the whole list.
+Hold **Win + `` ` ``** on the PC, or hold the **Voice commands** widget, and say what the PC should do: “next song”, “volume 30”, “open Chrome”, “timer 10 minutes”, “remind me to call Sam in half an hour”, “show agents”, “lock the PC”. Let go when you are done. While you hold, a short pause is enough for the PC to act, so you can say one command after another. Say “help” for the whole list.
 
-- **It listens only after a tap**, for 15 seconds at most. There is no wake word, so music and shows on your speakers start nothing, and it never answers with a voice. A key, the **Voice commands** widget, two or three knocks in Senses and any rule can start it too.
+- **It listens only while you ask it to**, for 30 seconds at most, and it never answers with a voice.
+- **A keyword** can start it too, and none is set at first. Choose a word under **Voice** on the PC or under **Voice commands** in a device's settings, then say it and the command in one go: “slate, open Slack”. Or say only the word, and then the command. The device's microphone stays on for this while Slate is on its screen, and Android shows that with a green dot. The sound goes only to your PC, which listens for the word with the speech recognition in Windows and keeps nothing of it. Loud talk or music near the device can hide it.
+- **A short press works too**: press the shortcut once, or tap the widget or the microphone in the dock, and it stops when you stop talking. A key on the deck, two or three knocks in Senses and any rule can start it the same way.
+- **The shortcut and the microphone** are under **Voice**, **Automations**, in the window on the PC. Windows Terminal uses Win + `` ` `` for its drop-down window: whichever program starts first keeps it, and Slate tells you when it did not get the shortcut.
 - **Your own words.** **Voice**, under **Automations** in the window on the PC, and **Voice commands** in a device's settings list every ready command with a switch and the words that start it. Change the words, one way of saying it on each line.
-- **Your own commands** do one or several things, the same ones a rule can do, and can ask before they do it. Parts that change go in braces: `{number}`, `{time}`, `{clock}`, `{text}`, `{app}`, `{page}`, `{game}` and `{routine}`. “search recipes for {text}” can open a link that has `{text}` in it.
+- **Your own commands** do one or several things, the same ones a rule can do, and can ask before they do it: open an app, a group of web pages or a folder, press keys, type text, change the sound, turn to a page, or use anything you have connected. **Add an action** sorts them by kind and has a search. Parts that change go in braces: `{number}`, `{time}`, `{clock}`, `{text}`, `{app}`, `{page}`, `{game}` and `{routine}`. “search recipes for {text}” can open a link that has `{text}` in it.
 - **It asks first** before it puts the PC to sleep, restarts it or shuts it down. When nothing fits what it heard, or two commands fit equally well, it shows the nearest ones and can make what you said a new command.
 - **The apps on the PC get quieter** while you speak and go back up right after, unless you switch that off. A program that is recording, such as a call, keeps its volume.
 - **Try it without speaking** in the window on the PC does what you type.
 
-The device turns speech into text itself, without the internet, through **Speech Recognition and Synthesis** from Google, and sends only the text to your PC. It understands English, and needs that language downloaded in Android's settings. When it is missing Slate says so, and does not send your voice to a service instead. The last 20 things heard are kept until Slate closes on the PC, and never written to a file. Google's service plays a short sound when it starts to listen, at the device's media volume.
+The PC listens with its own microphone and recognises commands with the speech recognition that is part of Windows. It acts by itself only when it is sure and nothing has to be written down. The device listens at the same time through **Speech Recognition and Synthesis** from Google, shows your words while you speak, and takes over for free text, for anything the PC is not sure of, and when the PC has no working microphone. A PC without a device nearby still carries out what it is sure of.
+
+All of it works without the internet, and no sound is kept or sent to a service: the device sends your PC only text, and sound only while a keyword is set. It understands English. The device needs that language downloaded in Android's settings; when it is missing Slate says so, and does not send your voice to a service instead. The last 20 things heard are kept until Slate closes on the PC, and never written to a file. Google's service plays a short sound when it starts to listen, at the device's media volume.
 
 ## Lock the device
 
@@ -328,7 +333,7 @@ When an action fails, `slate.log` in the settings folder keeps the reason too.
 
 ## Sound and pictures on the device
 
-Listening, the device microphone and the extra screen each use a second connection to the PC that pairs and encrypts like the first. Listening and the microphone stop when Slate leaves the screen. The PC sound is heard only after **Let devices hear this PC** is on under Mods, Device sound, in the PC window. Windows has no virtual microphone, so the microphone plays into the output you choose there, usually the input of a virtual audio cable.
+Listening, the device microphone, the voice keyword and the extra screen each use a second connection to the PC that pairs and encrypts like the first. Listening, the microphone and the keyword stop when Slate leaves the screen. The PC sound is heard only after **Let devices hear this PC** is on under Mods, Device sound, in the PC window. Windows has no virtual microphone, so the microphone plays into the output you choose there, usually the input of a virtual audio cable.
 
 A camera's address and login stay on the PC, except for an RTSP camera when no ffmpeg is found: then the device plays the stream itself and is given the address with the login.
 

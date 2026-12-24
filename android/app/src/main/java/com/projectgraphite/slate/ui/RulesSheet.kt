@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -447,48 +449,75 @@ private fun stepFor(label: String, action: KeyAction): PcStep {
     return PcStep("run", label, run = JsonObject(request.with + ("act" to JsonPrimitive(request.act))))
 }
 
-private class StepSheet(private val onPick: (PcStep) -> Unit) : Sheet("Do what") {
-    private var text by mutableStateOf("")
-    private var key by mutableStateOf("")
+private enum class Does(val title: String) { ACTION("Action"), APP("App"), WEB("Web pages"), KEYS("Keys"), TEXT("Type text"), PAGE("Page"), SAY("Message"), OTHER("Other") }
+
+private class StepSheet(private val onPick: (PcStep) -> Unit) : Sheet("Add an action", scrolls = false) {
+    private var does by mutableStateOf(Does.ACTION)
+    private var written by mutableStateOf("")
     private var value by mutableStateOf("")
+    override val unsaved get() = written.isNotEmpty()
 
     @Composable
     override fun ColumnScope.Content() {
         val sheets = LocalSheets.current
+        val pages = LocalSlate.current.store.board.collectAsStateWithLifecycle().value.pages
         val pick = { step: PcStep ->
             onPick(step)
             sheets.back()
         }
-        TextButton("A page or any key action", Modifier.fillMaxWidth(), "sparkle") {
-            sheets.open(
-                ActionSheet { label, _, action ->
-                    onPick(stepFor(label, action))
-                },
-            )
+        Options(Does.entries, does, { it.title }) {
+            does = it
+            written = ""
         }
-        TextButton("Dim the screen", Modifier.fillMaxWidth(), "moon") { pick(PcStep("dim")) }
-        TextButton("Play a sound", Modifier.fillMaxWidth(), "bell") { pick(PcStep("sound")) }
-        Heading("Or say something")
-        TextBox(text, "Message", lines = 3) { text = it }
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-            TextButton("On devices", Modifier.weight(1f), enabled = text.isNotBlank()) { pick(PcStep("message", text = text)) }
-            TextButton("In Windows", Modifier.weight(1f), enabled = text.isNotBlank()) { pick(PcStep("notify", text = text)) }
-        }
-        Heading("Or set a value for devices to show")
-        TextBox(key, "Name of the value") { key = it }
-        TextBox(value, "Value") { value = it }
-        TextButton("Set it", Modifier.fillMaxWidth(), enabled = key.isNotBlank()) {
-            pick(
-                PcStep(
-                    "run",
-                    "Set a value",
-                    run = buildJsonObject {
-                        put("act", "pushed.set")
-                        put("key", key)
-                        put("value", value)
-                    },
-                ),
-            )
+        when (does) {
+            Does.ACTION -> ActionPicker(null) { pick(stepFor(it.label, it.action)) }
+            Does.APP -> AppPicker(null) { pick(stepFor("Open ${it.name}", KeyAction.App(it.id))) }
+            Does.WEB -> {
+                TextBox(written, "A web address, or several with one on each line", lines = 5) { written = it }
+                val links = written.lines().filter(String::isNotBlank)
+                Use(links.isNotEmpty()) { pick(stepFor(if (links.size == 1) "Open ${links.first().trim()}" else "Open ${links.size} web pages", KeyAction.Link(links.joinToString("\n")))) }
+            }
+            Does.KEYS -> {
+                HotkeyPicker(written) { written = it }
+                Use(written.isNotEmpty()) { pick(stepFor("Press $written", KeyAction.Hotkey(written))) }
+            }
+            Does.TEXT -> {
+                TextBox(written, "Text to type", lines = 5) { written = it }
+                Use(written.isNotEmpty()) { pick(stepFor("Type “${written.take(24)}”", KeyAction.Text(written))) }
+            }
+            Does.PAGE -> Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+                pages.forEach { page -> Choice(page.name, null, Modifier.fillMaxWidth()) { pick(PcStep("page", page.name, page = page.id)) } }
+            }
+            Does.SAY -> {
+                TextBox(written, "Message", lines = 3) { written = it }
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                    TextButton("On devices", Modifier.weight(1f), enabled = written.isNotBlank()) { pick(PcStep("message", text = written)) }
+                    TextButton("In Windows", Modifier.weight(1f), enabled = written.isNotBlank()) { pick(PcStep("notify", text = written)) }
+                }
+            }
+            Does.OTHER -> {
+                TextButton("Dim the screen", Modifier.fillMaxWidth(), "moon") { pick(PcStep("dim")) }
+                TextButton("Play a sound", Modifier.fillMaxWidth(), "bell") { pick(PcStep("sound")) }
+                Heading("Set a value for devices to show")
+                TextBox(written, "Name of the value") { written = it }
+                TextBox(value, "Value") { value = it }
+                TextButton("Set it", Modifier.fillMaxWidth(), enabled = written.isNotBlank()) {
+                    pick(
+                        PcStep(
+                            "run",
+                            "Set a value",
+                            run = buildJsonObject {
+                                put("act", "pushed.set")
+                                put("key", written)
+                                put("value", value)
+                            },
+                        ),
+                    )
+                }
+            }
         }
     }
 }
+
+@Composable
+private fun Use(ready: Boolean, onUse: () -> Unit) = TextButton("Use it", Modifier.fillMaxWidth(), strong = true, enabled = ready, onClick = onUse)

@@ -22,7 +22,7 @@ const HEARD: f32 = 0.035;
 const QUIET: Duration = Duration::from_millis(1_500);
 const CLOSED_PACE: Duration = Duration::from_secs(2);
 const LEASE: Duration = Duration::from_secs(3);
-const SPOKEN: Duration = Duration::from_secs(15);
+const SPOKEN: Duration = Duration::from_secs(45);
 const LONGEST_HOLD: Duration = Duration::from_secs(60);
 
 pub struct Endpoint {

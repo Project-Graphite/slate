@@ -1,6 +1,6 @@
 use serde_json::{Map, Value, json};
 use std::cmp::Reverse;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 pub const SLOTS: [(&str, &str); 8] = [
     ("number", "A number"),
@@ -182,6 +182,107 @@ fn parts(phrase: &str) -> Vec<Part> {
                 .collect::<Vec<_>>()
         })
         .collect()
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Piece {
+    Word(String),
+    Slot(String),
+}
+
+pub fn pieces(phrase: &str) -> Vec<Piece> {
+    phrase
+        .split_inclusive('}')
+        .flat_map(|piece| {
+            let (before, slot) = match piece.split_once('{') {
+                Some((before, slot)) => (before, slot.strip_suffix('}')),
+                None => (piece, None),
+            };
+            before
+                .split(|letter: char| !letter.is_alphanumeric() && !matches!(letter, '\'' | '’'))
+                .filter(|word| !word.is_empty())
+                .flat_map(|word| {
+                    let said = match word.parse::<u64>() {
+                        Ok(_) => aloud(word).unwrap_or_default(),
+                        Err(_) => word.to_owned(),
+                    };
+                    said.split(' ').map(str::to_owned).collect::<Vec<_>>()
+                })
+                .map(Piece::Word)
+                .chain(slot.map(|slot| Piece::Slot(slot.trim().to_lowercase())))
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+pub fn aloud(word: &str) -> Option<String> {
+    let Ok(number) = word.parse::<usize>() else {
+        return word
+            .chars()
+            .all(char::is_alphanumeric)
+            .then(|| word.to_owned());
+    };
+    match number {
+        0..20 => Some(COUNTED[number].to_owned()),
+        20..100 if number % 10 == 0 => Some(TENS[number / 10 - 2].to_owned()),
+        20..100 => Some(format!(
+            "{} {}",
+            TENS[number / 10 - 2],
+            COUNTED[number % 10]
+        )),
+        100 => Some("one hundred".to_owned()),
+        _ => None,
+    }
+}
+
+pub fn ways(names: &[Named]) -> BTreeSet<String> {
+    let names = names
+        .iter()
+        .map(|one| &one.words)
+        .filter(|words| !words.is_empty())
+        .collect::<BTreeSet<_>>();
+    let joined = |words: &[Option<String>]| {
+        let words = words.iter().cloned().collect::<Option<Vec<_>>>()?;
+        Some(words.join(" "))
+    };
+    let mut ways = BTreeSet::new();
+    let mut parts = HashMap::<String, usize>::new();
+    for name in names {
+        let said = name.iter().map(|word| aloud(word)).collect::<Vec<_>>();
+        if said.len() <= LONGEST_NAME {
+            ways.extend(joined(&said));
+        }
+        if name.len() > 2 {
+            let letters = name[..2]
+                .iter()
+                .map(|word| word.chars().next().filter(|one| one.is_alphabetic()))
+                .map(|one| one.map(String::from))
+                .chain(said[2..].iter().cloned())
+                .collect::<Vec<_>>();
+            ways.extend(joined(&letters));
+        }
+        let mut runs = BTreeSet::new();
+        for from in 0..name.len() {
+            for to in from + 1..=name.len().min(from + LONGEST_NAME) {
+                if name[from..to]
+                    .iter()
+                    .any(|word| !skipped(word) && word.chars().count() > 2)
+                {
+                    runs.extend(joined(&said[from..to]));
+                }
+            }
+        }
+        for run in runs {
+            *parts.entry(run).or_default() += 1;
+        }
+    }
+    let alone = parts.into_iter().filter(|(_, count)| *count == 1);
+    ways.extend(alone.map(|(run, _)| run));
+    ways
+}
+
+pub fn optional(word: &str) -> bool {
+    skipped(&word.to_lowercase())
 }
 
 pub fn slots(phrase: &str) -> Vec<String> {

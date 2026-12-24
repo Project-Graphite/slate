@@ -23,6 +23,30 @@ pub fn strokes(combo: &str, down: bool, up: bool) -> Result<Vec<INPUT>, String> 
     Ok(pressed.chain(released).collect())
 }
 
+pub fn shortcut(combo: &str) -> Result<(HOT_KEY_MODIFIERS, VIRTUAL_KEY), String> {
+    let (held, last) = combo.rsplit_once('+').unwrap_or_default();
+    let last = if held.is_empty() { combo } else { last };
+    let mut with = HOT_KEY_MODIFIERS(0);
+    for name in held.split('+').filter(|name| !name.is_empty()) {
+        with |= match name.trim().to_ascii_lowercase().as_str() {
+            "ctrl" => MOD_CONTROL,
+            "alt" => MOD_ALT,
+            "shift" => MOD_SHIFT,
+            "win" => MOD_WIN,
+            _ => return Err("A shortcut has one key besides Ctrl, Alt, Shift and Win".to_owned()),
+        };
+    }
+    let key = code(last.trim()).ok_or_else(|| format!("There is no key called “{last}”"))?;
+    if [VK_CONTROL, VK_MENU, VK_RMENU, VK_SHIFT, VK_LWIN].contains(&key) {
+        return Err("Add one more key to Ctrl, Alt, Shift or Win".to_owned());
+    }
+    let alone = key == VK_PAUSE || (VK_F1.0..=VK_F24.0).contains(&key.0);
+    if !alone && !with.contains(MOD_CONTROL) && !with.contains(MOD_ALT) && !with.contains(MOD_WIN) {
+        return Err("Add Ctrl, Alt or Win, so the key still types".to_owned());
+    }
+    Ok((with, key))
+}
+
 pub fn press(combo: &str) -> Result<String, String> {
     let strokes = strokes(combo, true, true)?;
     if send(&strokes) {
@@ -195,6 +219,19 @@ mod tests {
             unsafe { ActivateKeyboardLayout(layout, ACTIVATE_KEYBOARD_LAYOUT_FLAGS(0)) }.unwrap();
             assert_eq!(code("/"), Some(VK_OEM_2));
             assert_eq!(code("'"), Some(VK_OEM_7));
+        }
+    }
+
+    #[test]
+    fn a_shortcut_never_takes_a_key_that_types() {
+        assert_eq!(shortcut("win+`"), Ok((MOD_WIN, VK_OEM_3)));
+        assert_eq!(
+            shortcut("Ctrl + Alt + v"),
+            Ok((MOD_CONTROL | MOD_ALT, VK_V))
+        );
+        assert_eq!(shortcut("f13"), Ok((HOT_KEY_MODIFIERS(0), VK_F13)));
+        for refused in ["v", "shift+v", "ctrl", "ctrl+alt", "a+b", "ctrl+nope", ""] {
+            assert!(shortcut(refused).is_err(), "{refused}");
         }
     }
 

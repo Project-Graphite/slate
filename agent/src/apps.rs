@@ -234,16 +234,31 @@ pub fn web_link(typed: &str) -> std::result::Result<String, String> {
     Ok(url)
 }
 
-pub fn open_link(url: &str) -> std::result::Result<String, String> {
-    let url = web_link(url)?;
-    execute(&url)?;
-    Ok(format!(
-        "Opened {}",
-        url.split('/')
-            .nth(2)
-            .unwrap_or(&url)
-            .trim_start_matches("www.")
-    ))
+pub fn web_links(typed: &str) -> std::result::Result<Vec<String>, String> {
+    let links = typed
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .map(web_link)
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    if links.is_empty() {
+        return Err("Write the address of a web page".to_owned());
+    }
+    Ok(links)
+}
+
+pub fn open_link(typed: &str) -> std::result::Result<String, String> {
+    let links = web_links(typed)?;
+    links.iter().try_for_each(|link| execute(link))?;
+    Ok(match links.as_slice() {
+        [link] => format!(
+            "Opened {}",
+            link.split('/')
+                .nth(2)
+                .unwrap_or(link)
+                .trim_start_matches("www.")
+        ),
+        links => format!("Opened {} web pages", links.len()),
+    })
 }
 
 pub fn execute(target: &str) -> std::result::Result<(), String> {
@@ -372,6 +387,16 @@ mod tests {
         for typed in ["", "not a link", "e.g. this", "javascript:alert(1)"] {
             assert!(web_link(typed).is_err(), "{typed}");
         }
+    }
+
+    #[test]
+    fn every_line_is_a_web_page_of_its_own() {
+        assert_eq!(
+            web_links("a.com\r\n\n  b.com/c d \n").unwrap(),
+            ["https://a.com", "https://b.com/c d"]
+        );
+        assert!(web_links("a.com\nnot a link").is_err());
+        assert!(web_links(" \n ").is_err());
     }
 
     #[test]

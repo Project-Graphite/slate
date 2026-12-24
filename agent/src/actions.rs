@@ -31,6 +31,7 @@ use crate::{apps, keys, tray};
 use serde_json::{Value, json};
 use std::collections::{HashMap, VecDeque};
 use std::os::windows::process::CommandExt;
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 use windows::Win32::Foundation::{LPARAM, WPARAM};
@@ -132,6 +133,10 @@ impl Actions {
         actions
     }
 
+    pub fn allows(&self, action: &str) -> bool {
+        self.mods.refuses(action).is_none()
+    }
+
     pub fn config(&self) -> &Arc<Config> {
         &self.config
     }
@@ -225,6 +230,7 @@ impl Actions {
             "process" => then_poke("processes", process::act(message)),
             "startup" => then_poke("startup", startup::act(message).map(Value::from)),
             "disk" => open_drive(text("drive")?).map(Value::from),
+            "folder" => open_folder(text("path")?).map(Value::from),
             "place" => {
                 let done = if action == "place.forget" {
                     weather::forget(&self.config, message)
@@ -341,6 +347,19 @@ pub fn command(config: &Config, name: &str) -> Result<String, String> {
         .read(|settings| settings.commands.get(name).cloned())
         .ok_or_else(|| format!("“{name}” is not in the PC's config.json"))?;
     routines::run_command(name, &command, None)
+}
+
+fn folder(typed: &str) -> Result<&str, String> {
+    let path = typed.trim().trim_matches('"');
+    let there = !path.starts_with(r"\\") && !path.contains('"') && Path::new(path).is_absolute();
+    (there && Path::new(path).is_dir())
+        .then_some(path)
+        .ok_or_else(|| format!("“{path}” is not a folder on this PC"))
+}
+
+fn open_folder(typed: &str) -> Result<String, String> {
+    let path = folder(typed)?;
+    process::show_in_explorer(&format!("\"{path}\""), path)
 }
 
 fn open_drive(drive: &str) -> Result<String, String> {
@@ -521,6 +540,24 @@ mod tests {
         }
         for act in ["icon", "apps", "clip.picture", "game.cover"] {
             assert!(may(Access::Look, act), "{act}");
+        }
+    }
+
+    #[test]
+    fn only_a_folder_on_this_pc_is_opened() {
+        let temp = std::env::temp_dir();
+        let temp = temp.to_str().unwrap();
+        assert_eq!(folder(&format!(" \"{temp}\" ")), Ok(temp));
+        let program = std::env::current_exe().unwrap();
+        for typed in [
+            "",
+            "Windows",
+            r"C:\no such folder",
+            r"\\server\share",
+            "C:\\Windows\" /select,C:\\",
+            program.to_str().unwrap(),
+        ] {
+            assert!(folder(typed).is_err(), "{typed}");
         }
     }
 

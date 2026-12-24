@@ -1,12 +1,11 @@
 import { tr } from "/lang.js";
 import { store, h, redraw, field, toggle, pc, current } from "/app.js";
-import { button, input, readChoices, readOffered, steps } from "/steps.js";
+import { button, input, readOffered, startAdding, steps } from "/steps.js";
 
 const run = (message) => pc({ do: "routine", message });
 const EVERY = 3000;
 const filters = [
   ["all", tr("All"), () => true],
-  ["own", tr("Your own"), (one) => one.own],
   ["changed", tr("Changed by you"), (one) => one.changed],
   ["off", tr("Off"), (one) => !one.on],
 ];
@@ -20,8 +19,9 @@ export function voice() {
   let typed = "";
   let answer = null;
   const drawn = new Map();
-  const [top, trial, list, more] = [0, 1, 2, 3].map(() => h("div", { class: "part" }));
-  const element = h("div", { class: "sheet" }, top, trial, list, more);
+  const opened = new Set();
+  const [top, start, list, more] = [0, 1, 2, 3].map(() => h("div", { class: "part" }));
+  const element = h("div", { class: "sheet" }, top, start, list, more);
 
   const mod = () => store.pc?.mods.find((one) => one.id === "voice");
   const words = (title, ...lines) => h("div", { class: "words" }, h("strong", null, title), lines);
@@ -68,39 +68,21 @@ export function voice() {
     return h("div", { class: "row" }, words(tr(answer.did)));
   }
 
-  function test() {
-    return group(
-      tr("Try it without speaking"),
-      h(
-        "form",
-        {
-          class: "entry",
-          onsubmit: (event) => {
-            event.preventDefault();
-            if (typed.trim()) say(typed);
-          },
-        },
-        input("voice typed", tr("What you would say"), typed, (text) => (typed = text), tr("volume 30")),
-        h("button", { type: "submit", class: "strong", "data-key": "voice say" }, tr("Do it")),
-      ),
-      answered(),
-    );
-  }
-
   const blank = (text = "") => ({ id: "", name: "", on: true, say: text, then: [], ask: false });
 
   async function edit(one) {
     draft = one;
     phrases = null;
+    if (!one.then.length) startAdding("voice");
     redrawList();
     element.querySelector('[data-key="voice phrases"]')?.focus({ preventScroll: true });
     element.querySelector("form.editor")?.scrollIntoView({ block: "start" });
-    await Promise.all([readChoices(), readOffered()]);
+    await readOffered();
     redrawList();
   }
 
-  const box = (key, value, change) => field(tr("What you say, one way on each line"), h("textarea", { "data-key": key, rows: "4", value, oninput: (event) => change(event.target.value) }));
-  const hints = () => h("p", { class: "hint" }, tr("Parts that change go in braces, and what it does can use them too: "), state.slots.map((one) => `${one.slot} ${tr(one.about)}`).join("; "), ".");
+  const box = (key, value, change) => field(tr("What you say, one way on each line"), h("textarea", { "data-key": key, rows: "3", value, placeholder: key === "voice phrases" ? tr("start work") : null, oninput: (event) => change(event.target.value) }));
+  const hints = () => h("details", { class: "hint" }, h("summary", null, tr("Parts that change, like a number or a name")), h("p", null, tr("Write them in braces, and what it does can use them too: "), state.slots.map((one) => `${one.slot} ${tr(one.about)}`).join("; "), "."));
 
   function editor() {
     return h(
@@ -117,12 +99,12 @@ export function voice() {
       h("h2", null, draft.id ? tr("Edit {name}", { name: draft.name }) : tr("New command")),
       box("voice phrases", draft.say, (text) => (draft.say = text)),
       hints(),
-      field(tr("Name (optional)"), input("voice name", tr("Name"), draft.name, (text) => (draft.name = text), tr("The first line above"))),
-      h("h3", null, tr("Do")),
+      h("h3", null, tr("What it does, in this order")),
       steps(draft.then, "voice", (then) => {
         draft.then = then;
         redrawList();
       }),
+      field(tr("Name (optional)"), input("voice name", tr("Name"), draft.name, (text) => (draft.name = text), tr("The first line above"))),
       h("label", null, h("input", { type: "checkbox", "data-key": "voice ask", checked: draft.ask, onchange: (event) => (draft.ask = event.target.checked) }), " ", tr("Ask before doing it")),
       h("div", { class: "actions" }, h("button", { type: "submit", class: "strong", "data-key": "voice save" }, tr("Save")), button("voice cancel", tr("Cancel"), () => ((draft = null), redrawList()), "quiet")),
     );
@@ -131,12 +113,14 @@ export function voice() {
   function row(one) {
     const changing = phrases?.id === one.id;
     const name = one.own ? one.name : tr(one.name);
+    const others = one.say.length - 2;
     return h(
       "div",
       { class: "row" },
       words(
         name,
-        h("p", null, quoted(one.say)),
+        h("p", null, quoted(one.say.slice(0, 2)), others > 0 ? ` ${others === 1 ? tr("and 1 more way") : tr("and {count} more ways", { count: others })}` : null),
+        one.own ? h("p", null, one.then.map((step) => (step.kind === "message" || step.kind === "notify" ? step.text : tr(step.label || step.kind))).join(", ")) : null,
         one.ask ? h("p", null, tr("Asks before doing it")) : null,
         changing ? h("div", { class: "editor" }, box(`phrases ${one.id}`, phrases.text, (text) => (phrases.text = text)), h("div", { class: "actions" }, button(`phrases save ${one.id}`, tr("Save"), async () => {
           if ((await send({ act: "voice.say", id: one.id, say: lines(phrases.text) })).ok) phrases = null;
@@ -157,28 +141,115 @@ export function voice() {
     );
   }
 
+  function folded(name, all) {
+    const wide = query.trim() !== "" || filter !== "all";
+    return h(
+      "details",
+      { open: wide || opened.has(name), ontoggle: (event) => !wide && (event.target.open ? opened.add(name) : opened.delete(name)) },
+      h("summary", { "data-key": `group ${name}` }, `${tr(name)}  ${all.length}`),
+      all.map(row),
+    );
+  }
+
   function commands() {
     const text = query.trim().toLowerCase();
     const matches = filters.find(([id]) => id === filter)[2];
-    const shown = state.commands.filter((one) => matches(one) && [tr(one.name), tr(one.group), ...one.say].some((word) => word.toLowerCase().includes(text)));
+    const own = state.commands.filter((one) => one.own);
+    const ready = state.commands.filter((one) => !one.own && matches(one) && [tr(one.name), tr(one.group), ...one.say].some((word) => word.toLowerCase().includes(text)));
     return [
-      draft ? editor() : h("div", { class: "actions" }, button("voice add", tr("Add a command"), () => edit(blank()), "strong")),
+      draft
+        ? editor()
+        : h(
+            "section",
+            { class: "group" },
+            h("h3", null, tr("Your commands")),
+            h("div", { class: "list" }, own.map(row), h("div", { class: "row" }, words(tr("Say one thing and several happen"), h("p", null, tr("Open apps, a set of web pages or a folder, change the sound, turn to a page, or anything else Slate can do."))), button("voice add", tr("Add a command"), () => edit(blank()), "strong"))),
+          ),
+      h(
+        "section",
+        { class: "group" },
+        h("h3", null, tr("Ready-made commands")),
+        h(
+          "div",
+          { class: "find" },
+          h("input", { type: "search", "data-key": "find command", "aria-label": tr("Search commands"), placeholder: tr("Search commands"), value: query, oninput: (event) => ((query = event.target.value), draw()) }),
+          h("div", { class: "chips", role: "group", "aria-label": tr("Which commands to show") }, filters.map(([id, title, fits]) => h("button", { type: "button", "data-key": `filter ${id}`, "aria-pressed": String(filter === id), onclick: () => ((filter = id), draw()) }, `${title} ${state.commands.filter((one) => !one.own && fits(one)).length}`))),
+        ),
+        ready.length ? h("div", { class: "list" }, [...new Set(ready.map((one) => one.group))].map((name) => folded(name, ready.filter((one) => one.group === name)))) : h("p", { class: "hint" }, tr("No command matches.")),
+      ),
+    ];
+  }
+
+  function caught(event) {
+    if (event.key === "Tab") return;
+    event.preventDefault();
+    const known = { " ": "space", Escape: "esc", Pause: "pause", Insert: "insert", Enter: "enter" };
+    const key = /^F\d+$/.test(event.key) ? event.key.toLowerCase() : /^(Key|Digit)/.test(event.code) ? event.code.at(-1).toLowerCase() : event.code === "Backquote" ? "`" : known[event.key];
+    if (!key) return;
+    const held = [["ctrlKey", "ctrl"], ["altKey", "alt"], ["shiftKey", "shift"], ["metaKey", "win"]].filter(([name]) => event[name]).map(([, name]) => name);
+    event.target.blur();
+    send({ act: "voice.keys", keys: [...held, key].join("+") });
+  }
+
+  const shown = (keys) => keys.split("+").map((key) => key[0].toUpperCase() + key.slice(1)).join(" + ");
+
+  function starts() {
+    return group(
+      tr("How to start"),
       h(
         "div",
-        { class: "find" },
-        h("input", { type: "search", "data-key": "find command", "aria-label": tr("Search commands"), placeholder: tr("Search commands"), value: query, oninput: (event) => ((query = event.target.value), draw()) }),
-        h("div", { class: "chips", role: "group", "aria-label": tr("Which commands to show") }, filters.map(([id, title, fits]) => h("button", { type: "button", "data-key": `filter ${id}`, "aria-pressed": String(filter === id), onclick: () => ((filter = id), draw()) }, `${title} ${state.commands.filter(fits).length}`))),
+        { class: "row" },
+        words(
+          tr("Keyword"),
+          h("p", null, state.keyword ? tr("Say “{keyword}, open Slack” in one go, or only “{keyword}” and then the command.", { keyword: state.keyword }) : tr("Choose a word, and say it before a command: “slate, open Slack”.")),
+          h("p", null, tr("The device's microphone stays on for this while Slate is on its screen. The sound goes only to this PC, and nothing of it is kept.")),
+        ),
+        h("input", { type: "text", "data-key": "voice keyword", "aria-label": tr("Keyword"), placeholder: tr("slate"), value: state.keyword, onchange: (event) => send({ act: "voice.keyword", keyword: event.target.value }) }),
+        state.keyword ? button("voice keyword off", tr("Remove"), () => send({ act: "voice.keyword", keyword: "" }), "quiet") : null,
       ),
-      [...new Set(shown.map((one) => one.group))].map((name) => group(tr(name), shown.filter((one) => one.group === name).map(row))),
-      shown.length ? null : h("p", { class: "hint" }, tr("No command matches.")),
-    ];
+      h(
+        "div",
+        { class: "row" },
+        words(tr("Shortcut on this PC"), h("p", null, tr("Hold it while you speak and let go when you are done. Or press it once, and it stops when you stop talking.")), state.trouble ? h("p", { class: "bad" }, tr(state.trouble)) : null),
+        h("input", { type: "text", readonly: true, "data-key": "voice keys", "aria-label": tr("Shortcut on this PC"), placeholder: tr("Click and press keys"), value: state.keys ? shown(state.keys) : "", onkeydown: caught }),
+        state.keys ? button("voice keys off", tr("Remove"), () => send({ act: "voice.keys", keys: "" }), "quiet") : null,
+      ),
+      h(
+        "details",
+        { open: opened.has("sound"), ontoggle: (event) => (event.target.open ? opened.add("sound") : opened.delete("sound")) },
+        h("summary", { "data-key": "voice sound" }, tr("Microphone and sound of this PC")),
+        h(
+          "div",
+          { class: "row" },
+          words(tr("Microphone of this PC"), h("p", null, tr("If your first word goes missing, choose the microphone itself instead of an app that cleans up its sound."))),
+          h(
+            "select",
+            { "data-key": "voice mic", "aria-label": tr("Microphone of this PC"), value: state.mic, onchange: (event) => send({ act: "voice.mic", id: event.target.value }) },
+            [["", tr("The one Windows uses")], ...state.mics.map((mic) => [mic.id, mic.name]), ...(state.mic && !state.mics.some((mic) => mic.id === state.mic) ? [[state.mic, tr("Not connected")]] : [])].map(([id, name]) => h("option", { value: id }, name)),
+          ),
+        ),
+        h("div", { class: "row" }, words(tr("Lower the apps on the PC while you speak"), h("p", null, tr("So music does not drown you out. They go back up right after."))), toggle("voice quiet", tr("Lower the apps on the PC while you speak"), state.quiet, (on) => send({ act: "voice.quiet", on }))),
+      ),
+    );
   }
 
   function rest() {
     return [
       group(
-        tr("While you speak"),
-        h("div", { class: "row" }, words(tr("Lower the apps on the PC"), h("p", null, tr("So music does not drown you out. They go back up right after."))), toggle("voice quiet", tr("Lower the apps on the PC"), state.quiet, (on) => send({ act: "voice.quiet", on }))),
+        tr("Try it without speaking"),
+        h(
+          "form",
+          {
+            class: "entry",
+            onsubmit: (event) => {
+              event.preventDefault();
+              if (typed.trim()) say(typed);
+            },
+          },
+          input("voice typed", tr("What you would say"), typed, (text) => (typed = text), tr("volume 30")),
+          h("button", { type: "submit", class: "strong", "data-key": "voice say" }, tr("Do it")),
+        ),
+        answered(),
       ),
       group(
         tr("What was heard"),
@@ -193,12 +264,12 @@ export function voice() {
     if (!one) return;
     part(top, one.on, () => [
       h("header", null, h("h1", null, tr("Voice commands")), h("input", { type: "checkbox", class: "switch", role: "switch", "data-key": "voice on", "aria-label": tr("Voice commands"), checked: one.on, onchange: (event) => pc({ do: "mod", id: "voice", on: event.target.checked }).then(refresh) })),
-      h("p", { class: "hint" }, one.on ? tr("Tap the microphone on a device and say one of these. It listens only after a tap, understands you on the device itself, and never answers with a voice.") : tr("Voice commands are switched off: no device listens.")),
+      h("p", { class: "hint" }, one.on ? tr("Say your keyword, or hold the shortcut or the Voice commands widget, and say a command. Your voice is understood on this PC and the device, and never answered with a voice.") : tr("Voice commands are switched off: no device listens.")),
     ]);
     const known = one.on ? state : null;
-    part(trial, known && [answer], () => (known ? test() : []));
+    part(start, known && [known.keyword, known.quiet, known.keys, known.trouble, known.mic, known.mics], () => (known ? starts() : []));
     part(list, known && [known.commands, query, filter], () => (known ? commands() : []));
-    part(more, known && [known.heard, known.quiet], () => (known ? rest() : []));
+    part(more, known && [known.heard, answer], () => (known ? rest() : []));
   }
 
   const timer = setInterval(() => (element.isConnected ? refresh() : clearInterval(timer)), EVERY);

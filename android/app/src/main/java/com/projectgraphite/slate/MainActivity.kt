@@ -255,7 +255,8 @@ class MainActivity : ComponentActivity() {
         keepBarsAway(event)
         if (asleep && (slate.lamp || slate.lampButton.contains(Offset(event.x, event.y)))) return super.dispatchTouchEvent(event)
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-            swallowing = (dark || asleep) && slate.sheets.stack.lastOrNull() !is RingSheet
+            val speaks = !asleep && slate.sheets.stack.isEmpty() && slate.voice.button.contains(Offset(event.x, event.y))
+            swallowing = (dark || asleep) && !speaks && slate.sheets.stack.lastOrNull() !is RingSheet
             wake(event.eventTime)
         }
         slate.touchedAt = event.eventTime

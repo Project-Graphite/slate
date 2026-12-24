@@ -19,6 +19,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.put
 import java.io.IOException
@@ -29,6 +30,8 @@ import kotlin.math.abs
 
 private const val RATE = 48_000
 private const val VOICE_SAMPLES = 960
+private const val KEYWORD_RATE = 16_000
+private const val KEYWORD_SAMPLES = 640
 
 fun shape(samples: ShortArray, count: Int, gain: Int, muted: Boolean): Int {
     var peak = 0
@@ -94,7 +97,13 @@ class TabletSound(private val scope: CoroutineScope, private val link: Link, pri
         talking?.cancel()
         silenced.value = muted
         spoken.value = true
-        talking = keep("microphone", { put("delay", delayMillis) }, spoken) { record(it, gain) }
+        talking = keep("microphone", { put("delay", delayMillis) }, spoken) { open ->
+            try {
+                record(MediaRecorder.AudioSource.MIC, RATE, VOICE_SAMPLES, open) { samples, count -> peak.value = shape(samples, count, gain, silenced.value) }
+            } finally {
+                peak.value = 0
+            }
+        }
     }
 
     fun stopSpeaking() {
@@ -110,6 +119,38 @@ class TabletSound(private val scope: CoroutineScope, private val link: Link, pri
         stopSpeaking()
     }
 
+    suspend fun forKeyword() = withContext(Dispatchers.IO) {
+        while (true) {
+            try {
+                held("keyword") { open -> record(MediaRecorder.AudioSource.VOICE_RECOGNITION, KEYWORD_RATE, KEYWORD_SAMPLES, open) { _, _ -> } }
+            } catch (_: IOException) {
+                ensureActive()
+                delay(5_000)
+            } catch (error: ActionFailed) {
+                return@withContext notify(error.message.orEmpty(), false)
+            }
+        }
+    }
+
+    private suspend fun held(of: String, hello: JsonObjectBuilder.() -> Unit = {}, opened: (Streamed) -> Unit = {}, work: suspend CoroutineScope.(Streamed) -> Unit) {
+        while (true) {
+            link.stream(of, hello).use { open ->
+                opened(open)
+                coroutineScope {
+                    val closer = launch { try { awaitCancellation() } finally { open.close() } }
+                    try {
+                        work(open)
+                    } catch (_: IOException) {
+                        ensureActive()
+                    } finally {
+                        closer.cancel()
+                    }
+                }
+            }
+            delay(1_000)
+        }
+    }
+
     private fun keep(
         of: String,
         hello: JsonObjectBuilder.() -> Unit,
@@ -118,23 +159,10 @@ class TabletSound(private val scope: CoroutineScope, private val link: Link, pri
     ) = scope.launch(Dispatchers.IO) {
         try {
             var said = false
-            while (true) {
-                link.stream(of, hello).use { open ->
-                    if (!said) notify(open.say, true)
-                    said = true
-                    coroutineScope {
-                        val closer = launch { try { awaitCancellation() } finally { open.close() } }
-                        try {
-                            work(open)
-                        } catch (_: IOException) {
-                            ensureActive()
-                        } finally {
-                            closer.cancel()
-                        }
-                    }
-                }
-                delay(1_000)
-            }
+            held(of, hello, {
+                if (!said) notify(it.say, true)
+                said = true
+            }, work)
         } catch (error: ActionFailed) {
             notify(error.message.orEmpty(), false)
             on.value = false
@@ -166,26 +194,25 @@ class TabletSound(private val scope: CoroutineScope, private val link: Link, pri
     }
 
     @SuppressLint("MissingPermission")
-    private fun CoroutineScope.record(open: Streamed, gain: Int) {
-        val smallest = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-        val recorder = AudioRecord(MediaRecorder.AudioSource.MIC, RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(smallest, VOICE_SAMPLES * 8))
+    private fun CoroutineScope.record(source: Int, rate: Int, size: Int, open: Streamed, change: (ShortArray, Int) -> Unit) {
+        val smallest = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        val recorder = AudioRecord(source, rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(smallest, size * 8))
         try {
             if (recorder.state != AudioRecord.STATE_INITIALIZED) throw ActionFailed("The device microphone could not be opened")
             recorder.startRecording()
-            val samples = ShortArray(VOICE_SAMPLES)
-            val bytes = ByteBuffer.allocate(VOICE_SAMPLES * 2).order(ByteOrder.LITTLE_ENDIAN)
+            val samples = ShortArray(size)
+            val bytes = ByteBuffer.allocate(size * 2).order(ByteOrder.LITTLE_ENDIAN)
             while (true) {
                 ensureActive()
                 val count = recorder.read(samples, 0, samples.size)
                 if (count < 0) throw ActionFailed("The device microphone stopped")
-                peak.value = shape(samples, count, gain, silenced.value)
+                change(samples, count)
                 bytes.clear()
                 bytes.asShortBuffer().put(samples, 0, count)
                 open.output.write(bytes.array(), 0, count * 2)
                 open.output.flush()
             }
         } finally {
-            peak.value = 0
             recorder.release()
         }
     }

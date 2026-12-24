@@ -1,3 +1,6 @@
+mod ears;
+mod hold;
+mod keyword;
 mod phrases;
 mod ready;
 
@@ -10,16 +13,18 @@ use crate::icons;
 use crate::mods::{DEVICES, Health, Mod};
 use crate::registry::Registry;
 use crate::server::now_ms;
+use hold::Ask;
 use phrases::{Lists, Named, SLOTS, Slots, Understood, check, fill, slots, understand};
 use ready::READY;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const OWN: &str = "Your own";
 const REMEMBERED: usize = 20;
+const ANSWERABLE: Duration = Duration::from_secs(12);
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -45,13 +50,30 @@ impl Default for Own {
     }
 }
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Kept {
     off: BTreeSet<String>,
     said: BTreeMap<String, Vec<String>>,
     own: Vec<Own>,
     loud: bool,
+    keys: String,
+    mic: String,
+    keyword: String,
+}
+
+impl Default for Kept {
+    fn default() -> Self {
+        Self {
+            off: BTreeSet::new(),
+            said: BTreeMap::new(),
+            own: Vec::new(),
+            loud: false,
+            keys: "win+`".to_owned(),
+            mic: String::new(),
+            keyword: String::new(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -77,12 +99,13 @@ struct Remembered {
 
 static HEARD: Mutex<VecDeque<Remembered>> = Mutex::new(VecDeque::new());
 static LAST: Mutex<Option<String>> = Mutex::new(None);
+static ASKED: Mutex<Option<(String, Instant)>> = Mutex::new(None);
 
 static MOD: Mod = Mod::new(
     DEVICES,
     "voice",
     "Voice commands",
-    "Tap the microphone on a device and say what the PC should do",
+    "Hold a key or a widget and say what the PC should do",
     icons::MIC,
     &["voice"],
     &["voice"],
@@ -118,6 +141,31 @@ fn commands(kept: &Kept) -> Vec<Command> {
         }
     });
     own.chain(ready).collect()
+}
+
+pub fn offered() -> impl Iterator<Item = (&'static str, &'static str, Step)> {
+    READY.iter().filter_map(|one| {
+        let [step] = one.then.as_slice() else {
+            return None;
+        };
+        let mut run = step.run.clone();
+        if run["value"] == "{number}" {
+            run["value"] = 50.into();
+        }
+        let changing = one
+            .say
+            .iter()
+            .flat_map(|phrase| slots(phrase))
+            .any(|slot| slot != "number");
+        (!changing).then(|| {
+            let step = Step {
+                label: one.name.to_owned(),
+                run,
+                ..step.clone()
+            };
+            (one.group, one.name, step)
+        })
+    })
 }
 
 fn listed(found: &Value) -> Vec<Named> {
@@ -274,24 +322,79 @@ fn remember(text: &str, did: Option<&str>, failed: Option<&str>) {
     });
 }
 
-fn hear(hub: &Hub, config: &Config, message: &Value) -> Result<Value, String> {
-    let texts = message["texts"]
+struct Ready {
+    commands: Vec<Command>,
+    says: Vec<Vec<String>>,
+    lists: Lists,
+}
+
+impl Ready {
+    fn understand<'a>(&self, texts: &'a [String]) -> Understood<'a> {
+        understand(texts, &self.says, &self.lists)
+    }
+}
+
+fn ready(config: &Config, pages: &Value) -> Ready {
+    let mut commands = config.read(|settings| commands(&settings.voice));
+    commands.retain(|command| command.on);
+    Ready {
+        says: commands.iter().map(|command| command.say.clone()).collect(),
+        lists: lists(config, &commands, pages),
+        commands,
+    }
+}
+
+fn texts(message: &Value) -> Vec<String> {
+    message
         .as_array()
         .into_iter()
         .flatten()
         .filter_map(Value::as_str)
         .map(|text| text.trim().to_owned())
         .filter(|text| !text.is_empty())
-        .collect::<Vec<_>>();
-    let first = texts.first().ok_or("Nothing was heard")?;
-    let mut commands = config.read(|settings| commands(&settings.voice));
-    commands.retain(|command| command.on);
-    let says = commands
+        .collect()
+}
+
+fn reply(text: &str) -> Option<bool> {
+    ASKED
+        .lock()
+        .unwrap()
+        .as_ref()
+        .filter(|(_, at)| at.elapsed() < ANSWERABLE)?;
+    match text.trim_end_matches('.').to_lowercase().as_str() {
+        "yes" | "yes do it" | "do it" => Some(true),
+        "no" | "cancel" | "never mind" => Some(false),
+        _ => None,
+    }
+}
+
+fn nearest(hub: &Hub) -> Option<String> {
+    let near = hub.present();
+    let last = LAST.lock().unwrap().clone();
+    let device = near
         .iter()
-        .map(|command| command.say.clone())
-        .collect::<Vec<_>>();
-    let lists = lists(config, &commands, &message["pages"]);
-    let heard = match understand(&texts, &says, &lists) {
+        .find(|(id, _)| Some(id) == last.as_ref())
+        .or(near.first())?;
+    Some(device.0.clone())
+}
+
+fn hear(
+    hub: &Hub,
+    ready: &Ready,
+    device: Option<&str>,
+    texts: &[String],
+    sure: bool,
+) -> Result<Value, String> {
+    let commands = &ready.commands;
+    let first = texts.first().ok_or("Nothing was heard")?;
+    let replied = reply(first);
+    let asked = ASKED.lock().unwrap().take();
+    match (replied, asked) {
+        (Some(true), Some((text, _))) => return hear(hub, ready, device, &[text], true),
+        (Some(false), _) => return Ok(json!({"text": first, "did": "Cancelled", "then": []})),
+        _ => {}
+    }
+    let heard = match ready.understand(texts) {
         Understood::Sure(heard) => heard,
         Understood::Unsure(near) => {
             remember(first, None, None);
@@ -312,14 +415,12 @@ fn hear(hub: &Hub, config: &Config, message: &Value) -> Result<Value, String> {
             .slots
             .get("routine.id")
             .is_some_and(|run| run["confirm"] == true);
-    if asks && message["sure"] != true {
+    if asks && !sure {
+        *ASKED.lock().unwrap() = Some((heard.text.to_owned(), Instant::now()));
         let name = heard.slots.get("routine").and_then(Value::as_str);
         return Ok(json!({"text": heard.text, "sure": name.unwrap_or(&command.name)}));
     }
-    let device = message["client"]
-        .as_u64()
-        .and_then(|client| hub.who(client));
-    let done = carry_out(hub, command, heard.slots, device.as_deref());
+    let done = carry_out(hub, command, heard.slots, device);
     remember(
         heard.text,
         Some(&command.name),
@@ -417,6 +518,10 @@ fn state(config: &Config) -> Value {
         "commands": commands(&kept),
         "heard": *HEARD.lock().unwrap(),
         "quiet": !kept.loud,
+        "keys": kept.keys,
+        "mic": kept.mic,
+        "keyword": kept.keyword,
+        "trouble": hold::trouble(),
         "slots": SLOTS.map(|(slot, about)| json!({"slot": format!("{{{slot}}}"), "about": about})),
     })
 }
@@ -424,35 +529,66 @@ fn state(config: &Config) -> Value {
 fn act(hub: &Hub, config: &Config, message: &Value) -> Result<Value, String> {
     let id = message["id"].as_str().unwrap_or_default();
     let command = || config.read(|settings| known(&settings.voice, id));
+    let device = || message["client"].as_u64().and_then(|one| hub.who(one));
     match message["act"].as_str().unwrap_or_default() {
-        "voice.state" => Ok(state(config)),
-        "voice.listen" => {
-            let near = hub.present();
-            let last = LAST.lock().unwrap().clone();
-            let device = near
-                .iter()
-                .find(|(id, _)| Some(id) == last.as_ref())
-                .or(near.first())
-                .ok_or("No device is connected")?;
-            tell(hub, Some(&device.0), &json!({"t": "voice", "do": "listen"}));
+        "voice.state" => {
+            let mut state = state(config);
+            state["mics"] = hold::microphones().into();
+            Ok(state)
+        }
+        "voice.mic" => {
+            let known = hold::microphones();
+            if !id.is_empty() && !known.iter().any(|mic| mic["id"] == id) {
+                return Err("That microphone is not connected".to_owned());
+            }
+            change(config, |kept| id.clone_into(&mut kept.mic))?;
             Ok(Value::Null)
         }
-        "voice.listening" => {
-            let on = message["on"] == true;
-            if on {
-                *LAST.lock().unwrap() = message["client"].as_u64().and_then(|one| hub.who(one));
-                std::thread::spawn(|| {
-                    if let Err(error) = apps::list() {
-                        crate::log::write(&format!("voice: {}", error.message()));
-                    }
+        "voice.listen" => {
+            let device = nearest(hub).ok_or("No device is connected")?;
+            tell(hub, Some(&device), &json!({"t": "voice", "do": "listen"}));
+            Ok(Value::Null)
+        }
+        "voice.near" => {
+            if let Some(device) = device() {
+                keyword::announce(hub, config, Some(&device));
+                hold::near(device, message);
+            }
+            Ok(Value::Null)
+        }
+        "voice.hold" => {
+            if message["on"] == true {
+                let device = device();
+                LAST.lock().unwrap().clone_from(&device);
+                hold::ask(Ask::Start(device));
+            } else if message["drop"] == true {
+                *ASKED.lock().unwrap() = None;
+                hold::ask(Ask::Drop);
+            } else {
+                hold::ask(Ask::Stop {
+                    tap: message["tap"] == true,
                 });
             }
-            hush(config, on);
+            Ok(Value::Null)
+        }
+        "voice.keys" => {
+            hold::choose(config, message["keys"].as_str().unwrap_or_default().trim())?;
+            Ok(Value::Null)
+        }
+        "voice.keyword" => {
+            keyword::choose(hub, config, message["keyword"].as_str().unwrap_or_default())?;
             Ok(Value::Null)
         }
         "voice.heard" => {
             hush(config, false);
-            hear(hub, config, message)
+            let ready = ready(config, &message["pages"]);
+            hear(
+                hub,
+                &ready,
+                device().as_deref(),
+                &texts(&message["texts"]),
+                message["sure"] == true,
+            )
         }
         "voice.enable" => {
             let command = command()?;
@@ -515,6 +651,19 @@ pub fn register(registry: &mut Registry) {
     let (hub, config) = (registry.hub.clone(), registry.config.clone());
     registry.family("voice", &["voice"], move |message| {
         act(&hub, &config, message)
+    });
+    let config = registry.config.clone();
+    registry.always("voice", move |hub| hold::run(&hub, &config));
+    let config = registry.config.clone();
+    registry.always("voice-keys", move |_| hold::watch_keys(&config));
+    let (hub, config) = (registry.hub.clone(), registry.config.clone());
+    registry.switched("voice", move |_| {
+        hold::renew();
+        keyword::announce(&hub, &config, None);
+    });
+    let (hub, config) = (registry.hub.clone(), registry.config.clone());
+    registry.stream("keyword", move |hello, pipe| {
+        keyword::listen(&hub, &config, hello, pipe);
     });
     let config = registry.config.clone();
     registry.topic("voice", move |hub| {

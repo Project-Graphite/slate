@@ -64,6 +64,7 @@ class Bridge(private val context: Context, private val slate: Slate) {
     private var fromPc: String? = null
     private var sent: String? = null
     private var windows = 0
+    val inView = MutableStateFlow(false)
     private val kept = MutableStateFlow(false)
     private var slept = false
     private var dozing = false
@@ -105,6 +106,7 @@ class Bridge(private val context: Context, private val slate: Slate) {
 
     fun shown() {
         if (windows++ > 0) return
+        inView.value = true
         slate.link.hold(kept, null)
         if (kept.value) context.stopService(Intent(context, Waiting::class.java)) else slate.link.start()
         kept.value = false
@@ -119,6 +121,7 @@ class Bridge(private val context: Context, private val slate: Slate) {
 
     fun hidden() {
         if (--windows > 0) return
+        inView.value = false
         slate.tabletSound.stop()
         slate.extraScreen.pause()
         slate.link.quiet(true)

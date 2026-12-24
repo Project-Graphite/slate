@@ -1,7 +1,7 @@
 use super::catalog::{Catalog, Setting, Template};
 use super::document::places;
 use super::model::{Board, DROP_PAGE, Layout, Page, ROWS, Tile, new_id};
-use crate::apps::web_link;
+use crate::apps::web_links;
 use crate::keys;
 use serde_json::{Map, Value, json};
 use std::collections::{HashMap, HashSet};
@@ -646,7 +646,7 @@ pub fn apply(board: &Board, op: &Value, context: &Context) -> Result<Board, Stri
             let typed = |field: &str| key["action"][field].as_str().unwrap_or_default();
             match typed("type") {
                 "keys" => drop(keys::strokes(typed("keys"), true, false)?),
-                "link" => drop(web_link(typed("url"))?),
+                "link" => drop(web_links(typed("url"))?),
                 _ => {}
             }
             if !key["id"].is_string() {

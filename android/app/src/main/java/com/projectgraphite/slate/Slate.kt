@@ -168,6 +168,7 @@ class Slate(context: Context, val scope: CoroutineScope) {
             }
         }
         bridge.start()
+        voice.start()
         scope.launch {
             var before: Route? = null
             link.state.filterIsInstance<LinkState.Connected>().collect {
