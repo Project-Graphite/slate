@@ -43,6 +43,23 @@ private const val REPORT_EVERY = 5_000L
 private const val WATCH_WIDTH = 640
 private const val PHOTO_WIDTH = 1_280
 private const val SETTLE = 12
+private const val SENT_EVERY = 60
+private val READ = setOf(
+    Sensor.TYPE_GYROSCOPE,
+    Sensor.TYPE_LIGHT,
+    Sensor.TYPE_MAGNETIC_FIELD,
+    Sensor.TYPE_PROXIMITY,
+    Sensor.TYPE_PRESSURE,
+    Sensor.TYPE_AMBIENT_TEMPERATURE,
+    Sensor.TYPE_RELATIVE_HUMIDITY,
+)
+
+private data class Wanted(
+    val wants: Set<String>,
+    val missing: Map<String, String>,
+    val tuned: Map<String, Int>,
+    val record: Boolean,
+)
 
 private data class Sensed(
     val states: Map<String, Set<String>> = emptyMap(),
@@ -63,6 +80,7 @@ class Senses(private val context: Context, private val slate: Slate) {
     @Volatile private var photo: CompletableDeferred<ByteArray>? = null
     @Volatile private var watching = false
     @Volatile private var touchedElsewhere = false
+    @Volatile private var recording: Recording? = null
 
     fun allowed() = asked.update { it + 1 }
 
@@ -79,25 +97,70 @@ class Senses(private val context: Context, private val slate: Slate) {
         elsewhere = unseen
         combine(slate.link.topics.senses.sensing.value, slate.link.state, scanning, asked) { sensing, link, busy, _ ->
             val wants = sensing?.wants.orEmpty().takeIf { link is LinkState.Connected }.orEmpty() - if (busy) setOf("camera") else emptySet()
-            Triple(wants, wants.mapNotNull { sensor -> lacks(sensor)?.let { sensor to it } }.toMap(), sensing?.tuned.orEmpty())
-        }.distinctUntilChanged().collectLatest { (wants, missing, tuned) ->
+            Wanted(wants, wants.mapNotNull { sensor -> lacks(sensor)?.let { sensor to it } }.toMap(), sensing?.tuned.orEmpty(), sensing?.record == true)
+        }.distinctUntilChanged().collectLatest { wanted ->
             sensed.value = Sensed()
-            if (wants.isEmpty()) return@collectLatest
-            val able = wants - missing.keys
+            if (wanted.wants.isEmpty()) return@collectLatest
             val thread = HandlerThread("senses").apply { start() }
+            recording = if (wanted.record) Recording() else null
             try {
-                sense(able, missing, tuned, Handler(thread.looper))
+                sense(wanted, Handler(thread.looper))
             } finally {
                 thread.quitSafely()
             }
         }
     }
 
-    private suspend fun sense(able: Set<String>, missing: Map<String, String>, tuned: Map<String, Int>, handler: Handler) = coroutineScope {
-        val sharp = { sensor: String -> tuned[sensor] ?: STANDARD }
-        launch { report(able, missing) }
+    private suspend fun sense(wanted: Wanted, handler: Handler) = coroutineScope {
+        val able = wanted.wants - wanted.missing.keys
+        val sharp = { sensor: String -> wanted.tuned[sensor] ?: STANDARD }
+        launch { report(able, wanted.missing) }
         if (able.isNotEmpty()) launch { motion("motion" in able, sharp("motion"), handler) }
         if ("camera" in able) launch { failing { look(sharp("camera")) } }
+        recording?.let {
+            launch { read(it, handler) }
+            launch { record(it) }
+        }
+    }
+
+    private suspend fun sample(wanted: Map<Sensor, Int>, handler: Handler, feel: (SensorEvent) -> Unit) {
+        val listener = object : SensorEventListener {
+            override fun onSensorChanged(event: SensorEvent) = feel(event)
+
+            override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) = Unit
+        }
+        wanted.forEach { (sensor, every) -> sensors.registerListener(listener, sensor, every, handler) }
+        try {
+            awaitCancellation()
+        } finally {
+            sensors.unregisterListener(listener)
+        }
+    }
+
+    private suspend fun read(recording: Recording, handler: Handler) = sample(
+        sensors.getSensorList(Sensor.TYPE_ALL)
+            .filter { it.type in READ || it.type >= Sensor.TYPE_DEVICE_PRIVATE_BASE }
+            .distinctBy { it.type }
+            .associateWith { if (it.type == Sensor.TYPE_GYROSCOPE) 20_000 else SensorManager.SENSOR_DELAY_NORMAL },
+        handler,
+    ) { event ->
+        if (event.sensor.type == Sensor.TYPE_GYROSCOPE) recording.turn(event.timestamp / 1_000_000, Force(event.values[0], event.values[1], event.values[2]))
+        else recording.read(event.sensor.stringType.substringAfterLast('.'), event.values)
+    }
+
+    private suspend fun record(recording: Recording) {
+        val send = { recording.pack()?.let { lines -> slate.link.send("senses.recorded") { put("lines", lines) } } }
+        try {
+            while (true) {
+                repeat(SENT_EVERY) {
+                    delay(1_000)
+                    recording.next(slate.link.pcNow(), sensed.value.all, sensed.value.present, touchedElsewhere || SystemClock.uptimeMillis() - slate.pressedAt < 1_000)
+                }
+                send()
+            }
+        } finally {
+            send()
+        }
     }
 
     private suspend fun failing(work: suspend () -> Unit) {
@@ -116,7 +179,10 @@ class Senses(private val context: Context, private val slate: Slate) {
 
     private fun states(sensor: String, now: Set<String>) = sensed.update { if (it.states[sensor].orEmpty() == now) it else it.copy(states = it.states + (sensor to now)) }
 
-    private fun tell(name: String) = slate.link.send("senses.heard") { put("name", name) }
+    private fun tell(name: String) {
+        recording?.hear(name)
+        slate.link.send("senses.heard") { put("name", name) }
+    }
 
     private fun hidden() = sensed.value.all.let { "face down" in it || "held" in it }
 
@@ -145,24 +211,16 @@ class Senses(private val context: Context, private val slate: Slate) {
     private suspend fun motion(wanted: Boolean, sensitivity: Int, handler: Handler) {
         val knocks = Knocks(sensitivity, ::tell)
         val posture = Posture { if (wanted) tell(it) }
-        val listener = object : SensorEventListener {
-            override fun onSensorChanged(event: SensorEvent) {
-                val at = event.timestamp / 1_000_000
-                val force = Force(event.values[0], event.values[1], event.values[2])
-                posture.feel(at, force)
-                states("motion", posture.states)
-                if (!wanted) return
+        sample(listOfNotNull(sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)).associateWith { 5_000 }, handler) { event ->
+            val at = event.timestamp / 1_000_000
+            val force = Force(event.values[0], event.values[1], event.values[2])
+            recording?.feel(at, force)
+            posture.feel(at, force)
+            states("motion", posture.states)
+            if (wanted) {
                 if (touchedElsewhere || SystemClock.uptimeMillis() - slate.pressedAt < 400 || "held" in posture.states) knocks.touched(at)
                 knocks.feel(at, force)
             }
-
-            override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) = Unit
-        }
-        sensors.registerListener(listener, sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER), 5_000, handler)
-        try {
-            awaitCancellation()
-        } finally {
-            sensors.unregisterListener(listener)
         }
     }
 
@@ -175,7 +233,9 @@ class Senses(private val context: Context, private val slate: Slate) {
                     photo = null
                     it.complete(image.jpeg(degrees))
                 }
-                sight.see(SystemClock.elapsedRealtime(), image.brightness().turned(degrees), hidden()) { image.face(degrees) }
+                val picture = image.brightness().turned(degrees)
+                sight.see(SystemClock.elapsedRealtime(), picture, hidden()) { image.face(degrees).also { recording?.search(it) } }
+                recording?.see(picture, sight.moving)
                 states("camera", setOfNotNull("looking".takeIf { sight.looking }))
                 sensed.update { it.copy(present = sight.present) }
             }

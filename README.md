@@ -221,15 +221,20 @@ A device on your desk can see and feel. **Senses** in the window on the PC, or i
 - **Try** does an automation once, at once and for real.
 - **Look without doing anything** shows what the chosen sensors notice for five minutes, to see whether your knock is recognised before you switch anything on.
 - **How easily a sensor reacts** goes from 1 to 5 for each sensor.
-- A sensor is used only while an automation that is on needs it, or while you look. It works while Slate is on the device's screen. The camera needs Android's permission, asked for on the Senses page of the device.
+- A sensor is used only while an automation that is on needs it, while you look, or while you keep what the sensors read. It works while Slate is on the device's screen. The camera needs Android's permission, asked for on the Senses page of the device.
 
 You count as being at the desk while you use the PC or touch the device, or while its camera sees you move, so you can turn away from it to watch something. A light that goes on or off is no movement. In a room that is almost dark the camera cannot tell, and nothing changes until it can or you use the PC.
 
 The device can also wake from its dimmed page or its clock when you look at it, and it stays lit while you look. It needs to see your face turned to it, so a glance with only your eyes is not enough, and it cannot wake a screen that is switched off. Knocks do not count while you touch the device, hold it or type on it.
 
-The device finds faces and movement itself and sends only what it noticed, such as “two knocks” or “somebody is there”. Pictures leave it in three cases: when somebody moves the device while the PC is locked and that automation is on, when you scan, and in a time-lapse. The PC keeps them in **Pictures, Slate**; a scan is read and not kept. Time at the desk is kept in `desk.json` on the PC.
+The device finds faces and movement itself and, unless you keep what the sensors read, sends only what it noticed, such as “two knocks” or “somebody is there”. Pictures leave it in three cases: when somebody moves the device while the PC is locked and that automation is on, when you scan, and in a time-lapse. The PC keeps them in **Pictures, Slate**; a scan is read and not kept. Time at the desk is kept in `desk.json` on the PC.
 
 **Scan** in a device's Senses page reads text with the back camera, in English or Arabic when Windows has that language, into the clipboard or a note, finds the total of a receipt, or looks up a book or film in Graphite Tracker. It can also take a time-lapse.
+
+**Keep what the sensors read** is off until you switch it on. It then uses every sensor and the front camera all the time, while Slate is on the device's screen, and keeps the numbers so that Senses can be improved with them later. Pictures and sound are never part of it: of the camera it keeps how bright 16 by 12 spots are, once a second. The files stay on the PC in `sensed`, in Slate's settings folder, and nothing sends them anywhere. At 2 GB the oldest days are deleted, and **Delete** removes them all.
+
+- `<day>-<device>.jsonl.gz` has one line a second: the time, what the device noticed, the mean force, the strongest jolt and turn, the light, magnetic and other sensors, the camera's spots, and how many of its pictures showed movement or a face. Around a jolt it also has every reading of the accelerometer (`forces`, steps of 1/500 m/s²) and the gyroscope (`turns`, steps of 1/1000 rad/s) as groups of four 16-bit numbers: milliseconds, x, y, z.
+- `<day>-pc.jsonl` has a line whenever something changes on the PC: in use, somebody at the desk, automations that are on now, locked, playing, volume, full screen, in a game. It names no song, window or game.
 
 What the sensors notice can start your own rules as well: choose **A device senses something**, **You are at the desk** and the others as the condition.
 

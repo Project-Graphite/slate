@@ -1,6 +1,7 @@
 use super::{SHARE, State, UNSHARE, pc, serve};
 use crate::actions::Actions;
 use crate::board::Boards;
+use crate::collect::senses;
 use crate::config::{Config, Device};
 use crate::hub::Hub;
 use crate::identity::Identity;
@@ -586,7 +587,7 @@ fn a_feature_that_is_off_is_quiet_and_refuses() {
 
 #[test]
 fn senses_start_off_and_show_what_a_device_notices() {
-    let bench = Bench::with("senses", crate::collect::senses::register);
+    let bench = Bench::with("senses", senses::register);
     let server = &bench.server;
     let _lines = bench.connect();
     let ask = |message: Value| server.actions.run(&message, &mut Held::default());
@@ -632,6 +633,56 @@ fn senses_start_off_and_show_what_a_device_notices() {
 
     ask(json!({"act": "senses.none"})).unwrap();
     assert!(on(&ask(json!({"act": "senses.state"})).unwrap()).is_empty());
+}
+
+#[test]
+fn what_the_sensors_read_is_kept_only_when_asked() {
+    let bench = Bench::with("record", senses::register);
+    let server = &bench.server;
+    let _lines = bench.connect();
+    let ask = |message: Value| server.actions.run(&message, &mut Held::default());
+    let sent = json!({"act": "senses.recorded", "client": 1, "lines": "H4sI"});
+    let recorded = || ask(json!({"act": "senses.state"})).unwrap()["recorded"].clone();
+    let note = |idle: u64| senses::note(&server.hub, &server.config, &senses::Now::default(), idle);
+
+    pc::act(server, &json!({"do": "mod", "id": "senses", "on": true})).unwrap();
+    assert!(ask(sent.clone()).is_err());
+    note(0);
+    assert_eq!(recorded(), 0);
+
+    ask(json!({"act": "senses.record", "on": true})).unwrap();
+    assert!(ask(json!({"act": "senses.recorded", "lines": "H4sI"})).is_err());
+    ask(sent.clone()).unwrap();
+    ask(sent.clone()).unwrap();
+    for idle in [0, 1, 60, 61] {
+        note(idle);
+    }
+    let read = |name: &str| {
+        fs::read_dir(bench.folder.join("sensed"))
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .find(|path| path.to_str().unwrap().ends_with(name))
+            .map(|path| fs::read(path).unwrap())
+            .unwrap()
+    };
+    assert_eq!(
+        read(&format!("-{TABLET}.jsonl.gz")),
+        b"\x1f\x8b\x08\x1f\x8b\x08"
+    );
+    let lines = String::from_utf8(read("-pc.jsonl")).unwrap();
+    assert_eq!(
+        lines
+            .lines()
+            .map(|line| serde_json::from_str::<Value>(line).unwrap()["used"].clone())
+            .collect::<Vec<_>>(),
+        [true, false]
+    );
+    assert_eq!(recorded(), 6 + lines.len());
+
+    ask(json!({"act": "senses.record", "on": false})).unwrap();
+    assert!(ask(sent).is_err());
+    ask(json!({"act": "senses.forget"})).unwrap();
+    assert_eq!(recorded(), 0);
 }
 
 #[test]

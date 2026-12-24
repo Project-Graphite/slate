@@ -7,6 +7,7 @@ import kotlinx.serialization.Serializable
 data class Sensing(
     val wants: Set<String> = emptySet(),
     val tuned: Map<String, Int> = emptyMap(),
+    val record: Boolean = false,
     val holding: List<Holding> = emptyList(),
     val rules: List<PcRule> = emptyList(),
 )
@@ -51,6 +52,7 @@ data class SensesState(
     val heard: List<SenseHeard> = emptyList(),
     val now: SenseNow = SenseNow(),
     val looking: Set<String> = emptySet(),
+    val record: Boolean = false,
 )
 
 class SensesTopics : TopicFamily() {

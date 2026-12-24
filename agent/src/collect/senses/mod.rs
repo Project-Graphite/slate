@@ -2,6 +2,7 @@ mod automations;
 mod doing;
 mod paper;
 mod presence;
+mod record;
 mod signs;
 
 use crate::actions::Actions;
@@ -32,12 +33,15 @@ const LOOKING: u64 = 300_000;
 const OPEN: u64 = 30_000;
 const REMEMBERED: usize = 30;
 const DESK: &str = "desk.json";
+const RECORD: &str = "sensed";
+const USED: u64 = 3;
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Kept {
     on: BTreeSet<String>,
     tuned: BTreeMap<String, u8>,
+    record: bool,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -78,6 +82,7 @@ struct Room {
 struct Shared {
     doing: Mutex<Doing>,
     room: Mutex<Room>,
+    noted: Mutex<Value>,
 }
 
 static SHARED: LazyLock<Shared> = LazyLock::new(Shared::default);
@@ -188,9 +193,13 @@ pub fn owns(id: &str) -> bool {
     id.starts_with(PREFIX)
 }
 
-pub fn busy(now: u64) -> bool {
+pub fn recording(config: &Config) -> bool {
+    config.allows(MOD.id) && config.read(|settings| settings.senses.record)
+}
+
+pub fn busy(config: &Config, now: u64) -> bool {
     let room = SHARED.room.lock().unwrap();
-    now < room.open || now < room.looking.0
+    now < room.open || now < room.looking.0 || recording(config)
 }
 
 pub fn reads(config: &Config, rules: &[Rule]) -> BTreeSet<&'static str> {
@@ -200,6 +209,12 @@ pub fn reads(config: &Config, rules: &[Rule]) -> BTreeSet<&'static str> {
         .filter(|rule| rule.on || open)
         .flat_map(|rule| rule.then.iter().chain(&rule.after))
         .flat_map(|step| doing::reads(step.run["act"].as_str().unwrap_or_default()))
+        .chain(
+            recording(config)
+                .then_some(["audio", "front", "games", "media"].iter())
+                .into_iter()
+                .flatten(),
+        )
         .copied()
         .collect()
 }
@@ -211,6 +226,12 @@ pub fn wants(config: &Config, leaves: &[&Condition], now: u64) -> BTreeSet<Strin
     leaves
         .iter()
         .flat_map(|leaf| sensors(leaf))
+        .chain(
+            SENSORS
+                .iter()
+                .map(|(id, _)| *id)
+                .filter(|_| recording(config)),
+        )
         .map(str::to_owned)
         .chain(SHARED.room.lock().unwrap().looked(now))
         .collect()
@@ -228,6 +249,45 @@ pub fn now(config: &Config, now: u64, idle: u64, day: u32) -> Now {
         crate::log::write(&error);
     }
     room.step(now, idle)
+}
+
+pub fn note(hub: &Hub, config: &Config, now: &Now, idle: u64) {
+    let mut noted = SHARED.noted.lock().unwrap();
+    if !recording(config) {
+        *noted = Value::Null;
+        return;
+    }
+    let last = |topic: &str| hub.last(topic).unwrap_or_default();
+    let mut seen = json!({
+        "version": env!("CARGO_PKG_VERSION"),
+        "tuned": tuned(config),
+        "used": idle < USED,
+        "here": now.found.here,
+        "states": now.states,
+        "heard": now.signals,
+        "held": ALL
+            .iter()
+            .filter(|one| routines::track(&one.rule.id).0)
+            .map(|one| one.id)
+            .collect::<Vec<_>>(),
+        "locked": last("pc")["locked"],
+        "playing": last("media")["playing"],
+        "volume": last("audio")["output"]["volume"],
+        "full": last("front")["full"],
+        "game": last("games")["running"]["name"].is_string(),
+    });
+    if *noted == seen {
+        return;
+    }
+    noted.clone_from(&seen);
+    seen["at"] = now_ms().into();
+    if let Err(error) = record::add(
+        &config.folder().join(RECORD),
+        "pc.jsonl",
+        format!("{seen}\n").as_bytes(),
+    ) {
+        crate::log::write(&error);
+    }
 }
 
 pub fn missing(leaves: &[&Condition]) -> Option<String> {
@@ -335,6 +395,8 @@ fn state(hub: &Hub, config: &Config) -> Value {
             })
             .collect::<Vec<_>>(),
         "desk": days,
+        "record": kept.record,
+        "recorded": record::size(&config.folder().join(RECORD)),
     })
 }
 
@@ -418,6 +480,33 @@ fn act(hub: &Hub, config: &Config, message: &Value) -> Result<Value, String> {
             Ok(Value::Null)
         }
         "senses.look" => look(message),
+        "senses.record" => {
+            let on = message["on"] == true;
+            change(config, |kept| kept.record = on)?;
+            Ok(if on {
+                "What the sensors read is kept on the PC"
+            } else {
+                "What the sensors read is no longer kept"
+            }
+            .into())
+        }
+        "senses.recorded" => {
+            let device = message["client"]
+                .as_u64()
+                .and_then(|client| hub.who(client))
+                .filter(|_| recording(config))
+                .ok_or("Nothing is being recorded")?;
+            record::add(
+                &config.folder().join(RECORD),
+                &format!("{device}.jsonl.gz"),
+                &bytes(message, "lines")?,
+            )?;
+            Ok(Value::Null)
+        }
+        "senses.forget" => {
+            record::forget(&config.folder().join(RECORD))?;
+            Ok("The record is deleted".into())
+        }
         "senses.report" => {
             let device = message["client"]
                 .as_u64()
@@ -473,6 +562,9 @@ fn act(hub: &Hub, config: &Config, message: &Value) -> Result<Value, String> {
 
 fn health(actions: &Actions) -> Health {
     match enabled(actions.config()).len() {
+        0 if recording(actions.config()) => {
+            Health::Ready("What the sensors read is kept".to_owned())
+        }
         0 => Health::Setup("Nothing is switched on yet".to_owned()),
         1 => Health::Ready("1 automation is on".to_owned()),
         count => Health::Ready(format!("{count} automations are on")),

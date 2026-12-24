@@ -405,6 +405,7 @@ fn sensing(config: &Config, engine: &Engine, known: &[Rule], leaves: &[&Conditio
     json!({
         "wants": senses::wants(config, leaves, now_ms()),
         "tuned": senses::tuned(config),
+        "record": senses::recording(config),
         "holding": holding(engine, held.iter().copied()),
         "rules": held,
     })
@@ -500,12 +501,13 @@ pub fn run(hub: &Arc<Hub>, config: &Arc<Config>, actions: Arc<Actions>) -> ! {
         {
             keep_history(config);
         }
+        senses::note(hub, config, &world.senses, world.idle);
         let engine = SHARED.engine.lock().unwrap();
         hub.publish("rules", &state(&world.topics, config, &engine, &leaves));
         hub.publish("sensing", &sensing(config, &engine, &saved, &leaves));
         let timed = saved.iter().any(|rule| rule.on && rule.when.is_some())
             || engine.busy()
-            || senses::busy(world.now);
+            || senses::busy(config, world.now);
         let rest = Duration::from_secs(if timed { 1 } else { 30 });
         drop(SHARED.changed.wait_timeout(engine, rest));
     }

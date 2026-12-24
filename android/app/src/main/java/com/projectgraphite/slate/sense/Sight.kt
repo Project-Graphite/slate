@@ -29,6 +29,8 @@ class Sight(sensitivity: Int) {
         private set
     var present: Boolean? = null
         private set
+    var moving = false
+        private set
     private val changed = 10f * strictness(sensitivity)
     private val recent = ArrayDeque<Pair<Long, Picture>>()
     private val sightings = if (sensitivity < STANDARD) 2 else 1
@@ -41,9 +43,9 @@ class Sight(sensitivity: Int) {
     fun see(at: Long, picture: Picture, hidden: Boolean, face: () -> Boolean) {
         if (hidden || recent.lastOrNull()?.second?.width != picture.width) recent.clear()
         while (recent.size > 1 && at - recent[1].first >= APART) recent.removeFirst()
-        val moves = recent.firstOrNull()?.let { (then, before) -> at - then >= APART && moves(before, picture) } == true
+        moving = recent.firstOrNull()?.let { (then, before) -> at - then >= APART && moves(before, picture) } == true
         recent.addLast(at to picture)
-        if (moves) {
+        if (moving) {
             stirring = stirring ?: at
             stirred = at
         } else if (at - stirred > APART) stirring = null
@@ -53,7 +55,7 @@ class Sight(sensitivity: Int) {
         }
         while (faces.isNotEmpty() && at - faces.first() > if (looking) LOOKED_AWAY else SURE_WITHIN) faces.removeFirst()
         looking = !hidden && faces.size >= if (looking) 1 else sightings
-        if (looking || stirring?.let { at - it >= ARRIVING } == true || moves && at - seen < LINGER) seen = at
+        if (looking || stirring?.let { at - it >= ARRIVING } == true || moving && at - seen < LINGER) seen = at
         present = when {
             !hidden && picture.mean >= TOO_DARK -> at - seen < STILL
             !hidden && present == false -> false
