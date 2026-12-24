@@ -40,7 +40,7 @@ fun VoicePanel() {
     if (simple && !slate.voice.button.isEmpty && sheets.stack.isEmpty()) return
     val (words, under) = when (val now = hearing) {
         Hearing.Quiet -> return
-        Hearing.Barred -> "Slate may not use the microphone yet" to "What you say goes only to your PC, and nothing of it is kept."
+        Hearing.Barred -> "Slate may not use the microphone yet" to "What you say goes only to your PC, and the sound is not kept."
         Hearing.Missing -> "Voice needs its speech model first" to "It is downloaded to the PC once. After that it works without the internet."
         is Hearing.Listening -> now.words.ifEmpty { "Listening" } to if (now.dictates) "It is typed into the window in front. Say “new line”, “scratch that” or “stop dictating”" else "Try “volume 30”, “open Chrome”, “timer 10 minutes” or “help”"
         is Hearing.Working -> if (now.words.isEmpty()) "One moment" to "" else now.words to "One moment"
