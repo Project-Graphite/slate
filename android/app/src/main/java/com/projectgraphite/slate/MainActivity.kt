@@ -250,7 +250,7 @@ class MainActivity : ComponentActivity() {
         keepBarsAway(event)
         if (asleep && (slate.lamp || slate.lampButton.contains(Offset(event.x, event.y)))) return super.dispatchTouchEvent(event)
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-            swallowing = dark || asleep
+            swallowing = (dark || asleep) && slate.sheets.stack.lastOrNull() !is RingSheet
             wake(event.eventTime)
         }
         slate.touchedAt = event.eventTime
