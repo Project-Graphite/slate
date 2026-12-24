@@ -128,20 +128,22 @@ export function senses() {
           ),
         ),
       ),
-      group(
-        tr("To improve Senses later"),
-        h(
-          "div",
-          { class: "row" },
-          words(
-            tr("Keep what the sensors read"),
-            h("p", null, tr("Uses every sensor and the front camera all the time, while Slate is on the device's screen. Only numbers are kept: of the camera just how bright 16 by 12 spots are, and no sound. It also notes when the PC was in use, locked, full screen, in a game or playing something, and the volume.")),
-            h("p", null, tr("They stay on this PC, in “sensed” in Slate's settings folder. At 2 GB the oldest days are deleted.")),
+      state.record === null
+        ? null
+        : group(
+            tr("To improve Senses later"),
+            h(
+              "div",
+              { class: "row" },
+              words(
+                tr("Keep what the sensors read"),
+                h("p", null, tr("Uses every sensor and the front camera all the time, while Slate is on the device's screen. Only numbers are kept: of the camera just how bright 16 by 12 spots are, and no sound. It also notes when the PC was in use, locked, full screen, in a game or playing something, and the volume.")),
+                h("p", null, tr("They stay on this PC, in “sensed” in Slate's settings folder. At 2 GB the oldest days are deleted.")),
+              ),
+              h("input", { type: "checkbox", class: "switch", role: "switch", "data-key": "record", "aria-label": tr("Keep what the sensors read"), checked: state.record, onchange: (event) => send({ act: "senses.record", on: event.target.checked }) }),
+            ),
+            state.recorded ? h("div", { class: "row" }, words(tr("Kept so far"), h("p", null, `${Math.ceil(state.recorded / 1e6)} MB`)), button("forget", tr("Delete"), () => confirm(tr("Delete everything the sensors read so far?")) && send({ act: "senses.forget" }), "danger")) : null,
           ),
-          h("input", { type: "checkbox", class: "switch", role: "switch", "data-key": "record", "aria-label": tr("Keep what the sensors read"), checked: state.record, onchange: (event) => send({ act: "senses.record", on: event.target.checked }) }),
-        ),
-        state.recorded ? h("div", { class: "row" }, words(tr("Kept so far"), h("p", null, `${Math.ceil(state.recorded / 1e6)} MB`)), button("forget", tr("Delete"), () => confirm(tr("Delete everything the sensors read so far?")) && send({ act: "senses.forget" }), "danger")) : null,
-      ),
       group(tr("Time at the desk"), state.desk.map((day) => h("div", { class: "row" }, words(date(day.day), h("p", null, tr("{time}, breaks: {count}", { time: span(day.seconds), count: day.stands })))))),
     ];
   }

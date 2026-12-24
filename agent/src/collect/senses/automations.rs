@@ -248,7 +248,7 @@ pub fn automations() -> Vec<Automation> {
             HAND,
             "look",
             "Wake the device when I look at it",
-            "It lights up from its dimmed page or its clock, and stays lit while you look. After that it dims as always.",
+            "It lights up from its dimmed page or its clock, and stays lit until 15 seconds after you look away. Then it dims as always.",
             state("looking"),
             vec![run(
                 "light the device",
@@ -259,7 +259,7 @@ pub fn automations() -> Vec<Automation> {
             "let it dim again",
             json!({"act": "senses.wake", "on": false}),
         )])
-        .keep(0),
+        .keep(15),
         one(
             HAND,
             "knock-two",
@@ -340,8 +340,10 @@ pub fn automations() -> Vec<Automation> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::collect::routines::{Engine, World};
+    use crate::collect::senses::Now;
     use crate::collect::senses::signs::{sensors, unknown};
-    use std::collections::HashSet;
+    use std::collections::{BTreeSet, HashSet};
 
     #[test]
     fn every_automation_is_complete_off_and_has_its_own_name() {
@@ -372,6 +374,37 @@ mod tests {
             }
             let sensed = waits.iter().any(|leaf| !sensors(leaf).is_empty());
             assert!(sensed || one.id == "offline", "{}", one.id);
+        }
+    }
+
+    #[test]
+    fn every_glance_lights_the_device_however_often_you_look() {
+        let look = automations()
+            .into_iter()
+            .find(|one| one.id == "look")
+            .unwrap();
+        let rules = [Rule {
+            on: true,
+            ..look.rule
+        }];
+        for between in [1, 8, 13, 16, 30] {
+            let mut engine = Engine::default();
+            for second in 0..600 {
+                let looking = second % (3 + between) < 3;
+                let world = World {
+                    senses: Now {
+                        states: looking
+                            .then(|| "looking".to_owned())
+                            .into_iter()
+                            .collect::<BTreeSet<_>>(),
+                        ..Now::default()
+                    },
+                    ..World::default()
+                };
+                engine.step(&rules, &world, second * 1_000);
+                let lit = engine.holding(&rules[0].id).is_some();
+                assert!(lit || !looking, "{between} s between looks, at {second} s");
+            }
         }
     }
 

@@ -636,7 +636,7 @@ fn senses_start_off_and_show_what_a_device_notices() {
 }
 
 #[test]
-fn what_the_sensors_read_is_kept_only_when_asked() {
+fn what_the_sensors_read_is_kept_only_where_the_settings_file_says_so() {
     let bench = Bench::with("record", senses::register);
     let server = &bench.server;
     let _lines = bench.connect();
@@ -649,8 +649,17 @@ fn what_the_sensors_read_is_kept_only_when_asked() {
     assert!(ask(sent.clone()).is_err());
     note(0);
     assert_eq!(recorded(), 0);
+    assert!(ask(json!({"act": "senses.record", "on": true})).is_err());
+    let offered = || ask(json!({"act": "senses.state"})).unwrap()["record"].clone();
+    assert_eq!(offered(), Value::Null);
 
-    ask(json!({"act": "senses.record", "on": true})).unwrap();
+    server
+        .config
+        .update(|settings| {
+            settings.senses = serde_json::from_value(json!({"record": true})).unwrap();
+        })
+        .unwrap();
+    assert_eq!(offered(), true);
     assert!(ask(json!({"act": "senses.recorded", "lines": "H4sI"})).is_err());
     ask(sent.clone()).unwrap();
     ask(sent.clone()).unwrap();
@@ -680,7 +689,10 @@ fn what_the_sensors_read_is_kept_only_when_asked() {
     assert_eq!(recorded(), 6 + lines.len());
 
     ask(json!({"act": "senses.record", "on": false})).unwrap();
-    assert!(ask(sent).is_err());
+    assert_eq!(offered(), false);
+    assert!(ask(sent.clone()).is_err());
+    ask(json!({"act": "senses.record", "on": true})).unwrap();
+    ask(sent).unwrap();
     ask(json!({"act": "senses.forget"})).unwrap();
     assert_eq!(recorded(), 0);
 }

@@ -137,9 +137,11 @@ class SensesSheet : Sheet("Senses", wide = true) {
                 }
             }
         }
-        Heading("To improve Senses later")
-        SwitchRow("Keep what the sensors read", "Uses every sensor and the front camera all the time. Only numbers are kept: of the camera just how bright 16 by 12 spots are, and no sound. They stay on your PC, where you can delete them.", known.record) { on ->
-            slate.act("senses.record") { put("on", on) }
+        known.record?.let { recording ->
+            Heading("To improve Senses later")
+            SwitchRow("Keep what the sensors read", "Uses every sensor and the front camera all the time. Only numbers are kept: of the camera just how bright 16 by 12 spots are, and no sound. They stay on your PC, where you can delete them.", recording) { on ->
+                slate.act("senses.record") { put("on", on) }
+            }
         }
     }
 }

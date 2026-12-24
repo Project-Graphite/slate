@@ -41,7 +41,7 @@ const USED: u64 = 3;
 pub struct Kept {
     on: BTreeSet<String>,
     tuned: BTreeMap<String, u8>,
-    record: bool,
+    record: Option<bool>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -194,7 +194,7 @@ pub fn owns(id: &str) -> bool {
 }
 
 pub fn recording(config: &Config) -> bool {
-    config.allows(MOD.id) && config.read(|settings| settings.senses.record)
+    config.allows(MOD.id) && config.read(|settings| settings.senses.record) == Some(true)
 }
 
 pub fn busy(config: &Config, now: u64) -> bool {
@@ -481,8 +481,11 @@ fn act(hub: &Hub, config: &Config, message: &Value) -> Result<Value, String> {
         }
         "senses.look" => look(message),
         "senses.record" => {
+            if config.read(|settings| settings.senses.record.is_none()) {
+                return Err("This PC does not record what the sensors read".to_owned());
+            }
             let on = message["on"] == true;
-            change(config, |kept| kept.record = on)?;
+            change(config, |kept| kept.record = Some(on))?;
             Ok(if on {
                 "What the sensors read is kept on the PC"
             } else {

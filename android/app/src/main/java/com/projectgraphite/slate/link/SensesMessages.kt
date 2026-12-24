@@ -52,7 +52,7 @@ data class SensesState(
     val heard: List<SenseHeard> = emptyList(),
     val now: SenseNow = SenseNow(),
     val looking: Set<String> = emptySet(),
-    val record: Boolean = false,
+    val record: Boolean? = null,
 )
 
 class SensesTopics : TopicFamily() {

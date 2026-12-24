@@ -24,8 +24,12 @@ use serde_json::{Value, json};
 use std::time::Duration;
 
 pub use commands::{clean, output, run as run_command};
+#[cfg(test)]
+pub use rules::Engine;
 pub use rules::{Condition, Rule, Step};
 pub use runner::{ask, attempt, run, track, trouble};
+#[cfg(test)]
+pub use world::World;
 pub use world::clock;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
