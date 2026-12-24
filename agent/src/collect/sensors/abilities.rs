@@ -24,12 +24,14 @@ pub struct Pc {
     pub locked: bool,
     pub dark: bool,
     pub asleep: bool,
+    pub used: bool,
 }
 
 static NOW: Mutex<Pc> = Mutex::new(Pc {
     locked: false,
     dark: false,
     asleep: false,
+    used: false,
 });
 
 pub fn now() -> Pc {
@@ -48,6 +50,7 @@ pub fn publish(hub: &Hub, config: &Config, change: impl FnOnce(&mut Pc)) {
             "locked": now.locked,
             "dark": now.dark,
             "asleep": now.asleep,
+            "used": now.used,
             "macs": macs,
             "abilities": abilities,
             "region": region::read(),

@@ -131,12 +131,12 @@ class MainActivity : ComponentActivity() {
             val listening by slate.tabletSound.listening.collectAsStateWithLifecycle()
             val speaking by slate.tabletSound.speaking.collectAsStateWithLifecycle()
             val lapsing = (slate.sheets.stack.lastOrNull() as? ScanSheet)?.lapsing == true
-            val busy = watched || ringing || screening || listening || speaking || lapsing || spokenTo
+            val busy = watched || ringing || screening || listening || speaking || lapsing || spokenTo || pc?.inUse == true && !pcResting
             LaunchedEffect(touched, busy, preferences.offAfter) {
                 if (busy || preferences.offAfter == 0) return@LaunchedEffect
                 repeatOnLifecycle(Lifecycle.State.RESUMED) {
                     delay(preferences.offAfter * 60_000L)
-                    slate.kiosk.darken()
+                    slate.bridge.doze()
                 }
             }
             val awaySince = remember(away) { if (away) SystemClock.elapsedRealtime() else null }

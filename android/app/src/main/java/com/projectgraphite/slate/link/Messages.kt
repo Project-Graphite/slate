@@ -17,11 +17,13 @@ data class PcState(
     val locked: Boolean = false,
     val dark: Boolean = false,
     val asleep: Boolean = false,
+    val used: Boolean = false,
     val macs: List<String> = emptyList(),
     val abilities: List<String> = emptyList(),
     val region: Region? = null,
 ) {
     val resting get() = locked || dark || asleep
+    val inUse get() = used && !resting
 }
 
 @Serializable

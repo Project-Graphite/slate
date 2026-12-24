@@ -30,7 +30,7 @@ pub use rules::{Engine, Event};
 pub use runner::{ask, attempt, perform, run, track, trouble};
 #[cfg(test)]
 pub use world::World;
-pub use world::{clock, epoch_ms};
+pub use world::{clock, epoch_ms, in_use};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Arrangement {

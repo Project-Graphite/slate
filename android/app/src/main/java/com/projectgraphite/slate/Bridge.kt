@@ -66,6 +66,7 @@ class Bridge(private val context: Context, private val slate: Slate) {
     private var windows = 0
     private val kept = MutableStateFlow(false)
     private var slept = false
+    private var dozing = false
     private var listening = false
     private val forwarded = object : LinkedHashMap<String, Int>() {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Int>?) = size > 200
@@ -89,6 +90,7 @@ class Bridge(private val context: Context, private val slate: Slate) {
             link.topics.pc.value.filterNotNull().collect { if (it.macs.isNotEmpty()) link.trust.macs = it.macs }
         }
         slate.scope.launch { preference { it.screenOff }.collectLatest { if (it != ScreenOff.NEVER) followScreen() } }
+        slate.scope.launch { link.topics.pc.value.map { it?.inUse == true }.distinctUntilChanged().collect { if (it && dozing) light() } }
         slate.scope.launch { stayUp() }
         slate.scope.launch { preference { it.clipFromPc }.collectLatest { if (it) followClipboard() } }
         slate.scope.launch { preference { it.noticeAlert }.collectLatest { if (it != NoticeAlert.NONE) alert() } }
@@ -107,6 +109,7 @@ class Bridge(private val context: Context, private val slate: Slate) {
         if (kept.value) context.stopService(Intent(context, Waiting::class.java)) else slate.link.start()
         kept.value = false
         slept = false
+        dozing = false
         slate.touchedAt = SystemClock.uptimeMillis()
         slate.link.quiet(false)
         slate.link.retry()
@@ -211,6 +214,10 @@ class Bridge(private val context: Context, private val slate: Slate) {
             if (left <= 0) off()
             delay(if (left > 0) left else UNTOUCHED)
         }
+    }
+
+    fun doze() {
+        dozing = slate.kiosk.darken()
     }
 
     private fun off() {

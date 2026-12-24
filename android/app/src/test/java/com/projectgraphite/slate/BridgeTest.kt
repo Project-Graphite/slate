@@ -22,6 +22,11 @@ import org.junit.Test
 
 class BridgeTest {
     @Test
+    fun aLockedOrDarkPcIsNotInUse() {
+        assertEquals(listOf(false, true, false, false, false), listOf(PcState(), PcState(used = true), PcState(used = true, locked = true), PcState(used = true, dark = true), PcState(used = true, asleep = true)).map { it.inUse })
+    }
+
+    @Test
     fun onlyNewNotificationsAreAnnounced() {
         val items = listOf(PcNotice(id = 2, at = 20), PcNotice(id = 1, at = 10))
         assertEquals(emptyList<PcNotice>(), arrivals(null, items))

@@ -7,8 +7,8 @@ use serde_json::Value;
 use std::collections::HashMap;
 use windows::Networking::Connectivity::{NetworkConnectivityLevel, NetworkInformation};
 use windows::Win32::System::Power::{
-    CallNtPowerInformation, ES_SYSTEM_REQUIRED, EXECUTION_STATE, GetSystemPowerStatus,
-    SYSTEM_POWER_STATUS, SystemExecutionState,
+    CallNtPowerInformation, ES_DISPLAY_REQUIRED, ES_SYSTEM_REQUIRED, EXECUTION_STATE,
+    GetSystemPowerStatus, SYSTEM_POWER_STATUS, SystemExecutionState,
 };
 use windows::Win32::System::ProcessStatus::K32EnumProcesses;
 use windows::Win32::System::SystemInformation::{GetLocalTime, GetTickCount};
@@ -566,6 +566,14 @@ pub fn power() -> (bool, Option<u8>) {
 }
 
 pub fn kept_awake() -> bool {
+    execution().contains(ES_SYSTEM_REQUIRED)
+}
+
+pub fn in_use() -> bool {
+    idle_seconds() < 60 || execution().contains(ES_DISPLAY_REQUIRED)
+}
+
+fn execution() -> EXECUTION_STATE {
     let mut state = EXECUTION_STATE::default();
     let read = unsafe {
         CallNtPowerInformation(
@@ -576,7 +584,11 @@ pub fn kept_awake() -> bool {
             size_of::<EXECUTION_STATE>() as u32,
         )
     };
-    read.is_ok() && state.contains(ES_SYSTEM_REQUIRED)
+    if read.is_ok() {
+        state
+    } else {
+        EXECUTION_STATE::default()
+    }
 }
 
 pub fn offline() -> bool {
