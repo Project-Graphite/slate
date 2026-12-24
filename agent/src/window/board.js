@@ -204,7 +204,7 @@ export function board() {
 
   function pageSettings(desk, shownPage) {
     const look = (key, value) => send({ op: "page.look", page: shownPage.id, key, value });
-    const grids = [[4, 8], [6, 12], [12, 8], [16, 10], [20, 12]];
+    const grids = [[4, 8], [6, 12], [12, 8], [16, 10], [16, 12], [20, 12]];
     return [
       h("h3", null, tr("Look of this page")),
       pictureInput(tr("Picture behind the page"), 1920, (id) => look("wallpaper", id)),

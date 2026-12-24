@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import com.projectgraphite.slate.ui.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -49,6 +50,7 @@ import com.projectgraphite.slate.ui.Card
 import com.projectgraphite.slate.ui.ControlShape
 import com.projectgraphite.slate.ui.GameSheet
 import com.projectgraphite.slate.ui.GamesSheet
+import com.projectgraphite.slate.ui.Glyph
 import com.projectgraphite.slate.ui.Hint
 import com.projectgraphite.slate.ui.Line
 import com.projectgraphite.slate.ui.LocalPalette
@@ -66,6 +68,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.io.File
+import kotlin.math.roundToInt
 
 val gamesKeys = listOf(
     Ready("Games", "Last played game", "game", does("game.launch"), topics = { listOf(games) }) {
@@ -157,16 +160,32 @@ fun GamesWidget(tile: Tile) {
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 val gap = 8.dp
                 val rows = (maxHeight / 170.dp).toInt().coerceAtLeast(1)
-                val width = (maxHeight - gap * (rows - 1)) / rows * 2 / 3
-                val columns = ((maxWidth + gap) / (width + gap)).toInt().coerceAtLeast(1)
-                Column(Modifier.fillMaxSize(), Arrangement.spacedBy(gap)) {
-                    shown.take(rows * columns).chunked(columns).forEach { row ->
-                        Row(Modifier.weight(1f), Arrangement.spacedBy(gap)) {
-                            row.forEach { game -> Cover(game, Modifier.width(width), tile.shows(GAME_TITLES)) { sheets.open(GameSheet(game.id, game.name)) } }
+                val height = (maxHeight - gap * (rows - 1)) / rows
+                val columns = ((maxWidth + gap) / (height * 2 / 3 + gap)).roundToInt().coerceAtLeast(1)
+                val spot = Modifier.size((maxWidth - gap * (columns - 1)) / columns, height)
+                val spots = rows * columns
+                Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+                    (if (spots > 2) shown.take(spots - 1) + null else shown.take(spots)).chunked(columns).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                            row.forEach { game ->
+                                if (game == null) AllGames(shown.size, spot) { sheets.open(GamesSheet(order, source)) }
+                                else Cover(game, spot, tile.shows(GAME_TITLES)) { sheets.open(GameSheet(game.id, game.name)) }
+                            }
                         }
                     }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun AllGames(count: Int, modifier: Modifier, onClick: () -> Unit) = Column(
+    modifier.clip(ControlShape).background(LocalPalette.current.raised).clickable(role = Role.Button, onClick = rememberPress(onClick)).padding(6.dp),
+    Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+    Alignment.CenterHorizontally,
+) {
+    Glyph("game", size = 28.dp)
+    Text("All games", style = Type.strong, textAlign = TextAlign.Center)
+    Line("$count", style = Type.small, color = LocalPalette.current.muted)
 }

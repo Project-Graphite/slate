@@ -74,7 +74,7 @@ Settings on a device also has **Mods**, to see each state and switch one on or o
 | Network | Connection, ping history and loss, your own targets, and waking devices by MAC address |
 | Microphone and camera | Which app is listening or watching, mute, and bring it to front |
 | Clipboard | The PC's copied text or picture, copy from the device, and saved snippets. What password managers copy is never shown |
-| Games | Installed games from Steam, Xbox and the Microsoft Store, Epic, GOG, Ubisoft Connect, EA, Battle.net and Riot, and everything else in the NVIDIA app's library, last played first, with covers, search, launch, and what is running |
+| Games | Installed games from Steam, Xbox and the Microsoft Store, Epic, GOG, Ubisoft Connect, EA, Battle.net and Riot, and everything else in the NVIDIA app's library, last played first, with covers, search, launch, and what is running. The last spot opens the full list |
 | Voice typing | Starts and stops Windows voice typing in the window in front, with undo and Enter. The PC's own microphone does the listening |
 | Home voice | Speak or type to Home Assistant Assist. The pipeline in Home Assistant turns speech into text and speaks the answer, so nothing is recognised on the device |
 | App keys | Keys and a dial that follow the app in front on the PC, with ready-made sets for common programs that you can change |
