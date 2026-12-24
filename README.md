@@ -225,7 +225,7 @@ A device on your desk can see and feel. **Senses** in the window on the PC, or i
 
 You count as being at the desk while you use the PC or touch the device, or while its camera sees you move, so you can turn away from it to watch something. A light that goes on or off is no movement. In a room that is almost dark the camera cannot tell, and nothing changes until it can or you use the PC.
 
-The device can also wake from its dimmed page or its clock when you look at it, and it stays lit while you look. It needs to see your face turned to it, so a glance with only your eyes is not enough, and it cannot wake a screen that is switched off. Knocks do not count while you touch the device, hold it or type on it.
+The device can also wake from its dimmed page or its clock when you look at it. It stays lit until 15 seconds after you look away and then goes back, unless you touched it. It needs to see your face turned to it for about half a second, so a glance with only your eyes is not enough, and it cannot wake a screen that is switched off. Knocks do not count while you touch the device, hold it or type on it.
 
 The device finds faces and movement itself and sends only what it noticed, such as “two knocks” or “somebody is there”. Pictures leave it in three cases: when somebody moves the device while the PC is locked and that automation is on, when you scan, and in a time-lapse. The PC keeps them in **Pictures, Slate**; a scan is read and not kept. Time at the desk is kept in `desk.json` on the PC.
 

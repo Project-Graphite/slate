@@ -248,7 +248,7 @@ pub fn automations() -> Vec<Automation> {
             HAND,
             "look",
             "Wake the device when I look at it",
-            "It lights up from its dimmed page or its clock, and stays lit until 15 seconds after you look away. Then it dims as always.",
+            "It lights up from its dimmed page or its clock, and stays lit until 15 seconds after you look away. Then it goes back, unless you touched it.",
             state("looking"),
             vec![run(
                 "light the device",

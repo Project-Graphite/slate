@@ -126,7 +126,7 @@ val settings = listOf(
     choice(UNITS, "network", "Network speed", Traffic.entries, { it.title }, { it.units.network }) { copy(units = units.copy(network = it)) },
     choice(UNITS, "pressure", "Pressure", Pressure.entries, { it.title }, { it.units.pressure }) { copy(units = units.copy(pressure = it)) },
     toggle(REST, "aod", "When nobody touches it, show", "Always-on display", "The page, dimmed", { it.aod }) { copy(aod = it) },
-    number(REST, "dimAfter", "After", listOf(1 to "1 min", 5 to "5 min", 15 to "15 min", 0 to "Never"), { it.dimAfter }) { copy(dimAfter = it) },
+    number(REST, "dimAfter", "After", listOf(-10 to "10 s", -30 to "30 s", 1 to "1 min", 5 to "5 min", 15 to "15 min", 0 to "Never"), { it.dimAfter }) { copy(dimAfter = it) },
     number(REST, "dimTo", "Brightness then", listOf(1 to "1%", 8 to "8%", 25 to "25%"), { it.dimTo }) { copy(dimTo = it) },
     number(REST, "aodSize", "Clock", listOf(70 to "Small", 100 to "Normal", 130 to "Large"), { it.aodSize }) { copy(aodSize = it) },
     toggle(REST, "aodMusic", "Music", "Show", "Hide", { it.aodMusic }) { copy(aodMusic = it) },

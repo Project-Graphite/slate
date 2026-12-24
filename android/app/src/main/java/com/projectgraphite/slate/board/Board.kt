@@ -418,6 +418,7 @@ data class Preferences(
     val language: String = "auto",
 ) {
     val timerTone get() = toneTimer.takeIf { it != Tone.OFF } ?: Tone.RISING
+    val dimMillis get() = if (dimAfter < 0) dimAfter * -1_000L else dimAfter * 60_000L
 }
 
 @Serializable

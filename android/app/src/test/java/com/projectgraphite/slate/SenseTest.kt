@@ -136,8 +136,8 @@ class SenseTest {
         sightings = 0
         stir(6)
         assertEquals(false to true, sight.looking to sight.present)
-        sightings = 1
-        see(3, room())
+        sightings = 3
+        see(7, room())
         assertEquals(true, sight.looking)
         see(20, room())
         assertEquals(true, sight.looking)
@@ -146,14 +146,26 @@ class SenseTest {
     }
 
     @Test
-    fun `a less sensitive camera wants to see a face twice`() = Watched(STANDARD - 1).run {
+    fun `a face seen once in passing is no look`() = Watched().run {
         stir(6)
-        sightings = 1
-        see(20, room())
-        assertEquals(false, sight.looking)
-        sightings = 2
-        see(5, room())
-        assertEquals(true, sight.looking)
+        repeat(60) {
+            sightings = 1
+            see(10, room())
+            assertEquals(false, sight.looking)
+        }
+    }
+
+    @Test
+    fun `the sensitivity says how many sightings make a look`() = (1..5).forEach { sensitivity ->
+        Watched(sensitivity).run {
+            stir(8)
+            sightings = 5 - sensitivity
+            see(20, room())
+            assertEquals(false, sight.looking)
+            sightings = 6 - sensitivity
+            see(11, room())
+            assertEquals(true, sight.looking)
+        }
     }
 
     @Test

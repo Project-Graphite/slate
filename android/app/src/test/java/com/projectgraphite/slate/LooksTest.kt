@@ -77,6 +77,13 @@ class LooksTest {
     }
 
     @Test
+    fun theDeviceDimsAfterSecondsOrMinutes() {
+        val after = settings.first { it.key == "dimAfter" }
+        val waits = after.choices.associate { (value, name) -> name to after.write(Preferences(), value).dimMillis / 1_000 }
+        assertEquals(mapOf("10 s" to 10L, "30 s" to 30L, "1 min" to 60L, "5 min" to 300L, "15 min" to 900L, "Never" to 0L), waits)
+    }
+
+    @Test
     fun pagesTurnAfterAPauseAndGoHome() {
         val turning = board.copy(preferences = Preferences(turnEvery = 10, turnPause = 30))
         assertNull(turning.turnTo(0, idleMillis = 5_000, sinceTurnMillis = 60_000))

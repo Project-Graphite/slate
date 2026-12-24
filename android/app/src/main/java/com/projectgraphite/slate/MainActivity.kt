@@ -61,6 +61,8 @@ class MainActivity : ComponentActivity() {
     private var swallowing = false
     private var woke by mutableLongStateOf(0L)
     private var night by mutableStateOf(false)
+    private val dark get() = dimmed && !watched
+    private val asleep get() = night && !watched
     private var lux by mutableStateOf<Float?>(null)
     private val fastWifi by lazy {
         if (Build.VERSION.SDK_INT < 29) null
@@ -89,8 +91,8 @@ class MainActivity : ComponentActivity() {
                     val kind = it["t"]?.jsonPrimitive?.contentOrNull
                     if (kind == "rest") resting = true
                     if (kind == "sense" && it["do"]?.jsonPrimitive?.contentOrNull == "wake") {
-                        it["on"]?.jsonPrimitive?.booleanOrNull?.let { on -> watched = on }
-                        wake(SystemClock.uptimeMillis())
+                        val on = it["on"]?.jsonPrimitive?.booleanOrNull
+                        if (on == null) wake(SystemClock.uptimeMillis()) else watched = on
                     }
                 }
             }
@@ -105,10 +107,10 @@ class MainActivity : ComponentActivity() {
 
             val away = state is LinkState.Away
             LaunchedEffect(state is LinkState.Connected) { watched = false }
-            LaunchedEffect(touched, preferences.dimAfter, pcResting, resting, watched) {
+            LaunchedEffect(touched, preferences.dimAfter, pcResting, resting) {
                 if (resting || !pcResting) dimmed = resting
-                if (!resting && !watched && preferences.dimAfter > 0) {
-                    delay(if (pcResting) 20_000 else preferences.dimAfter * 60_000L)
+                if (!resting && preferences.dimAfter != 0) {
+                    delay(if (pcResting) minOf(20_000L, preferences.dimMillis) else preferences.dimMillis)
                     dimmed = true
                 }
             }
@@ -122,7 +124,7 @@ class MainActivity : ComponentActivity() {
                     return@LaunchedEffect
                 }
                 while (true) {
-                    night = !ringing && !watched && SystemClock.uptimeMillis() - woke > WOKEN_FOR && wanted()
+                    night = !ringing && SystemClock.uptimeMillis() - woke > WOKEN_FOR && wanted()
                     delay(5_000)
                 }
             }
@@ -130,17 +132,17 @@ class MainActivity : ComponentActivity() {
                 if (!preferences.nightDark && !preferences.autoBrightness) lux = null
                 else repeatOnLifecycle(Lifecycle.State.RESUMED) { watchLight { lux = it.roundToInt().toFloat() } }
             }
-            LaunchedEffect(night, preferences.nightNear) {
-                if (night && preferences.nightNear) repeatOnLifecycle(Lifecycle.State.RESUMED) { watchHand { wake(SystemClock.uptimeMillis()) } }
+            LaunchedEffect(asleep, preferences.nightNear) {
+                if (asleep && preferences.nightNear) repeatOnLifecycle(Lifecycle.State.RESUMED) { watchHand { wake(SystemClock.uptimeMillis()) } }
             }
             val asking = rememberRequests(slate).map { it.id }
             LaunchedEffect(asking) {
                 if (night && asking.isNotEmpty()) wake(SystemClock.uptimeMillis())
             }
             val brightness = when {
-                night && slate.lamp -> 1f
-                night -> preferences.nightBrightness / 100f
-                dimmed -> preferences.dimTo / 100f
+                asleep && slate.lamp -> 1f
+                asleep -> preferences.nightBrightness / 100f
+                dark -> preferences.dimTo / 100f
                 preferences.autoBrightness -> lux?.let { (roomBrightness(it) * 50).roundToInt() / 50f }
                 else -> null
             }
@@ -186,14 +188,17 @@ class MainActivity : ComponentActivity() {
                     } while (preferences.kiosk)
                 }
             }
-            LaunchedEffect(power.plugged, dimmed) {
-                if (power.plugged && !dimmed) fastWifi?.acquire() else fastWifi?.release()
+            LaunchedEffect(power.plugged, dark) {
+                if (power.plugged && !dark) fastWifi?.acquire() else fastWifi?.release()
             }
             CompositionLocalProvider(LocalSlate provides slate) {
                 Spoken(preferences.language, slate.region.collectAsStateWithLifecycle().value) {
                     SlateTheme(preferences) {
                         LocalView.current.isHapticFeedbackEnabled = preferences.vibrate
-                        Root(board, power, dimmed, night) { resting = true }
+                        Root(board, power, dark, asleep) {
+                            resting = true
+                            watched = false
+                        }
                     }
                 }
             }
@@ -223,9 +228,9 @@ class MainActivity : ComponentActivity() {
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         slate.pressedAt = event.eventTime
-        if (night && (slate.lamp || slate.lampButton.contains(Offset(event.x, event.y)))) return super.dispatchTouchEvent(event)
+        if (asleep && (slate.lamp || slate.lampButton.contains(Offset(event.x, event.y)))) return super.dispatchTouchEvent(event)
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-            swallowing = dimmed || night
+            swallowing = dark || asleep
             wake(event.eventTime)
         }
         slate.touchedAt = event.eventTime
@@ -241,7 +246,7 @@ class MainActivity : ComponentActivity() {
         }
         if (!slate.store.board.value.preferences.volumeTurns) return super.dispatchKeyEvent(event)
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-            val lit = !dimmed && !night
+            val lit = !dark && !asleep
             wake(event.eventTime)
             slate.touchedAt = event.eventTime
             if (lit) slate.turns.tryEmit(step)
