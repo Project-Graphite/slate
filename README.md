@@ -257,7 +257,7 @@ Each of these is off until you turn it on.
 
 The PC checks that an action really happened before it says so. The device then shows the result, such as “Recording saved” or the reason it failed, and **Sounds and notices** in its settings keeps the list under **What was done**. Choose there whether results show on the device, on the PC, on both, or only when something goes wrong.
 
-On the PC, results, reminders and other news from Slate show as a small card over your windows, not as a Windows notification. Drag one to where you want them, or click it away. The window on the PC also chooses the place, the screen, how long they stay and whether they show over full-screen games and videos, under **This PC**, **Notifications**. What arrives while the PC is locked or its screens are off shows when you are back.
+On the PC, results, reminders and other news from Slate show as a small card over your windows, not as a Windows notification. The cards are [the ones every Graphite app shows](https://github.com/Project-Graphite/modules/tree/main/notifications), so those of Lattice, Beacon and Duet share their place and settings. Drag one to where you want them, or click it away. The window on the PC also chooses the place, the screen, how long a short one stays and whether they show over full-screen games and videos, under **This PC**, **Notifications**. What arrives while the PC is locked or its screens are off shows when you are back.
 
 ## Senses
 
