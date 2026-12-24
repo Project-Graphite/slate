@@ -1,2 +1,5 @@
 [target.x86_64-pc-windows-msvc]
 rustflags = ["-C", "target-feature=+crt-static"]
+
+[env]
+GRAPHITE_DATA = { value = "agent/target/graphite", relative = true }

@@ -13,6 +13,7 @@ name = "Slate"
 path = "src/main.rs"
 
 [dependencies]
+graphite-notifications = { git = "https://github.com/Project-Graphite/modules", tag = "notifications/v0.1.0" }
 ring = "0.17"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde = { version = "1", features = ["derive"] }

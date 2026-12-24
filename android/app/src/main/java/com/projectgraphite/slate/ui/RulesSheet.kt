@@ -492,7 +492,7 @@ private class StepSheet(private val onPick: (PcStep) -> Unit) : Sheet("Add an ac
                 TextBox(written, "Message", lines = 3) { written = it }
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
                     TextButton("On devices", Modifier.weight(1f), enabled = written.isNotBlank()) { pick(PcStep("message", text = written)) }
-                    TextButton("In Windows", Modifier.weight(1f), enabled = written.isNotBlank()) { pick(PcStep("notify", text = written)) }
+                    TextButton("On the PC", Modifier.weight(1f), enabled = written.isNotBlank()) { pick(PcStep("notify", text = written)) }
                 }
             }
             Does.OTHER -> {
