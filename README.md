@@ -89,7 +89,7 @@ Settings on a device also has **Mods**, to see each state and switch one on or o
 | Microphone and camera | Which app is listening or watching, mute, and bring it to front |
 | Clipboard | The PC's copied text or picture, a button that copies its text to the device, text you type there for the PC, and saved snippets. What password managers copy is never shown |
 | Games | Installed games from Steam, Xbox and the Microsoft Store, Epic, GOG, Ubisoft Connect, EA, Battle.net and Riot, and everything else in the NVIDIA app's library, last played first, with covers, search, launch, and what is running. The last spot opens the full list |
-| Voice typing | Starts and stops Windows voice typing in the window in front, with undo and Enter. The PC's own microphone does the listening |
+| Voice typing | Speak into the device, and the PC types it into the window in front, with undo and Enter. See **Voice commands** |
 | Home voice | Speak or type to Home Assistant Assist. The pipeline in Home Assistant turns speech into text and speaks the answer, so nothing is recognised on the device |
 | App keys | Keys and a dial that follow the app in front on the PC, with ready-made sets for common programs that you can change |
 | PC notifications | What your Windows apps tell you, with dismiss, open, hide an app and one-tap login codes. Off until you turn it on in the window on the PC |
@@ -286,19 +286,22 @@ What the sensors notice can start your own rules as well: choose **A device sens
 
 Hold **Win + `` ` ``** on the PC, or hold the **Voice commands** widget, and say what the PC should do: “next song”, “volume 30”, “open Chrome”, “timer 10 minutes”, “remind me to call Sam in half an hour”, “show agents”, “lock the PC”. Let go when you are done. While you hold, a short pause is enough for the PC to act, so you can say one command after another. Say “help” for the whole list.
 
+The device only lends its microphone. The PC understands every word with one speech model of its own, about 530 MB, which you download once under **Voice**, **Automations**, in the window on the PC. The PC's own microphone is never used.
+
 - **It listens only while you ask it to**, for 30 seconds at most, and it never answers with a voice.
-- **A keyword** can start it too, and none is set at first. Choose a word under **Voice** on the PC or under **Voice commands** in a device's settings, then say it and the command in one go: “slate, open Slack”. Or say only the word, and then the command. The device's microphone stays on for this while Slate is on its screen, and Android shows that with a green dot. The sound goes only to your PC, which listens for the word with the speech recognition in Windows and keeps nothing of it. Loud talk or music near the device can hide it.
+- **A keyword** can start it too, and none is set at first. Choose a word under **Voice** on the PC or under **Voice commands** in a device's settings, then say it and the command in one go: “slate, open Slack”. Or say only the word, wait until the device shows that it listens, and then say the command. The device's microphone stays on for this while Slate is on its screen, and Android shows that with a green dot. Loud talk or music near the device can hide it.
 - **A short press works too**: press the shortcut once, or tap the widget or the microphone in the dock, and it stops when you stop talking. A key on the deck, two or three knocks in Senses and any rule can start it the same way.
-- **The shortcut and the microphone** are under **Voice**, **Automations**, in the window on the PC. Windows Terminal uses Win + `` ` `` for its drop-down window: whichever program starts first keeps it, and Slate tells you when it did not get the shortcut.
+- **Dictation** types what you say into the window in front, with capitals and punctuation. Hold **Win + Shift + `` ` ``** while you speak, press it once to start and once to stop, use the **Voice typing** widget, or say “dictate”. “New line”, “new paragraph”, “scratch that” and “stop dictating” do what they say. It stops by itself after 30 seconds without a word.
+- **The shortcuts** are under **Voice**, **Automations**, in the window on the PC. Windows Terminal uses Win + `` ` `` for its drop-down window: whichever program starts first keeps it, and Slate tells you when it did not get the shortcut.
 - **Your own words.** **Voice**, under **Automations** in the window on the PC, and **Voice commands** in a device's settings list every ready command with a switch and the words that start it. Change the words, one way of saying it on each line.
 - **Your own commands** do one or several things, the same ones a rule can do, and can ask before they do it: open an app, a group of web pages or a folder, press keys, type text, change the sound, turn to a page, or use anything you have connected. **Add an action** sorts them by kind and has a search. Parts that change go in braces: `{number}`, `{time}`, `{clock}`, `{text}`, `{app}`, `{page}`, `{game}` and `{routine}`. “search recipes for {text}” can open a link that has `{text}` in it.
 - **It asks first** before it puts the PC to sleep, restarts it or shuts it down. When nothing fits what it heard, or two commands fit equally well, it shows the nearest ones and can make what you said a new command.
 - **The apps on the PC get quieter** while you speak and go back up right after, unless you switch that off. A program that is recording, such as a call, keeps its volume.
 - **Try it without speaking** in the window on the PC does what you type.
 
-The PC listens with its own microphone and recognises commands with the speech recognition that is part of Windows. It acts by itself only when it is sure and nothing has to be written down. The device listens at the same time through **Speech Recognition and Synthesis** from Google, shows your words while you speak, and takes over for free text, for anything the PC is not sure of, and when the PC has no working microphone. A PC without a device nearby still carries out what it is sure of.
+It understands English and works without the internet after the download. The sound goes from the device to your PC over the same encrypted connection as everything else, is understood there and is not kept or sent anywhere. The last 20 things heard are kept as text until Slate closes on the PC, and never written to a file. The model uses the processor, not the graphics card, and about 500 MB of memory that Windows takes back when it needs it. Uninstalling Slate removes it.
 
-All of it works without the internet, and no sound is kept or sent to a service: the device sends your PC only text, and sound only while a keyword is set. It understands English. The device needs that language downloaded in Android's settings; when it is missing Slate says so, and does not send your voice to a service instead. The last 20 things heard are kept until Slate closes on the PC, and never written to a file. Google's service plays a short sound when it starts to listen, at the device's media volume.
+The model is [Cohere Transcribe 2.0 nano](https://huggingface.co/handy-computer/cohere-transcribe-2.0-nano-gguf), run by [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp).
 
 ## Lock the device
 
@@ -331,7 +334,7 @@ When an action fails, `slate.log` in the settings folder keeps the reason too.
 
 ## Sound and pictures on the device
 
-Listening, the device microphone, the voice keyword and the extra screen each use a second connection to the PC that pairs and encrypts like the first. Listening, the microphone and the keyword stop when Slate leaves the screen. The PC sound is heard only after **Let devices hear this PC** is on under Mods, Device sound, in the PC window. Windows has no virtual microphone, so the microphone plays into the output you choose there, usually the input of a virtual audio cable.
+Listening, the device microphone, voice and the extra screen each use a second connection to the PC that pairs and encrypts like the first. Listening, the microphone and voice stop when Slate leaves the screen. The PC sound is heard only after **Let devices hear this PC** is on under Mods, Device sound, in the PC window. Windows has no virtual microphone, so the microphone plays into the output you choose there, usually the input of a virtual audio cable.
 
 A camera's address and login stay on the PC, except for an RTSP camera when no ffmpeg is found: then the device plays the stream itself and is given the address with the login.
 

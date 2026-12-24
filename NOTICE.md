@@ -64,6 +64,12 @@ The meaning of the processor and AMD temperature registers was learned from [Lib
 
 `agent/assets/vdd` holds `MttVDD.inf`, `MttVDD.dll` and `MttVDD.cat`, unchanged from release 26.12.3 of [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver) by MikeTheTech and its contributors, under the MIT licence (the text is in `LICENSE` beside them). `vdd_settings.xml` is adapted from the same release: Slate lists its own resolutions there. Slate installs the driver only when you ask for it.
 
+## Speech
+
+`agent/assets/speech` holds `transcribe.dll`, `ggml.dll`, `ggml-base.dll` and the `ggml-cpu` libraries, unchanged from release 0.6.0 of [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp), under the MIT licence. They contain [ggml](https://github.com/ggml-org/ggml) (MIT), miniz (MIT) and Silero VAD (MIT); the texts are in `LICENSE` beside them. `msvcp140.dll`, `vcruntime140.dll` and `vcruntime140_1.dll` are Microsoft's Visual C++ runtime, which those libraries need, distributed under the terms of Visual Studio's redistributable files.
+
+The speech model is Cohere Transcribe 2.0 nano by Cohere, under Apache-2.0, in the form [handy-computer](https://huggingface.co/handy-computer/cohere-transcribe-2.0-nano-gguf) publishes. Slate does not include it: it downloads the file once, when you ask for it.
+
 ## Services
 
 Forecasts and place search come from [Open-Meteo](https://open-meteo.com), under CC BY 4.0. Lyrics come from [LRCLIB](https://lrclib.net), and radio stations from [Radio Browser](https://www.radio-browser.info).

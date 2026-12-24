@@ -96,7 +96,7 @@ class VoiceCommandsSheet : Sheet("Voice commands", wide = true) {
         val known = voiceState() ?: return Text("Waiting for the PC", color = palette.muted)
         if (!known.model.ready) ModelRow(known.model)
         Text("Hold ${known.shortcut?.let { "$it on the PC, or hold " }.orEmpty()}the Voice commands widget, and say one of these. A tap on a microphone works too. This device only listens: your PC does the rest, and nothing you say is kept.", color = palette.muted)
-        listOf(known.keys, known.dictation).zip(known.trouble).forEach { (keys, why) -> if (why != null) Text("The shortcut $keys does not work: $why", color = palette.danger, style = Type.small) }
+        listOf(known.keys to known.trouble, known.dictation to known.dictationTrouble).forEach { (keys, why) -> if (why != null) Text("The shortcut $keys does not work: $why", color = palette.danger, style = Type.small) }
         if (allowed(Manifest.permission.RECORD_AUDIO, "Allow the microphone") && known.model.ready) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
             TextButton("Say a command", Modifier.weight(1f), "mic", strong = true) { slate.voice.listen() }
             TextButton("Dictate", Modifier.weight(1f), "keyboard") { slate.voice.listen(dictating = true) }

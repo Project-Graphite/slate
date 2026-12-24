@@ -512,6 +512,7 @@ fn change(config: &Config, edit: impl FnOnce(&mut Kept)) -> Result<(), String> {
 
 fn state(config: &Config) -> Value {
     let kept = config.read(|settings| settings.voice.clone());
+    let [trouble, dictation_trouble] = shortcuts::trouble();
     json!({
         "commands": commands(&kept),
         "heard": *HEARD.lock().unwrap(),
@@ -519,7 +520,8 @@ fn state(config: &Config) -> Value {
         "keys": kept.keys,
         "dictation": kept.dictation,
         "keyword": kept.keyword,
-        "trouble": shortcuts::trouble(),
+        "trouble": trouble,
+        "dictationTrouble": dictation_trouble,
         "model": model::state(config),
         "slots": SLOTS.map(|(slot, about)| json!({"slot": format!("{{{slot}}}"), "about": about})),
     })

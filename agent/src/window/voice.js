@@ -238,8 +238,8 @@ export function voice() {
         h("input", { type: "text", "data-key": "voice keyword", "aria-label": tr("Keyword"), placeholder: tr("slate"), value: state.keyword, onchange: (event) => send({ act: "voice.keyword", keyword: event.target.value }) }),
         state.keyword ? button("voice keyword off", tr("Remove"), () => send({ act: "voice.keyword", keyword: "" }), "quiet") : null,
       ),
-      keys("voice keys", tr("Shortcut for a command"), tr("Hold it while you speak and let go when you are done. Or press it once, and it stops when you stop talking."), state.keys, state.trouble[0], false),
-      keys("voice dictation", tr("Shortcut to dictate"), tr("What you say is typed into the window in front. Hold it while you speak, or press it once to start and once to stop. “New line”, “new paragraph” and “scratch that” work too."), state.dictation, state.trouble[1], true),
+      keys("voice keys", tr("Shortcut for a command"), tr("Hold it while you speak and let go when you are done. Or press it once, and it stops when you stop talking."), state.keys, state.trouble, false),
+      keys("voice dictation", tr("Shortcut to dictate"), tr("What you say is typed into the window in front. Hold it while you speak, or press it once to start and once to stop. “New line”, “new paragraph” and “scratch that” work too."), state.dictation, state.dictationTrouble, true),
       h("div", { class: "row" }, words(tr("Lower the apps on the PC while you speak"), h("p", null, tr("So music does not drown you out. They go back up right after."))), toggle("voice quiet", tr("Lower the apps on the PC while you speak"), state.quiet, (on) => send({ act: "voice.quiet", on }))),
     );
   }
@@ -278,7 +278,7 @@ export function voice() {
       h("p", { class: "hint" }, one.on ? tr("Say your keyword, or hold the shortcut or the Voice commands widget, and say a command. The microphone of your phone or tablet hears you, and this PC understands it without sending it anywhere.") : tr("Voice commands are switched off: no device listens.")),
     ]);
     const known = one.on ? state : null;
-    part(start, known && [known.keyword, known.quiet, known.keys, known.dictation, known.trouble, known.model], () => (known ? [known.model.ready ? null : model(), starts()] : []));
+    part(start, known && [known.keyword, known.quiet, known.keys, known.dictation, known.trouble, known.dictationTrouble, known.model], () => (known ? [known.model.ready ? null : model(), starts()] : []));
     part(list, known && [known.commands, query, filter], () => (known ? commands() : []));
     part(more, known && [known.heard, answer], () => (known ? rest() : []));
   }

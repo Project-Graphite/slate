@@ -13,17 +13,11 @@ import org.junit.Test
 
 class VoiceTest {
     @Test
-    fun `the device's own English is tried first`() {
-        assertEquals(listOf("en-AU", "en-GB", "en-US"), englishes("en-AU"))
-        assertEquals(listOf("en-US", "en-GB"), englishes("en-US"))
-        assertEquals(listOf("en-GB", "en-US"), englishes("ar-EG"))
-    }
-
-    @Test
-    fun `what is said after a pause joins what came before`() {
-        assertEquals(listOf("call Sam", "call some"), continued(emptyList(), listOf("call Sam", "call some")))
-        assertEquals(listOf("remind me to call Sam"), continued(listOf("remind me to", "remind me two"), listOf("call Sam")))
-        assertEquals(listOf("next song"), continued(listOf("next song"), emptyList()))
+    fun `the microphone moves with how loud someone speaks`() {
+        assertEquals(0f, loudness(ShortArray(4), 4))
+        assertEquals(0f, loudness(shortArrayOf(9_000), 0))
+        assertEquals(0.25f, loudness(shortArrayOf(1_024, -1_024, 1_024, -1_024, 30_000), 4), 0.01f)
+        assertEquals(1f, loudness(ShortArray(4) { Short.MIN_VALUE }, 4))
     }
 
     @Test

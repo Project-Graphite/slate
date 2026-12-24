@@ -36,13 +36,11 @@ data class VoiceState(
     val keys: String = "",
     val dictation: String = "",
     val keyword: String = "",
-    val trouble: List<String?> = emptyList(),
+    val trouble: String? = null,
+    val dictationTrouble: String? = null,
     val model: VoiceModel = VoiceModel(),
 ) {
-    val shortcut get() = shown(keys, 0)
-    val typing get() = shown(dictation, 1)
-
-    private fun shown(keys: String, at: Int) = keys.takeIf { it.isNotEmpty() && trouble.getOrNull(at) == null }?.split('+')?.joinToString(" + ") { it.replaceFirstChar(Char::uppercase) }
+    val shortcut get() = keys.takeIf { it.isNotEmpty() && trouble == null }?.split('+')?.joinToString(" + ") { it.replaceFirstChar(Char::uppercase) }
 }
 
 @Serializable

@@ -679,8 +679,8 @@ fn a_voice_command_can_be_changed_added_and_switched_off() {
 
     assert!(ask(json!({"act": "voice.listen"})).is_err());
     let lines = bench.connect();
-    ask(json!({"act": "voice.listen"})).unwrap();
-    assert!(lines.try_iter().any(|line| line.contains("\"listen\"")));
+    assert!(ask(json!({"act": "voice.listen"})).is_err());
+    assert!(lines.try_iter().any(|line| line.contains("\"missing\"")));
 
     let shown = hear("show agents").unwrap();
     assert_eq!(
@@ -699,23 +699,18 @@ fn a_voice_command_can_be_changed_added_and_switched_off() {
     assert!(hear("no").unwrap()["did"].is_null());
     ask(json!({"act": "voice.keys", "keys": "ctrl+alt+f9"})).unwrap();
     assert!(ask(json!({"act": "voice.keys", "keys": "shift+a"})).is_err());
-    assert!(ask(json!({"act": "voice.mic", "id": "no such microphone"})).is_err());
-    ask(json!({"act": "voice.mic", "id": ""})).unwrap();
+    ask(json!({"act": "voice.keys", "keys": "ctrl+alt+f10", "dictates": true})).unwrap();
     let state = ask(json!({"act": "voice.state"})).unwrap();
     assert_eq!(state["keys"], "ctrl+alt+f9");
+    assert_eq!(state["dictation"], "ctrl+alt+f10");
+    assert_eq!(state["model"]["ready"], false);
     assert_eq!(state["keyword"], "");
     ask(json!({"act": "voice.keyword", "keyword": " Slate "})).unwrap();
-    assert!(
-        lines
-            .try_iter()
-            .any(|line| line.contains("\"keyword\":\"slate\""))
-    );
     assert!(ask(json!({"act": "voice.keyword", "keyword": "ok"})).is_err());
     let keyword = || ask(json!({"act": "voice.state"})).unwrap()["keyword"].clone();
     assert_eq!(keyword(), "slate");
     ask(json!({"act": "voice.keyword", "keyword": ""})).unwrap();
     assert_eq!(keyword(), "");
-    assert!(state["mics"].is_array());
     assert_eq!(hear("the purple elephant").unwrap()["maybe"], json!([]));
     assert!(hear("  ").is_err());
 
