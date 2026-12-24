@@ -79,6 +79,11 @@ class BridgeTest {
     }
 
     @Test
+    fun everythingOffTurnsTheScreenOffWhateverIsChosen() {
+        assertEquals(listOf(true, true, true), ScreenOff.entries.map { it.follows(false, PcState(used = true), everythingOff = true) })
+    }
+
+    @Test
     fun theChargerIsRemindedOnlyPastALevel() {
         assertNull(reminder(60, true, 40, 80))
         assertNull(reminder(60, false, 40, 80))

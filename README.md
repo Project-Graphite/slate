@@ -166,6 +166,8 @@ An event that is in two calendars is shown once.
 
 With the **Stagehand** mod on and [Stagehand](https://github.com/Project-Graphite/stagehand) running on the PC, its shortcuts are offered as keys: **Lights**, **Screens** and **Everything off**. They light up with what is really on. **Lights off when I leave** and the lights as an answer to a knock, both under Senses, use Stagehand too. Otherwise none of them are shown.
 
+**Everything off**, from a key or from Stagehand's own shortcut, also turns off the screen of each device that shows Slate, whatever **Screen off when the PC** is set to. The screen comes back when Stagehand turns everything back on, by itself while the device is charging. If you wake the device before that, its screen goes off again after a minute without a touch. Android has to let Slate lock the screen first: press the button that turns the screen off in the dock once.
+
 Without Stagehand, make a rule of your own on the tablet for lights in Home Assistant: **You are away from the desk**, then the light to switch.
 
 ### Lattice and Beacon
