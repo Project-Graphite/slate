@@ -209,7 +209,7 @@ fn pomodoro(pad: &mut Pad, message: &Value, now: i64) -> Said {
                 session.step = 0;
                 session.reset();
                 if !session.sequence.trim().is_empty() && steps(&session.sequence).is_empty() {
-                    return Ok("Saved, but that sequence is not understood yet".to_owned());
+                    return Ok("Saved, but Slate cannot read that sequence. Write it like 25, 5, 50, 10".to_owned());
                 }
             }
             Ok("Saved on the PC".to_owned())

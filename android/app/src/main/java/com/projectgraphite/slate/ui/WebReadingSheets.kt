@@ -204,7 +204,7 @@ class PushedSheet(private val tileId: String) : Sheet("Pushed value") {
         }
         Heading("Keys sent by your scripts")
         val keys = pushed?.keys.orEmpty()
-        if (keys.isEmpty()) Text("Nothing has been sent yet. See Scripts in Slate on the PC", color = palette.muted)
+        if (keys.isEmpty()) Text("Nothing has been sent yet. See Webhooks in Slate on the PC, under Mods", color = palette.muted)
         keys.forEach { name ->
             Choice(name, name == key, Modifier.fillMaxWidth(), pushed?.get(name)?.let(::pushedText)) {
                 slate.store.changeTile(tileId) { it.with(PUSH_KEY, name) }

@@ -41,7 +41,7 @@ val systemKeys = listOf(
     reading(Reading.DISK, "folder", 90),
     reading(Reading.NETWORK, "download"),
     reading(Reading.UPTIME, "power"),
-    Ready("Readings", "Waiting restart", "refresh", taskManager("restart"), topics = { listOf(machine) }) { restartFace() },
+    Ready("Readings", "Restart waiting", "refresh", taskManager("restart"), topics = { listOf(machine) }) { restartFace() },
     Ready(
         "System",
         "Restart Explorer",

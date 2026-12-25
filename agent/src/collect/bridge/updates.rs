@@ -43,7 +43,7 @@ pub static UPDATES: Service = Service {
     many: false,
     fields: &[Field {
         key: "on",
-        title: "Check once a day",
+        title: "Look for updates",
         ask: Ask::Switch,
         needed: false,
     }],
