@@ -240,7 +240,7 @@ Slate picks the resolution and text size that fit the device, and leaves your ot
 
 **Apps do not open there.** A window that opens on the extra screen, or that Windows puts there, goes back to your own screens at once. What you put there yourself stays: a window you drag, move with Windows+Shift+arrow or from the device, or bring back with a saved window layout. Slate cannot move the window of an app that runs as administrator.
 
-**The mouse goes there only while its page is open on the device.** When you turn to another page, the mouse returns to where it was before. A switch under **Mods**, **Extra screen** lets it go there at any time, and a pointer on the page in the dock then shows that it is there.
+**The mouse goes there only while its page is open on the device.** While another page is open, the mouse stops at the edge of the extra screen, and a mouse that was there returns to where it was before. A switch under **Mods**, **Extra screen** lets it go there at any time, and a pointer on the page in the dock then shows that it is there.
 
 One device at a time can be the extra screen. **Remove** in the same place takes the driver away again.
 
