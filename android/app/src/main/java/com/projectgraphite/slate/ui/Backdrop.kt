@@ -100,7 +100,7 @@ fun PcPhoto(dim: Float, shade: Color) {
                     }
                     delay(PHOTO_MILLIS)
                 } catch (error: ActionFailed) {
-                    if (!told) slate.notify(error.message.orEmpty(), false)
+                    if (!told) slate.note(error.message.orEmpty(), false)
                     told = true
                     delay(PHOTO_MILLIS)
                 }

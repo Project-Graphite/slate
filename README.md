@@ -264,6 +264,8 @@ The PC hands the new app to your devices too: when the one on a device is older,
 
 The PC checks that an action really happened before it says so. The device then shows the result, such as “Recording saved” or the reason it failed, and **Sounds and notices** in its settings keeps the list under **What was done**. Choose there whether results show on the device, on the PC, on both, or only when something goes wrong.
 
+On the device, results and news show as a small card at the top of the page, with a bar that runs down until it goes. A card stays as long as its text takes to read, at least six seconds for news and problems, and waits until the page is lit. Swipe it away, or tap it for the list. Routine news, such as a change from Wi-Fi to the cable, and problems with work that runs by itself go only to the list.
+
 On the PC, results, reminders and other news from Slate show as a small card over your windows, not as a Windows notification. The cards are [the ones every Graphite app shows](https://github.com/Project-Graphite/modules/tree/main/notifications), so those of Lattice, Beacon and Duet share their place and settings. Drag one to where you want them, or click it away. The window on the PC also chooses the place, the screen, how long a short one stays and whether they show over full-screen games and videos, under **This PC**, **Notifications**. What arrives while the PC is locked or its screens are off shows when you are back. The cards show while Windows' Do Not Disturb is on, too.
 
 ## Senses
@@ -304,7 +306,8 @@ The device only lends its microphone. The PC understands every word with one spe
 - **The shortcuts** are under **Voice**, **Automations**, in the window on the PC. Windows Terminal uses Win + `` ` `` for its drop-down window: whichever program starts first keeps it, and Slate tells you when it did not get the shortcut.
 - **Your own words.** **Voice**, under **Automations** in the window on the PC, and **Voice commands** in a device's settings list every ready command with a switch and the words that start it, except those of a mod that is switched off. Change the words, one way of saying it on each line.
 - **Your own commands** do one or several things, the same ones a rule can do, and can ask before they do it: open an app, a group of web pages or a folder, press keys, type text, change the sound, turn to a page, or use anything you have connected. **Add an action** sorts them by kind and has a search. Parts that change go in braces: `{number}`, `{time}`, `{clock}`, `{text}`, `{app}`, `{page}`, `{game}` and `{routine}`. “search recipes for {text}” can open a link that has `{text}` in it.
-- **It asks first** before it puts the PC to sleep, restarts it or shuts it down. When nothing fits what it heard, or two commands fit equally well, it shows the nearest ones and can make what you said a new command.
+- **It stays out of the way.** A small microphone at the top of the page shows that the device listens, and a tick that the command was done. Text comes only with a number you did not say, such as the new volume after “louder”, and with a problem or a question. When it hears nothing, it goes without a word.
+- **It asks first** before it puts the PC to sleep, restarts it or shuts it down. When nothing fits what it heard, or two commands fit equally well, it shows the nearest ones, if there are any, and can make what you said a new command.
 - **The apps on the PC get quieter** while you speak and go back up right after, unless you switch that off. A program that is recording, such as a call, keeps its volume.
 - **Try it without speaking** in the window on the PC does what you type.
 

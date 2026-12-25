@@ -47,6 +47,7 @@ import com.projectgraphite.slate.link.Link
 import com.projectgraphite.slate.link.Stats
 import com.projectgraphite.slate.link.trend
 import com.projectgraphite.slate.ui.AppIcons
+import com.projectgraphite.slate.ui.Banner
 import com.projectgraphite.slate.ui.CoverArt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -77,12 +78,20 @@ val LocalSlate = staticCompositionLocalOf<Slate> { error("Slate is not provided"
 
 const val HISTORY_MILLIS = 180_000L
 const val CHANGES_NEED_THE_PC = "Changes need the PC"
+private const val REPEAT = 10_000L
+private const val MOST_BANNERS = 3
 
 class App : Application() {
     val slate by lazy { Slate(this, MainScope()) }
 }
 
-data class Notice(val text: String, val worked: Boolean?, val at: Long = System.currentTimeMillis())
+data class Notice(val text: String, val worked: Boolean?, val popped: Boolean = false, val at: Long = System.currentTimeMillis()) {
+    fun pops(results: Results, said: List<Notice>, up: List<Notice>) =
+        (worked != true || results == Results.TABLET || results == Results.BOTH) && up.none { it.text == text } && said.none { it.popped && it.text == text && at - it.at < REPEAT }
+}
+
+fun readingTime(text: String, worked: Boolean?, least: Int = 0) =
+    maxOf(2_000L + text.length * 60L, if (worked == true) 3_000L else 6_000L, least * 1_000L).coerceAtMost(15_000L)
 
 data class Sample(val at: Long, val stats: Stats)
 
@@ -123,6 +132,8 @@ class Slate(context: Context, val scope: CoroutineScope) {
     val cover = link.topics.art.value.map { it?.let(::CoverArt) }.flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Lazily, null)
     private val said = MutableStateFlow<List<Notice>>(emptyList())
     val notices: StateFlow<List<Notice>> = said
+    private val up = MutableStateFlow<List<Banner>>(emptyList())
+    val banners: StateFlow<List<Banner>> = up
 
     init {
         link.topics.keepPad(context.filesDir, scope)
@@ -179,7 +190,7 @@ class Slate(context: Context, val scope: CoroutineScope) {
         scope.launch {
             var before: Route? = null
             link.state.filterIsInstance<LinkState.Connected>().collect {
-                if (before != null && it.route != before) notify("Now connected ${it.route.how}", true, sound = false)
+                if (before != null && it.route != before) note("Now connected ${it.route.how}", true)
                 before = it.route
             }
         }
@@ -207,7 +218,7 @@ class Slate(context: Context, val scope: CoroutineScope) {
             link.act("pad.adopt") { offer.forEach(::put) }
             store.change { it.padAdopted() }
         } catch (error: ActionFailed) {
-            notify(error.message.orEmpty(), false)
+            note(error.message.orEmpty(), false)
         }
     }
 
@@ -254,10 +265,18 @@ class Slate(context: Context, val scope: CoroutineScope) {
         }
     }
 
+    private fun keep(notice: Notice) = said.update { known -> (known + notice).takeLast(50) }
+
+    fun note(text: String, worked: Boolean) = keep(Notice(text, worked))
+
+    fun putAway(banner: Banner) = up.update { it - banner }
+
     fun notify(text: String, worked: Boolean? = null, sound: Boolean = true) {
-        said.update { known -> (known + Notice(text, worked)).takeLast(50) }
         val preferences = store.board.value.preferences
-        if (worked == null) { if (sound) signal(preferences.toneMessage) }
+        val notice = Notice(text, worked).let { it.copy(popped = it.pops(preferences.results, said.value, up.value.map(Banner::notice))) }
+        keep(notice)
+        if (notice.popped) up.update { (it + Banner(notice, readingTime(text, worked, preferences.resultSeconds))).takeLast(MOST_BANNERS) }
+        if (worked == null) { if (sound && notice.popped) signal(preferences.toneMessage) }
         else if (sound && preferences.resultSound) scope.launch { play(if (worked) Tone.RISING else Tone.FALLING, preferences.volume) }
     }
 

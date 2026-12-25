@@ -4,21 +4,12 @@ import com.projectgraphite.slate.widgets.WebEvents
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.ScrollableDefaults
 import androidx.compose.foundation.gestures.scrollable
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -92,7 +83,6 @@ import kotlin.math.abs
 import kotlin.math.sign
 import com.projectgraphite.slate.board.Kind
 import com.projectgraphite.slate.board.LongText
-import com.projectgraphite.slate.board.Results
 import com.projectgraphite.slate.board.Pace
 import com.projectgraphite.slate.board.Page
 import com.projectgraphite.slate.board.Preferences
@@ -138,9 +128,20 @@ fun Root(board: Board, power: Power, dimmed: Boolean, night: Boolean, onRest: ()
     val adding by LocalSlate.current.link.adding.collectAsStateWithLifecycle()
     Box(Modifier.fillMaxSize().background(LocalPalette.current.background).windowInsetsPadding(if (board.preferences.fullScreen) WindowInsets.displayCutout else WindowInsets.systemBars.union(WindowInsets.displayCutout))) {
         if (state is LinkState.Unpaired || adding) PairScreen() else BoardScreen(board, state, power, dimmed, night, onRest)
-        if (!night) Column {
-            ReminderBanner()
-            if (board.preferences.agentBanner) AgentBanner()
+        Column {
+            if (!night) {
+                ReminderBanner()
+                if (board.preferences.agentBanner) AgentBanner()
+            }
+            val clear = { side: Side -> if (board.preferences.side == side) 82.dp else 8.dp }
+            Column(
+                Modifier.fillMaxWidth().padding(clear(Side.LEFT), clear(Side.TOP), clear(Side.RIGHT)),
+                Arrangement.spacedBy(8.dp),
+                if (LocalSlate.current.sheets.stack.isEmpty()) Alignment.CenterHorizontally else Alignment.Start,
+            ) {
+                VoicePanel()
+                if (!night && !dimmed) NoticeBanners()
+            }
         }
     }
 }
@@ -382,11 +383,7 @@ private fun BoardScreen(whole: Board, state: LinkState, power: Power, dimmed: Bo
         }
         if (!night && !aod && wide) FullExtraScreen()
         CompositionLocalProvider(LocalRound provides round) { SheetStack(night || aod) }
-        if (!night && !aod) {
-            Notice(preferences)
-            RuleDim()
-        }
-        VoicePanel()
+        if (!night && !aod) RuleDim()
     }
 }
 
@@ -473,37 +470,4 @@ private fun DockTools(board: Board, state: LinkState, power: Power, upright: Boo
     Bubble("Screen off", "screenOff") { if (!slate.kiosk.darken()) darkening.launch(slate.kiosk.asking()) }
     if (!board.preferences.locked) Bubble("Edit this page", "edit") { guarded(onEdit) }
     Bubble("Settings", "settings") { guarded { sheets.open(SettingsSheet()) } }
-}
-
-@Composable
-private fun Notice(preferences: Preferences) {
-    val slate = LocalSlate.current
-    val palette = LocalPalette.current
-    val sheets = LocalSheets.current
-    val notices by slate.notices.collectAsStateWithLifecycle()
-    val latest = notices.lastOrNull { it.worked != true || preferences.results !in listOf(Results.PC, Results.PROBLEMS) }
-    var shown by remember { mutableStateOf(latest) }
-    var visible by remember { mutableStateOf(false) }
-    LaunchedEffect(latest) {
-        if (latest != null && latest != shown && latest.at >= (shown?.at ?: 0)) {
-            shown = latest
-            visible = true
-            delay(preferences.resultSeconds * 1_000L)
-        }
-        visible = false
-    }
-    Box(Modifier.fillMaxSize().padding(bottom = 78.dp), Alignment.BottomCenter) {
-        AnimatedVisibility(visible, enter = slideInVertically(spring(stiffness = Spring.StiffnessMedium)) { it / 2 } + fadeIn(tween(150)), exit = slideOutVertically(tween(150)) { it / 2 } + fadeOut(tween(150))) {
-            val notice = shown ?: return@AnimatedVisibility
-            Row(
-                Modifier.widthIn(max = 640.dp).clip(CircleShape).background(if (notice.worked == false) palette.danger else palette.accent)
-                    .clickable { sheets.open(DoneSheet()) }.padding(horizontal = 20.dp, vertical = 12.dp),
-                Arrangement.spacedBy(10.dp),
-                Alignment.CenterVertically,
-            ) {
-                Glyph(noticeIcon(notice.worked), tint = palette.onInk, size = 20.dp)
-                Text(notice.text, color = palette.onInk, style = Type.strong, maxLines = 2)
-            }
-        }
-    }
 }

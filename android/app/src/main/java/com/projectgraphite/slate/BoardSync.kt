@@ -109,7 +109,7 @@ class BoardSync(private val context: Context, private val slate: Slate) {
         val board = try {
             decodeBoard(message.getValue("board").toString())
         } catch (_: SerializationException) {
-            slate.notify("The layout from the PC could not be read", false)
+            slate.note("The layout from the PC could not be read", false)
             return
         }
         if (unconfirmed?.let { it != board } == true) slate.notify("The PC had a newer layout, so your last change was not kept", false)

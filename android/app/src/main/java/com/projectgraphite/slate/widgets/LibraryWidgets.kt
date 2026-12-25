@@ -190,7 +190,7 @@ private fun PhotosWidget(tile: Tile, colour: Boolean) {
             }.jsonObject
             decoded(answer)?.let { shot = Shot(it, answer["name"]?.jsonPrimitive?.contentOrNull.orEmpty(), current) }
         } catch (error: ActionFailed) {
-            slate.notify(error.message.orEmpty(), false)
+            slate.note(error.message.orEmpty(), false)
         }
         delay(tile[PHOTO_INTERVAL].toLong() * 1_000)
         while (pause) delay(1_000)

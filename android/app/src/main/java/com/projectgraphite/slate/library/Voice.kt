@@ -11,6 +11,7 @@ import com.projectgraphite.slate.link.PcStep
 import com.projectgraphite.slate.link.VoiceAnswer
 import com.projectgraphite.slate.link.VoiceGuess
 import com.projectgraphite.slate.link.wire
+import com.projectgraphite.slate.readingTime
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -32,17 +33,23 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 
 private const val UNANSWERED = 6_000L
+private const val UNHEARD = "Nothing was heard"
+const val ANSWERABLE = 12_000L
+private val NUMBER = Regex("\\d+")
 
 sealed interface Hearing {
     data object Quiet : Hearing
-    data object Barred : Hearing
-    data object Missing : Hearing
     data class Listening(val words: String = "", val dictates: Boolean = false) : Hearing
     data class Working(val words: String) : Hearing
-    data class Done(val words: String, val did: String) : Hearing
-    data class Asking(val words: String, val what: String) : Hearing
-    data class Unsure(val words: String, val maybe: List<VoiceGuess>) : Hearing
-    data class Failed(val why: String) : Hearing
+    data class Done(val words: String, val did: String) : Hearing {
+        val news = did.takeIf { NUMBER.findAll(it).any { number -> number.value.trimStart('0') !in words } }
+    }
+
+    sealed interface Open : Hearing
+    data object Barred : Open
+    data object Missing : Open
+    data class Asking(val words: String, val what: String) : Open
+    data class Unsure(val words: String, val maybe: List<VoiceGuess>) : Open
 }
 
 class Voice(private val slate: Slate) {
@@ -56,6 +63,7 @@ class Voice(private val slate: Slate) {
     private val permitted = MutableStateFlow(slate.mayRecord())
     @Volatile private var refusal: String? = null
     private var held = false
+    private var pressed = false
     private var dictates = false
     private var work: Job? = null
     private var closing: Job? = null
@@ -95,6 +103,7 @@ class Voice(private val slate: Slate) {
         fun says(key: String) = message[key]?.jsonPrimitive?.booleanOrNull
         if (says("hold") == true) {
             dictates = says("dictates") == true
+            if (now.value !is Hearing.Listening) pressed = false
             slate.bridge.light()
             hush(Hearing.Listening(dictates = dictates))
         }
@@ -107,7 +116,7 @@ class Voice(private val slate: Slate) {
             work?.cancel()
             slate.scope.launch { answered(wire.decodeFromJsonElement(VoiceAnswer.serializer(), it)) }
         }
-        message["failed"]?.let { fail(it.jsonPrimitive.content) }
+        message["failed"]?.jsonPrimitive?.content?.let { if (it == UNHEARD) hush(Hearing.Quiet) else fail(it) }
     }
 
     fun press(dictating: Boolean = false) {
@@ -117,6 +126,7 @@ class Voice(private val slate: Slate) {
         if (!permitted.value) return hush(Hearing.Barred)
         refusal?.let { return fail(it) }
         held = true
+        pressed = true
         dictates = dictating
         slate.link.send("voice.hold") {
             put("on", true)
@@ -168,23 +178,27 @@ class Voice(private val slate: Slate) {
                     }.let { wire.decodeFromJsonElement(VoiceAnswer.serializer(), it) },
                 )
             } catch (error: ActionFailed) {
-                show(Hearing.Failed(error.message.orEmpty()))
+                fail(error.message.orEmpty())
             }
         }
     }
 
     private suspend fun answered(answer: VoiceAnswer) {
         asked.emit(answer.then)
-        show(
-            when {
-                answer.sure != null -> Hearing.Asking(answer.text, answer.sure)
-                answer.did != null -> Hearing.Done(answer.text, answer.did)
-                else -> Hearing.Unsure(answer.text, answer.maybe)
-            },
-        )
+        answer.did?.let { slate.note(it, true) }
+        when {
+            answer.sure != null -> show(Hearing.Asking(answer.text, answer.sure))
+            answer.did != null -> show(Hearing.Done(answer.text, answer.did))
+            answer.maybe.isNotEmpty() -> show(Hearing.Unsure(answer.text, answer.maybe))
+            pressed -> fail("That is not one of your commands")
+            else -> show(Hearing.Quiet)
+        }
     }
 
-    private fun fail(why: String) = hush(Hearing.Failed(why))
+    private fun fail(why: String) {
+        hush(Hearing.Quiet)
+        slate.notify(why, false)
+    }
 
     private fun hush(next: Hearing) {
         work?.cancel()
@@ -196,8 +210,8 @@ class Voice(private val slate: Slate) {
         closing?.cancel()
         val stays = when (next) {
             is Hearing.Quiet, is Hearing.Listening, is Hearing.Working -> return
-            is Hearing.Done -> 2_500L
-            else -> 12_000L
+            is Hearing.Done -> next.news?.let { readingTime(it, true) } ?: 2_500L
+            is Hearing.Open -> ANSWERABLE
         }
         closing = slate.scope.launch {
             delay(stays)

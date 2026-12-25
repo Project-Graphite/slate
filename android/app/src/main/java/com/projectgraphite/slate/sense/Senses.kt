@@ -170,7 +170,7 @@ class Senses(private val context: Context, private val slate: Slate) {
                 work()
             } catch (error: ActionFailed) {
                 sensed.update { it.copy(states = it.states - "camera", present = null) }
-                if (error.message != said) slate.notify("Senses: ${error.message}", false)
+                if (error.message != said) slate.note("Senses: ${error.message}", false)
                 said = error.message.orEmpty()
             }
             delay(15_000)
@@ -274,7 +274,7 @@ class Senses(private val context: Context, private val slate: Slate) {
             try {
                 perform(call)
             } catch (error: ActionFailed) {
-                slate.notify("Senses: ${error.message}", false)
+                slate.note("Senses: ${error.message}", false)
             }
         }
     }

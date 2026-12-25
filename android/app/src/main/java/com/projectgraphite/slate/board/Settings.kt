@@ -130,7 +130,7 @@ val settings: List<Setting> = listOf(
     number(POWER, "chargeLow", "Charge again at", listOf(20 to "20%", 30 to "30%", 40 to "40%", 50 to "50%", 60 to "60%"), { it.chargeLow }) { copy(chargeLow = it) }.onlyFor("chargeCare=true"),
     number(POWER, "chargeHigh", "Stop charging at", listOf(70 to "70%", 80 to "80%", 90 to "90%"), { it.chargeHigh }) { copy(chargeHigh = it) }.onlyFor("chargeCare=true"),
     choice(RESULTS, "results", "Show results", Results.entries, { it.title }, { it.results }) { copy(results = it) },
-    number(RESULTS, "resultSeconds", "Keep them on this device for", listOf(2 to "2 s", 3 to "3 s", 6 to "6 s", 10 to "10 s"), { it.resultSeconds }) { copy(resultSeconds = it) },
+    number(RESULTS, "resultSeconds", "Keep them on this device for at least", listOf(2 to "2 s", 3 to "3 s", 6 to "6 s", 10 to "10 s"), { it.resultSeconds }) { copy(resultSeconds = it) },
     toggle(RESULTS, "vibrate", "Vibrate on touch", { it.vibrate }) { copy(vibrate = it) },
     toggle(RESULTS, "resultSound", "Sound when done or failed", { it.resultSound }) { copy(resultSound = it) },
     toggle(NEWS, "agentBanner", "Answer agents from any page", { it.agentBanner }) { copy(agentBanner = it) },

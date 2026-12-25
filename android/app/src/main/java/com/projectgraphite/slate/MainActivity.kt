@@ -47,6 +47,7 @@ import com.projectgraphite.slate.ui.ScanSheet
 import com.projectgraphite.slate.ui.SlateTheme
 import com.projectgraphite.slate.ui.rememberRequests
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
@@ -130,6 +131,7 @@ class MainActivity : ComponentActivity() {
                 if (resting || !pcResting) dimmed = resting
                 if (!resting && !screening && !spokenTo && preferences.dimAfter != 0) {
                     delay(if (pcResting) minOf(20_000L, preferences.dimMillis) else preferences.dimMillis)
+                    slate.banners.first { it.isEmpty() }
                     dimmed = true
                 }
             }

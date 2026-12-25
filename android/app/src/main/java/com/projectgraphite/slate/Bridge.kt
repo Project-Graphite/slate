@@ -203,11 +203,11 @@ class Bridge(private val context: Context, private val slate: Slate) {
                 }.jsonObject
                 answer?.get("did")?.jsonPrimitive?.contentOrNull?.let {
                     paused.value = power.plugged
-                    slate.notify(it, true)
+                    slate.note(it, true)
                 }
                 answer?.get("plug")?.jsonPrimitive?.booleanOrNull == true
             } catch (error: ActionFailed) {
-                if (slate.link.state.value is LinkState.Connected) slate.notify(error.message.orEmpty(), false)
+                if (slate.link.state.value is LinkState.Connected) slate.note(error.message.orEmpty(), false)
                 false
             }
             val say = if (plug) null else reminder(power.level, power.plugged, low, high)

@@ -46,4 +46,13 @@ class VoiceTest {
         val sent = wire.encodeToString(VoiceCommand.serializer(), VoiceCommand(say = listOf("good night"), then = state.commands.single().then))
         assertTrue(""""say":["good night"]""" in sent && """"act":"media.next"""" in sent)
     }
+
+    @Test
+    fun `only a number that was not said is worth showing after a command`() {
+        assertEquals("Speakers is at 40%", Hearing.Done("louder", "Speakers is at 40%").news)
+        assertEquals("Alarm at 07:30", Hearing.Done("wake me at half past seven", "Alarm at 07:30").news)
+        assertNull(Hearing.Done("volume 30", "Volume 30%").news)
+        assertNull(Hearing.Done("set an alarm for 7:30", "Alarm at 07:30").news)
+        assertNull(Hearing.Done("next", "Next song").news)
+    }
 }
