@@ -14,6 +14,7 @@ path = "src/main.rs"
 
 [dependencies]
 graphite-notifications = { git = "https://github.com/Project-Graphite/modules", tag = "notifications/v0.2.0" }
+graphite-usage-limits = { git = "https://github.com/Project-Graphite/modules", rev = "cbfd34db6abfc1d719c1a24b58dc518ca6e5d5e1" }
 ring = "0.17"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde = { version = "1", features = ["derive"] }
