@@ -1,6 +1,7 @@
 use crate::actions::Actions;
 use crate::collect::assistants::approvals;
 use crate::collect::bridge::usb;
+use crate::collect::personal::Personal;
 use crate::collect::sensors::abilities;
 use crate::collect::{calendar, discord, processes, routines, shadowplay};
 use crate::config::Config;
@@ -56,6 +57,7 @@ pub struct Mod {
     pub services: &'static [&'static str],
     needed: usize,
     check: Option<Check>,
+    personal: Option<&'static Personal>,
     off_at_first: bool,
     get: &'static str,
 }
@@ -81,6 +83,7 @@ impl Mod {
             services: &[],
             needed: 0,
             check: None,
+            personal: None,
             off_at_first: false,
             get: "",
         }
@@ -101,6 +104,11 @@ impl Mod {
         self
     }
 
+    pub const fn personal(mut self, one: &'static Personal) -> Self {
+        self.personal = Some(one);
+        self
+    }
+
     pub const fn off_at_first(mut self) -> Self {
         self.off_at_first = true;
         self
@@ -109,6 +117,12 @@ impl Mod {
     pub const fn from(mut self, link: &'static str) -> Self {
         self.get = link;
         self
+    }
+
+    fn look(&self, actions: &Actions) -> Option<Health> {
+        self.personal
+            .map(Personal::health)
+            .or_else(|| Some(self.check?(actions)))
     }
 }
 
@@ -120,8 +134,9 @@ pub const WORK: &str = "Work and people";
 pub const HOME: &str = "Home";
 pub const WEB: &str = "From the web";
 pub const DEVICES: &str = "Your devices";
+pub const PERSONAL: &str = "Personal mods";
 
-static BUILT_IN: [Mod; 30] = [
+pub static BUILT_IN: [Mod; 30] = [
     Mod::new(
         TIME,
         "weather",
@@ -666,7 +681,7 @@ impl Mods {
     pub fn look(&self, actions: &Actions) -> Result<(), String> {
         self.all
             .iter()
-            .filter(|one| !one.get.is_empty() && one.check.is_some())
+            .filter(|one| one.personal.is_some() || !one.get.is_empty() && one.check.is_some())
             .try_for_each(|one| self.check(actions, Some(one.id)))
     }
 
@@ -750,8 +765,7 @@ impl Mods {
                     if only.is_some() {
                         actions.services.check_all(&self.config, one.services);
                     }
-                    if let Some(check) = one.check {
-                        let health = check(actions);
+                    if let Some(health) = one.look(actions) {
                         self.checked.lock().unwrap().insert(one.id, health);
                     }
                 });

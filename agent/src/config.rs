@@ -1,9 +1,10 @@
+use crate::collect::personal::Personal;
 use crate::services::Entry;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::{Condvar, Mutex};
+use std::sync::{Condvar, Mutex, OnceLock};
 use std::time::Duration;
 use std::{env, fs, io};
 
@@ -125,9 +126,8 @@ impl Settings {
                     self.switch(new, false);
                 }
             }
-            self.introduced.extend(
-                ["approvals", "lattice", "beacon", "strata", "stagehand"].map(str::to_owned),
-            );
+            self.introduced
+                .extend(["approvals", "lattice", "beacon", "strata"].map(str::to_owned));
         }
         for id in off_at_first {
             if self.introduced.insert((*id).to_owned()) {
@@ -151,6 +151,7 @@ pub struct Config {
     folder: PathBuf,
     settings: Mutex<Settings>,
     changed: Condvar,
+    personal: OnceLock<Vec<&'static Personal>>,
     pub fresh: bool,
 }
 
@@ -170,12 +171,21 @@ impl Config {
             folder,
             settings: Mutex::new(settings),
             changed: Condvar::new(),
+            personal: OnceLock::new(),
             fresh,
         })
     }
 
     pub fn folder(&self) -> &Path {
         &self.folder
+    }
+
+    pub fn install(&self, personal: Vec<&'static Personal>) {
+        let _ = self.personal.set(personal);
+    }
+
+    pub fn personal(&self) -> &[&'static Personal] {
+        self.personal.get().map_or(&[], Vec::as_slice)
     }
 
     pub fn read<T>(&self, pick: impl FnOnce(&Settings) -> T) -> T {

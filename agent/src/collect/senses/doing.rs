@@ -1,7 +1,6 @@
 use super::SHARED;
 use crate::collect::routines::{ask, clock, epoch_ms};
 use crate::collect::sensors::abilities;
-use crate::collect::stagehand::Stagehand;
 use crate::hub::Hub;
 use crate::overlay::{self, Tone};
 use crate::server::now_ms;
@@ -21,7 +20,6 @@ struct Stopped {
 pub struct Doing {
     paused: Stopped,
     muted: Stopped,
-    darkened: bool,
     left: Option<Left>,
 }
 
@@ -42,16 +40,6 @@ impl Stopped {
     fn resume(&mut self, by: &str) -> bool {
         self.by.remove(by);
         self.by.is_empty() && std::mem::take(&mut self.did)
-    }
-}
-
-impl Doing {
-    fn switches(&mut self, on: bool, lit: bool) -> bool {
-        if on {
-            return std::mem::take(&mut self.darkened) && !lit;
-        }
-        self.darkened |= lit;
-        lit
     }
 }
 
@@ -127,24 +115,6 @@ fn hush(hub: &Hub, on: bool, what: &str) -> Result<Value, String> {
         mute(hub, "hush", on, true)?;
     }
     Ok(Value::Null)
-}
-
-fn lights(on: bool, back: bool) -> Result<Value, String> {
-    let lit = Stagehand::default()
-        .get("shortcuts")
-        .ok_or("Stagehand is not running on the PC")?["Lights"]
-        .as_bool()
-        .ok_or("Stagehand does not say whether the lights are on")?;
-    let switch = if back {
-        SHARED.doing.lock().unwrap().switches(on, lit)
-    } else {
-        lit != on
-    };
-    if switch {
-        ask(&json!({"act": "stagehand.lights"}))
-    } else {
-        Ok(Value::Null)
-    }
 }
 
 fn displays() -> Result<Value, String> {
@@ -356,7 +326,6 @@ pub fn act(hub: &Hub, message: &Value) -> Option<Result<Value, String>> {
         "senses.hush" => hush(hub, on, text("what")),
         "senses.day" => Ok(day(hub)),
         "senses.late" => Ok(late(hub)),
-        "senses.lights" => lights(on, back),
         "senses.displays" => displays(),
         "senses.knock" => knock(hub),
         "senses.leave" => {
@@ -379,19 +348,6 @@ pub fn act(hub: &Hub, message: &Value) -> Option<Result<Value, String>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_lights_come_back_only_when_leaving_switched_them_off() {
-        let mut doing = Doing::default();
-        assert!(!doing.switches(true, false));
-        assert!(doing.switches(false, true));
-        assert!(doing.switches(true, false));
-        assert!(!doing.switches(true, false));
-        assert!(!doing.switches(false, false));
-        assert!(!doing.switches(true, false));
-        assert!(doing.switches(false, true));
-        assert!(!doing.switches(true, true));
-    }
 
     #[test]
     fn what_was_stopped_goes_on_when_the_last_reason_ends() {

@@ -54,13 +54,15 @@ Every integration is a mod: one row under **Mods** with its state in plain words
 
 Settings on a device also has **Mods**, to see each state and switch one on or off. That needs full access for the device. Accounts are set up on the PC. Approval hooks change how other programs behave, so that mod is off until you switch it on. Mods that need an account show **Not set up** until they have one.
 
-**Lattice**, **Beacon**, **Strata** and **Stagehand** each have a mod of their own, off at first on a new install. Each says whether it is off, not installed, needs setting up or an update, working or has a problem, with a button to get what is missing. An update keeps what you had: whoever had **Coding agents** or **Calendar** switched off does not get Lattice and Beacon, or Strata, switched back on.
+**Lattice**, **Beacon** and **Strata** each have a mod of their own, off at first on a new install. Each says whether it is off, not installed, needs setting up or an update, working or has a problem, with a button to get what is missing. An update keeps what you had: whoever had **Coding agents** or **Calendar** switched off does not get Lattice and Beacon, or Strata, switched back on.
+
+An app of your own on this PC can have a mod too: a folder with one `mod.json` that puts its switches on your devices as keys. Nothing in Slate needs one. See [Mods of your own](docs/mods.md).
 
 ## Widgets
 
 | Widget | What it does |
 | --- | --- |
-| Now playing | Cover, draggable position, controls, the player's own volume and a picker when several apps play. With the [Stagehand](https://github.com/Project-Graphite/stagehand) mod on, Spotify's own volume, like, a checklist of the playlists a song is in, queue, search, playlists, albums, artists, devices and radio |
+| Now playing | Cover, draggable position, controls, the player's own volume and a picker when several apps play. With Spotify signed in, Spotify's own volume, like, a checklist of the playlists a song is in, queue, search, playlists, albums, artists and devices |
 | Lyrics | The words of what is playing, following the song. Tap a line to jump there |
 | Windows mixer | A fader, mute and live meter per app from every output. Tap an app to solo it, move it to another output or hide it; tap a device to change it |
 | Sonar mixer, Sonar routing | SteelSeries Sonar's channels with their apps, which drag between channels. Sheets hold chat mix, a draggable equaliser, smart volume, microphone processing, presets with search, outputs, Media and Aux, and streamer mode. Changes are saved into the selected preset |
@@ -159,9 +161,9 @@ Slate copies itself into Program Files and adds a scheduled task that runs that 
 
 ### Spotify and lyrics
 
-Spotify control beyond play, pause and skip goes through Stagehand on the same PC, with the **Stagehand** mod on. A Stagehand without it still shows the next songs and likes the current one; what it cannot do is not shown.
+For Spotify control beyond play, pause and skip, set up Spotify in the PC window, under **Mods**, with the client ID of your own app from the Spotify developer dashboard. Slate then uses the Spotify Web API for volume, like, playlists, queue and search, signs in with PKCE and keeps the token in Windows Credential Manager. Spotify allows some of these only with Premium, and does not let other apps remove a song from the queue or start a radio.
 
-Without Stagehand, or with its mod off, set up Spotify in the PC window, under **Mods**, with the client ID of your own app from the Spotify developer dashboard. Slate then uses the Spotify Web API for volume, like, playlists, queue and search, signs in with PKCE and keeps the token in Windows Credential Manager. Spotify allows some of these only with Premium.
+An app of your own can control Spotify instead, through [a mod](docs/mods.md#spotify).
 
 Lyrics come from [LRCLIB](https://lrclib.net). The PC asks only while a device shows lyrics, sends the song's title, artist, album and length, and names itself `Slate`, nothing else.
 
@@ -180,14 +182,6 @@ Strata has no way to answer an invitation, to change one time of a repeating eve
 - **GitHub workflows** that have `workflow_dispatch` can be added under Mods too, then started from the GitHub sheet or a key.
 
 An event that is in two calendars is shown once.
-
-### Stagehand
-
-With the **Stagehand** mod on and [Stagehand](https://github.com/Project-Graphite/stagehand) running on the PC, its shortcuts are offered as keys: **Lights**, **Screens** and **Everything off**. They light up with what is really on. **Lights off when I leave** and the lights as an answer to a knock, both under Senses, use Stagehand too. Otherwise none of them are shown.
-
-**Everything off**, from a key or from Stagehand's own shortcut, also turns off the screen of each device that shows Slate, whatever **Screen off when the PC** is set to. The screen comes back when Stagehand turns everything back on, by itself while the device is charging. If you wake the device before that, its screen goes off again after a minute without a touch. Android has to let Slate lock the screen first: press the button that turns the screen off in the dock once.
-
-Without Stagehand, make a rule of your own on the device for lights in Home Assistant: **You are away from the desk**, then the light to switch.
 
 ### Lattice and Beacon
 

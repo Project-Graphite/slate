@@ -47,6 +47,7 @@ fun KeyAction.words(): String = readyFor(this)?.label ?: when (this) {
     is KeyAction.Steps -> "${steps.size} steps"
     is KeyAction.Toggle -> "On and off"
     is KeyAction.Folder -> "${keys.size} keys"
+    is KeyAction.Do -> act.substringAfter('.').replaceFirstChar(Char::uppercase)
     else -> "Action"
 }
 

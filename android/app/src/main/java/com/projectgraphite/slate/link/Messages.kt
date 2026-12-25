@@ -1,6 +1,5 @@
 package com.projectgraphite.slate.link
 
-import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -33,7 +32,10 @@ data class Off(val topics: Set<String> = emptySet(), val actions: Set<String> = 
 data class ModListed(val id: String, val group: String = "", val name: String = "", val on: Boolean = true, val state: String = "ready", val words: String = "")
 
 @Serializable
-data class Stagehand(@SerialName("Lights") val lights: Boolean = false, @SerialName("Screens") val screens: Boolean = false, @SerialName("EverythingOff") val everythingOff: Boolean = false)
+data class PersonalKey(val act: String, val mod: String = "", val title: String = "", val titleOn: String = "", val icon: String = "", val on: Boolean? = null)
+
+@Serializable
+data class Personal(val keys: List<PersonalKey> = emptyList(), val dark: Boolean = false)
 
 @Serializable
 data class GpuStats(

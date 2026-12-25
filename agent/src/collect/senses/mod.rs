@@ -88,7 +88,6 @@ struct Shared {
 }
 
 static SHARED: LazyLock<Shared> = LazyLock::new(Shared::default);
-static ALL: LazyLock<Vec<Automation>> = LazyLock::new(|| automations(&Chosen::new()));
 
 static MOD: Mod = Mod::new(
     DEVICES,
@@ -164,28 +163,28 @@ impl Room {
     }
 }
 
-fn known(id: &str) -> Result<&'static Automation, String> {
-    ALL.iter()
-        .find(|one| one.id == id)
-        .ok_or_else(|| "That automation is gone".to_owned())
+fn all(config: &Config) -> Vec<Automation> {
+    automations(&Chosen::new(), config.personal())
 }
 
-fn enabled(config: &Config) -> BTreeSet<String> {
-    config.read(|settings| {
-        let mut on = settings.senses.on.clone();
-        on.retain(|id| known(id).is_ok());
-        on
-    })
+fn known(config: &Config, id: &str) -> Result<Automation, String> {
+    all(config)
+        .into_iter()
+        .find(|one| one.id == id)
+        .ok_or_else(|| "That automation is gone".to_owned())
 }
 
 pub fn rules(config: &Config) -> Vec<Rule> {
     if !config.allows(MOD.id) {
         return Vec::new();
     }
-    let on = enabled(config);
-    config
-        .read(|settings| automations(&settings.senses.chosen))
-        .into_iter()
+    let (on, all) = config.read(|settings| {
+        (
+            settings.senses.on.clone(),
+            automations(&settings.senses.chosen, config.personal()),
+        )
+    });
+    all.into_iter()
         .map(|one| Rule {
             on: on.contains(one.id),
             ..one.rule
@@ -282,7 +281,7 @@ pub fn note(hub: &Hub, config: &Config, now: &Now, idle: u64) {
         "here": now.found.here,
         "states": now.states,
         "heard": now.signals,
-        "held": ALL
+        "held": all(config)
             .iter()
             .filter(|one| routines::track(&one.rule.id).0)
             .map(|one| one.id)
@@ -339,7 +338,7 @@ pub fn missing(leaves: &[&Condition]) -> Option<String> {
 
 fn state(hub: &Hub, config: &Config, allowed: fn(&[Step]) -> bool) -> Value {
     let kept = config.read(|settings| settings.senses.clone());
-    let shown = automations(&kept.chosen)
+    let shown = automations(&kept.chosen, config.personal())
         .iter()
         .filter(|one| {
             kept.on.contains(one.id)
@@ -370,7 +369,7 @@ fn state(hub: &Hub, config: &Config, allowed: fn(&[Step]) -> bool) -> Value {
                     "choices": setting
                         .choices
                         .iter()
-                        .filter(|(value, _)| setting.id != "does" || *value == setting.value || allowed(&knocked(value)))
+                        .filter(|(value, _)| setting.id != "does" || *value == setting.value || allowed(&knocked(value, config.personal())))
                         .map(|(value, title)| json!({"value": value, "title": title}))
                         .collect::<Vec<_>>(),
                 })).collect::<Vec<_>>(),
@@ -480,10 +479,10 @@ fn act(hub: &Hub, config: &Config, message: &Value) -> Result<Value, String> {
             Ok(state(hub, config, routines::allowed))
         }
         "senses.enable" => {
-            let one = known(text("id"))?;
+            let one = known(config, text("id"))?;
             let on = message["on"]
                 .as_bool()
-                .unwrap_or_else(|| !enabled(config).contains(one.id));
+                .unwrap_or_else(|| !config.read(|settings| settings.senses.on.contains(one.id)));
             change(config, |kept| {
                 if on {
                     kept.on.insert(one.id.to_owned());
@@ -494,7 +493,7 @@ fn act(hub: &Hub, config: &Config, message: &Value) -> Result<Value, String> {
             Ok(format!("{} is {}", one.rule.name, if on { "on" } else { "off" }).into())
         }
         "senses.set" => {
-            let one = known(text("id"))?;
+            let one = known(config, text("id"))?;
             let setting = one
                 .settings
                 .iter()
@@ -513,7 +512,7 @@ fn act(hub: &Hub, config: &Config, message: &Value) -> Result<Value, String> {
             })?;
             Ok(format!("{}: {title}", one.rule.name).into())
         }
-        "senses.try" => routines::attempt(config, &known(text("id"))?.rule.id),
+        "senses.try" => routines::attempt(config, &known(config, text("id"))?.rule.id),
         "senses.none" => {
             change(config, |kept| kept.on.clear())?;
             Ok("Every automation is off".into())
@@ -617,7 +616,11 @@ fn act(hub: &Hub, config: &Config, message: &Value) -> Result<Value, String> {
 }
 
 fn health(actions: &Actions) -> Health {
-    match enabled(actions.config()).len() {
+    match rules(actions.config())
+        .iter()
+        .filter(|rule| rule.on)
+        .count()
+    {
         0 if recording(actions.config()) => {
             Health::Ready("What the sensors read is kept".to_owned())
         }
@@ -646,11 +649,11 @@ pub fn register(registry: &mut Registry) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::collect::personal::tests::helper;
 
     #[test]
     fn what_a_switched_off_mod_does_is_not_offered() {
-        let folder = std::env::temp_dir().join(format!("slate-senses-{}", std::process::id()));
-        let config = Config::at(folder.clone()).unwrap();
+        let (folder, config) = helper("senses");
         let without_lights = |steps: &[Step]| {
             !steps.iter().any(|step| {
                 step.run["act"]
@@ -661,13 +664,16 @@ mod tests {
         let shown = |allowed: fn(&[Step]) -> bool| {
             let state = state(&Hub::default(), &config, allowed);
             let shown = state["automations"].as_array().unwrap();
-            let lights = shown.iter().filter(|one| one["id"] == "lights-off").count();
+            let lights = shown
+                .iter()
+                .filter(|one| one["id"] == "helper.lights")
+                .count();
             let knocks = shown
                 .iter()
                 .flat_map(|one| one["settings"].as_array().unwrap())
                 .filter(|setting| setting["id"] == "does")
                 .flat_map(|setting| setting["choices"].as_array().unwrap())
-                .filter(|choice| choice["value"] == "lights")
+                .filter(|choice| choice["value"] == "helper.lights")
                 .count();
             (shown.len(), lights, knocks)
         };
@@ -676,8 +682,8 @@ mod tests {
         assert_eq!(shown(without_lights), (every - 1, 0, 0));
         config
             .update(|settings| {
-                settings.senses.on.insert("lights-off".to_owned());
-                let does = BTreeMap::from([("does".to_owned(), "lights".to_owned())]);
+                settings.senses.on.insert("helper.lights".to_owned());
+                let does = BTreeMap::from([("does".to_owned(), "helper.lights".to_owned())]);
                 settings.senses.chosen.insert("knock-two".to_owned(), does);
             })
             .unwrap();

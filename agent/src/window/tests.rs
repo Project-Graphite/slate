@@ -1008,17 +1008,10 @@ fn restarted(folder: &std::path::Path) -> (Actions, Arc<Hub>) {
 }
 
 fn on(actions: &Actions) -> Vec<&'static str> {
-    [
-        "agents",
-        "lattice",
-        "beacon",
-        "calendar",
-        "strata",
-        "stagehand",
-    ]
-    .into_iter()
-    .filter(|id| actions.config().allows(id))
-    .collect()
+    ["agents", "lattice", "beacon", "calendar", "strata"]
+        .into_iter()
+        .filter(|id| actions.config().allows(id))
+        .collect()
 }
 
 #[test]
@@ -1032,25 +1025,14 @@ fn the_other_graphite_apps_are_off_on_a_new_install() {
 
 #[test]
 fn an_update_keeps_the_choices_already_made_for_the_other_apps() {
-    let everything = [
-        "agents",
-        "lattice",
-        "beacon",
-        "calendar",
-        "strata",
-        "stagehand",
-    ];
+    let everything = ["agents", "lattice", "beacon", "calendar", "strata"];
     let cases: [(&str, &[&str], &[&str]); 3] = [
         ("nothing-off", &[], &everything),
-        (
-            "agents-off",
-            &["agents"],
-            &["calendar", "strata", "stagehand"],
-        ),
+        ("agents-off", &["agents"], &["calendar", "strata"]),
         (
             "calendar-off",
             &["calendar"],
-            &["agents", "lattice", "beacon", "stagehand"],
+            &["agents", "lattice", "beacon"],
         ),
     ];
     for (name, off, expected) in cases {
@@ -1069,10 +1051,7 @@ fn the_old_choices_are_carried_over_only_once() {
         actions.turn(id, true).unwrap();
     }
     drop(actions);
-    assert_eq!(
-        on(&restarted(&folder).0),
-        ["lattice", "strata", "stagehand"]
-    );
+    assert_eq!(on(&restarted(&folder).0), ["lattice", "strata"]);
     fs::remove_dir_all(folder).unwrap();
 }
 
@@ -1171,7 +1150,7 @@ fn an_app_says_where_it_stands_and_where_to_get_it() {
             .cloned()
             .unwrap()
     };
-    for id in ["lattice", "beacon", "strata", "stagehand"] {
+    for id in ["lattice", "beacon", "strata"] {
         assert_eq!(listed(id)["state"], "off", "{id}");
         assert_eq!(listed(id)["link"], true, "{id}");
         assert!(

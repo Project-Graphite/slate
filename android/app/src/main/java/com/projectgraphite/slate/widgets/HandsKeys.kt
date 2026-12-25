@@ -88,6 +88,10 @@ fun Slate.liveFace(key: DeckKey): Face? = when (val action = key.action) {
     is KeyAction.Hold -> Face(note = "Hold to talk").takeIf { key.icon == "mic" }
     is KeyAction.Folder -> Face(note = if (action.keys.size == 1) "1 key" else "${action.keys.size} keys")
     is KeyAction.Steps -> Face(note = if (action.steps.size == 1) "1 step" else "${action.steps.size} steps")
+    is KeyAction.Do -> {
+        val personal by link.topics.personal.value.collectAsStateWithLifecycle()
+        personal?.keys?.firstOrNull { it.act == action.act }?.face(key.label)
+    }
     else -> null
 }
 

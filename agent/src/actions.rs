@@ -104,7 +104,7 @@ impl Actions {
         ));
         let mods = Mods::new(hub.clone(), config.clone(), mods, switches);
         services.owners = mods.owners();
-        let spotify = Arc::new(Spotify::with(Web::new(config.clone())));
+        let spotify = Arc::new(Spotify::with(Web::new(config.clone()), config.personal()));
         let actions = Self {
             power,
             discord,

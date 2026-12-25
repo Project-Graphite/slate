@@ -14,11 +14,13 @@ import com.projectgraphite.slate.link.ActionFailed
 import com.projectgraphite.slate.link.Agents
 import com.projectgraphite.slate.link.Capture
 import com.projectgraphite.slate.link.Lattice
-import com.projectgraphite.slate.link.Stagehand
+import com.projectgraphite.slate.link.Personal
+import com.projectgraphite.slate.link.PersonalKey
 import com.projectgraphite.slate.link.Topic
 import com.projectgraphite.slate.link.Topics
 import com.projectgraphite.slate.link.Watching
 import com.projectgraphite.slate.link.wire
+import com.projectgraphite.slate.ui.Icons
 import com.projectgraphite.slate.ui.Sheet
 import com.projectgraphite.slate.ui.discordChoices
 import com.projectgraphite.slate.tools.attempt
@@ -131,16 +133,12 @@ private val pcKeys = listOf(
     Ready("PC", "Cancel the shutdown", "close", KeyAction.System("stay")),
 )
 
-private fun stagehandKey(label: String, icon: String, name: String, face: (Stagehand) -> Face?) = Ready("Stagehand", label, icon, does("stagehand.$name"), topics = { listOf(stagehand) }) {
-    val stagehand by link.topics.stagehand.value.collectAsStateWithLifecycle()
-    stagehand?.let(face)
-}
+fun Personal.offered() = keys.map { Ready(it.mod, it.title, it.icon.takeIf(Icons.names::contains) ?: "bolt", does(it.act)) }
 
-val stagehandKeys = listOf(
-    stagehandKey("Lights", "sun", "lights") { Face(on = it.lights, note = if (it.lights) "On" else "Off") },
-    stagehandKey("Screens", "monitor", "screens") { Face(on = it.screens, note = if (it.screens) "On" else "Off") },
-    stagehandKey("Everything off", "power", "everything") { if (it.everythingOff) Face(on = true, label = "Wake everything", note = "Everything is off") else null },
-)
+fun PersonalKey.face(label: String) = on?.let { lit ->
+    if (titleOn.isEmpty()) Face(on = lit, note = if (lit) "On" else "Off")
+    else Face(on = lit, label = titleOn.takeIf { lit && label == title })
+}
 
 fun appThere(action: KeyAction, agents: Agents?, lattice: Lattice?) = when (action.request()?.act) {
     "agents.snooze", "agents.clear" -> agents?.running == true
@@ -169,11 +167,11 @@ fun <T : Any> kept(name: String, every: Long, ask: suspend Slate.() -> List<T>):
 @Composable
 fun offeredKeys(every: Long = 0): List<Ready> {
     val topics = LocalSlate.current.link.topics
-    Watching(3_000) { listOf(stagehand, agents, lattice) }
+    Watching(3_000) { listOf(personal, agents, lattice) }
     val off by topics.off.value.collectAsStateWithLifecycle()
-    val stagehand by topics.stagehand.value.collectAsStateWithLifecycle()
+    val personal by topics.personal.value.collectAsStateWithLifecycle()
     val asked = kept("discord", every) { discordChoices() } + kept("house", every) { houseChoices() }
-    val ready = (if (stagehand == null) catalogue - stagehandKeys else catalogue) + routineChoices(every) + soundChoices(every) + studioChoices(every) + playlistKeys(every) + workflowKeys(every) + asked
+    val ready = catalogue + personal?.offered().orEmpty() + routineChoices(every) + soundChoices(every) + studioChoices(every) + playlistKeys(every) + workflowKeys(every) + asked
     val pc by topics.pc.value.collectAsStateWithLifecycle()
     val agents by topics.agents.value.collectAsStateWithLifecycle()
     val lattice by topics.lattice.value.collectAsStateWithLifecycle()
@@ -182,7 +180,7 @@ fun offeredKeys(every: Long = 0): List<Ready> {
 
 val catalogue by lazy {
     captureKeys + musicKeys + playerKeys + soundKeys + mixingKeys + discordKeys + pcKeys + systemKeys + calendarKeys + batteryKeys + agentKeys + handsKeys + windowsKeys + dockerKeys + githubKeys + monitorsKeys + networkKeys + privacyKeys + clipboardKeys + gamesKeys +
-        houseKeys + studioKeys + libraryKeys + webKeys + peopleKeys + assistantsKeys + routinesKeys + bridgeKeys + deskKeys + stagehandKeys
+        houseKeys + studioKeys + libraryKeys + webKeys + peopleKeys + assistantsKeys + routinesKeys + bridgeKeys + deskKeys
 }
 
 fun Slate.run(action: KeyAction, goTo: (String) -> Unit) {

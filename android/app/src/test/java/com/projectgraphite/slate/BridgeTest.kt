@@ -79,8 +79,8 @@ class BridgeTest {
     }
 
     @Test
-    fun everythingOffTurnsTheScreenOffWhateverIsChosen() {
-        assertEquals(listOf(true, true, true), ScreenOff.entries.map { it.follows(false, PcState(used = true), everythingOff = true) })
+    fun aModCanTurnTheScreenOffWhateverIsChosen() {
+        assertEquals(listOf(true, true, true), ScreenOff.entries.map { it.follows(false, PcState(used = true), dark = true) })
     }
 
     @Test

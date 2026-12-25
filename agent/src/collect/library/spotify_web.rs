@@ -916,12 +916,7 @@ impl Web {
                 "Moved the music".to_owned()
             }
             "remove" | "radio" => {
-                let without = if self.allows("stagehand") {
-                    " without Stagehand"
-                } else {
-                    ""
-                };
-                return Err(format!("Spotify does not let other apps do this{without}"));
+                return Err("Spotify does not let other apps do this".to_owned());
             }
             _ => return Err(format!("unknown spotify action {name}")),
         };
@@ -953,7 +948,7 @@ mod tests {
     }
 
     #[test]
-    fn found_things_are_listed_the_way_stagehand_lists_them() {
+    fn found_things_are_listed_the_way_a_mod_lists_them() {
         let track = json!({"type": "track", "uri": "spotify:track:a", "name": "One",
             "artists": [{"name": "A"}, {"name": "B"}],
             "album": {"images": [{"url": "big", "width": 640}, {"url": "small", "width": 64}]}});

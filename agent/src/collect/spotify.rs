@@ -1,7 +1,6 @@
 use crate::collect::library::spotify_web::Web;
-use crate::collect::stagehand::Stagehand;
+use crate::collect::personal::Personal;
 use crate::hub::Hub;
-use crate::wait::until;
 use serde_json::{Map, Value, json};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -35,15 +34,16 @@ const FIELDS: [(&str, &str); 6] = [
 
 #[derive(Default)]
 pub struct Spotify {
-    stagehand: Stagehand,
+    helper: Option<&'static Personal>,
     turned: Mutex<Option<(i64, Instant)>>,
     missed: Mutex<Option<Instant>>,
     web: Option<Arc<Web>>,
 }
 
 impl Spotify {
-    pub fn with(web: Arc<Web>) -> Self {
+    pub fn with(web: Arc<Web>, personal: &[&'static Personal]) -> Self {
         Self {
+            helper: personal.iter().copied().find(|one| one.controls_spotify()),
             web: Some(web),
             ..Self::default()
         }
@@ -57,18 +57,22 @@ impl Spotify {
         self.web.as_ref().is_none_or(|web| web.allows(id))
     }
 
+    fn helper(&self) -> Option<&'static Personal> {
+        self.helper.filter(|one| self.allows(&one.id))
+    }
+
     fn remote(&self) -> Option<Value> {
-        if !self.allows("stagehand")
-            || self
-                .missed
-                .lock()
-                .unwrap()
-                .is_some_and(|at| at.elapsed() < AWAY)
-                && self.signed_in().is_some()
+        let helper = self.helper()?;
+        if self
+            .missed
+            .lock()
+            .unwrap()
+            .is_some_and(|at| at.elapsed() < AWAY)
+            && self.signed_in().is_some()
         {
             return None;
         }
-        let found = self.stagehand.get("spotify-remote");
+        let found = helper.playing();
         if found.is_none() {
             *self.missed.lock().unwrap() = Some(Instant::now());
         }
@@ -100,16 +104,14 @@ impl Spotify {
             .filter(|web| self.allows("spotify") && web.signed_in())
     }
 
-    fn without_stagehand(&self) -> Option<&Arc<Web>> {
+    fn without_help(&self) -> Option<&Arc<Web>> {
         self.signed_in().filter(|_| self.remote().is_none())
     }
 
     fn ask(&self, request: Map<String, Value>) -> Result<Value, String> {
-        if !self.allows("stagehand") {
-            return Err(SIGN_IN_FIRST.to_owned());
-        }
-        self.stagehand
-            .ask("spotify-request", Value::Object(request).to_string())
+        self.helper()
+            .ok_or(SIGN_IN_FIRST)?
+            .play(&Value::Object(request))
     }
 
     pub fn act(&self, message: &Value) -> Result<Value, String> {
@@ -117,7 +119,7 @@ impl Spotify {
             .as_str()
             .unwrap_or_default()
             .trim_start_matches("spotify.");
-        if let Some(web) = self.without_stagehand() {
+        if let Some(web) = self.without_help() {
             return web.act(name, message);
         }
         if name == "like" {
@@ -145,7 +147,7 @@ impl Spotify {
     }
 
     fn turn(&self, volume: i64) -> Result<(), String> {
-        if let Some(web) = self.without_stagehand() {
+        if let Some(web) = self.without_help() {
             return web.volume(volume);
         }
         self.ask(Map::from_iter([
@@ -168,35 +170,21 @@ impl Spotify {
     fn like(&self, wanted: Option<bool>) -> Result<String, String> {
         let state = self.state();
         if state.is_null() {
-            return Err(if self.allows("stagehand") {
-                "Spotify is not playing anything Stagehand can see"
-            } else {
-                SIGN_IN_FIRST
-            }
-            .to_owned());
+            return Err(self.helper().map_or(SIGN_IN_FIRST.to_owned(), |one| {
+                format!("Spotify is not playing anything {} can see", one.name())
+            }));
         }
         let wanted = wanted.unwrap_or(state["liked"] != true);
-        let said = if wanted {
+        self.ask(Map::from_iter([
+            ("Name".to_owned(), json!("like")),
+            ("On".to_owned(), json!(wanted)),
+        ]))?;
+        Ok(if wanted {
             "Added to Liked songs"
         } else {
             "Removed from Liked songs"
-        };
-        if state["full"] == true {
-            self.ask(Map::from_iter([
-                ("Name".to_owned(), json!("like")),
-                ("On".to_owned(), json!(wanted)),
-            ]))?;
-        } else {
-            self.stagehand.post(
-                "spotify-command",
-                if wanted { "like" } else { "unlike" }.to_owned(),
-            )?;
-            std::thread::sleep(Duration::from_millis(1_200));
-            if !until(Duration::from_secs(3), || self.state()["liked"] == wanted) {
-                return Err("Spotify did not save it".to_owned());
-            }
         }
-        Ok(said.to_owned())
+        .to_owned())
     }
 }
 
@@ -225,15 +213,14 @@ fn reduce(remote: &Value) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::collect::stagehand::tests::stagehand_that;
-    use crate::config::Config;
+    use crate::collect::personal::tests::{helper, helper_that};
     use std::sync::mpsc::Receiver;
 
     fn spotify_that(replies: &'static [(&str, u16, &str)]) -> (Spotify, Receiver<String>) {
-        let (stagehand, heard) = stagehand_that(replies);
+        let (helper, heard) = helper_that(replies);
         (
             Spotify {
-                stagehand,
+                helper: Some(helper),
                 ..Spotify::default()
             },
             heard,
@@ -241,7 +228,7 @@ mod tests {
     }
 
     #[test]
-    fn a_change_is_asked_of_stagehand_and_its_sentence_passed_on() {
+    fn a_change_is_asked_of_the_mod_and_its_sentence_passed_on() {
         let (spotify, heard) = spotify_that(&[("play", 200, r#"{"Id":1,"Say":"Playing One"}"#)]);
         let said = spotify
             .act(&json!({"act": "spotify.play", "uri": "spotify:track:x", "id": 7}))
@@ -303,7 +290,7 @@ mod tests {
     }
 
     #[test]
-    fn errors_and_an_older_stagehand_are_told_apart() {
+    fn errors_and_an_older_app_are_told_apart() {
         let (spotify, _) = spotify_that(&[
             ("add", 200, r#"{"Error":"Spotify did not add it"}"#),
             ("queue", 404, ""),
@@ -314,31 +301,32 @@ mod tests {
         );
         assert_eq!(
             spotify.act(&json!({"act": "spotify.queue"})),
-            Err("Update Stagehand on the PC to do this".to_owned())
+            Err("Update Helper on the PC to do this".to_owned())
         );
         assert!(spotify.act(&json!({"act": "spotify.wipe"})).is_err());
     }
 
     #[test]
-    fn an_older_stagehand_likes_through_its_command() {
+    fn a_song_is_liked_through_the_mod() {
         let (spotify, heard) = spotify_that(&[
-            ("state", 200, r#"{"Title":"One","Liked":false}"#),
-            ("command", 204, ""),
-            ("state", 200, r#"{"Title":"One","Liked":true}"#),
+            ("state", 200, r#"{"Api":3,"Title":"One","Liked":false}"#),
+            ("like", 200, "{}"),
         ]);
         assert_eq!(spotify.like(None).unwrap(), "Added to Liked songs");
         assert_eq!(heard.recv().unwrap(), "GET /spotify-remote ");
-        assert_eq!(heard.recv().unwrap(), "POST /spotify-command like");
+        assert_eq!(
+            heard.recv().unwrap(),
+            r#"POST /spotify-request {"Name":"like","On":true}"#
+        );
     }
 
     #[test]
-    fn with_stagehand_off_spotify_asks_for_its_own_sign_in() {
-        let folder = std::env::temp_dir().join(format!("slate-spotify-ask-{}", std::process::id()));
-        let config = Arc::new(Config::at(folder.clone()).unwrap());
+    fn with_the_mod_off_spotify_asks_for_its_own_sign_in() {
+        let (folder, config) = helper("spotify-ask");
         config
-            .update(|settings| settings.switch("stagehand", false))
+            .update(|settings| settings.switch("helper", false))
             .unwrap();
-        let spotify = Spotify::with(Web::new(config));
+        let spotify = Spotify::with(Web::new(config.clone()), config.personal());
         for act in [
             "spotify.play",
             "spotify.like",
@@ -352,11 +340,5 @@ mod tests {
             );
         }
         std::fs::remove_dir_all(folder).unwrap();
-    }
-
-    #[test]
-    #[ignore = "reads the Spotify state of this PC"]
-    fn print_what_stagehand_says() {
-        println!("{}", Spotify::default().state());
     }
 }

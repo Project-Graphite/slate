@@ -9,6 +9,7 @@ mod shortcuts;
 
 use crate::actions::Actions;
 use crate::apps;
+use crate::collect::personal::Personal;
 use crate::collect::routines::{self, Step};
 use crate::config::Config;
 use crate::hub::Hub;
@@ -18,7 +19,7 @@ use crate::registry::Registry;
 use crate::server::now_ms;
 use listen::Ask;
 use phrases::{Lists, Named, SLOTS, Slots, Understood, check, fill, slots, understand};
-use ready::READY;
+use ready::{PC, READY, switches};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -115,7 +116,7 @@ static MOD: Mod = Mod::new(
 )
 .checked(health);
 
-fn commands(kept: &Kept) -> Vec<Command> {
+fn commands(kept: &Kept, personal: &[&'static Personal]) -> Vec<Command> {
     let own = kept.own.iter().map(|one| Command {
         id: one.id.clone(),
         group: OWN.to_owned(),
@@ -127,33 +128,49 @@ fn commands(kept: &Kept) -> Vec<Command> {
         own: true,
         changed: false,
     });
-    let ready = READY.iter().map(|one| {
-        let said = kept.said.get(one.id);
+    let kept_as = |command: Command| {
+        let said = kept.said.get(&command.id).cloned();
         Command {
-            id: one.id.to_owned(),
-            group: one.group.to_owned(),
-            name: one.name.to_owned(),
-            on: !kept.off.contains(one.id),
-            say: said
-                .cloned()
-                .unwrap_or_else(|| one.say.iter().map(|phrase| (*phrase).to_owned()).collect()),
-            then: one.then.clone(),
-            ask: one.ask,
-            own: false,
+            on: !kept.off.contains(&command.id),
             changed: said.is_some(),
+            say: said.unwrap_or(command.say),
+            ..command
         }
+    };
+    let ready = READY.iter().map(|one| Command {
+        id: one.id.to_owned(),
+        group: one.group.to_owned(),
+        name: one.name.to_owned(),
+        on: true,
+        say: one.say.iter().map(|phrase| (*phrase).to_owned()).collect(),
+        then: one.then.clone(),
+        ask: one.ask,
+        own: false,
+        changed: false,
     });
-    own.chain(ready).collect()
+    let switches = switches(personal).map(|one| Command {
+        id: one.id,
+        group: PC.to_owned(),
+        name: one.name,
+        on: true,
+        say: one.say,
+        then: vec![one.then],
+        ask: false,
+        own: false,
+        changed: false,
+    });
+    own.chain(ready.chain(switches).map(kept_as)).collect()
 }
 
-fn usable(kept: &Kept) -> Vec<Command> {
-    let mut all = commands(kept);
+fn usable(config: &Config) -> Vec<Command> {
+    let mut all = config.read(|settings| commands(&settings.voice, config.personal()));
     all.retain(|command| command.own || routines::allowed(&command.then));
     all
 }
 
-pub fn offered() -> impl Iterator<Item = (&'static str, &'static str, Step)> {
-    READY.iter().filter_map(|one| {
+pub fn offered(config: &Config) -> impl Iterator<Item = (&'static str, String, Step)> {
+    let switches = switches(config.personal()).map(|one| (PC, one.name, one.then));
+    let ready = READY.iter().filter_map(|one| {
         let [step] = one.then.as_slice() else {
             return None;
         };
@@ -172,9 +189,10 @@ pub fn offered() -> impl Iterator<Item = (&'static str, &'static str, Step)> {
                 run,
                 ..step.clone()
             };
-            (one.group, one.name, step)
+            (one.group, one.name.to_owned(), step)
         })
-    })
+    });
+    ready.chain(switches)
 }
 
 fn listed(found: &Value) -> Vec<Named> {
@@ -349,7 +367,7 @@ impl Ready {
 }
 
 fn ready(config: &Config, pages: &Value) -> Ready {
-    let mut commands = config.read(|settings| commands(&settings.voice));
+    let mut commands = config.read(|settings| commands(&settings.voice, config.personal()));
     commands.retain(|command| command.on);
     Ready {
         says: commands.iter().map(|command| command.say.clone()).collect(),
@@ -444,8 +462,9 @@ fn hush(config: &Config, on: bool) {
     }
 }
 
-fn known(kept: &Kept, id: &str) -> Result<Command, String> {
-    commands(kept)
+fn known(config: &Config, id: &str) -> Result<Command, String> {
+    config
+        .read(|settings| commands(&settings.voice, config.personal()))
         .into_iter()
         .find(|command| command.id == id)
         .ok_or_else(|| "That command is gone".to_owned())
@@ -520,7 +539,7 @@ fn state(config: &Config) -> Value {
     let kept = config.read(|settings| settings.voice.clone());
     let [trouble, dictation_trouble] = shortcuts::trouble();
     json!({
-        "commands": usable(&kept),
+        "commands": usable(config),
         "heard": *HEARD.lock().unwrap(),
         "quiet": !kept.loud,
         "keys": kept.keys,
@@ -535,7 +554,7 @@ fn state(config: &Config) -> Value {
 
 fn act(hub: &Arc<Hub>, config: &Config, message: &Value) -> Result<Value, String> {
     let id = message["id"].as_str().unwrap_or_default();
-    let command = || config.read(|settings| known(&settings.voice, id));
+    let command = || known(config, id);
     let device = || message["client"].as_u64().and_then(|one| hub.who(one));
     match message["act"].as_str().unwrap_or_default() {
         "voice.state" => Ok(state(config)),
@@ -645,8 +664,10 @@ fn health(actions: &Actions) -> Health {
     if !model::here(actions.config()) {
         return Health::Setup("Download the speech model once, under Voice".to_owned());
     }
-    let kept = actions.config().read(|settings| settings.voice.clone());
-    let on = usable(&kept).iter().filter(|command| command.on).count();
+    let on = usable(actions.config())
+        .iter()
+        .filter(|command| command.on)
+        .count();
     Health::Ready(format!("{on} commands"))
 }
 

@@ -93,7 +93,7 @@ fun KeyButton(key: DeckKey, named: Boolean, colour: Boolean, icon: Dp, modifier:
     val sheets = LocalSheets.current
     val ready = remember(key.action) { readyFor(key.action) }
     val face = ready?.face?.invoke(slate) ?: slate.liveFace(key) ?: Face()
-    val own = key.label != ready?.label
+    val own = ready != null && key.label != ready.label
     val careful = ready?.careful == true && confirmed
     val run = rememberPress { ready?.sheet?.takeIf { face.tap == null }?.let(sheets::open) ?: slate.run(face.tap ?: key.action, goTo) }
     val hold = rememberPress { slate.run((if (careful) null else key.held ?: ready?.held) ?: face.tap ?: key.action, goTo) }

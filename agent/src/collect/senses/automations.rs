@@ -1,3 +1,4 @@
+use crate::collect::personal::{Key, Personal, keys};
 use crate::collect::routines::{Condition, Rule, Step};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -61,7 +62,6 @@ const KNOCKS: &[(&str, &str)] = &[
     ("clip", "Save a clip"),
     ("screenshot", "Take a screenshot"),
     ("voice", "Listen for a voice command"),
-    ("lights", "Lights on or off"),
     ("dark", "Displays off"),
     ("lock", "Lock the PC"),
     ("leave", "Lock the PC, displays off"),
@@ -185,10 +185,10 @@ fn said(kind: &str, text: &str, level: &str) -> Step {
     }
 }
 
-fn lights(on: bool, back: bool) -> Step {
+fn switch(key: &Key, on: bool, back: bool) -> Step {
     run(
-        if on { "lights on" } else { "lights off" },
-        json!({"act": "senses.lights", "on": on, "back": back}),
+        &format!("{} {}", key.say, if on { "on" } else { "off" }),
+        json!({"act": key.act, "on": on, "back": back}),
     )
 }
 
@@ -246,7 +246,7 @@ fn sleep() -> Step {
     )
 }
 
-pub fn knocked(what: &str) -> Vec<Step> {
+pub fn knocked(what: &str, personal: &[&'static Personal]) -> Vec<Step> {
     let one = |label: &str, message: Value| vec![run(label, message)];
     match what {
         "play" => one("play or pause", json!({"act": "media.toggle"})),
@@ -255,15 +255,17 @@ pub fn knocked(what: &str) -> Vec<Step> {
         "clip" => one("save a clip", json!({"act": "capture.clip"})),
         "screenshot" => one("take a screenshot", json!({"act": "capture.screenshot"})),
         "voice" => one("listen for a voice command", json!({"act": "voice.listen"})),
-        "lights" => one("switch the lights", json!({"act": "stagehand.lights"})),
         "dark" => vec![displays_off()],
         "lock" => vec![lock()],
         "leave" => vec![lock(), displays_off()],
         "sleep" => vec![sleep()],
-        _ => one(
-            "save a clip, mute you or skip the song",
-            json!({"act": "senses.knock"}),
-        ),
+        _ => match keys(personal).find(|key| key.act == what) {
+            Some(key) => one(&key.title, json!({"act": key.act})),
+            None => one(
+                "save a clip, mute you or skip the song",
+                json!({"act": "senses.knock"}),
+            ),
+        },
     }
 }
 
@@ -298,7 +300,12 @@ impl Rule {
     }
 }
 
-pub fn automations(chosen: &Chosen) -> Vec<Automation> {
+pub fn automations(chosen: &Chosen, personal: &[&'static Personal]) -> Vec<Automation> {
+    let knocks = KNOCKS
+        .iter()
+        .copied()
+        .chain(keys(personal).map(|key| (key.act.as_str(), key.title.as_str())))
+        .collect::<Vec<_>>();
     let one = |group: &'static str,
                id: &'static str,
                name: &str,
@@ -321,7 +328,7 @@ pub fn automations(chosen: &Chosen) -> Vec<Automation> {
             rule,
         }
     };
-    vec![
+    let mut all = vec![
         one(
             PRESENCE,
             "pause",
@@ -420,19 +427,6 @@ pub fn automations(chosen: &Chosen) -> Vec<Automation> {
                     of.push(not(when("busy")));
                 }
                 does(all(of), vec![sleep()])
-            },
-        ),
-        one(
-            PRESENCE,
-            "lights-off",
-            "Lights off when I leave",
-            "Through Stagehand. They go on again only if this is what switched them off.",
-            &|set| {
-                let gone = set.away(600);
-                let back = set.back("Switch them on again", "Leave them off");
-                does(gone, vec![lights(false, back)])
-                    .after(back.then(|| lights(true, back)).into_iter().collect())
-                    .keep(0)
             },
         ),
         one(
@@ -624,7 +618,7 @@ pub fn automations(chosen: &Chosen) -> Vec<Automation> {
             &|set| {
                 does(
                     sense("double knock"),
-                    knocked(set.pick("does", "Two knocks", KNOCKS, "fitting")),
+                    knocked(set.pick("does", "Two knocks", &knocks, "fitting"), personal),
                 )
             },
         ),
@@ -636,7 +630,7 @@ pub fn automations(chosen: &Chosen) -> Vec<Automation> {
             &|set| {
                 does(
                     sense("triple knock"),
-                    knocked(set.pick("does", "Three knocks", KNOCKS, "leave")),
+                    knocked(set.pick("does", "Three knocks", &knocks, "leave"), personal),
                 )
             },
         ),
@@ -750,21 +744,45 @@ pub fn automations(chosen: &Chosen) -> Vec<Automation> {
                 .after(vec![said("message", "The internet is back", "quiet")])
             },
         ),
-    ]
+    ];
+    all.extend(keys(personal).filter(|key| !key.say.is_empty()).map(|key| {
+        one(
+            PRESENCE,
+            &key.act,
+            &format!("{} off when I leave", key.title),
+            "Through a personal mod. On again only if this is what switched it off.",
+            &|set| {
+                let gone = set.away(600);
+                let back = set.back("Switch on again", "Leave off");
+                does(gone, vec![switch(key, false, back)])
+                    .after(back.then(|| switch(key, true, back)).into_iter().collect())
+                    .keep(0)
+            },
+        )
+    }));
+    all
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::collect::personal::tests::helper;
     use crate::collect::routines::{Engine, Event, World};
     use crate::collect::senses::Now;
     use crate::collect::senses::presence::Found;
     use crate::collect::senses::signs::{sensors, unknown};
     use std::collections::{BTreeSet, HashSet};
+    use std::sync::LazyLock;
+
+    static PERSONAL: LazyLock<Vec<&'static Personal>> = LazyLock::new(|| {
+        let (folder, config) = helper("automations");
+        std::fs::remove_dir_all(folder).unwrap();
+        config.personal().to_vec()
+    });
 
     #[test]
     fn every_automation_is_complete_off_and_has_its_own_name() {
-        let all = automations(&Chosen::new());
+        let all = automations(&Chosen::new(), &PERSONAL);
         let ids = all.iter().map(|one| one.id).collect::<HashSet<_>>();
         let titles = all
             .iter()
@@ -779,7 +797,7 @@ mod tests {
 
     #[test]
     fn every_sign_an_automation_waits_for_exists_and_names_its_sensor() {
-        for one in automations(&Chosen::new()) {
+        for one in automations(&Chosen::new(), &PERSONAL) {
             let mut waits = Vec::new();
             one.rule
                 .when
@@ -796,7 +814,7 @@ mod tests {
 
     #[test]
     fn every_glance_lights_the_device_however_often_you_look() {
-        let look = automations(&Chosen::new())
+        let look = automations(&Chosen::new(), &PERSONAL)
             .into_iter()
             .find(|one| one.id == "look")
             .unwrap();
@@ -830,7 +848,7 @@ mod tests {
             id.to_owned(),
             BTreeMap::from([(setting.to_owned(), value.to_owned())]),
         )]);
-        automations(&chosen)
+        automations(&chosen, &PERSONAL)
             .into_iter()
             .find(|one| one.id == id)
             .unwrap()
@@ -872,7 +890,7 @@ mod tests {
 
     #[test]
     fn every_choice_of_every_setting_makes_a_complete_automation() {
-        for one in automations(&Chosen::new()) {
+        for one in automations(&Chosen::new(), &PERSONAL) {
             for setting in &one.settings {
                 let value = |known: &Automation| {
                     let shown = known.settings.iter().find(|shown| shown.id == setting.id);

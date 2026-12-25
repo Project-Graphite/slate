@@ -41,7 +41,7 @@ fun reminder(level: Int, plugged: Boolean, low: Int, high: Int): String? = when 
     else -> null
 }
 
-fun ScreenOff.follows(away: Boolean, pc: PcState?, everythingOff: Boolean = false) = everythingOff || when (this) {
+fun ScreenOff.follows(away: Boolean, pc: PcState?, dark: Boolean = false) = dark || when (this) {
     ScreenOff.NEVER -> false
     ScreenOff.SLEEPS -> away || pc?.asleep == true
     ScreenOff.LOCKS -> away || pc?.locked == true || pc?.asleep == true
@@ -64,11 +64,11 @@ class Bridge(private val context: Context, private val slate: Slate) {
     private fun <T> preference(pick: (Preferences) -> T) = slate.store.board.map { pick(it.preferences) }.distinctUntilChanged()
 
     private val gone
-        get() = preferences.screenOff.follows(slate.link.state.value is LinkState.Away, slate.link.topics.pc.value.value, slate.link.topics.stagehand.value.value?.everythingOff == true)
+        get() = preferences.screenOff.follows(slate.link.state.value is LinkState.Away, slate.link.topics.pc.value.value, slate.link.topics.personal.value.value?.dark == true)
 
     fun start() {
         val link = slate.link
-        link.hold(this, mapOf(link.topics.pc.key to 1_000, link.topics.stagehand.key to 1_000))
+        link.hold(this, mapOf(link.topics.pc.key to 1_000, link.topics.personal.key to 1_000))
         slate.scope.launch {
             link.topics.pc.value.filterNotNull().collect { if (it.macs.isNotEmpty()) link.trust.macs = it.macs }
         }
@@ -121,7 +121,7 @@ class Bridge(private val context: Context, private val slate: Slate) {
         slate.tell { wakePc(slate.link.trust.macs, pc.host) }
     }
 
-    private suspend fun followScreen() = combine(slate.link.state, slate.link.topics.pc.value, slate.link.topics.stagehand.value) { _, _, _ -> gone }.distinctUntilChanged().collectLatest { if (it) darken() else if (slept) light() }
+    private suspend fun followScreen() = combine(slate.link.state, slate.link.topics.pc.value, slate.link.topics.personal.value) { _, _, _ -> gone }.distinctUntilChanged().collectLatest { if (it) darken() else if (slept) light() }
 
     private suspend fun stayUp(): Nothing = kept.collectLatest { dark ->
         if (dark) context.power().map { it.plugged }.distinctUntilChanged().collectLatest { plugged ->

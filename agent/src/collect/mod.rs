@@ -27,6 +27,7 @@ pub mod openwindows;
 pub mod pad;
 pub mod pdh;
 pub mod people;
+pub mod personal;
 pub mod policy;
 pub mod power;
 pub mod privacy;
@@ -41,7 +42,6 @@ mod sleeptimer;
 pub mod sonar;
 mod soundevents;
 pub mod spotify;
-pub mod stagehand;
 pub mod startup;
 pub mod stats;
 pub mod studio;
@@ -76,10 +76,10 @@ pub fn register(registry: &mut Registry) {
     voice::register(registry);
     pad::register(registry);
     bridge::register(registry);
-    stagehand::register(registry);
     sleeptimer::register(registry);
     extrascreen::register(registry);
     looks::register(registry);
+    personal::register(registry);
     registry.service(&games::SERVICE);
 }
 

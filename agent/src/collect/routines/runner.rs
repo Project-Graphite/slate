@@ -594,9 +594,9 @@ fn offered(config: &Config) -> Value {
     };
     let actions = SHARED.actions.get();
     let allows = |act: &str| actions.is_none_or(|actions| actions.allows(act));
-    let mut all = voice::offered()
+    let mut all = voice::offered(config)
         .filter(|(_, _, step)| step.run["act"].as_str().is_none_or(allows))
-        .map(|(group, name, step)| item(group, name, step))
+        .map(|(group, name, step)| item(group, &name, step))
         .collect::<Vec<_>>();
     for choice in super::choices(config).as_array().into_iter().flatten() {
         let (group, label) = (choice["group"].as_str(), choice["label"].as_str());

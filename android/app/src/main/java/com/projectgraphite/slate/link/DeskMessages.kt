@@ -27,7 +27,6 @@ import com.projectgraphite.slate.widgets.Ready
 import com.projectgraphite.slate.widgets.catalogue
 import com.projectgraphite.slate.widgets.cityName
 import com.projectgraphite.slate.widgets.appThere
-import com.projectgraphite.slate.widgets.stagehandKeys
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -188,5 +187,5 @@ fun catalogue(zoneIds: List<String>): JsonObject = buildJsonObject {
         }
     }
     putJsonObject("icons") { Icons.names.forEach { put(it, Icons.path(it)) } }
-    put("ready", readyKeys(catalogue.filter { it !in stagehandKeys && appThere(it.action, null, null) }, topics))
+    put("ready", readyKeys(catalogue.filter { appThere(it.action, null, null) }, topics))
 }

@@ -1,3 +1,4 @@
+use crate::collect::personal::{Personal, keys};
 use crate::collect::routines::Step;
 use serde_json::{Value, json};
 use std::sync::LazyLock;
@@ -15,7 +16,7 @@ const MUSIC: &str = "Music and sound";
 const CALLS: &str = "Discord";
 const APPS: &str = "Apps and the web";
 const WINDOWS: &str = "Windows";
-const PC: &str = "The PC";
+pub const PC: &str = "The PC";
 const TIME: &str = "Time and notes";
 const DEVICE: &str = "This device";
 
@@ -46,6 +47,33 @@ impl Ready {
         self.then.push(step);
         self
     }
+}
+
+pub struct Switch {
+    pub id: String,
+    pub name: String,
+    pub say: Vec<String>,
+    pub then: Step,
+}
+
+pub fn switches(personal: &[&'static Personal]) -> impl Iterator<Item = Switch> {
+    keys(personal)
+        .filter(|key| !key.say.is_empty())
+        .flat_map(|key| {
+            [(true, "on"), (false, "off")].map(|(on, word)| {
+                let (said, name) = (&key.say, format!("{} {word}", key.title));
+                Switch {
+                    id: format!("{}-{word}", key.act),
+                    say: vec![
+                        format!("{said} {word}"),
+                        format!("turn {word} the {said}"),
+                        format!("turn the {said} {word}"),
+                    ],
+                    then: run(&name, json!({"act": key.act, "on": on})),
+                    name,
+                }
+            })
+        })
 }
 
 pub static READY: LazyLock<Vec<Ready>> = LazyLock::new(ready);
@@ -318,20 +346,6 @@ fn ready() -> Vec<Ready> {
             "Stop recording",
             &["stop recording"],
             json!({"act": "capture.record", "value": false}),
-        ),
-        does(
-            PC,
-            "lights-on",
-            "Lights on",
-            &["lights on", "turn on the lights", "turn the lights on"],
-            json!({"act": "senses.lights", "on": true, "back": false}),
-        ),
-        does(
-            PC,
-            "lights-off",
-            "Lights off",
-            &["lights off", "turn off the lights", "turn the lights off"],
-            json!({"act": "senses.lights", "on": false, "back": false}),
         ),
         one(
             PC,
