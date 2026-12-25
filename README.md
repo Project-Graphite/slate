@@ -16,7 +16,7 @@ The PC in these pictures is made up, and so are the band and its lyrics. My real
 
 Slate has two halves: a small tray program that reads the PC and carries out actions, and an Android app for a tablet or a phone. They talk directly over your own network or a USB cable, with no account and no server in between.
 
-The short version is on [the project page](https://project-graphite.com/slate). The rest of this file is the long one: every widget, every setting and what each of them touches.
+The short version is on [the project page](https://project-graphite.com/slate). The rest of this file is the long one: every widget, how the main parts work and what they touch.
 
 ## Install
 
@@ -100,8 +100,27 @@ Settings on a device also has **Mods**, to see each state and switch one on or o
 | Photo frame | Pictures from folders on the PC or an Immich album, shrunk on the PC before they are sent |
 | Camera | An IP camera over RTSP, MJPEG or snapshots, with ONVIF pan, tilt and zoom, or a PC screen or window you allow |
 | Listen, Device microphone | The PC's sound on the device, and the device as the PC's microphone through a virtual audio cable. Both also as keys, and the microphone can start muted |
-| Clock, World clock | World clock compares hours across cities |
+| Clock, Analog clock, Word clock, World clock | The time and date as digits, hands or words, and hours compared across cities |
 | Timer, Note, Prayer times, Water, Counter, Habits, Focus history | Kept and run on the PC, the same on every device. See **Time and notes** |
+| Time gone, Next up, Moon | How much of the day, week, month and year has passed, a countdown to your next event, and tonight's moon |
+| Breathe, Quotes, Pet | Slow breathing to follow, one quote at a time or your own, and a small companion that reacts to the PC and your agents |
+| Title, Stack, Page buttons, Computers | A heading, several widgets taking turns in one place, buttons that open your pages, and a switch between paired PCs |
+| Home Assistant, Home dashboard | Lights, switches, climate and scenes of your home, or one of your Home Assistant dashboards as it is |
+| 3D printers | Klipper, Bambu Lab and OctoPrint printers: temperatures and progress, pause, resume, stop, and start a stored file |
+| MQTT | Values and switches from your MQTT broker |
+| OBS Studio | Scenes, sources, sound, recording, streaming, replay and the virtual camera |
+| Sound devices, Microphone | Levels, mute and the default output and microphone, audio profiles, and one microphone with hold to talk |
+| Voicemeeter | The strips and buses of Voicemeeter, with mute, solo and routing |
+| Soundboard, Radio | Your own sounds and internet radio stations, played on the PC |
+| Spectrum, On air | The PC's sound as moving bars, and a light for when you are heard, seen, recorded or live |
+| Stocks, Crypto, Exchange rates | Prices and rates for the list you choose, with their recent history |
+| News, Websites | Your feeds and Hacker News, and whether your sites answer and how fast, with an alert if you want one |
+| Pushed value, Messages | Values and messages that your own scripts send, through **Webhooks** under **Mods** |
+| Picture, Web page | A picture or webcam from the web, any web page, or your own HTML with live data from the PC |
+| Local models, Hermes | Load and unload models in llama-swap, Ollama and LM Studio, and see Hermes profiles, boards, tokens and cost |
+| Rules | What your rules do right now, with a pause |
+| Jobs, Command output | Start and stop builds, servers and Windows services, and show what a command of yours prints |
+| Computer time | How long you used each app, once you switch it on |
 
 Tap a widget to open what is behind it. Tap the pencil to edit a page, or hold a page's bubble in the dock to rename it and choose its icon. Drag a widget to move it and pull its corner to resize it. The others make room while you drag, an outline shows where it will land, and a red edge means that it does not fit there. On a page that scrolls, hold a widget for a moment before you drag it. **Undo** in the dock takes back the last changes to your pages.
 
@@ -142,7 +161,7 @@ Slate copies itself into Program Files and adds a scheduled task that runs that 
 
 Spotify control beyond play, pause and skip goes through Stagehand on the same PC, with the **Stagehand** mod on. A Stagehand without it still shows the next songs and likes the current one; what it cannot do is not shown.
 
-Without Stagehand, or with its mod off, set up Spotify in the PC window, under Mods with the client ID of your own app from the Spotify developer dashboard. Slate then uses the Spotify Web API for volume, like, playlists, queue and search, signs in with PKCE and keeps the token in Windows Credential Manager. Spotify allows some of these only with Premium.
+Without Stagehand, or with its mod off, set up Spotify in the PC window, under **Mods**, with the client ID of your own app from the Spotify developer dashboard. Slate then uses the Spotify Web API for volume, like, playlists, queue and search, signs in with PKCE and keeps the token in Windows Credential Manager. Spotify allows some of these only with Premium.
 
 Lyrics come from [LRCLIB](https://lrclib.net). The PC asks only while a device shows lyrics, sends the song's title, artist, album and length, and names itself `Slate`, nothing else.
 
@@ -168,13 +187,13 @@ With the **Stagehand** mod on and [Stagehand](https://github.com/Project-Graphit
 
 **Everything off**, from a key or from Stagehand's own shortcut, also turns off the screen of each device that shows Slate, whatever **Screen off when the PC** is set to. The screen comes back when Stagehand turns everything back on, by itself while the device is charging. If you wake the device before that, its screen goes off again after a minute without a touch. Android has to let Slate lock the screen first: press the button that turns the screen off in the dock once.
 
-Without Stagehand, make a rule of your own on the tablet for lights in Home Assistant: **You are away from the desk**, then the light to switch.
+Without Stagehand, make a rule of your own on the device for lights in Home Assistant: **You are away from the desk**, then the light to switch.
 
 ### Lattice and Beacon
 
 Slate reads coding agent sessions from each agent's own files. The **Lattice** and **Beacon** mods add what [Lattice](https://github.com/Project-Graphite/lattice) and [Beacon](https://github.com/Project-Graphite/beacon) know when they run on the PC: Lattice the stored sessions, tokens and limits, Beacon the live states and approvals. Each works without the other, and switching one off leaves the sessions Slate finds itself. The **Sessions**, **AI quotas** and **Deep work** pages are offered when Slate finds a coding agent.
 
-Approvals and prompts work for Claude Code sessions, because that is what Beacon can answer. Codex and Antigravity sessions can be followed, snoozed, dismissed, opened, continued and started. Antigravity limits come from its `agy` command, which Slate runs at most every 15 minutes while a device shows them.
+Approvals work for Claude Code through Beacon, or through Slate's own **Agent approvals** mod, which answers Claude Code, Codex, Cursor, Copilot CLI, Pi, Gentle Shell, WorkBuddy, OpenCode and Mistral Vibe. Prompts work for Claude Code sessions, through Beacon. Codex and Antigravity sessions can be followed, snoozed, dismissed, opened, continued and started. Antigravity limits come from its `agy` command, which Slate runs at most every 15 minutes while a device shows them.
 
 A session opens as a conversation: its last 30 messages in order, the newest at the bottom, with headings, lists, tables, code and links shown formatted. A link opens on the PC. The reply box stays below it, and a prompt sent while the agent works waits there until its turn ends. The information button has the folder, model, tokens, cost, tasks and activity, with snooze, dismiss and Lattice.
 
@@ -200,7 +219,7 @@ Slate talks to the Discord app on the PC, with an application of your own. Make 
 2. Under **OAuth2**, add the redirect `http://127.0.0.1` and save.
 3. Copy the client ID, a space and the client secret, then choose **Connect Discord** from the tray icon.
 
-Discord asks once. Press **Authorize**. Reading the chat of a channel needs a sign-in made after Slate could ask for it: disconnect and connect again if the device says so. Slate cannot send messages, because Discord gives apps no way to. Windows Credential Manager keeps the application and the sign-in, and the device never sees them. If you refuse, Slate does not ask again until you disconnect and connect anew.
+Discord asks once. Press **Authorize**. If you connected Discord with an older Slate and the device asks, disconnect and connect again to read channel chat. Slate cannot send messages, because Discord gives apps no way to. Windows Credential Manager keeps the application and the sign-in, and the device never sees them. If you refuse, Slate does not ask again until you disconnect and connect anew.
 
 **Push to talk** opens your mic for as long as the button or key is held and then puts your mute and input mode back. Keys can also join a channel or play a soundboard sound.
 
@@ -223,7 +242,7 @@ Without the NVIDIA app, Record, Save clip and Screenshot use the Windows Game Ba
 - **Keys** can also type a saved text, run several steps with waits between them, alternate between two actions, hold a key down for as long as your finger stays, or open a folder of more keys. A run of steps stops at the first one that fails and says which.
 - **Power.** A delayed sleep, restart, shut down or sign out shows a countdown on every page, with a way to cancel it. A planned restart or shutdown does not force apps to close.
 - **Time and notes.** Pomodoro, stopwatch, countdowns to a date, alarms, several timers that can run a PC action when they end, meeting timers, notes and checklists, habits, water, counters and prayer times. All of it lives on the PC, which also rings: it shows a notification and plays a sound, and every connected device shows the same ring with Stop, Snooze and Start again. The device sets no Android alarms and rings only while Slate is open and connected. An alarm can wake a sleeping PC if Windows allows wake timers. While the PC is away, widgets show the last known state. **Time and notes** in the window on the PC changes everything with no device connected, and, with the Strata mod on, can keep notes and habits in Strata too.
-- **Pages that follow the PC.** In Settings, show a chosen page while an app or any full-screen game is in front, and go back afterwards.
+- **Pages that follow the PC.** Make a rule under **Automations**, **Routines** with **An app is in front** or **An app fills the screen** and the action **Turn to a page**. It can turn back when the rule ends.
 
 The PC releases held keys and mouse buttons when the device disconnects or stops answering.
 
@@ -297,13 +316,13 @@ What the sensors notice can start your own rules as well: choose **A device sens
 
 Hold **Win + `` ` ``** on the PC, or hold the **Voice commands** widget, and say what the PC should do: “next song”, “volume 30”, “open Chrome”, “timer 10 minutes”, “remind me to call Sam in half an hour”, “show agents”, “lock the PC”. Let go when you are done. While you hold, a short pause is enough for the PC to act, so you can say one command after another. Say “help” for the whole list.
 
-The device only lends its microphone. The PC understands every word with one speech model of its own, about 530 MB, which you download once under **Voice**, **Automations**, in the window on the PC. The PC's own microphone is never used.
+The device only lends its microphone. The PC understands every word with one speech model of its own, about 530 MB, which you download once under **Automations**, **Voice**, in the window on the PC. The PC's own microphone is never used.
 
 - **It listens only while you ask it to**, for 30 seconds at most, and it never answers with a voice.
 - **A keyword** can start it too, and none is set at first. Choose a word under **Voice** on the PC or under **Voice commands** in a device's settings, then say it and the command in one go: “slate, open Slack”. Or say only the word, wait until the device shows that it listens, and then say the command. The device's microphone stays on for this while Slate is on its screen, and Android shows that with a green dot. Loud talk or music near the device can hide it.
 - **A short press works too**: press the shortcut once, or tap the widget or the microphone in the dock, and it stops when you stop talking. A key on the deck, two or three knocks in Senses and any rule can start it the same way.
 - **Dictation** types what you say into the window in front, with capitals and punctuation. Hold **Win + Shift + `` ` ``** while you speak, press it once to start and once to stop, use the **Voice typing** widget, or say “dictate”. “New line”, “new paragraph”, “scratch that” and “stop dictating” do what they say. It stops by itself after 30 seconds without a word.
-- **The shortcuts** are under **Voice**, **Automations**, in the window on the PC. Windows Terminal uses Win + `` ` `` for its drop-down window: whichever program starts first keeps it, and Slate tells you when it did not get the shortcut.
+- **The shortcuts** are under **Automations**, **Voice**, in the window on the PC. Windows Terminal uses Win + `` ` `` for its drop-down window: whichever program starts first keeps it, and Slate tells you when it did not get the shortcut.
 - **Your own words.** **Voice**, under **Automations** in the window on the PC, and **Voice commands** in a device's settings list every ready command with a switch and the words that start it, except those of a mod that is switched off. Change the words, one way of saying it on each line.
 - **Your own commands** do one or several things, the same ones a rule can do, and can ask before they do it: open an app, a group of web pages or a folder, press keys, type text, change the sound, turn to a page, or use anything you have connected. **Add an action** sorts them by kind and has a search. Parts that change go in braces: `{number}`, `{time}`, `{clock}`, `{text}`, `{app}`, `{page}`, `{game}` and `{routine}`. “search recipes for {text}” can open a link that has `{text}` in it.
 - **It stays out of the way.** A small microphone at the top of the page shows that the device listens, and a tick that the command was done. Text comes only with a number you did not say, such as the new volume after “louder”, and with a problem or a question. When it hears nothing, it goes without a word.

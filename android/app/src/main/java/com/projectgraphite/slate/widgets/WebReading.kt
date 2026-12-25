@@ -226,7 +226,7 @@ fun InboxWidget(tile: Tile) {
     val inbox by LocalSlate.current.link.topics.web.inbox.value.collectAsStateWithLifecycle()
     Card(title = "Messages", detail = InboxSheet()) {
         val known = inbox ?: return@Card Hint("Waiting for the PC")
-        if (known.messages.isEmpty()) return@Card Hint("No messages. Your scripts can send them, see Scripts in Slate on the PC")
+        if (known.messages.isEmpty()) return@Card Hint("No messages. Your scripts can send them, see Webhooks in Slate on the PC, under Mods")
         LazyColumn(Modifier.fillMaxSize()) {
             items(known.messages, { it.id }) { message ->
                 Column(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(ControlShape).clickable { sheets.open(InboxSheet()) }.padding(vertical = 4.dp)) {

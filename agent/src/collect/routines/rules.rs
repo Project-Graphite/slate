@@ -167,7 +167,7 @@ impl Condition {
                 if (self.op.starts_with('>') && release > value)
                     || (self.op.starts_with('<') && release < value) =>
             {
-                Err("The release number has to be on the way back".to_owned())
+                Err("Release at must not be above the limit for “Above” or “At least”, or below it for “Below” or “At most”".to_owned())
             }
             _ => Ok(()),
         }

@@ -106,7 +106,7 @@ private fun Slate.use(what: String) {
         "microphone" -> when {
             tabletSound.speaking.value -> tabletSound.stopSpeaking()
             mayRecord() -> tabletSound.speak(firstTile(Kind.TABLET_MIC))
-            else -> notify("Slate may not use the microphone yet. Start it once from the Device microphone tile", false)
+            else -> notify("Slate may not use the microphone yet. Start it once from the Device microphone widget", false)
         }
         "microphone.mute" -> if (tabletSound.speaking.value) tabletSound.mute(!tabletSound.muted.value) else notify("The device microphone is off", false)
         "voice" -> voice.tap()
