@@ -41,7 +41,7 @@ fun reminder(level: Int, plugged: Boolean, low: Int, high: Int): String? = when 
     else -> null
 }
 
-fun ScreenOff.follows(away: Boolean, pc: PcState?) = when (this) {
+fun ScreenOff.follows(away: Boolean, pc: PcState?, everythingOff: Boolean = false) = everythingOff || when (this) {
     ScreenOff.NEVER -> false
     ScreenOff.SLEEPS -> away || pc?.asleep == true
     ScreenOff.LOCKS -> away || pc?.locked == true || pc?.asleep == true
@@ -64,16 +64,16 @@ class Bridge(private val context: Context, private val slate: Slate) {
     private fun <T> preference(pick: (Preferences) -> T) = slate.store.board.map { pick(it.preferences) }.distinctUntilChanged()
 
     private val gone
-        get() = preferences.screenOff.follows(slate.link.state.value is LinkState.Away, slate.link.topics.pc.value.value)
+        get() = preferences.screenOff.follows(slate.link.state.value is LinkState.Away, slate.link.topics.pc.value.value, slate.link.topics.stagehand.value.value?.everythingOff == true)
 
     fun start() {
         val link = slate.link
-        link.hold(this, mapOf(link.topics.pc.key to 1_000))
+        link.hold(this, mapOf(link.topics.pc.key to 1_000, link.topics.stagehand.key to 1_000))
         slate.scope.launch {
             link.topics.pc.value.filterNotNull().collect { if (it.macs.isNotEmpty()) link.trust.macs = it.macs }
         }
-        slate.scope.launch { preference { it.screenOff }.collectLatest { if (it != ScreenOff.NEVER) followScreen() } }
-        slate.scope.launch { link.topics.pc.value.map { it?.inUse == true }.distinctUntilChanged().collect { if (it && dozing) light() } }
+        slate.scope.launch { preference { it.screenOff }.collectLatest { followScreen() } }
+        slate.scope.launch { link.topics.pc.value.map { it?.inUse == true }.distinctUntilChanged().collect { if (it && dozing && !gone) light() } }
         slate.scope.launch { stayUp() }
         slate.scope.launch { preference { it.noticeAlert }.collectLatest { if (it != NoticeAlert.NONE) alert() } }
         slate.scope.launch { preference { Triple(it.chargeCare, it.chargeLow, it.chargeHigh) }.collectLatest { (on, low, high) -> if (on) care(low, high) else paused.value = false } }
@@ -99,7 +99,7 @@ class Bridge(private val context: Context, private val slate: Slate) {
         slate.tabletSound.stop()
         slate.extraScreen.pause()
         slate.link.quiet(true)
-        if (preferences.turnsOff && !screen.isInteractive && runCatching { context.startService(Intent(context, Waiting::class.java)) }.isSuccess) {
+        if ((preferences.turnsOff || gone) && !screen.isInteractive && runCatching { context.startService(Intent(context, Waiting::class.java)) }.isSuccess) {
             slate.link.hold(kept, mapOf(slate.link.topics.pad.timers.key to 1_000))
             kept.value = true
             slept = gone
@@ -121,7 +121,7 @@ class Bridge(private val context: Context, private val slate: Slate) {
         slate.tell { wakePc(slate.link.trust.macs, pc.host) }
     }
 
-    private suspend fun followScreen() = combine(slate.link.state, slate.link.topics.pc.value) { _, _ -> gone }.distinctUntilChanged().collectLatest { if (it) darken() else if (slept) light() }
+    private suspend fun followScreen() = combine(slate.link.state, slate.link.topics.pc.value, slate.link.topics.stagehand.value) { _, _, _ -> gone }.distinctUntilChanged().collectLatest { if (it) darken() else if (slept) light() }
 
     private suspend fun stayUp(): Nothing = kept.collectLatest { dark ->
         if (dark) context.power().map { it.plugged }.distinctUntilChanged().collectLatest { plugged ->

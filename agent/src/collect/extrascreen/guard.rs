@@ -19,10 +19,29 @@ pub struct Mouse {
     area: RECT,
     last: Option<POINT>,
     here: bool,
+    fence: Option<RECT>,
 }
 
 fn holds(area: &RECT, at: POINT) -> bool {
     (area.left..area.right).contains(&at.x) && (area.top..area.bottom).contains(&at.y)
+}
+
+fn share_an_edge(one: &RECT, other: &RECT) -> bool {
+    meets(one, other, 1)
+        && (one.left.max(other.left) < one.right.min(other.right)
+            || one.top.max(other.top) < one.bottom.min(other.bottom))
+}
+
+fn around_main(mut apart: Vec<RECT>) -> Vec<RECT> {
+    apart.sort_by_key(|area| !holds(area, POINT::default()));
+    let mut near = apart.drain(..apart.len().min(1)).collect::<Vec<_>>();
+    while let Some(next) = apart
+        .iter()
+        .position(|one| near.iter().any(|other| share_an_edge(one, other)))
+    {
+        near.push(apart.swap_remove(next));
+    }
+    near
 }
 
 fn wall(area: &RECT, others: &[RECT]) -> Option<RECT> {
@@ -63,14 +82,17 @@ impl Mouse {
             area,
             last: None,
             here: false,
+            fence: None,
         }
     }
 
     fn others(&self) -> Vec<RECT> {
-        monitors::areas()
-            .into_iter()
-            .filter(|area| *area != self.area)
-            .collect()
+        around_main(
+            monitors::areas()
+                .into_iter()
+                .filter(|area| *area != self.area)
+                .collect(),
+        )
     }
 
     pub fn tick(&mut self, welcome: bool) -> Option<bool> {
@@ -78,19 +100,22 @@ impl Mouse {
         unsafe { GetCursorPos(&mut at) }.ok()?;
         let others = self.others();
         let mut here = holds(&self.area, at);
-        if !here {
+        let home = others.iter().any(|other| holds(other, at));
+        if home {
             self.last = Some(at);
         }
         if welcome {
-            self.free(&others);
+            self.free();
         } else {
             if here && let Some(back) = refuge(self.last, &others) {
                 here = unsafe { SetCursorPos(back.x, back.y) }.is_err();
             }
-            if let Some(wall) = wall(&self.area, &others)
+            if home
+                && let Some(wall) = wall(&self.area, &others)
                 && clip().is_some_and(|clip| meets(&clip, &self.area, 0))
+                && unsafe { ClipCursor(Some(&raw const wall)) }.is_ok()
             {
-                let _ = unsafe { ClipCursor(Some(&raw const wall)) };
+                self.fence = Some(wall);
             }
         }
         (here != self.here).then(|| {
@@ -99,9 +124,10 @@ impl Mouse {
         })
     }
 
-    fn free(&self, others: &[RECT]) {
-        let wall = wall(&self.area, others);
-        if wall.is_some() && clip() == wall {
+    fn free(&mut self) {
+        if let Some(fence) = self.fence.take()
+            && clip() == Some(fence)
+        {
             let _ = unsafe { ClipCursor(None) };
         }
     }
@@ -109,7 +135,7 @@ impl Mouse {
 
 impl Drop for Mouse {
     fn drop(&mut self) {
-        self.free(&self.others());
+        self.free();
     }
 }
 
@@ -302,6 +328,23 @@ mod tests {
             assert_eq!(refuge(lost, &[second, main]), Some(point(1280, 720)));
         }
         assert_eq!(refuge(None, &[]), None);
+    }
+
+    #[test]
+    fn a_screen_behind_the_extra_one_does_not_open_the_wall() {
+        let (main, tall) = (rect(0, 0, 2560, 1440), rect(-1080, -209, 0, 1711));
+        let extra = rect(-2880, 631, -1080, 1711);
+        let behind = rect(-3000, 1711, -1080, 2175);
+        assert_eq!(wall(&extra, &[main, tall, behind]), None);
+        let near = around_main(vec![behind, tall, main]);
+        assert_eq!(near, [main, tall]);
+        assert_eq!(wall(&extra, &near), Some(rect(-1080, -209, 2560, 1711)));
+        assert_eq!(
+            refuge(Some(POINT { x: -2000, y: 1800 }), &near),
+            Some(POINT { x: 1280, y: 720 })
+        );
+        assert_eq!(around_main(vec![extra, behind, tall, main]).len(), 4);
+        assert!(around_main(Vec::new()).is_empty());
     }
 
     #[test]
