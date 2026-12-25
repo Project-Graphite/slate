@@ -55,11 +55,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -128,7 +126,6 @@ fun PageEditor(page: Page) {
     val slate = LocalSlate.current
     val view = LocalView.current
     val density = LocalDensity.current
-    val way = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
     val scroll = remember(page.id) { ScrollState(0) }
     var selected by remember(page.id) { mutableStateOf(page.tiles.singleOrNull()?.id) }
     var grab by remember(page.id) { mutableStateOf<Grab?>(null) }
@@ -147,7 +144,7 @@ fun PageEditor(page: Page) {
             grab = null
         }
 
-        fun Modifier.grabs(id: String, resizes: Boolean) = pointerInput(cellWidth, cellHeight, way, scrolls) {
+        fun Modifier.grabs(id: String, resizes: Boolean) = pointerInput(cellWidth, cellHeight, scrolls) {
             val begin = { at: Offset ->
                 view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                 selected = id
@@ -155,7 +152,7 @@ fun PageEditor(page: Page) {
             }
             val follow = { change: PointerInputChange, amount: Offset ->
                 change.consume()
-                grab?.run { travel += Offset(amount.x * way / cellWidth.toPx(), amount.y / cellHeight.toPx()) }
+                grab?.run { travel += Offset(amount.x / cellWidth.toPx(), amount.y / cellHeight.toPx()) }
                 Unit
             }
             if (scrolls && !resizes) detectDragGesturesAfterLongPress(begin, { drop() }, { grab = null }, follow)
@@ -251,8 +248,7 @@ private fun EditableTile(tile: Tile, modifier: Modifier, moves: Modifier, resize
 private fun ResizeMark(color: Color) = Box(
     Modifier.size(16.dp).drawBehind {
         val width = 3.dp.toPx()
-        val side = if (layoutDirection == LayoutDirection.Rtl) 0f else size.width
-        drawLine(color, Offset(side, 0f), Offset(side, size.height), width)
+        drawLine(color, Offset(size.width, 0f), Offset(size.width, size.height), width)
         drawLine(color, Offset(0f, size.height), Offset(size.width, size.height), width)
     },
 )

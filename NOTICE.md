@@ -9,9 +9,9 @@ Slate replaces [PhoneBox](https://github.com/ersinkoc/phonebox) by Ersin KOÇ an
 - **People and work:** Discord, mail, Slack, Trello, Gitea, GitHub stars and workflows, and Steam friends.
 - **Home:** Home Assistant and Assist, MQTT, and Klipper, Bambu Lab and OctoPrint printers.
 - **Sound and media:** lyrics matching, spectrum bars, OBS sign-in, lowering music while you talk, sound profiles, radio, the sleep timer, Plex queues, Jellyfin, photo folders, camera streams and the microphone buffer.
-- **Web:** stocks, stock forums, feeds, website checks, pushed values and exchange rates.
+- **Web:** stocks, feeds, website checks, pushed values and exchange rates.
 - **Time and control:** prayer times, the word clock, time gone, breathing, quotes, Pomodoro and focus history, the pet's moods, stacks, the rule engine, command values and jobs.
-- **Look:** the tones, ideas for templates and appearance, and the translations.
+- **Look:** the tones, and ideas for templates and appearance.
 
 ```text
 MIT License

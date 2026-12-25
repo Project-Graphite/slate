@@ -19,7 +19,6 @@ pub struct Screen {
     pub grid_height: f64,
     pub room_width: f64,
     pub room_height: f64,
-    pub mirrored: bool,
 }
 
 impl Screen {
@@ -34,7 +33,6 @@ impl Screen {
             grid_height: (room_height + GAP) / height,
             room_width,
             room_height,
-            mirrored: false,
         }
     }
 }
@@ -238,7 +236,7 @@ pub fn document(shown: &Shown, context: &Context) -> Value {
         "columns": COLUMNS,
         "rows": ROWS,
         "screen": {"width": screen.width, "height": screen.height},
-        "grid": {"left": screen.left, "top": screen.top, "width": screen.grid_width, "height": screen.grid_height, "mirrored": screen.mirrored},
+        "grid": {"left": screen.left, "top": screen.top, "width": screen.grid_width, "height": screen.grid_height},
         "sizes": sizes,
         "shown": shown.shown,
         "undo": shown.undo,

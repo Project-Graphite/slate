@@ -530,7 +530,7 @@ fn every_operation_of_the_window_is_understood() {
     run(json!({"op": "page.home", "page": second}));
     run(json!({"op": "wallpaper", "value": "def"}));
     run(json!({"op": "tile.copy", "tile": "c", "page": second}));
-    run(json!({"op": "page.template", "template": "focus", "after": second}));
+    run(json!({"op": "page.template", "template": "planner", "after": second}));
     run(json!({"op": "layout.save", "name": "Work"}));
     run(json!({"op": "page.move", "page": second, "to": 0}));
     let saved = run(json!({"op": "delete", "page": "a", "tile": "m"}));

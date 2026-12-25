@@ -22,8 +22,6 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -62,10 +60,9 @@ fun DeskShare(desk: Desk, board: Board, page: String) {
     val density = LocalDensity.current
     val gap = LocalGap.current
     val margin = board.preferences.margin
-    val mirrored = LocalLayoutDirection.current == LayoutDirection.Rtl
     val ready = offeredKeys(600_000)
 
-    LaunchedEffect(page, desk.grid, margin, mirrored, ready.map(Ready::label)) {
+    LaunchedEffect(page, desk.grid, margin, ready.map(Ready::label)) {
         delay(100)
         val width = window.decorView.width.toFloat()
         val height = window.decorView.height.toFloat()
@@ -78,8 +75,7 @@ fun DeskShare(desk: Desk, board: Board, page: String) {
                     val spacing = gap.toPx()
                     put("width", width.toDp().value.roundToInt())
                     put("height", height.toDp().value.roundToInt())
-                    put("mirrored", mirrored)
-                    put("left", (desk.grid.left - if (mirrored) spacing else 0f) / width)
+                    put("left", desk.grid.left / width)
                     put("top", desk.grid.top / height)
                     put("gridWidth", (desk.grid.width + spacing) / width)
                     put("gridHeight", (desk.grid.height + spacing) / height)

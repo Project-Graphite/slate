@@ -67,7 +67,7 @@ private val areas = listOf(
     Area(SCREEN, "moon", "Always-on display, night clock and battery"),
     Area(SOUNDS, "bell", "Results, sounds and notifications"),
     Area(AUTOMATIONS, "sparkle", "Senses and rules"),
-    Area(DEVICE, "tablet", "Connection, mods, lock and language"),
+    Area(DEVICE, "tablet", "Connection, mods and lock"),
     Area(RARE, "settings", "Most people leave these as they are"),
 )
 

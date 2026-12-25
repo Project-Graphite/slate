@@ -24,10 +24,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.board.Kind
@@ -101,14 +98,12 @@ class TypingSheet : Sheet("Type on the PC", wide = true) {
             SendKey("Backspace", Modifier.weight(1.4f), repeats = true) { press("backspace") }
             SendKey("Enter", Modifier.weight(1.4f)) { press("enter") }
         }
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-                SendKey("Left", Modifier.weight(1f), "back", repeats = true) { press("left") }
-                SendKey("Down", Modifier.weight(1f), "arrowDown", repeats = true) { press("down") }
-                SendKey("Up", Modifier.weight(1f), "arrowUp", repeats = true) { press("up") }
-                SendKey("Right", Modifier.weight(1f), "forward", repeats = true) { press("right") }
-                SendKey("Delete", Modifier.weight(1f)) { press("delete") }
-            }
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+            SendKey("Left", Modifier.weight(1f), "back", repeats = true) { press("left") }
+            SendKey("Down", Modifier.weight(1f), "arrowDown", repeats = true) { press("down") }
+            SendKey("Up", Modifier.weight(1f), "arrowUp", repeats = true) { press("up") }
+            SendKey("Right", Modifier.weight(1f), "forward", repeats = true) { press("right") }
+            SendKey("Delete", Modifier.weight(1f)) { press("delete") }
         }
         Heading("Media")
         MediaKeys()
@@ -119,17 +114,15 @@ class NumbersSheet : Sheet("Number pad") {
     @Composable
     override fun ColumnScope.Content() {
         val link = LocalSlate.current.link
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            listOf(listOf("7", "8", "9", "/"), listOf("4", "5", "6", "*"), listOf("1", "2", "3", "-"), listOf("0", ".", "=", "+")).forEach { row ->
-                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-                    row.forEach { sign -> SendKey(sign, Modifier.weight(1f)) { link.send("input.text") { put("text", sign) } } }
-                }
-            }
+        listOf(listOf("7", "8", "9", "/"), listOf("4", "5", "6", "*"), listOf("1", "2", "3", "-"), listOf("0", ".", "=", "+")).forEach { row ->
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-                PressKey("Backspace", "backspace", Modifier.weight(1f), repeats = true)
-                PressKey("Tab", "tab", Modifier.weight(1f))
-                PressKey("Enter", "enter", Modifier.weight(2f))
+                row.forEach { sign -> SendKey(sign, Modifier.weight(1f)) { link.send("input.text") { put("text", sign) } } }
             }
+        }
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+            PressKey("Backspace", "backspace", Modifier.weight(1f), repeats = true)
+            PressKey("Tab", "tab", Modifier.weight(1f))
+            PressKey("Enter", "enter", Modifier.weight(2f))
         }
     }
 }

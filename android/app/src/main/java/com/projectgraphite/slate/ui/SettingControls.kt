@@ -35,7 +35,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -44,7 +43,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
@@ -162,7 +160,6 @@ private fun Steps(name: String, choices: List<Pair<String, String>>, at: Int, ch
     val haptics = LocalHapticFeedback.current
     val current by rememberUpdatedState(at)
     val last = choices.lastIndex
-    val mirrored = LocalLayoutDirection.current == LayoutDirection.Rtl
     val pick by rememberUpdatedState { index: Int ->
         if (index != current) {
             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -179,34 +176,29 @@ private fun Steps(name: String, choices: List<Pair<String, String>>, at: Int, ch
                 progressBarRangeInfo = ProgressBarRangeInfo(at.coerceAtLeast(0).toFloat(), 0f..last.toFloat(), last - 1)
                 setProgress { pick(it.roundToInt().coerceIn(0, last)); true }
             }
-            .pointerInput(last, mirrored) {
-                detectTapGestures { pick(stop(it.x, size.width, 12.dp.toPx(), last, mirrored)) }
+            .pointerInput(last) {
+                detectTapGestures { pick(stop(it.x, size.width, 12.dp.toPx(), last)) }
             }
-            .pointerInput(last, mirrored) {
+            .pointerInput(last) {
                 detectHorizontalDragGestures { change, _ ->
                     change.consume()
-                    pick(stop(change.position.x, size.width, 12.dp.toPx(), last, mirrored))
+                    pick(stop(change.position.x, size.width, 12.dp.toPx(), last))
                 }
             }
             .drawBehind {
                 val edge = 12.dp.toPx()
                 val y = size.height / 2
-                val place = { index: Int -> (edge + (size.width - 2 * edge) * index / last).let { if (mirrored) size.width - it else it } }
+                val place = { index: Int -> edge + (size.width - 2 * edge) * index / last }
                 val track = 6.dp.toPx()
                 drawRoundRect(palette.raised, Offset(edge, y - track / 2), Size(size.width - 2 * edge, track), CornerRadius(track / 2))
-                if (at >= 0) minOf(place(0), place(at)).let { left ->
-                    drawRoundRect(palette.accent, Offset(left, y - track / 2), Size(maxOf(place(0), place(at)) - left, track), CornerRadius(track / 2))
-                }
+                if (at >= 0) drawRoundRect(palette.accent, Offset(edge, y - track / 2), Size(place(at) - edge, track), CornerRadius(track / 2))
                 choices.indices.forEach { drawCircle(if (it <= at) palette.accent else palette.faint, 4.dp.toPx(), Offset(place(it), y)) }
                 if (at >= 0) drawCircle(palette.accent, 11.dp.toPx(), Offset(place(at), y))
             },
     )
 }
 
-private fun stop(x: Float, width: Int, edge: Float, last: Int, mirrored: Boolean): Int {
-    val along = ((x - edge) / (width - 2 * edge)).coerceIn(0f, 1f)
-    return ((if (mirrored) 1f - along else along) * last).roundToInt()
-}
+private fun stop(x: Float, width: Int, edge: Float, last: Int): Int = (((x - edge) / (width - 2 * edge)).coerceIn(0f, 1f) * last).roundToInt()
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

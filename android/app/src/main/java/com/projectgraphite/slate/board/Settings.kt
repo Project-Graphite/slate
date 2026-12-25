@@ -1,7 +1,5 @@
 package com.projectgraphite.slate.board
 
-import com.projectgraphite.slate.link.Languages
-
 enum class Way { SWITCH, STEPS, PICK, THEME, ACCENT, TIME, WORDS }
 
 class Part(val area: String, val title: String)
@@ -141,7 +139,6 @@ val settings: List<Setting> = listOf(
     choice(NEWS, "buzz", "Vibrate when an agent asks or a message comes", Buzz.entries, { it.title }, { it.buzz }) { copy(buzz = it) },
     choice(BRIDGE, "noticeAlert", "When the PC gets a notification", NoticeAlert.entries, { it.title }, { it.noticeAlert }) { copy(noticeAlert = it) },
     toggle(HERE, "startOnBoot", "Open Slate when the device starts", { it.startOnBoot }) { copy(startOnBoot = it) },
-    setting(HERE, "language", "Language", listOf("auto" to "As the device") + Languages.all, { it.language }) { copy(language = it) },
     toggle(RARE_PAGES, "swipes", "Swipe sideways to turn the page", { it.swipes }) { copy(swipes = it) },
     choice(RARE_PAGES, "motion", "Page animation", Motion.entries, { it.title }, { it.motion }) { copy(motion = it) },
     choice(RARE_PAGES, "longText", "Text that does not fit", LongText.entries, { it.title }, { it.longText }) { copy(longText = it) },

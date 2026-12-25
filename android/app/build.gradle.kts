@@ -63,7 +63,6 @@ gradle.taskGraph.whenReady {
 }
 
 tasks.withType<Test>().configureEach {
-    inputs.dir("src/main/assets/lang")
     inputs.file("../../agent/src/board/catalogue.test.json")
 }
 

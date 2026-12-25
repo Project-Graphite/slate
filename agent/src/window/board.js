@@ -384,7 +384,6 @@ export function board() {
     const chosen = desk.sizes?.[size] ?? { ...desk.screen, areaHeight: 0 };
     tablet.style.setProperty("--ratio", chosen.width / chosen.height);
     screen.classList.toggle("other", size > 0);
-    grid.dir = desk.grid.mirrored ? "rtl" : "ltr";
     const [left, top, width, height] = size
       ? [14 / chosen.width, 14 / chosen.height, chosen.areaWidth / chosen.width, chosen.areaHeight / chosen.height]
       : [desk.grid.left, desk.grid.top, desk.grid.width, desk.grid.height];
@@ -414,7 +413,7 @@ export function board() {
         "aria-pressed": String(tile.id === selected),
         "aria-label": tr("{title}, column {column}, row {row}, {width} by {height}", { title: titled(tile), column: tile.x + 1, row: tile.y + 1, width: tile.w, height: tile.h }),
         onclick: () => choose(tile.id),
-        onkeydown: (event) => keyboard(event, desk, shownPage, tile),
+        onkeydown: (event) => keyboard(event, shownPage, tile),
         onpointerdown: (event) => drag(event, element, desk, kind, shownPage, tile),
       },
       glyph(desk.icons?.[kind?.icon]),
@@ -435,13 +434,11 @@ export function board() {
     if (id && matchMedia("(max-width: 1040px)").matches) inspector.scrollIntoView({ block: "nearest" });
   }
 
-  const way = (desk) => (desk.grid.mirrored ? -1 : 1);
-
-  function keyboard(event, desk, shownPage, tile) {
+  function keyboard(event, shownPage, tile) {
     const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
     if (step) {
       event.preventDefault();
-      const [x, y] = [step[0] * way(desk), step[1]];
+      const [x, y] = step;
       if (event.shiftKey) send({ op: "resize", page: shownPage.id, tile: tile.id, columns: shownPage.columns, w: tile.w + x, h: tile.h + y });
       else send({ op: "move", page: shownPage.id, tile: tile.id, columns: shownPage.columns, x: tile.x + x, y: tile.y + y });
     } else if (event.key === "Delete") {
@@ -477,7 +474,7 @@ export function board() {
     };
     element.setPointerCapture(event.pointerId);
     element.onpointermove = async (move) => {
-      const by = [(move.clientX - event.clientX) * way(desk), move.clientY - event.clientY + screen.scrollTop - scrolled];
+      const by = [move.clientX - event.clientX, move.clientY - event.clientY + screen.scrollTop - scrolled];
       if (!dragging) {
         if (Math.hypot(...by) < 4) return;
         dragging = true;

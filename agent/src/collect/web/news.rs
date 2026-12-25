@@ -1,5 +1,5 @@
 use super::feed::{self, Item};
-use super::{address, fetch, picture, store, time};
+use super::{address, fetch, picture, store};
 use crate::apps;
 use crate::config::{self, Config};
 use crate::identity::sha256;
@@ -70,35 +70,6 @@ static HACKER_NEWS: Service = Service {
     },
 };
 
-static GUBA: Service = Service {
-    id: "guba",
-    name: "Stock forums",
-    about: "Posts from East Money's Guba forum for one stock. East Money receives the code",
-    group: "Web",
-    help: "The six digits of the stock, such as 600519",
-    page: "https://guba.eastmoney.com",
-    many: true,
-    fields: &[
-        Field {
-            key: "code",
-            title: "the code",
-            ask: Ask::Text("600519"),
-            needed: true,
-        },
-        Field {
-            key: "name",
-            title: "the name",
-            ask: Ask::Text("Shown beside each post"),
-            needed: false,
-        },
-    ],
-    topics: &["news"],
-    check: |account| {
-        let posts = gather(&Want::forum(account), "", "")?.map_or(0, |found| found.items.len());
-        Ok(format!("East Money answered with {posts} posts"))
-    },
-};
-
 fn lists() -> Vec<(String, String)> {
     [("top", "Front page"), ("best", "Best"), ("new", "Newest")]
         .map(|(value, name)| (value.to_owned(), name.to_owned()))
@@ -109,7 +80,6 @@ fn lists() -> Vec<(String, String)> {
 enum Kind {
     Feed,
     Hacker,
-    Forum,
 }
 
 struct Want {
@@ -131,21 +101,10 @@ impl Want {
         }
     }
 
-    fn forum(account: &Account) -> Self {
-        Self {
-            id: account.id.clone(),
-            kind: Kind::Forum,
-            name: account.text("name").to_owned(),
-            group: String::new(),
-            target: account.text("code").to_owned(),
-        }
-    }
-
     fn home(&self) -> &str {
         match self.kind {
             Kind::Feed => address::split(&self.target).map_or("", |to| to.host),
             Kind::Hacker => "news.ycombinator.com",
-            Kind::Forum => "guba.eastmoney.com",
         }
     }
 }
@@ -165,7 +124,6 @@ fn wanted(config: &Config) -> Vec<Want> {
             target: account.text("list").to_owned(),
         });
     }
-    wanted.extend(config.accounts(GUBA.id).iter().map(Want::forum));
     wanted
 }
 
@@ -207,45 +165,6 @@ fn story(story: &Value) -> Option<Item> {
             story["descendants"].as_u64().unwrap_or_default()
         ),
     })
-}
-
-fn posts(page: &str, code: &str) -> Result<Vec<Item>, String> {
-    let list = page
-        .split_once("var article_list")
-        .and_then(|(_, rest)| rest.trim_start().strip_prefix('='))
-        .and_then(|rest| {
-            serde_json::Deserializer::from_str(rest)
-                .into_iter::<Value>()
-                .next()?
-                .ok()
-        })
-        .ok_or("East Money did not send the list of posts")?;
-    Ok(list["re"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|post| post["post_top_status"].as_u64().unwrap_or(0) == 0)
-        .filter_map(|post| {
-            let id = post["post_id"].as_u64()?;
-            Some(Item {
-                key: id.to_string(),
-                title: feed::plain(post["post_title"].as_str()?),
-                link: Some(format!("https://guba.eastmoney.com/news,{code},{id}.html")),
-                at: post["post_publish_time"]
-                    .as_str()
-                    .and_then(|at| time::read(&format!("{at} +08:00")))
-                    .unwrap_or_default(),
-                picture: None,
-                body: String::new(),
-                meta: format!(
-                    "{} reads, {} replies",
-                    post["post_click_count"].as_u64().unwrap_or_default(),
-                    post["post_comment_count"].as_u64().unwrap_or_default()
-                ),
-            })
-        })
-        .take(RANKED)
-        .collect())
 }
 
 fn gather(want: &Want, tag: &str, modified: &str) -> Result<Option<Found>, String> {
@@ -293,19 +212,6 @@ fn gather(want: &Want, tag: &str, modified: &str) -> Result<Option<Found>, Strin
                 items.extend(story(&fetch::json(&format!("{HN}item/{id}.json"))?));
             }
             found(want.name.clone(), items)
-        }
-        Kind::Forum => {
-            let code = &want.target;
-            if code.len() != 6 || !code.bytes().all(|byte| byte.is_ascii_digit()) {
-                return Err("A stock code is six digits".to_owned());
-            }
-            let page = fetch::get(
-                &format!("https://guba.eastmoney.com/list,{code},f.html"),
-                &[],
-                fetch::PAGE,
-                fetch::Reach::Any,
-            )?;
-            found(format!("Guba {code}"), posts(&page.text(), code)?)
         }
     })
 }
@@ -452,7 +358,6 @@ impl News {
             let kind = match want.kind {
                 Kind::Feed => "feed",
                 Kind::Hacker => "hn",
-                Kind::Forum => "forum",
             };
             for (id, item) in &source.items {
                 items.push((
@@ -584,7 +489,6 @@ impl News {
 pub fn register(registry: &mut Registry) {
     registry.service(&FEED);
     registry.service(&HACKER_NEWS);
-    registry.service(&GUBA);
     let news = Arc::new(News::open(registry.config.clone()));
     let (acting, hub) = (news.clone(), registry.hub.clone());
     registry.family("news", &["news"], move |message| {
@@ -674,21 +578,5 @@ mod tests {
                 .is_err()
         );
         std::fs::remove_dir_all(folder).unwrap();
-    }
-
-    #[test]
-    fn forum_posts_are_read_from_the_page_without_pinned_ones() {
-        let page = r#"x<script>var article_list={"re":[{"post_id":1,"post_title":"pinned","post_top_status":1},{"post_id":2,"post_title":"看好","post_publish_time":"2026-01-01 20:00:00","post_click_count":5,"post_comment_count":1}]};   var other=1;</script>"#;
-        let posts = posts(page, "600519").unwrap();
-        assert_eq!(posts.len(), 1);
-        assert_eq!(
-            (posts[0].title.as_str(), posts[0].at),
-            ("看好", 1_767_268_800_000)
-        );
-        assert_eq!(
-            posts[0].link.as_deref(),
-            Some("https://guba.eastmoney.com/news,600519,2.html")
-        );
-        assert!(super::posts("<html></html>", "600519").is_err());
     }
 }

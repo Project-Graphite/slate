@@ -60,13 +60,13 @@ static MODS: [Mod; 7] = [
         WEB,
         "news",
         "News",
-        "Your feeds, Hacker News and stock forums",
+        "Your feeds and Hacker News",
         icons::CLIPBOARD,
         &["news"],
         &["news"],
     )
-    .services(&["feed", "hackernews", "guba"])
-    .needing(3),
+    .services(&["feed", "hackernews"])
+    .needing(2),
     Mod::new(
         WEB,
         "websites",

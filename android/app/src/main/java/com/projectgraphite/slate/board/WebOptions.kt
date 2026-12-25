@@ -3,7 +3,7 @@ package com.projectgraphite.slate.board
 val RED_MARKS = Option("red", "Red marks", "down" to "Falls", "up" to "Rises")
 val MARKET_LINE = switch("line", "Line")
 val COIN_SPAN = Option("span", "Line shows", "day" to "Last day", "week" to "Last week")
-val NEWS_KIND = Option("kind", "Sources", "all" to "Everything", "feed" to "Feeds", "hn" to "Hacker News", "forum" to "Stock forums")
+val NEWS_KIND = Option("kind", "Sources", "all" to "Everything", "feed" to "Feeds", "hn" to "Hacker News")
 val NEWS_ONLY = typed("only", "Only one source or group", "Its name")
 val NEWS_UNREAD = Option("show", "Items", "all" to "All", "unread" to "Unread only")
 val NEWS_META = switch("meta", "Source and time")

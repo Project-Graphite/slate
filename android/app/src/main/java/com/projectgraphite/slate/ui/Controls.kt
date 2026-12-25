@@ -66,12 +66,10 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
@@ -92,7 +90,6 @@ import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.board.get
 import com.projectgraphite.slate.board.shows
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -390,19 +387,18 @@ fun Slide(value: Int, muted: Boolean, name: String, modifier: Modifier = Modifie
     val palette = LocalPalette.current
     val send by rememberUpdatedState(onRelease ?: onChange)
     val level = rememberLevel(value, onChange)
-    val way = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
     val grip by animateFloatAsState(if (level.held) 1f else 0f, spring(stiffness = Spring.StiffnessMedium))
     val ink by animateColorAsState(if (muted) palette.faint else palette.accent, tween(150))
     Box(
         modifier.fillMaxWidth().height(48.dp).adjusts(value, name, onRelease ?: onChange)
-            .pointerInput(way) {
+            .pointerInput(Unit) {
                 detectHorizontalDragGestures(
                     onDragStart = { level.grab() },
                     onDragEnd = { send(level.now.roundToInt()); level.held = false },
                     onDragCancel = { level.held = false },
                 ) { change, amount ->
                     change.consume()
-                    level.drag(amount * way * 100f / size.width)
+                    level.drag(amount * 100f / size.width)
                 }
             }
             .graphicsLayer()
@@ -411,11 +407,9 @@ fun Slide(value: Int, muted: Boolean, name: String, modifier: Modifier = Modifie
                 val knob = (8 + 3 * grip).dp.toPx()
                 val y = size.height / 2
                 val x = knob + (size.width - 2 * knob) * level.now / 100f
-                scale(way, 1f) {
-                    drawRoundRect(palette.outline, Offset(0f, y - track / 2), Size(size.width, track), CornerRadius(track / 2))
-                    drawRoundRect(ink, Offset(0f, y - track / 2), Size(x, track), CornerRadius(track / 2))
-                    drawCircle(ink, knob, Offset(x, y))
-                }
+                drawRoundRect(palette.outline, Offset(0f, y - track / 2), Size(size.width, track), CornerRadius(track / 2))
+                drawRoundRect(ink, Offset(0f, y - track / 2), Size(x, track), CornerRadius(track / 2))
+                drawCircle(ink, knob, Offset(x, y))
             },
     )
 }
@@ -437,9 +431,7 @@ fun Bar(fraction: () -> Float, modifier: Modifier = Modifier, color: Color = Loc
             val round = CornerRadius(size.height / 2)
             val filled = fraction().coerceAtMost(1f)
             drawRoundRect(back, cornerRadius = round)
-            if (filled > 0f) scale(if (layoutDirection == LayoutDirection.Rtl) -1f else 1f, 1f) {
-                drawRoundRect(color, size = Size(maxOf(size.width * filled, size.height), size.height), cornerRadius = round)
-            }
+            if (filled > 0f) drawRoundRect(color, size = Size(maxOf(size.width * filled, size.height), size.height), cornerRadius = round)
         },
     )
 }

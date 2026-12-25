@@ -105,7 +105,7 @@ enum class Kind(
     STOCKS(Group.WEB, "dashboard", "Stocks", "Your list, with today's line", 4, 4, 2, 2, STOCK_OPTIONS),
     CRYPTO(Group.WEB, "dashboard", "Crypto", "Prices, the last day and the last week", 4, 4, 2, 2, CRYPTO_OPTIONS),
     RATES(Group.WEB, "refresh", "Exchange rates", "Daily rates and the last month", 4, 4, 2, 2, RATE_OPTIONS),
-    NEWS(Group.WEB, "note", "News", "Your feeds, Hacker News and stock forums", 5, 5, 3, 2, NEWS_OPTIONS),
+    NEWS(Group.WEB, "note", "News", "Your feeds and Hacker News", 5, 5, 3, 2, NEWS_OPTIONS),
     WEBSITES(Group.WEB, "link", "Websites", "Whether your sites answer, and how fast", 4, 4, 2, 2),
     PUSHED(Group.WEB, "send", "Pushed value", "What your own scripts send to Slate", 3, 2, 2, 1, PUSHED_OPTIONS),
     INBOX(Group.WEB, "bell", "Messages", "What your own scripts tell you", 4, 4, 2, 2, INBOX_OPTIONS),
@@ -404,7 +404,6 @@ data class Preferences(
     val chargeLow: Int = 40,
     val chargeHigh: Int = 80,
     val units: Units = Units(),
-    val language: String = "auto",
 ) {
     val turnsOff get() = screenOff != ScreenOff.NEVER || offAfter != 0
 

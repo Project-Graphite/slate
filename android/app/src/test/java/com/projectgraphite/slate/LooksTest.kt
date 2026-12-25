@@ -18,21 +18,11 @@ import com.projectgraphite.slate.board.restored
 import com.projectgraphite.slate.board.settings
 import com.projectgraphite.slate.board.templates
 import com.projectgraphite.slate.board.turnTo
-import com.projectgraphite.slate.link.Languages
-import com.projectgraphite.slate.link.Words
-import com.projectgraphite.slate.link.placeholder
-import com.projectgraphite.slate.link.pluralForm
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
-import java.util.Locale
 
 class LooksTest {
     private val clock = Tile(id = "c", kind = Kind.CLOCK, x = 0, y = 0)
@@ -115,37 +105,5 @@ class LooksTest {
         assertEquals("Mine", back.board.saved.single().name)
         assertEquals(2, back.files.getValue("p").size)
         assertThrows(Refused::class.java) { restored("nonsense", board) }
-    }
-
-    @Test
-    fun textsWithNumbersAndNamesAreTranslated() {
-        val words = Words.read("pl", """{"Done":"Gotowe","{0} is away":"{0} jest niedostępny","{n} agents are waiting for you":{"few":"{n} agenci czekają","many":"{n} agentów czeka","other":"{n} agenta czeka"}}""")
-        assertEquals("Gotowe", words.of("Done"))
-        assertEquals("DESK jest niedostępny", words.of("DESK is away"))
-        assertEquals("3 agenci czekają", words.of("3 agents are waiting for you"))
-        assertEquals("5 agentów czeka", words.of("5 agents are waiting for you"))
-        assertEquals("Untouched", words.of("Untouched"))
-        assertEquals("zh-Hant", Languages.chosen("auto", Locale.TAIWAN))
-        assertEquals("en", Languages.chosen("auto", Locale.forLanguageTag("sv")))
-        assertEquals("two", pluralForm("ar", 2))
-    }
-
-    @Test
-    fun everyDictionaryKeepsItsPlaceholders() {
-        val languages = Languages.all.map { it.first } - "en"
-        languages.forEach { language ->
-            val entries = Json.parseToJsonElement(File("src/main/assets/lang/$language.json").readText()).jsonObject
-            entries.forEach { (english, translation) ->
-                val wanted = placeholder.findAll(english).map { it.value }.toSet()
-                if (translation is JsonObject) assertTrue("$language: $english needs “other”", "other" in translation)
-                val forms = if (translation is JsonObject) translation.values.toList() else listOf(translation)
-                forms.forEach { form ->
-                    val text = (form as JsonPrimitive).content
-                    assertTrue("$language: $english is empty", text.isNotBlank())
-                    val found = placeholder.findAll(text).map { it.value }.toSet()
-                    assertTrue("$language: $english has $found", if (translation is JsonObject) wanted.containsAll(found) && (wanted - "{n}").all { it in found } else found == wanted)
-                }
-            }
-        }
     }
 }
