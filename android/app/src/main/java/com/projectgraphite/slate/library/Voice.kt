@@ -70,7 +70,7 @@ class Voice(private val slate: Slate) {
 
     fun start() {
         slate.scope.launch {
-            combine(slate.link.state, slate.store.board) { state, board -> board.pages.map { it.id to it.name }.takeIf { state is LinkState.Connected } }
+            combine(slate.link.state, slate.link.connections, slate.store.board) { state, connection, board -> (connection to board.pages.map { it.id to it.name }).takeIf { state is LinkState.Connected } }
                 .distinctUntilChanged().collect { if (it != null) near() else if (now.value is Hearing.Listening) hush(Hearing.Quiet) }
         }
         slate.scope.launch {
@@ -87,6 +87,7 @@ class Voice(private val slate: Slate) {
 
     private fun near() = slate.link.send("voice.near") {
         put("hears", permitted.value)
+        put("infers", slate.understanding.here)
         putPages()
     }
 

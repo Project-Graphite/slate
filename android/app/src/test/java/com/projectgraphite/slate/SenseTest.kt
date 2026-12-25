@@ -1,5 +1,8 @@
 package com.projectgraphite.slate
 
+import com.projectgraphite.slate.library.Seen
+import com.projectgraphite.slate.library.SeenAnswer
+import com.projectgraphite.slate.library.SeenThing
 import com.projectgraphite.slate.sense.Force
 import com.projectgraphite.slate.sense.GRID_HEIGHT
 import com.projectgraphite.slate.sense.GRID_WIDTH
@@ -199,6 +202,20 @@ class SenseTest {
         assertEquals(false, sight.present)
         see(1, room())
         assertEquals(false, sight.present)
+    }
+
+    @Test
+    fun `what the camera recognises becomes names for rules and words for you`() {
+        val seen = Seen(
+            listOf(SeenThing("person", 0.9f), SeenThing("person", 0.7f), SeenThing("cup", 0.65f), SeenThing("dog", 0.4f)),
+            mapOf("situation" to SeenAnswer("reading", 0.8f)),
+        )
+        assertEquals(setOf("person", "people", "cup", "reading"), seen.names(0.6f))
+        assertEquals("I see: person ×2, cup, reading", seen.words(0.6f))
+        assertEquals(setOf("person"), seen.names(0.85f))
+        val usual = Seen(answers = mapOf("situation" to SeenAnswer("nothing", 0.99f)))
+        assertEquals(emptySet<String>(), usual.names(0.6f))
+        assertEquals("I see: nothing I know", usual.words(0.6f))
     }
 
     @Test

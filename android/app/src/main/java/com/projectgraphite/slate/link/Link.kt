@@ -125,6 +125,8 @@ class Link(context: Context, private val scope: CoroutineScope) {
 
     private val currentState = MutableStateFlow(unlinked())
     val state: StateFlow<LinkState> = currentState
+    private val opened = MutableStateFlow(0)
+    val connections: StateFlow<Int> = opened
     private val currentPairing = MutableStateFlow<PairState>(PairState.Idle)
     val pairing: StateFlow<PairState> = currentPairing
 
@@ -441,6 +443,7 @@ class Link(context: Context, private val scope: CoroutineScope) {
             open.watch(watched)
             session = open
             if (open.asked != watched) open.watch(watched)
+            opened.value++
             currentState.value = LinkState.Connected(
                 name,
                 when {
@@ -482,7 +485,7 @@ class Link(context: Context, private val scope: CoroutineScope) {
             "topic" -> topics.accept(message["k"]?.jsonPrimitive?.contentOrNull.orEmpty(), message["v"] ?: JsonNull)
             "share" -> asked.value = message["on"]?.jsonPrimitive?.booleanOrNull == true
             "board.hello", "board", "board.kept", "file.need", "file" -> news.trySend(message)
-            "page", "banner", "rest", "sense", "voice", "update" -> called.tryEmit(message)
+            "page", "banner", "rest", "sense", "voice", "module", "update" -> called.tryEmit(message)
             "reminder" -> due.tryEmit(wire.decodeFromJsonElement(ReminderRing.serializer(), message))
             "done" -> {
                 val answer = message["ask"]?.jsonPrimitive?.longOrNull?.let(waiting::get) ?: return

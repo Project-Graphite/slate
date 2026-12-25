@@ -306,9 +306,13 @@ Slate does not record what the sensors read, and has no switch for it. For work 
 
 What the sensors notice can start your own rules as well: choose **A device senses something**, **You are at the desk** and the others as the condition.
 
+**The camera can recognise things** when [Understanding](https://github.com/Project-Graphite/modules/tree/main/understanding), a module of Project Graphite, is installed on the device. In a rule, choose **A device is in some state** and write what the camera has to see: `sees cup`, `sees cat`, `sees person`, or `sees people` for more than one. It knows 80 everyday things and looks every three seconds, only while a rule needs it. **Teach the camera what you do** in the device's Senses page adds your own, such as “reading”, from ten pictures each. Say “what do you see” and the device shows what it recognises. The pictures stay on the device and are not kept.
+
 ## Voice commands
 
 Hold **Win + `` ` ``** on the PC, or hold the **Voice commands** widget, and say what the PC should do: “next song”, “volume 30”, “open Chrome”, “timer 10 minutes”, “remind me to call Sam in half an hour”, “show agents”, “lock the PC”. Let go when you are done. While you hold, a short pause is enough for the PC to act, so you can say one command after another. Say “help” for the whole list.
+
+**You need not know the words** when [Understanding](https://github.com/Project-Graphite/modules/tree/main/understanding), a module of Project Graphite, is installed on a device: “this one is boring, move on” is then the next song, and “could you get Spotify going” opens it. Slate teaches it your commands by itself, which takes about a minute after they change. It is asked only when a sentence is not one of the known phrases. When it is not sure, the device shows what you may have meant, and what ends the session still asks first. The words never leave your PC and your device.
 
 The device only lends its microphone. The PC understands every word with one speech model of its own, about 530 MB, which you download once under **Automations**, **Voice**, in the window on the PC. The PC's own microphone is never used.
 

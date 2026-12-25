@@ -20,7 +20,7 @@ use doing::Doing;
 use presence::{Desk, Found, Presence};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use signs::{SENSORS, sensors, unknown};
+use signs::{SENSORS, SIGHT, sensors, title, unknown};
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
@@ -233,7 +233,7 @@ pub fn wants(config: &Config, leaves: &[&Condition], now: u64) -> BTreeSet<Strin
             SENSORS
                 .iter()
                 .map(|(id, _)| *id)
-                .filter(|_| recording(config)),
+                .filter(|id| *id != SIGHT && recording(config)),
         )
         .map(str::to_owned)
         .chain(SHARED.room.lock().unwrap().looked(now))
@@ -410,7 +410,7 @@ fn state(hub: &Hub, config: &Config, allowed: fn(&[Step]) -> bool) -> Value {
             "here": room.now.found.here,
             "gone": room.now.found.gone,
             "seated": room.now.found.seated,
-            "states": room.now.states.iter().filter_map(|name| sign(name)).map(|sign| sign.title).collect::<Vec<_>>(),
+            "states": room.now.states.iter().filter_map(|name| title(name)).collect::<Vec<_>>(),
         },
         "looking": room.looked(now),
         "devices": hub

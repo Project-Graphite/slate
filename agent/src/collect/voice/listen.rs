@@ -1,6 +1,6 @@
 use super::gate::{Gate, RATE};
 use super::phrases::{Understood, calls};
-use super::{ANSWERABLE, Ready, hear, hush, model, ready, reply, tell};
+use super::{ANSWERABLE, Ready, hear, hush, meaning, model, ready, reply, tell};
 use crate::collect::library::sound::answer;
 use crate::collect::routines;
 use crate::config::Config;
@@ -53,6 +53,7 @@ pub enum Ask {
 struct Near {
     pages: Value,
     hears: bool,
+    infers: bool,
 }
 
 struct Open {
@@ -85,8 +86,21 @@ pub fn near(device: String, message: &Value) {
         Near {
             pages: message["pages"].clone(),
             hears: message["hears"] == true,
+            infers: message["infers"] == true,
         },
     );
+}
+
+pub fn infers(hub: &Hub, device: Option<&str>) -> Option<String> {
+    let near = NEAR.lock().unwrap();
+    let able = |id: &str| near.get(id).is_some_and(|near| near.infers);
+    if let Some(device) = device.filter(|id| able(id)) {
+        return Some(device.to_owned());
+    }
+    hub.present()
+        .into_iter()
+        .map(|(id, _)| id)
+        .find(|id| able(id))
 }
 
 fn nearest(hub: &Hub) -> Option<String> {
@@ -461,19 +475,29 @@ impl<'a> Listener<'a> {
         }
     }
 
-    fn judge(turn: &Turn) -> Judged {
-        if turn.dictates || turn.words.is_empty() {
+    fn judge(&self, words: &str) -> Judged {
+        let Some(turn) = self.turn.as_ref().filter(|turn| !turn.dictates) else {
+            return Judged::Unknown;
+        };
+        if words.is_empty() {
             return Judged::Unknown;
         }
-        if reply(&turn.words).is_some() {
+        if reply(words).is_some() {
             return Judged::Whole;
         }
-        match turn.ready.understand(std::slice::from_ref(&turn.words)) {
-            Understood::Sure(heard) if heard.slots.contains_key("text") => Judged::Unknown,
-            Understood::Sure(heard) if heard.whole => Judged::Whole,
-            Understood::Sure(_) => Judged::Close,
-            Understood::Unsure(_) => Judged::Unknown,
-        }
+        let judged = |words: &str| match turn.ready.understand(&[words.to_owned()]) {
+            Understood::Sure(heard) if heard.slots.contains_key("text") => Some(Judged::Unknown),
+            Understood::Sure(heard) if heard.whole => Some(Judged::Whole),
+            Understood::Sure(_) => Some(Judged::Close),
+            Understood::Unsure(_) => None,
+        };
+        judged(words).unwrap_or_else(|| {
+            let meant = meaning::of(self.hub, &turn.ready, Some(self.device), words);
+            match meant.phrase.and_then(|phrase| judged(&phrase)) {
+                Some(Judged::Whole | Judged::Close) => Judged::Close,
+                _ => Judged::Unknown,
+            }
+        })
     }
 
     fn catch_up(&mut self) -> bool {
@@ -506,17 +530,18 @@ impl<'a> Listener<'a> {
             return false;
         };
         let (upto, due) = (self.gate.ended(), self.gate.long() + PART.max(took * 3));
+        let fresh = self.turn.as_ref().is_some_and(|turn| turn.words != words);
+        let judged = fresh.then(|| self.judge(&words));
         let Some(turn) = self.turn.as_mut() else {
             return false;
         };
         (turn.upto, turn.due) = (upto, due);
-        if words == turn.words {
-            turn.same += 1;
-        } else {
-            (turn.words, turn.same) = (words, 0);
-            turn.judged = Self::judge(turn);
+        if let Some(judged) = judged {
+            (turn.words, turn.same, turn.judged) = (words, 0, judged);
             let words = turn.words.clone();
             self.tell(json!({"words": words}));
+        } else {
+            turn.same += 1;
         }
         true
     }

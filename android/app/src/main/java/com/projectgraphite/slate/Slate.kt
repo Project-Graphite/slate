@@ -38,6 +38,7 @@ import com.projectgraphite.slate.calendar.Reminders
 import com.projectgraphite.slate.library.AppUpdate
 import com.projectgraphite.slate.library.ExtraScreen
 import com.projectgraphite.slate.library.TabletSound
+import com.projectgraphite.slate.library.Understanding
 import com.projectgraphite.slate.library.Voice
 import com.projectgraphite.slate.sense.Senses
 import com.projectgraphite.slate.link.ActionFailed
@@ -110,6 +111,7 @@ class Slate(context: Context, val scope: CoroutineScope) {
     val bridge = Bridge(context, this)
     val tabletSound = TabletSound(scope, link, ::notify)
     val extraScreen = ExtraScreen(context, scope, link, ::notify)
+    val understanding = Understanding(context, link)
     val senses = Senses(context, this)
     val voice = Voice(this)
     val appUpdate = AppUpdate(context, this)
@@ -140,6 +142,9 @@ class Slate(context: Context, val scope: CoroutineScope) {
         val ringing = link.topics.pad.timers.value.map { it?.ringing.orEmpty() }.distinctUntilChanged()
         scope.launch {
             for (message in link.boardNews) sync.received(message)
+        }
+        scope.launch {
+            link.calls.collect { if (it["t"]?.jsonPrimitive?.contentOrNull == "module") launch { understanding.relay(it) } }
         }
         scope.launch {
             link.calls.collect {

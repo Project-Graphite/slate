@@ -18,6 +18,7 @@ import com.projectgraphite.slate.ui.Sheet
 import com.projectgraphite.slate.ui.TrackpadSheet
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.coroutineScope
@@ -44,6 +45,8 @@ private const val WATCH_WIDTH = 640
 private const val PHOTO_WIDTH = 1_280
 private const val SETTLE = 12
 private const val SENT_EVERY = 60
+private const val LOOK_EVERY = 3_000L
+private const val PICTURES = 10
 private val READ = setOf(
     Sensor.TYPE_GYROSCOPE,
     Sensor.TYPE_LIGHT,
@@ -71,6 +74,7 @@ private data class Sensed(
 class Senses(private val context: Context, private val slate: Slate) {
     private val asked = MutableStateFlow(0)
     private val scanning = MutableStateFlow(false)
+    private val teaching = MutableStateFlow(false)
     private val sensed = MutableStateFlow(Sensed())
     private val sensors = context.getSystemService(SensorManager::class.java)
     private var trackpad: Sheet? = null
@@ -88,6 +92,7 @@ class Senses(private val context: Context, private val slate: Slate) {
 
     private fun lacks(sensor: String): String? = when (sensor) {
         "camera" -> if (context.cameraId(front = true) == null) "This device has no front camera" else "Allow the camera on the device, under Senses".takeUnless { may(Manifest.permission.CAMERA) }
+        "sight" -> lacks("camera") ?: "Install Understanding on this device. It is a module of Project Graphite".takeUnless { slate.understanding.here }
         "motion" -> "This device has no motion sensor".takeIf { sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) == null }
         else -> "This version of Slate does not know this sensor"
     }
@@ -95,8 +100,9 @@ class Senses(private val context: Context, private val slate: Slate) {
     suspend fun run(turned: () -> Int, unseen: () -> Boolean) {
         rotation = turned
         elsewhere = unseen
-        combine(slate.link.topics.senses.sensing.value, slate.link.state, scanning, asked) { sensing, link, busy, _ ->
-            val wants = sensing?.wants.orEmpty().takeIf { link is LinkState.Connected }.orEmpty() - if (busy) setOf("camera") else emptySet()
+        combine(slate.link.topics.senses.sensing.value, slate.link.state, scanning, teaching, asked) { sensing, link, busy, taught, _ ->
+            val asked = sensing?.wants.orEmpty() + if (taught) setOf("camera") else emptySet()
+            val wants = asked.takeIf { link is LinkState.Connected }.orEmpty() - if (busy) setOf("camera", "sight") else emptySet()
             Wanted(wants, wants.mapNotNull { sensor -> lacks(sensor)?.let { sensor to it } }.toMap(), sensing?.tuned.orEmpty(), sensing?.record == true)
         }.distinctUntilChanged().collectLatest { wanted ->
             sensed.value = Sensed()
@@ -116,7 +122,7 @@ class Senses(private val context: Context, private val slate: Slate) {
         val sharp = { sensor: String -> wanted.tuned[sensor] ?: STANDARD }
         launch { report(able, wanted.missing) }
         if (able.isNotEmpty()) launch { motion("motion" in able, sharp("motion"), handler) }
-        if ("camera" in able) launch { failing { look(sharp("camera")) } }
+        if ("camera" in able || "sight" in able) launch { failing { look(sharp("camera"), least(sharp("sight")).takeIf { "sight" in able }) } }
         recording?.let {
             launch { read(it, handler) }
             launch { record(it) }
@@ -169,7 +175,7 @@ class Senses(private val context: Context, private val slate: Slate) {
             try {
                 work()
             } catch (error: ActionFailed) {
-                sensed.update { it.copy(states = it.states - "camera", present = null) }
+                sensed.update { it.copy(states = it.states - "camera" - "sight", present = null) }
                 if (error.message != said) slate.note("Senses: ${error.message}", false)
                 said = error.message.orEmpty()
             }
@@ -224,8 +230,13 @@ class Senses(private val context: Context, private val slate: Slate) {
         }
     }
 
-    private suspend fun look(sensitivity: Int) {
+    private fun least(sensitivity: Int) = 0.9f - sensitivity * 0.1f
+
+    private suspend fun look(sensitivity: Int, least: Float?) = coroutineScope {
         val sight = Sight(sensitivity)
+        var known = emptySet<String>()
+        var recognising: Job? = null
+        var recognisedAt = 0L
         watching = true
         try {
             context.watch(WATCH_WIDTH, rotation) { image, degrees ->
@@ -238,6 +249,20 @@ class Senses(private val context: Context, private val slate: Slate) {
                 recording?.see(picture, sight.moving)
                 states("camera", setOfNotNull("looking".takeIf { sight.looking }))
                 sensed.update { it.copy(present = sight.present) }
+                val now = SystemClock.elapsedRealtime()
+                if (least != null && recognising?.isActive != true && now - recognisedAt >= LOOK_EVERY) {
+                    recognisedAt = now
+                    val jpeg = image.jpeg(degrees)
+                    recognising = launch {
+                        val seen = try {
+                            slate.understanding.look(jpeg).names(least)
+                        } catch (_: ActionFailed) {
+                            emptySet()
+                        }
+                        states("sight", (seen + known).map { "sees $it" }.toSet())
+                        known = seen
+                    }
+                }
             }
         } finally {
             watching = false
@@ -269,6 +294,20 @@ class Senses(private val context: Context, private val slate: Slate) {
         }
     }
 
+    suspend fun teach(name: String) {
+        lacks("sight")?.let { throw ActionFailed(it) }
+        teaching.value = true
+        try {
+            withTimeoutOrNull(8_000) { while (!watching) delay(50) } ?: throw ActionFailed("The camera gave no picture")
+            repeat(PICTURES) {
+                slate.understanding.show(name, shoot())
+                delay(700)
+            }
+        } finally {
+            teaching.value = false
+        }
+    }
+
     suspend fun follow(scope: CoroutineScope): Nothing = slate.link.calls.collect { call ->
         if (call["t"]?.jsonPrimitive?.contentOrNull == "sense") scope.launch {
             try {
@@ -289,6 +328,10 @@ class Senses(private val context: Context, private val slate: Slate) {
                     put("jpeg", Base64.getEncoder().encodeToString(taken))
                     put("why", call["why"]?.jsonPrimitive?.contentOrNull)
                 }
+            }
+            "see" -> {
+                lacks("sight")?.let { throw ActionFailed(it) }
+                slate.notify(slate.understanding.look(shoot()).words(least(STANDARD)))
             }
             "trackpad" -> {
                 val open = trackpad

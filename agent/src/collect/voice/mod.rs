@@ -2,6 +2,7 @@ mod engine;
 mod gate;
 mod keyword;
 mod listen;
+mod meaning;
 pub mod model;
 mod phrases;
 mod ready;
@@ -112,7 +113,7 @@ static MOD: Mod = Mod::new(
     "Hold a key or a widget and say what the PC should do",
     icons::MIC,
     &["voice", "dictation"],
-    &["voice", "dictation"],
+    &["voice", "dictation", "meaning"],
 )
 .checked(health);
 
@@ -366,9 +367,14 @@ impl Ready {
     }
 }
 
-fn ready(config: &Config, pages: &Value) -> Ready {
+fn switched_on(config: &Config) -> Vec<Command> {
     let mut commands = config.read(|settings| commands(&settings.voice, config.personal()));
     commands.retain(|command| command.on);
+    commands
+}
+
+fn ready(config: &Config, pages: &Value) -> Ready {
+    let commands = switched_on(config);
     Ready {
         says: commands.iter().map(|command| command.say.clone()).collect(),
         lists: lists(config, &commands, pages),
@@ -416,7 +422,16 @@ fn hear(
         (Some(false), _) => return Ok(json!({"text": first, "did": "Cancelled", "then": []})),
         _ => {}
     }
-    let heard = match ready.understand(texts) {
+    let meant;
+    let mut understood = ready.understand(texts);
+    if let Understood::Unsure(close) = understood {
+        meant = meaning::of(hub, ready, device, first);
+        understood = match &meant.phrase {
+            Some(phrase) => ready.understand(std::slice::from_ref(phrase)),
+            None => Understood::Unsure(meaning::near(&meant.near, close)),
+        };
+    }
+    let heard = match understood {
         Understood::Sure(heard) => heard,
         Understood::Unsure(near) => {
             remember(first, None, None);
@@ -431,6 +446,10 @@ fn hear(
             return Ok(json!({"text": first, "maybe": maybe}));
         }
     };
+    let said = texts
+        .iter()
+        .find(|text| *text == heard.text)
+        .unwrap_or(first);
     let command = &commands[heard.at];
     let asks = command.ask
         || heard
@@ -440,16 +459,16 @@ fn hear(
     if asks && !sure {
         *ASKED.lock().unwrap() = Some((heard.text.to_owned(), Instant::now()));
         let name = heard.slots.get("routine").and_then(Value::as_str);
-        return Ok(json!({"text": heard.text, "sure": name.unwrap_or(&command.name)}));
+        return Ok(json!({"text": said, "sure": name.unwrap_or(&command.name)}));
     }
     let done = carry_out(hub, command, heard.slots, device);
     remember(
-        heard.text,
+        said,
         Some(&command.name),
         done.as_ref().err().map(String::as_str),
     );
     let mut done = done?;
-    done["text"] = heard.text.into();
+    done["text"] = said.as_str().into();
     Ok(done)
 }
 
@@ -569,8 +588,15 @@ fn act(hub: &Arc<Hub>, config: &Config, message: &Value) -> Result<Value, String
         }
         "voice.near" => {
             if let Some(device) = device() {
-                listen::near(device, message);
+                listen::near(device.clone(), message);
+                if message["infers"] == true {
+                    meaning::teach(hub, &device, &switched_on(config));
+                }
             }
+            Ok(Value::Null)
+        }
+        "meaning.answer" => {
+            meaning::answered(message);
             Ok(Value::Null)
         }
         "voice.hold" => {
@@ -673,7 +699,11 @@ fn health(actions: &Actions) -> Health {
 
 pub fn register(registry: &mut Registry) {
     registry.integration(&MOD);
-    for (family, topics) in [("voice", &["voice"][..]), ("dictation", &["dictation"])] {
+    for (family, topics) in [
+        ("voice", &["voice"][..]),
+        ("dictation", &["dictation"]),
+        ("meaning", &[]),
+    ] {
         let (hub, config) = (registry.hub.clone(), registry.config.clone());
         registry.family(family, topics, move |message| act(&hub, &config, message));
     }

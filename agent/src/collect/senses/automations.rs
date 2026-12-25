@@ -1046,6 +1046,8 @@ mod tests {
         );
         assert!(unknown(&sense("held")).is_some_and(|why| !why.contains("held,")));
         assert_eq!(unknown(&state("held|face down")), None);
+        assert_eq!(unknown(&state("sees cup|sees people")), None);
+        assert!(unknown(&state("sees ")).is_some());
         assert_eq!(unknown(&when("here")), None);
     }
 }

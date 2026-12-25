@@ -335,6 +335,7 @@ pub fn act(hub: &Hub, message: &Value) -> Option<Result<Value, String>> {
         }
         "senses.missed" => Ok(missed(hub)),
         "senses.photo" => told("photo", json!({"why": message["why"]})),
+        "senses.see" => told("see", Value::Null),
         "senses.trackpad" => told("trackpad", json!({"on": on})),
         "senses.wake" => told("wake", json!({"on": message["on"]})),
         "senses.rest" => {

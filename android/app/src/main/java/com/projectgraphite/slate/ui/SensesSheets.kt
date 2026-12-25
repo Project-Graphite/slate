@@ -40,6 +40,7 @@ import com.projectgraphite.slate.sense.upright
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.add
@@ -138,6 +139,7 @@ class SensesSheet : Sheet("Senses", wide = true) {
                 }
             }
         }
+        if (slate.understanding.here) TextButton("Teach the camera what you do", Modifier.fillMaxWidth(), "camera") { sheets.open(SituationsSheet()) }
         known.record?.let { recording ->
             Heading("To improve Senses later")
             SwitchRow("Keep what the sensors read", "Uses every sensor and the front camera all the time. Only numbers are kept: of the camera just how bright 16 by 12 spots are, and no sound. They stay on your PC, where you can delete them.", recording) { on ->
@@ -164,6 +166,51 @@ private class AutomationSheet(private val id: String, name: String) : Sheet(name
                     put("setting", setting.id)
                     put("value", choice.value)
                 }
+            }
+        }
+    }
+}
+
+private class SituationsSheet : Sheet("Teach the camera what you do", wide = true) {
+    private var known by mutableStateOf<Map<String, Int>?>(null)
+    private var fresh by mutableStateOf("")
+    private var teaching by mutableStateOf<String?>(null)
+
+    private fun Slate.change(name: String?, work: suspend () -> Unit) {
+        scope.launch {
+            teaching = name
+            try {
+                work()
+                known = understanding.situations()
+            } catch (error: ActionFailed) {
+                notify(error.message.orEmpty(), false)
+            } finally {
+                teaching = null
+            }
+        }
+    }
+
+    @Composable
+    override fun ColumnScope.Content() {
+        val slate = LocalSlate.current
+        val palette = LocalPalette.current
+        LaunchedEffect(Unit) { slate.change(null) {} }
+        Text("Name something, such as “reading” or “headphones on”, do it in front of the device and press Show it. Ten pictures are taken in ten seconds. This device learns from them and keeps none. Your rules can then use “sees reading”.", color = palette.muted)
+        val shown = known ?: return Text("Waiting for Understanding", color = palette.muted)
+        shown.forEach { (name, pictures) ->
+            val usual = name == shown.keys.last()
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                Line(if (teaching == name) "Looking…" else "${if (usual) "None of these" else name}, $pictures pictures", Modifier.weight(1f))
+                TextButton("Show it", icon = "camera", enabled = teaching == null && shown.size > 1) { slate.change(name) { slate.senses.teach(name) } }
+                if (!usual) GlyphButton("trash", "Forget $name", enabled = teaching == null) { slate.change(null) { slate.understanding.forget(name) } }
+            }
+        }
+        TextBox(fresh, "Something new", Modifier.fillMaxWidth()) { fresh = it }
+        TextButton("Add it", Modifier.fillMaxWidth(), enabled = fresh.isNotBlank() && teaching == null) {
+            val name = fresh.trim().lowercase()
+            slate.change(null) {
+                slate.understanding.know(shown.keys.toList().dropLast(1).toSet() + name)
+                fresh = ""
             }
         }
     }

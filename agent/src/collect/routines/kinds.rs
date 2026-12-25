@@ -461,7 +461,7 @@ pub const KINDS: &[Kind] = &[
         "state",
         "A device is in some state",
         "a device senses {name}",
-        "looking|face down|held",
+        "looking|face down|held|sees person",
         &["senses"],
     ),
     named(
