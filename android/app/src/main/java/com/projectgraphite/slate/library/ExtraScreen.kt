@@ -49,6 +49,11 @@ private const val VIDEO = MediaFormat.MIMETYPE_VIDEO_AVC
 private const val TRIES = 5
 private const val SETTLED = 5_000L
 private const val SETUP_WITHIN = 256
+private const val PICTURE = 1_000_000_000L / 60
+private const val USUAL_WAIT = 2
+private const val MOST_SKIPPED = 4
+private const val REST = 500_000_000L
+private const val FOLLOWED = 60
 
 sealed interface Extra {
     data object Off : Extra
@@ -60,6 +65,28 @@ class Finger(val id: Int, val x: Float, val y: Float)
 
 fun startsAfresh(packet: ByteArray): Boolean =
     (0 until minOf(packet.size - 3, SETUP_WITHIN)).any { packet[it] == 0.toByte() && packet[it + 1] == 0.toByte() && packet[it + 2] == 1.toByte() && packet[it + 3].toInt() and 0x1f == 7 }
+
+class Backlog {
+    private val waiting = ArrayDeque<Pair<Long, Long>>()
+    private var skips = 0
+    private var judgedFrom = Long.MIN_VALUE
+
+    fun shows(picture: Long, now: Long): Boolean {
+        if (skips > 0) {
+            if (--skips == 0) judgedFrom = now + REST
+            return false
+        }
+        if (waiting.size == FOLLOWED) waiting.removeFirst()
+        waiting.addLast(picture to now)
+        return true
+    }
+
+    fun shown(picture: Long, at: Long) {
+        while (waiting.isNotEmpty() && waiting.first().first < picture) waiting.removeFirst()
+        val since = waiting.firstOrNull()?.takeIf { it.first == picture }?.second ?: return
+        if (skips == 0 && since >= judgedFrom) skips = ((at - since) / PICTURE - USUAL_WAIT).toInt().coerceIn(0, MOST_SKIPPED)
+    }
+}
 
 fun touching(fingers: List<Finger>, width: Int, height: Int): JsonObject = buildJsonObject {
     putJsonArray("touch") {
@@ -245,6 +272,7 @@ class ExtraScreen(private val context: Context, private val scope: CoroutineScop
         private val free = LinkedBlockingQueue<Pair<MediaCodec, Int>>()
         private var codec: MediaCodec? = null
         private var on: Surface? = null
+        private var backlog = Backlog()
         private var fresh = false
         private var broken = false
         private var received = 0L
@@ -260,8 +288,11 @@ class ExtraScreen(private val context: Context, private val scope: CoroutineScop
             on = wanted
             fresh = true
             seen = received
+            backlog = Backlog()
             codec = MediaCodec.createDecoderByType(VIDEO).apply {
-                setCallback(this@Player, Handler(thread.looper))
+                val handler = Handler(thread.looper)
+                setCallback(this@Player, handler)
+                setOnFrameRenderedListener({ owner, picture, at -> rendered(owner, picture, at) }, handler)
                 configure(format(), wanted, null, 0)
                 start()
             }
@@ -336,8 +367,14 @@ class ExtraScreen(private val context: Context, private val scope: CoroutineScop
         @Synchronized
         override fun onOutputBufferAvailable(owner: MediaCodec, index: Int, info: MediaCodec.BufferInfo) {
             if (owner !== codec) return
-            owner.releaseOutputBuffer(index, System.nanoTime())
+            val now = System.nanoTime()
+            if (backlog.shows(info.presentationTimeUs, now)) owner.releaseOutputBuffer(index, now) else owner.releaseOutputBuffer(index, false)
             done()
+        }
+
+        @Synchronized
+        private fun rendered(owner: MediaCodec, picture: Long, at: Long) {
+            if (owner === codec) backlog.shown(picture, at)
         }
 
         @Synchronized

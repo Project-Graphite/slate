@@ -1,6 +1,7 @@
 package com.projectgraphite.slate.widgets
 
 import android.annotation.SuppressLint
+import android.view.MotionEvent
 import android.view.SurfaceView
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -90,6 +91,7 @@ private fun ExtraPicture(modifier: Modifier) {
                 holder.addCallback(extra)
                 setOnTouchListener { view, event ->
                     view.parent.requestDisallowInterceptTouchEvent(true)
+                    if (event.actionMasked == MotionEvent.ACTION_DOWN) view.requestUnbufferedDispatch(event)
                     extra.touch(event, view.width, view.height)
                     true
                 }

@@ -46,7 +46,13 @@ use windows::Win32::Media::MediaFoundation::{
     MFVideoInterlace_Progressive, MFVideoPrimaries_BT709, MFVideoTransFunc_709,
     MFVideoTransferMatrix_BT709, eAVEncCommonRateControlMode_CBR, eAVEncH264VProfile_High,
 };
+use windows::Win32::Media::{timeBeginPeriod, timeEndPeriod};
 use windows::Win32::System::Com::CoTaskMemFree;
+use windows::Win32::System::Threading::{
+    GetCurrentProcess, PROCESS_POWER_THROTTLING_CURRENT_VERSION,
+    PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION, PROCESS_POWER_THROTTLING_STATE,
+    ProcessPowerThrottling, SetProcessInformation,
+};
 use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::System::WinRT::Direct3D11::{
     CreateDirect3D11DeviceFromDXGIDevice, IDirect3DDxgiInterfaceAccess,
@@ -198,6 +204,34 @@ impl Converter {
 
     fn latest(&self) -> &ID3D11Texture2D {
         &self.canvases[self.latest].texture
+    }
+}
+
+struct ExactTimers;
+
+impl ExactTimers {
+    fn start() -> Self {
+        let honoured = PROCESS_POWER_THROTTLING_STATE {
+            Version: PROCESS_POWER_THROTTLING_CURRENT_VERSION,
+            ControlMask: PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION,
+            StateMask: 0,
+        };
+        unsafe {
+            let _ = SetProcessInformation(
+                GetCurrentProcess(),
+                ProcessPowerThrottling,
+                (&raw const honoured).cast(),
+                size_of_val(&honoured) as u32,
+            );
+            timeBeginPeriod(1);
+        }
+        Self
+    }
+}
+
+impl Drop for ExactTimers {
+    fn drop(&mut self) {
+        unsafe { timeEndPeriod(1) };
     }
 }
 
@@ -466,6 +500,7 @@ pub struct Film {
     session: GraphicsCaptureSession,
     converter: Converter,
     encoder: Encoder,
+    _timers: ExactTimers,
 }
 
 impl Film {
@@ -494,6 +529,7 @@ impl Film {
         events: &Sender<Event>,
     ) -> windows::core::Result<Self> {
         let device = device_on(adapter)?;
+        let timers = ExactTimers::start();
         let encoder = Encoder::new(encoder, &device, shown.size)?;
         let converter = Converter::new(&device, shown.size)?;
         let item: GraphicsCaptureItem = unsafe {
@@ -533,6 +569,7 @@ impl Film {
             session,
             converter,
             encoder,
+            _timers: timers,
         })
     }
 

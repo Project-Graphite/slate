@@ -26,7 +26,8 @@ const GRACE: Duration = Duration::from_secs(15);
 const HOLD: Duration = Duration::from_millis(40);
 const SHARPEN: Duration = Duration::from_millis(33);
 const SHARPENINGS: u8 = 8;
-const ON_THE_WAY: u64 = 4;
+const ON_THE_WAY: u64 = 2;
+const PACE: Duration = Duration::from_micros(16_750);
 const NOTE: u32 = 1 << 31;
 
 static MOD: Mod = Mod::new(
@@ -377,8 +378,15 @@ fn film(
     }
     let mut flow = Flow::new();
     let mut spoke = Instant::now();
+    let mut due = Instant::now();
     loop {
-        let patience = if flow.sharpenings > 0 { SHARPEN } else { CHECK };
+        let patience = if flow.may_feed() {
+            due.saturating_duration_since(Instant::now())
+        } else if flow.sharpenings > 0 {
+            SHARPEN
+        } else {
+            CHECK
+        };
         match inbox.recv_timeout(patience) {
             Ok(Event::Drawn) => {
                 if film.draw()? {
@@ -410,14 +418,18 @@ fn film(
             Ok(Event::Failed) => return Err("the picture stopped".to_owned()),
             Ok(Event::Left) | Err(RecvTimeoutError::Disconnected) => return Ok(()),
             Err(RecvTimeoutError::Timeout) => {
-                if flow.sharpenings > 0 {
+                if flow.sharpenings > 0 && !flow.may_feed() {
                     flow.sharpenings -= 1;
                     flow.fresh = true;
                 }
             }
         }
-        if flow.may_feed() && film.feed(flow.key)? {
-            flow.fed();
+        let now = Instant::now();
+        if flow.may_feed() && now >= due {
+            due = if now - due < PACE { due } else { now } + PACE;
+            if film.feed(flow.key)? {
+                flow.fed();
+            }
         }
         if spoke.elapsed() > CHECK {
             if send(&0u32.to_be_bytes()).is_err() {
