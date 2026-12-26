@@ -1,6 +1,6 @@
 package com.projectgraphite.slate.widgets
 
-import androidx.compose.ui.input.pointer.PointerEventPass
+import com.projectgraphite.slate.ui.touches
 import com.projectgraphite.slate.ui.expecting
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -252,11 +252,7 @@ fun MixerWidget(colour: Boolean) {
             val width = columnWidth(maxWidth - if (quiet > 0) 56.dp else 0.dp, strips.size, compact)
             val scroll = rememberLazyListState()
             Row(
-                Modifier.fillMaxSize().pointerInput(Unit) {
-                    awaitPointerEventScope {
-                        while (true) touched.value = awaitPointerEvent(PointerEventPass.Initial).changes.any { it.pressed }
-                    }
-                },
+                Modifier.fillMaxSize().touches(touched),
                 Arrangement.spacedBy(8.dp),
             ) {
                 FaderColumn(strips.first(), compact, Modifier.width(width))

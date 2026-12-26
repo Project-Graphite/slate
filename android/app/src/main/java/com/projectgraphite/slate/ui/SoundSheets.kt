@@ -232,7 +232,7 @@ class AppSheet(private val app: String, private val tile: String? = null) : Shee
             Choice("Default", known.output == null, Modifier.fillMaxWidth()) { route("") }
             DeviceChoices(sound?.output?.devices.orEmpty(), known.output, route)
         }
-        if (tile != null) TextButton("Hide from this mixer", Modifier.fillMaxWidth(), "close") {
+        if (tile != null && slate.store.board.value.tileOf(tile) != null) TextButton("Hide from this mixer", Modifier.fillMaxWidth(), "close") {
             slate.store.changeTile(tile) { it.hiding(it.hiddenApps + app) }
             sheets.back()
         }

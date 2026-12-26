@@ -1,6 +1,7 @@
 package com.projectgraphite.slate.ui
 
 import com.projectgraphite.slate.widgets.WebEvents
+import com.projectgraphite.slate.board.decides
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -121,7 +122,7 @@ private const val SLOW_LINK = 1_000L
 private const val LONG_TEXT_REST = 60_000L
 private val DOCK_ROOM = 4.dp
 private val fullPictures = setOf(Kind.EXTRA_SCREEN, Kind.PHOTOS)
-private val withoutCard = setOf(Kind.KEYS, Kind.APP_KEYS, Kind.STACK)
+private val withoutCard = setOf(Kind.KEYS, Kind.APP_KEYS, Kind.STACK, Kind.IN_USE)
 
 private val Board.origin get() = if (preferences.loop && pages.size > 1) CENTRE else 0
 
@@ -200,7 +201,7 @@ private fun BoardScreen(whole: Board, state: LinkState, power: Power, dimmed: Bo
                     val shown = (seen + pager.currentPage + pager.targetPage).map(place).toSet().flatMap { pages[it].tiles } + if (!warm || panels.shown == Panel.PAGE) drop.tiles else emptyList()
                     val tint = if (preferences.artTint && preferences.wallpaper.isEmpty()) mapOf(slate.link.topics.art.key to 3_000, slate.link.topics.media.key to 3_000) else emptyMap()
                     val told = slate.store.board.value.tiles.flatMap { slate.link.topics.signals(it.kind) }.mapNotNull { it.topic }.associateWith { if (slow) 15_000 else 5_000 }
-                    tint + told + slate.link.topics.plan(shown, slow, sheets.stack.flatMap(Sheet::topics)) + slate.link.topics.always()
+                    tint + slate.link.topics.decides(whole, shown, drop, slow) + told + slate.link.topics.plan(shown, slow, sheets.stack.flatMap(Sheet::topics)) + slate.link.topics.always()
                 }
             }
         }

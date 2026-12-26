@@ -115,6 +115,7 @@ enum class Kind(
     PET(Group.PERSONAL, "sparkle", "Pet", "A small companion that reacts to your PC", 3, 3, 2, 2, listOf(PET_CAPTION, PET_COLOUR, PET_SOUNDS, PET_LOAD, PET_CPU, PET_MUSIC, PET_SLEEP)),
     TITLE(Group.LAYOUT, "note", "Title", "A heading for part of a page", 4, 1, 1, 1, listOf(TITLE_WORDS, TITLE_ALIGN, TITLE_SIZE)),
     STACK(Group.LAYOUT, "copy", "Stack", "Several widgets in one place, turning by themselves", 4, 4, 2, 2, listOf(STACK_TURN, STACK_ORDER, STACK_DOTS)),
+    IN_USE(Group.LAYOUT, "bolt", "In use", "Widgets for what the PC is doing right now", 8, 6, 3, 2),
     PAGES(Group.LAYOUT, "dashboard", "Page buttons", "Buttons that open your pages", 6, 1, 1, 1, listOf(PAGE_LABELS, PAGE_ONLY)),
     COMPUTERS(Group.LAYOUT, "monitor", "Computers", "The PCs this device is paired with", 3, 3, 2, 1),
     MOD(Group.MODS, "sparkle", "From a mod", "A widget of one of your mods", 4, 4, 2, 1, listOf(MOD_WIDGET, MOD_FILTERS)),

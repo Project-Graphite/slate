@@ -1,6 +1,8 @@
 package com.projectgraphite.slate.ui
 
 import android.view.HapticFeedbackConstants
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.runtime.MutableState
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -338,6 +340,12 @@ fun follows(along: Float, across: Float, slop: Float, onHandle: Boolean): Boolea
     onHandle && maxOf(abs(along), abs(across)) > slop -> abs(along) * 2 >= abs(across)
     abs(along) > slop -> true
     else -> null
+}
+
+fun Modifier.touches(touched: MutableState<Boolean>) = pointerInput(touched) {
+    awaitPointerEventScope {
+        while (true) touched.value = awaitPointerEvent(PointerEventPass.Initial).changes.any { it.pressed }
+    }
 }
 
 private fun Modifier.moves(level: Level, upright: Boolean, travel: AwaitPointerEventScope.() -> Float, handle: AwaitPointerEventScope.() -> Offset, send: (Int) -> Unit) = pointerInput(Unit) {

@@ -124,7 +124,7 @@ fn sessions_view(
     } else {
         (working > 0).then(|| format!("{working} working"))
     };
-    json!({"note": note, "empty": "No agent is doing anything", "rows": rows})
+    json!({"note": note, "empty": "No agent is doing anything", "rows": rows, "now": waiting + working > 0})
 }
 
 fn session_view(session: &Session, titles: bool, talk: Result<Value, String>, now: u64) -> Value {
@@ -390,6 +390,7 @@ mod tests {
         let cards = [(card.clone(), named(&card, &[]))];
         let view = sessions_view(&sessions, &cards, &[], now);
         assert_eq!(view["note"], "1 waiting");
+        assert_eq!(view["now"], true);
         let rows = view["rows"].as_array().unwrap();
         assert_eq!(
             rows.iter()
@@ -414,6 +415,7 @@ mod tests {
         let quiet = sessions_view(&[], &[], &[], now);
         assert_eq!(quiet["rows"], json!([]));
         assert!(quiet["note"].is_null());
+        assert_eq!(quiet["now"], false);
     }
 
     #[test]

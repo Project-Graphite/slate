@@ -108,6 +108,7 @@ data class ModView(
     val again: Long? = null,
     val rows: List<JsonElement> = emptyList(),
     val buttons: List<ModButton> = emptyList(),
+    val now: Boolean = false,
 ) {
     fun shown(filters: Map<String, String>): List<ModRow> {
         val kept = rows.mapNotNull(::row).filter { row -> filters.all { (key, value) -> row.of?.let { it[key] == value } ?: true } }

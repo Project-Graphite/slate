@@ -66,11 +66,11 @@ fun OutputsWidget(tile: Tile) {
         val which = tile[OUTPUTS_WHICH]
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
             if (which != "inputs") {
-                Heading("Outputs")
+                if (which != "outputs") Heading("Outputs")
                 known.outputs.forEach { DeviceRow(it, false) { peaks.value?.get(it.id) ?: 0 } }
             }
             if (which != "outputs") {
-                Heading("Microphones")
+                if (which != "inputs") Heading("Microphones")
                 known.inputs.forEach { DeviceRow(it, true) { peaks.value?.get(it.id) ?: 0 } }
             }
         }

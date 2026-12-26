@@ -82,5 +82,5 @@ private fun Content(tile: Tile, preferences: Preferences, tablet: Power) = when 
     Kind.SENSES -> SensesWidget()
     Kind.VOICE_COMMANDS -> VoiceCommandsWidget()
     Kind.DICTATION, Kind.APP_KEYS, Kind.PC_NOTICES -> BridgeWidgets(tile, preferences)
-    Kind.DIAL, Kind.NEXT_UP, Kind.PRAYER, Kind.WATER, Kind.HABITS, Kind.PET, Kind.TITLE, Kind.STACK, Kind.PAGES, Kind.COMPUTERS -> DeskWidgets(tile, preferences, tablet)
+    Kind.DIAL, Kind.NEXT_UP, Kind.PRAYER, Kind.WATER, Kind.HABITS, Kind.PET, Kind.TITLE, Kind.STACK, Kind.IN_USE, Kind.PAGES, Kind.COMPUTERS -> DeskWidgets(tile, preferences, tablet)
 }

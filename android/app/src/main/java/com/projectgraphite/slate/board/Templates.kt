@@ -47,6 +47,13 @@ private fun hotkey(label: String, icon: String, keys: String) = DeckKey(label = 
 
 private fun media(label: String, icon: String, what: String) = DeckKey(label = label, icon = icon, action = KeyAction.Media(what))
 
+val recordingKeys = listOf(
+    does("Record", "record", "capture.record"),
+    does("Save clip", "download", "capture.clip"),
+    does("Instant replay", "refresh", "capture.replay"),
+    does("Screenshot", "image", "capture.screenshot"),
+)
+
 private val everyday
     get() = listOf(
         hotkey("Snip", "scissors", "win+shift+s"),
@@ -74,7 +81,7 @@ val templates by lazy {
         Template("sonar", "Sonar", "SteelSeries Sonar channels and routing", "headphones", listOf(at(Kind.SONAR, 0, 0, 8, 8), at(Kind.ROUTING, 8, 0, 4, 8)), setOf("sonar")),
         Template("stream", "Streaming", "OBS, the microphone and the on air light", "record", listOf(at(Kind.OBS, 0, 0, 7, 8), at(Kind.ON_AIR, 7, 0, 5, 2), at(Kind.MIXER, 7, 2, 5, 6)), setOf("obs")),
         Template("meeting", "Meeting", "Mute, camera watch, timer and the next event", "mic", listOf(at(Kind.VOICE, 0, 0, 4, 4), at(Kind.PRIVACY, 4, 0, 4, 4), at(Kind.TIMER, 8, 0, 4, 4), at(Kind.AGENDA, 0, 4, 6, 4), at(Kind.ON_AIR, 6, 4, 6, 4))),
-        Template("capture", "Recording", "NVIDIA recording and clips", "record", listOf(at(Kind.KEYS, 0, 0, 12, 4, keys = listOf(does("Record", "record", "capture.record"), does("Save clip", "download", "capture.clip"), does("Instant replay", "refresh", "capture.replay"), does("Screenshot", "image", "capture.screenshot"))), at(Kind.MIXER, 0, 4, 12, 4)), setOf("nvidia")),
+        Template("capture", "Recording", "NVIDIA recording and clips", "record", listOf(at(Kind.KEYS, 0, 0, 12, 4, keys = recordingKeys), at(Kind.MIXER, 0, 4, 12, 4)), setOf("nvidia")),
         Template("games", "Games", "Your games and who is online", "game", listOf(at(Kind.GAMES, 0, 0, 8, 8), at(Kind.FRIENDS, 8, 0, 4, 8))),
         Template("discord", "Discord", "Your call and channels", "message", listOf(at(Kind.DISCORD, 0, 0, 6, 8), at(Kind.VOICE, 6, 0, 6, 4), at(Kind.ON_AIR, 6, 4, 6, 4)), setOf("discord")),
         Template("planner", "Planner", "Next event, the month and your agenda", "calendar", listOf(at(Kind.NEXT_UP, 0, 0, 4, 3), at(Kind.CALENDAR, 0, 3, 4, 5), at(Kind.AGENDA, 4, 0, 4, 8), at(Kind.NOTE, 8, 0, 4, 8))),

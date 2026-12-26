@@ -99,18 +99,17 @@ fun controlPage(phone: Boolean) =
         CONTROL_CENTRE,
         Tile(kind = Kind.KEYS, x = 0, y = 0, w = 4, h = 2, keys = controls),
         Tile(kind = Kind.MONITORS, x = 0, y = 2, w = 4, h = 2),
-        Tile(kind = Kind.OUTPUTS, x = 0, y = 4, w = 4, h = 2),
-        Tile(kind = Kind.MEDIA, x = 0, y = 6, w = 4, h = 2),
-    ).copy(icon = "sliders")
+        Tile(kind = Kind.OUTPUTS, x = 0, y = 4, w = 4, h = 3, options = mapOf(OUTPUTS_WHICH.key to "outputs")),
+        Tile(kind = Kind.IN_USE, x = 0, y = 7, w = 4, h = 10),
+    ).copy(icon = "sliders", rows = 17)
     else Page(
         name = CONTROL_CENTRE,
         icon = "sliders",
         tiles = listOf(
             Tile(kind = Kind.KEYS, x = 0, y = 0, w = 12, h = 2, keys = controls),
-            Tile(kind = Kind.MONITORS, x = 0, y = 2, w = 4, h = 4),
-            Tile(kind = Kind.VOICE, x = 0, y = 6, w = 4, h = 2),
-            Tile(kind = Kind.OUTPUTS, x = 4, y = 2, w = 4, h = 6, options = mapOf(OUTPUTS_WHICH.key to "outputs")),
-            Tile(kind = Kind.MEDIA, x = 8, y = 2, w = 4, h = 6),
+            Tile(kind = Kind.MONITORS, x = 0, y = 2, w = 4, h = 3),
+            Tile(kind = Kind.OUTPUTS, x = 0, y = 5, w = 4, h = 3, options = mapOf(OUTPUTS_WHICH.key to "outputs")),
+            Tile(kind = Kind.IN_USE, x = 4, y = 2, w = 8, h = 6),
         ),
     )
 
