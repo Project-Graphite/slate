@@ -1,10 +1,11 @@
-use crate::collect::assistants::approvals;
+use crate::collect::bridge::shelf;
 use crate::collect::extrascreen::driver;
 use crate::collect::sensors::helper;
 use crate::collect::startup;
 use crate::collect::voice::model;
 use crate::{config, credentials};
 use std::path::Path;
+use std::sync::Arc;
 use std::{env, fs, io};
 use windows::Win32::System::Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ};
 
@@ -51,8 +52,7 @@ fn remove_what_needs_an_administrator(program: &Path) -> Vec<String> {
 
 pub fn run(report: &Path, forget: bool) -> io::Result<()> {
     let folder = config::folder()?;
-    let mut left = approvals::disconnect(&folder);
-    left.extend(remove_what_needs_an_administrator(&env::current_exe()?));
+    let mut left = remove_what_needs_an_administrator(&env::current_exe()?);
     let speech = model::folder(&folder);
     if let Err(error) = fs::remove_dir_all(&speech)
         && error.kind() != io::ErrorKind::NotFound
@@ -61,6 +61,16 @@ pub fn run(report: &Path, forget: bool) -> io::Result<()> {
             "The speech model stays in {}: {error}",
             speech.display()
         ));
+    }
+    let mods = folder.join("mods");
+    match config::Config::load().and_then(|config| shelf::leave(&Arc::new(config))) {
+        Ok(stays) => {
+            if forget && stays.is_empty() {
+                let _ = fs::remove_dir_all(&mods);
+            }
+            left.extend(stays);
+        }
+        Err(error) => left.push(format!("Some mods stay in {}: {error}", mods.display())),
     }
     if forget && let Err(error) = credentials::forget("Slate/") {
         left.push(format!(

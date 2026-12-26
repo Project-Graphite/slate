@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::{Condvar, Mutex};
@@ -60,6 +61,7 @@ pub struct Kept {
     pub profiles: Vec<Profile>,
     pub duck: Duck,
     pub lowered: Vec<Lowered>,
+    pub silenced: BTreeSet<String>,
     #[serde(skip)]
     pub hushed: Option<Instant>,
 }

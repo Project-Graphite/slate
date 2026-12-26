@@ -31,9 +31,9 @@ private fun firstPages() = listOf(
                 Tile(
                     kind = Kind.KEYS, x = 0, y = 0, w = 12, h = 8,
                     keys = listOf(
-                        app("Terminal", "Terminal"),
                         app("Files", "Microsoft.Windows.Explorer"),
-                        app("VS Code", "Microsoft.VisualStudioCode"),
+                        app("Edge", "MSEdge"),
+                        app("Chrome", "Chrome"),
                         app("Spotify", "Spotify"),
                         hotkey("Task manager", "dashboard", "ctrl+shift+esc"),
                         hotkey("Show desktop", "monitor", "win+d"),
@@ -45,22 +45,15 @@ private fun firstPages() = listOf(
                         DeckKey(label = "Play", icon = "play", action = KeyAction.Media("toggle")),
                         DeckKey(label = "Next", icon = "next", action = KeyAction.Media("next")),
                         DeckKey(label = "Everything", icon = "volumeMute", action = KeyAction.WindowsMute("output")),
-                        DeckKey(label = "Swap output", icon = "speaker", action = KeyAction.SonarSwap("output")),
-                        DeckKey(label = "Game", icon = "game", action = KeyAction.SonarMute("game")),
-                        DeckKey(label = "Chat", icon = "message", action = KeyAction.SonarMute("chat")),
-                        DeckKey(label = "Mic", icon = "mic", action = KeyAction.SonarMute("mic")),
-                        DeckKey(label = "Swap mic", icon = "refresh", action = KeyAction.SonarSwap("mic")),
-                        DeckKey(label = "Record", icon = "record", action = KeyAction.Do("capture.record")),
-                        DeckKey(label = "Save clip", icon = "download", action = KeyAction.Do("capture.clip")),
+                        DeckKey(label = "Mic", icon = "mic", action = KeyAction.WindowsMute("input")),
+                        DeckKey(label = "Displays off", icon = "monitor", action = KeyAction.System("displays-off")),
+                        hotkey("Snip", "scissors", "win+shift+s"),
+                        hotkey("Clipboard", "clipboard", "win+v"),
+                        app("Calculator", "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App"),
+                        app("Notepad", "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App"),
+                        app("Settings", "windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel"),
                     ),
                 ),
-            ),
-        ),
-        Page(
-            name = "Sonar",
-            tiles = listOf(
-                Tile(kind = Kind.SONAR, x = 0, y = 0, w = 8, h = 8),
-                Tile(kind = Kind.ROUTING, x = 8, y = 0, w = 4, h = 8),
             ),
         ),
         Page(name = "Mixer", tiles = listOf(Tile(kind = Kind.MIXER, x = 0, y = 0, w = 12, h = 8))),
@@ -76,14 +69,6 @@ private fun firstPages() = listOf(
                 Tile(kind = Kind.STAT, x = 6, y = 4, w = 2, h = 2, reading = Reading.VRAM),
                 Tile(kind = Kind.DRIVES, x = 0, y = 6, w = 8, h = 2),
                 Tile(kind = Kind.PROCESSES, x = 8, y = 0, w = 4, h = 8),
-            ),
-        ),
-        Page(
-            name = "Agents",
-            tiles = listOf(
-                Tile(kind = Kind.AGENTS, x = 0, y = 0, w = 8, h = 8),
-                Tile(kind = Kind.LIMITS, x = 8, y = 0, w = 4, h = 4),
-                Tile(kind = Kind.TOKENS, x = 8, y = 4, w = 4, h = 4),
             ),
         ),
         Page(
@@ -141,7 +126,6 @@ private fun phonePages(wide: List<Page>): List<Page> {
             Tile(kind = Kind.WEATHER, x = 0, y = 5, w = 4, h = 3),
         ),
         phonePage("Deck", deck.copy(w = 4, h = 8)),
-        phonePage("Sonar", Tile(kind = Kind.SONAR, x = 0, y = 0, w = 4, h = 8)),
         phonePage("Mixer", Tile(kind = Kind.MIXER, x = 0, y = 0, w = 4, h = 8)),
         phonePage(
             "System",
@@ -152,7 +136,6 @@ private fun phonePages(wide: List<Page>): List<Page> {
             Tile(kind = Kind.GRAPH, x = 0, y = 4, w = 4, h = 2, reading = Reading.NETWORK),
             Tile(kind = Kind.DRIVES, x = 0, y = 6, w = 4, h = 2),
         ),
-        phonePage("Agents", Tile(kind = Kind.AGENTS, x = 0, y = 0, w = 4, h = 5), Tile(kind = Kind.LIMITS, x = 0, y = 5, w = 4, h = 3)),
         phonePage(
             "Focus",
             Tile(kind = Kind.AGENDA, x = 0, y = 0, w = 4, h = 5),

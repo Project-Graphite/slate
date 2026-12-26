@@ -214,6 +214,18 @@ fn a_locked_layout_refuses_changes_but_not_settings() {
 }
 
 #[test]
+fn a_widget_of_a_mod_is_added_as_that_widget() {
+    let empty = board(json!({"pages": [{"id": "a", "name": "Home", "tiles": []}]}));
+    let added = after(
+        &empty,
+        json!({"op": "add", "page": "a", "kind": "MOD", "widget": "lamps/room", "w": 3, "h": 2}),
+    );
+    let lamps = added.tiles().next().unwrap();
+    assert_eq!(lamps.options["widget"], "lamps/room");
+    assert_eq!((lamps.w, lamps.h), (3, 2));
+}
+
+#[test]
 fn a_widget_without_room_opens_on_a_page_of_its_own() {
     let full = board(json!({"pages": [{"id": "a", "name": "Home", "tiles": [
         {"id": "c", "kind": "CLOCK", "name": "Cairo", "x": 0, "y": 0, "w": 12, "h": 8},

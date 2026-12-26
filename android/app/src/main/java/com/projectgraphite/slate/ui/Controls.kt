@@ -73,6 +73,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -220,12 +221,12 @@ fun GlyphButton(icon: String, description: String, modifier: Modifier = Modifier
 }
 
 @Composable
-fun TextButton(text: String, modifier: Modifier = Modifier, icon: String? = null, strong: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
+fun TextButton(text: String, modifier: Modifier = Modifier, icon: String? = null, strong: Boolean = false, enabled: Boolean = true, danger: Boolean = false, onClick: () -> Unit) {
     val palette = LocalPalette.current
-    val ink = if (!enabled) palette.faint else if (strong) palette.onInk else palette.ink
+    val ink = if (!enabled) palette.faint else if (strong) palette.onInk else if (danger) palette.danger else palette.ink
     Row(
         modifier.defaultMinSize(minHeight = 48.dp).clip(ControlShape)
-            .background(if (strong && enabled) palette.accent else palette.raised)
+            .background(if (!strong || !enabled) palette.raised else if (danger) palette.danger else palette.accent)
             .clickable(enabled = enabled, role = Role.Button, onClick = rememberPress(onClick))
             .padding(PaddingValues(horizontal = 18.dp, vertical = 10.dp)),
         Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
@@ -249,28 +250,34 @@ fun rememberPress(onClick: () -> Unit): () -> Unit {
 }
 
 @Composable
-fun HoldButton(text: String, modifier: Modifier = Modifier, icon: String? = null, onHeld: () -> Unit) {
+fun HoldButton(text: String, modifier: Modifier = Modifier, icon: String? = null, strong: Boolean = false, danger: Boolean = false, enabled: Boolean = true, onTapped: () -> Unit = {}, onHeld: () -> Unit) {
     val palette = LocalPalette.current
     val view = LocalView.current
     val scope = rememberCoroutineScope()
     val progress = remember { Animatable(0f) }
     val held by rememberUpdatedState(onHeld)
+    val tapped by rememberUpdatedState(onTapped)
+    val ink = if (!enabled) palette.faint else if (strong) palette.onInk else if (danger) palette.danger else palette.ink
     Row(
-        modifier.defaultMinSize(minHeight = 48.dp).clip(ControlShape).background(palette.raised)
-            .drawBehind { drawRect(palette.ink.copy(alpha = 0.28f), size = Size(size.width * progress.value, size.height)) }
+        modifier.defaultMinSize(minHeight = 48.dp).clip(ControlShape)
+            .background(if (!strong || !enabled) palette.raised else if (danger) palette.danger else palette.accent)
+            .drawBehind { drawRect(ink.copy(alpha = 0.28f), size = Size(size.width * progress.value, size.height)) }
             .semantics(mergeDescendants = true) {
                 role = Role.Button
                 onClick("Hold to confirm") { held(); true }
+                if (!enabled) disabled()
             }
-            .pointerInput(Unit) {
-                awaitEachGesture {
+            .pointerInput(enabled) {
+                if (enabled) awaitEachGesture {
                     val down = awaitFirstDown()
                     val filling = scope.launch { progress.animateTo(1f, tween(HOLD_MILLIS, easing = LinearEasing)) }
                     val finished = try {
                         withTimeout(HOLD_MILLIS.toLong()) {
                             while (true) {
                                 val change = awaitPointerEvent().changes.first { it.id == down.id }
-                                if (!change.pressed || change.isConsumed || change.position.minus(down.position).getDistance() > viewConfiguration.touchSlop * 2) break
+                                val moved = change.isConsumed || change.position.minus(down.position).getDistance() > viewConfiguration.touchSlop * 2
+                                if (!change.pressed && !moved) tapped()
+                                if (!change.pressed || moved) break
                             }
                         }
                         false
@@ -289,8 +296,8 @@ fun HoldButton(text: String, modifier: Modifier = Modifier, icon: String? = null
         Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
         Alignment.CenterVertically,
     ) {
-        if (icon != null) Glyph(icon, size = 20.dp)
-        Text(text, style = Type.strong)
+        if (icon != null) Glyph(icon, tint = ink, size = 20.dp)
+        Text(text, color = ink, style = Type.strong)
     }
 }
 
@@ -437,7 +444,7 @@ fun Bar(fraction: () -> Float, modifier: Modifier = Modifier, color: Color = Loc
 }
 
 @Composable
-fun Choice(text: String, selected: Boolean?, modifier: Modifier = Modifier, detail: String? = null, onClick: () -> Unit) {
+fun Choice(text: String, selected: Boolean?, modifier: Modifier = Modifier, detail: String? = null, icon: String? = null, onClick: () -> Unit) {
     val palette = LocalPalette.current
     val press = rememberPress(onClick)
     val on = selected == true
@@ -448,6 +455,7 @@ fun Choice(text: String, selected: Boolean?, modifier: Modifier = Modifier, deta
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (icon != null) Glyph(icon, Modifier.padding(end = 12.dp), if (on) palette.onInk else palette.ink, 20.dp)
         Column {
             Text(text, color = if (on) palette.onInk else palette.ink, style = Type.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (detail != null) Text(detail, color = if (on) palette.onInk else palette.muted, style = Type.small, maxLines = 2, overflow = TextOverflow.Ellipsis)

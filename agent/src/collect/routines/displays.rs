@@ -409,15 +409,14 @@ pub fn act(config: &Config, message: &Value) -> Result<Value, String> {
             .filter(|name| !name.is_empty())
             .ok_or_else(|| "Give the screens a name".to_owned())
     };
+    let at = |displays: &[Screens], name: &str| {
+        crate::collect::named(displays.iter().map(|one| one.name.as_str()), name)
+    };
     let saved = |name: &str| {
         config
             .read(|settings| {
-                settings
-                    .routines
-                    .displays
-                    .iter()
-                    .find(|one| one.name == name)
-                    .cloned()
+                let displays = &settings.routines.displays;
+                at(displays, name).map(|at| displays[at].clone())
             })
             .ok_or_else(|| format!("There is no screen profile called {name}"))
     };
@@ -426,8 +425,10 @@ pub fn act(config: &Config, message: &Value) -> Result<Value, String> {
             let now = current(name()?)?;
             let count = now.screens.len();
             super::change(config, &mut |kept| {
-                kept.displays.retain(|one| one.name != now.name);
-                kept.displays.push(now.clone());
+                match at(&kept.displays, &now.name) {
+                    Some(at) => kept.displays[at] = now.clone(),
+                    None => kept.displays.push(now.clone()),
+                }
                 Ok(format!("{} is saved with {count} screens", now.name))
             })?
         }

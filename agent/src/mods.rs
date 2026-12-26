@@ -1,19 +1,14 @@
 use crate::actions::Actions;
-use crate::collect::assistants::approvals;
 use crate::collect::bridge::usb;
 use crate::collect::personal::Personal;
 use crate::collect::sensors::abilities;
-use crate::collect::{calendar, discord, processes, routines, shadowplay};
+use crate::collect::{discord, routines, shadowplay};
 use crate::config::Config;
 use crate::hub::Hub;
 use crate::icons;
-use crate::local::{App, BEACON, LATTICE};
 use crate::services::Services;
 use serde_json::{Value, json};
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::io;
-use std::os::windows::process::CommandExt;
-use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
@@ -59,6 +54,7 @@ pub struct Mod {
     check: Option<Check>,
     personal: Option<&'static Personal>,
     off_at_first: bool,
+    found: Option<fn() -> bool>,
     get: &'static str,
 }
 
@@ -85,6 +81,7 @@ impl Mod {
             check: None,
             personal: None,
             off_at_first: false,
+            found: None,
             get: "",
         }
     }
@@ -119,6 +116,11 @@ impl Mod {
         self
     }
 
+    pub const fn well_known(mut self, found: fn() -> bool) -> Self {
+        self.found = Some(found);
+        self
+    }
+
     fn look(&self, actions: &Actions) -> Option<Health> {
         self.personal
             .map(Personal::health)
@@ -135,8 +137,9 @@ pub const HOME: &str = "Home";
 pub const WEB: &str = "From the web";
 pub const DEVICES: &str = "Your devices";
 pub const PERSONAL: &str = "Personal mods";
+pub const EXTRA: &str = "Added mods";
 
-pub static BUILT_IN: [Mod; 30] = [
+pub static BUILT_IN: [Mod; 23] = [
     Mod::new(
         TIME,
         "weather",
@@ -157,19 +160,6 @@ pub static BUILT_IN: [Mod; 30] = [
         &["agenda", "calendar"],
     )
     .services(&["calendars"]),
-    Mod::new(
-        TIME,
-        "strata",
-        "Strata",
-        "Events and tasks from Strata, and notes and habits kept there",
-        icons::CALENDAR,
-        &["calendar"],
-        &["strata", "agenda", "calendar"],
-    )
-    .services(&["strata"])
-    .needing(1)
-    .from(calendar::SERVICE.page)
-    .off_at_first(),
     Mod::new(
         PC,
         "readings",
@@ -319,7 +309,8 @@ pub static BUILT_IN: [Mod; 30] = [
         &["spotify"],
         &["spotify"],
     )
-    .services(&["spotify"]),
+    .services(&["spotify"])
+    .well_known(abilities::spotify_found),
     Mod::new(
         SOUND,
         "lyrics",
@@ -347,7 +338,8 @@ pub static BUILT_IN: [Mod; 30] = [
         &["sonar"],
         &["sonar"],
     )
-    .checked(sonar),
+    .checked(sonar)
+    .well_known(abilities::sonar_found),
     Mod::new(
         SOUND,
         "capture",
@@ -360,50 +352,6 @@ pub static BUILT_IN: [Mod; 30] = [
     .checked(capture),
     Mod::new(
         WORK,
-        "agents",
-        "Coding agents",
-        "Sessions Slate reads from each agent's own files",
-        icons::SPARKLE,
-        &["agents", "sessions"],
-        &["sessions"],
-    )
-    .services(&["agent-sessions"]),
-    Mod::new(
-        WORK,
-        "lattice",
-        "Lattice",
-        "Stored sessions, tokens and limits from Lattice, and starting a session in it",
-        icons::SPARKLE,
-        &["lattice", "agents"],
-        &["lattice"],
-    )
-    .checked(lattice)
-    .from("https://github.com/Project-Graphite/lattice/releases/latest")
-    .off_at_first(),
-    Mod::new(
-        WORK,
-        "beacon",
-        "Beacon",
-        "Live session states, requests and prompts from Beacon",
-        icons::BELL,
-        &["agents"],
-        &["agents"],
-    )
-    .checked(beacon)
-    .from("https://github.com/Project-Graphite/beacon/releases/latest")
-    .off_at_first(),
-    Mod::new(
-        WORK,
-        "quotas",
-        "Plan limits",
-        "How much of each plan is used",
-        icons::CLOCK,
-        &["quotas"],
-        &["quotas"],
-    )
-    .services(&["limits", "limit-sources"]),
-    Mod::new(
-        WORK,
         "discord",
         "Discord",
         "Your call, voice settings and channels to join",
@@ -411,27 +359,8 @@ pub static BUILT_IN: [Mod; 30] = [
         &["discord", "discordlist"],
         &["discord", "talk", "browse", "avatar"],
     )
-    .checked(voice),
-    Mod::new(
-        WORK,
-        "docker",
-        "Docker",
-        "Containers by project, with start and stop",
-        icons::DOCKER,
-        &["docker", "dockerstats"],
-        &["docker"],
-    )
-    .checked(docker),
-    Mod::new(
-        WORK,
-        "github",
-        "GitHub",
-        "Reviews, pull requests, checks and notifications",
-        icons::PULL,
-        &["github"],
-        &["github"],
-    )
-    .checked(github),
+    .checked(voice)
+    .well_known(abilities::discord_found),
 ];
 
 fn weather(actions: &Actions) -> Health {
@@ -447,7 +376,7 @@ fn weather(actions: &Actions) -> Health {
 }
 
 fn sonar(actions: &Actions) -> Health {
-    if !abilities::under("ProgramData", r"SteelSeries\GG\apps\sonar") {
+    if !abilities::sonar_found() {
         return Health::Absent("SteelSeries GG is not installed on this PC".to_owned());
     }
     Health::of(actions.sonar.address().map(|_| "Connected".to_owned()))
@@ -466,69 +395,6 @@ fn capture(actions: &Actions) -> Health {
     }
 }
 
-pub fn standing(name: &str, reached: io::Result<()>, installed: bool) -> Health {
-    match reached {
-        Ok(()) => Health::Ready(format!("{name} is running")),
-        Err(error) if error.kind() != io::ErrorKind::NotFound => {
-            Health::Trouble(format!("{name} did not answer: {error}"))
-        }
-        Err(_) if installed => Health::Setup(format!(
-            "{name} is installed but not running. Open it on this PC"
-        )),
-        Err(_) => Health::Setup(format!("{name} is not installed on this PC")),
-    }
-}
-
-fn app(app: &App, program: &str) -> Health {
-    standing(
-        app.name,
-        app.reach(),
-        abilities::under("LOCALAPPDATA", program),
-    )
-}
-
-pub fn connection_off(
-    name: &str,
-    reached: io::Result<()>,
-    installed: bool,
-    running: impl FnOnce() -> bool,
-) -> Health {
-    match reached {
-        Err(error) if error.kind() == io::ErrorKind::NotFound && running() => Health::Setup(
-            format!("{name} is running. Switch Slate on in {name} under Customise > Mods"),
-        ),
-        reached => standing(name, reached, installed),
-    }
-}
-
-fn lattice(_: &Actions) -> Health {
-    let reached = connection_off(
-        LATTICE.name,
-        LATTICE.reach(),
-        abilities::under("LOCALAPPDATA", r"Programs\Lattice\lattice.exe"),
-        || {
-            processes::names()
-                .values()
-                .any(|name| name.eq_ignore_ascii_case("lattice.exe"))
-        },
-    );
-    answered(&LATTICE, reached)
-}
-
-pub fn answered(app: &App, reached: Health) -> Health {
-    match reached {
-        Health::Ready(words) => match app.ask(&json!({"op": "subscribe"})) {
-            Ok(_) => Health::Ready(words),
-            Err(problem) => Health::Setup(problem),
-        },
-        reached => reached,
-    }
-}
-
-fn beacon(_: &Actions) -> Health {
-    app(&BEACON, r"Beacon\app\beacon-app.exe")
-}
-
 fn voice(actions: &Actions) -> Health {
     match discord::set_up() {
         Some(true) => Health::of(actions.discord.check().map(|()| "Connected".to_owned())),
@@ -537,47 +403,8 @@ fn voice(actions: &Actions) -> Health {
     }
 }
 
-fn docker(_: &Actions) -> Health {
-    if Path::new(r"\\.\pipe\docker_engine").exists() {
-        Health::Ready("Connected".to_owned())
-    } else if abilities::under("ProgramFiles", r"Docker\Docker\Docker Desktop.exe") {
-        Health::Trouble("Docker Desktop is not running".to_owned())
-    } else {
-        Health::Absent("Docker Desktop is not installed on this PC".to_owned())
-    }
-}
-
-fn github(_: &Actions) -> Health {
-    match std::process::Command::new("gh")
-        .args(["auth", "status", "--active"])
-        .creation_flags(crate::actions::CREATE_NO_WINDOW)
-        .output()
-    {
-        Ok(done) if done.status.success() => Health::Ready("Connected".to_owned()),
-        Ok(_) => Health::Setup("Not signed in. Run gh auth login in a terminal".to_owned()),
-        Err(_) => Health::Absent("The GitHub command line tool is not installed".to_owned()),
-    }
-}
-
 pub fn usb_health(_: &Actions) -> Health {
     usb::health().map_or_else(Health::Setup, Health::Ready)
-}
-
-pub fn approvals_health(actions: &Actions) -> Health {
-    match approvals::window(actions.config().folder(), &json!({"do": "approvals.list"})) {
-        Ok(known) => match known["agents"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter(|agent| agent["on"] == true)
-            .count()
-        {
-            0 => Health::Setup("Not on for any agent".to_owned()),
-            1 => Health::Ready("On for 1 agent".to_owned()),
-            count => Health::Ready(format!("On for {count} agents")),
-        },
-        Err(why) => Health::Trouble(why),
-    }
 }
 
 pub struct Mods {
@@ -605,7 +432,7 @@ impl Mods {
         let off_at_first = mods
             .all
             .iter()
-            .filter(|one| one.off_at_first)
+            .filter(|one| one.off_at_first || one.found.is_some() && mods.config.fresh)
             .map(|one| one.id)
             .collect::<Vec<_>>();
         if mods.config.read(|settings| {
@@ -614,7 +441,7 @@ impl Mods {
                 .any(|id| !settings.introduced.contains(*id))
         }) && let Err(error) = mods
             .config
-            .update(|settings| settings.introduce(mods.config.fresh, &off_at_first))
+            .update(|settings| settings.introduce(&off_at_first))
         {
             crate::log::write(&format!("The settings were not saved: {error}"));
         }
@@ -681,7 +508,7 @@ impl Mods {
     pub fn look(&self, actions: &Actions) -> Result<(), String> {
         self.all
             .iter()
-            .filter(|one| one.personal.is_some() || !one.get.is_empty() && one.check.is_some())
+            .filter(|one| one.personal.is_some())
             .try_for_each(|one| self.check(actions, Some(one.id)))
     }
 
@@ -707,16 +534,16 @@ impl Mods {
 
     fn health(&self, one: &Mod, services: &Services) -> (&'static str, String) {
         if !self.config.allows(one.id) {
-            return ("off", "Off".to_owned());
+            let words = if one.found.is_some_and(|found| found()) {
+                "Off. Found on this PC"
+            } else {
+                "Off"
+            };
+            return ("off", words.to_owned());
         }
         let set_up = |id: &&str| !self.config.accounts(id).is_empty();
         if one.needed > 0 && !one.services.iter().take(one.needed).any(set_up) {
-            let words = if one.get.is_empty() {
-                "Not set up".to_owned()
-            } else {
-                format!("Needs setting up. Add your {} access token below", one.name)
-            };
-            return ("setup", words);
+            return ("setup", "Not set up".to_owned());
         }
         if let Some(health) = self.checked.lock().unwrap().get(one.id) {
             let (kind, words) = health.shown();
@@ -747,6 +574,7 @@ impl Mods {
                     "rules": routines::rule_values(one.topics),
                     "on": self.config.allows(one.id),
                     "link": !one.get.is_empty(),
+                    "added": one.personal.is_some_and(Personal::is_program),
                     "state": kind,
                     "words": words,
                 })

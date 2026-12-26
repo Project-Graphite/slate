@@ -8,12 +8,12 @@ mod collect;
 mod config;
 mod credentials;
 mod discovery;
+mod download;
 mod hub;
 mod icons;
 mod identity;
 mod input;
 mod keys;
-mod local;
 mod log;
 mod mods;
 mod overlay;
@@ -27,7 +27,8 @@ mod uninstall;
 mod wait;
 mod window;
 
-use collect::bridge::{updates, usb};
+use collect::bridge::{shelf, updates, usb};
+use collect::program;
 use std::error::Error;
 use std::net::{IpAddr, Ipv4Addr};
 use std::sync::Arc;
@@ -50,10 +51,7 @@ fn run() -> Result<(), Box<dyn Error>> {
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
-            "hook" => {
-                collect::assistants::approvals::hook(args.next());
-                return Ok(());
-            }
+            "hook" => return Ok(()),
             "--uninstall" => {
                 let report = args.next().ok_or("--uninstall needs a file")?;
                 uninstall::run(report.as_ref(), args.next().as_deref() == Some("--forget"))?;
@@ -69,20 +67,33 @@ fn run() -> Result<(), Box<dyn Error>> {
     };
     let config = Arc::new(config::Config::load()?);
     log::open(config.folder());
+    config.forget_removed();
+    config.bring_strata();
     let identity = identity::Identity::load(config.folder())?;
     let hub = Arc::new(hub::Hub::default());
+    shelf::settle(&config);
     let mut registry = registry::Registry::new(hub.clone(), config.clone());
     collect::register(&mut registry);
     let watched = std::mem::take(&mut registry.watched);
     let always = std::mem::take(&mut registry.always);
     let actions = Arc::new(actions::Actions::new(registry));
     collect::start(&hub, &config, &actions, watched, always);
-    let server = Arc::new(server::Server::new(hub, config.clone(), actions, identity)?);
+    let server = Arc::new(server::Server::new(
+        hub.clone(),
+        config.clone(),
+        actions,
+        identity,
+    )?);
+    let (telling, changing, hiding) = (server.clone(), server.clone(), server.clone());
+    program::open(program::Door {
+        told: Box::new(move |device| telling.boards.told(device)),
+        change: Box::new(move |device, op| changing.boards.window(&changing, device, op)),
+        hides: Box::new(move |topic| hiding.actions.mods.hides(topic)),
+    });
     let moving = server.clone();
     overlay::start(&config, move || moving.window.tablets_changed());
     let plugging = server.clone();
     usb::start(config, move || plugging.window.tablets_changed());
-    collect::web::serve(server.clone());
     let listener = server::bind(address)?;
     let accepting = server.clone();
     thread::spawn(move || accepting.listen(listener));

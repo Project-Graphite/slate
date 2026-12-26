@@ -13,6 +13,9 @@ const LANGUAGE: &CStr = c"en";
 
 type Status = i32;
 
+const TRUNCATED: Status = 18;
+const REPEATING: Status = 19;
+
 #[repr(C)]
 #[derive(Clone, Copy)]
 struct Backends {
@@ -161,9 +164,13 @@ impl Engine {
     }
 
     pub fn hear(&mut self, sound: &[f32]) -> Result<String, String> {
-        self.checked(unsafe {
+        let status = unsafe {
             (self.calls.run)(self.session, sound.as_ptr(), sound.len() as i32, &self.how)
-        })?;
+        };
+        if matches!(status, TRUNCATED | REPEATING) {
+            return Ok(String::new());
+        }
+        self.checked(status)?;
         Ok(read(unsafe { (self.calls.text)(self.session) }))
     }
 }

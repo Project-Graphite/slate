@@ -2,15 +2,15 @@
 
 Somewhere in your home there's probably a tablet that used to be exciting. Put it next to your keyboard with Slate on it and it stops being a coaster.
 
-![Slate on a tablet: turning the volume down, starting a recording from a key, moving a fader beside the lyrics, looking at the PC's readings, holding to allow a coding agent's request, and the agenda](.images/tour.webp)
+![Slate on a tablet: turning the volume down, starting a recording from a key, moving a fader beside the lyrics, looking at the PC's readings, and the agenda](.images/tour.webp)
 
 The things you keep switching windows to check stay in front of you: what's playing, how loud everyone is, how hard the PC is working, your calendar, and which wireless thing is about to run out. And you can touch them. Drag a fader and Discord gets quieter, tap a key and the app opens on your PC.
 
 It started with a swipe. I was using [PhoneBox](https://github.com/ersinkoc/phonebox) by Ersin KOÇ on my Galaxy Tab A7, and I'd swipe to the next page only for a volume fader to grab my finger and come along for the ride. A reasonable person would have learned to swipe somewhere else. I rebuilt the whole thing, on a lot of PhoneBox's ideas and some of its code. [NOTICE.md](NOTICE.md) says which.
 
-| ![The Agents page: a request to run a command with Deny and Hold to allow, the running sessions, plan limits and tokens per day](.images/agents.png) | ![The always-on display: a large clock with the date, the weather, the song that is playing, the next event and a mouse at 17 percent](.images/aod.png) |
+| ![A page with the widgets of the Coding agents mod: a request to run a command with Deny and Hold to allow, the running sessions and the plan limits](.images/agents.png) | ![The always-on display: a large clock with the date, the weather, the song that is playing, the next event and a mouse at 17 percent](.images/aod.png) |
 | --- | --- |
-| Coding agents have a gift for asking something the moment you look away. Read the request and hold to allow it. | Leave it alone and it turns into a clock that still knows your next event, and that your mouse is at 17%. |
+| Coding agents have a gift for asking something the moment you look away. With the [Coding agents mod](#more-mods) you read the request and hold to allow it. | Leave it alone and it turns into a clock that still knows your next event, and that your mouse is at 17%. |
 
 The PC in these pictures is made up, and so are the band and its lyrics. My real mouse battery is nobody's business.
 
@@ -36,7 +36,7 @@ Everything else is set up on the PC. **Devices** lists what is left, such as the
 
 To add another device later, press **Pair a device** on **Devices** or in the menu of the tray icon first. **Start with Windows** and **Forget** are in the same menu.
 
-To remove Slate, use **Installed apps** in Windows Settings. Uninstalling closes Slate and removes its program, shortcut, start with Windows entry and the approval hooks it added to coding agents. If you set up CPU temperature, installed the screen driver or allowed Slate through the firewall, Windows asks for administrator permission to remove the scheduled task, its copy in Program Files, the driver and the firewall rules, and Slate says what stays if you refuse. Your settings and pairings in `%LOCALAPPDATA%\Slate` are kept unless you choose to delete them.
+To remove Slate, use **Installed apps** in Windows Settings. Uninstalling closes Slate and removes its program, shortcut, start with Windows entry and the mods you added, which first put back what they changed. A mod that cannot do that stays, and Slate says why. If you set up CPU temperature, installed the screen driver or allowed Slate through the firewall, Windows asks for administrator permission to remove the scheduled task, its copy in Program Files, the driver and the firewall rules, and Slate says what stays if you refuse. Your settings and pairings in `%LOCALAPPDATA%\Slate` are kept unless you choose to delete them.
 
 ## The window on the PC
 
@@ -46,17 +46,31 @@ Click the tray icon, or start Slate again from the Start menu, to open its windo
 
 The window is a Microsoft Edge app window on a page that Slate serves to this PC only, and only while the window is open. The device sends pictures of its screen only while you look at **Board** there.
 
-**Where the board lives.** The PC keeps the board of every paired device: pages, widgets, keys, settings, saved layouts, pictures and your own font, in the `boards`, `pictures` and `fonts` folders of the settings folder, with the previous version of each board beside it. A device sends its board the first time it connects, shows the PC's board from then on, and takes the PC's version when both changed. While the PC is away the device shows the last board it got and does not change it: turning pages, timers, notes, counters and unlocking with the PIN still work. A newly paired device can start from the layout of another, under **Copy the layout of** in the window. The PC and the app must be the same version.
+**Where the board lives.** The PC keeps the board of every paired device: pages, widgets, keys, settings, saved layouts, pictures and your own font, in the `boards`, `pictures` and `fonts` folders of the settings folder, with the previous version of each board beside it. A device sends its board the first time it connects, shows the PC's board from then on, and takes the PC's version when both changed. While the PC is away the device shows the last board it got and does not change it: turning pages, timers, notes and unlocking with the PIN still work. A newly paired device can start from the layout of another, under **Copy the layout of** in the window. The PC and the app must be the same version.
 
 ### Mods
 
-Every integration is a mod: one row under **Mods** with its state in plain words and a switch. Open a mod to connect its accounts, change its settings, check that it works and see the widgets, keys and rule values it adds. **Clipboard** also has your snippets there, **Network tools** the addresses to watch and the devices to wake, and **Batteries** the name, warning and visibility of each wireless device. A mod that is off costs nothing: the PC stops reading it, closes its connections and refuses its actions, and its widgets and keys leave the lists on your devices. A widget already on a page says it is switched off, and works again when you switch the mod back on.
+Every feature is a mod: one row under **Mods** with its state in plain words and a switch. Open a mod to connect its accounts, change its settings, check that it works and see the widgets, keys and rule values it adds. **Clipboard** also has your snippets there, **Network tools** the addresses to watch and the devices to wake, and **Batteries** the name, warning and visibility of each wireless device. A mod that is off costs nothing: the PC stops reading it, closes its connections and refuses its actions, and its widgets and keys leave the lists on your devices. A widget already on a page says it is switched off, and works again when you switch the mod back on.
 
-Settings on a device also has **Mods**, to see each state and switch one on or off. That needs full access for the device. Accounts are set up on the PC. Approval hooks change how other programs behave, so that mod is off until you switch it on. Mods that need an account show **Not set up** until they have one.
+What works with another app, such as Spotify, Discord, Steam, SteelSeries Sonar, OBS Studio and Home Assistant, is off on a new install. Slate says when it finds the app on this PC.
 
-**Lattice**, **Beacon** and **Strata** each have a mod of their own, off at first on a new install. Each says whether it is off, not installed, needs setting up or an update, working or has a problem, with a button to get what is missing. An update keeps what you had: whoever had **Coding agents** or **Calendar** switched off does not get Lattice and Beacon, or Strata, switched back on.
+Settings on a device also has **Mods**, to see each state and switch one on or off. That needs full access for the device. Accounts are set up on the PC. Mods that need an account show **Not set up** until they have one.
 
-An app of your own on this PC can have a mod too: a folder with one `mod.json` that puts its switches on your devices as keys. Nothing in Slate needs one. See [Mods of your own](docs/mods.md).
+### More mods
+
+Some things are not part of Slate. They are programs of their own that you add if you want them, under **Mods**, **More mods**, and remove again in the same place:
+
+| Mod | What it adds | Download |
+| --- | --- | --- |
+| Assistant | Say it in your own words, ask questions, go on talking. See [Assistant](#assistant) | 250 MB |
+| Coding agents | What Claude Code, Codex, Antigravity and others are doing on this PC, how much of each plan is used, and answering their requests from a device | 1.5 MB |
+| Beacon | Live sessions, requests and prompts from [Beacon](https://github.com/Project-Graphite/beacon) | 1.5 MB |
+| Lattice | Stored sessions, tokens and plan limits from [Lattice](https://github.com/Project-Graphite/lattice), and starting a session | 1.5 MB |
+| Strata | Events, tasks, notes and habits kept in [Strata](https://strata.project-graphite.com) | 1 MB |
+
+The list comes from the release of the Slate you run, on GitHub. Slate asks for it when you open **Mods** and not otherwise, and checks the SHA-256 of what it downloads. **Get** downloads a mod and starts Slate again. An added mod runs as a program of yours on the PC, only while it is switched on. What each one does and changes on the PC is in its own README: [Assistant](mods/assistant/README.md), [Coding agents, Beacon and Lattice](mods/agents/README.md) and [Strata](mods/strata/README.md).
+
+You can also write one. A mod is a folder with a `mod.json` that brings keys for an app of yours, or a program with widgets, keys and settings of its own. See [Mods of your own](docs/mods.md).
 
 ## Widgets
 
@@ -69,22 +83,13 @@ An app of your own on this PC can have a mod too: a folder with one `mod.json` t
 | Keys | Apps, hotkeys, web links, media, mutes, recording, lock, displays off, sleep and your own commands. A key lights up while what it controls is on |
 | Discord | Your call with who is speaking, mute, deafen and leave, and your channels to join. Behind it: servers, people's volume, the soundboard, voice settings, notifications and screen sharing |
 | Batteries | Every wireless device, lowest or pinned first, with a warning on every page when one runs low, level history, time left, and a name, icon and warning level for each |
-| Agents | Every Claude Code, Codex and Antigravity session, grouped by what needs you, working and finished. Read a request in full and allow, always allow, deny or answer it; send or queue a prompt, snooze, dismiss, open or continue in Lattice, or start a new session |
-| Plan limits, Tokens | How much of each plan is used and whether it lasts until the reset, and tokens per day, agent and model |
 | Reading, Graph, Disks, Processes | CPU, GPU, VRAM, memory, network and disk activity, CPU temperature and power, fan speed, every graphics card, longer graphs, per-core load, disk health, and ending, prioritising or restarting a process |
 | Startup apps, This PC | Turn your startup apps on or off, see uptime, the last start and a waiting restart |
-| Agenda, Month | Events and tasks from Strata and calendar links, read by the PC, in one list. Add, change, move and delete Strata events and tasks, invite guests, and get a reminder before an event |
+| Agenda, Month, Next up | Events from your calendar links, read by the PC, in one list, with a reminder and a countdown to the next one. With the **Strata** mod, also tasks, and everything can be added, changed, moved and deleted |
 | Trackpad, Typing | The device as the PC's touchpad and keyboard |
 | Extra screen | The device as one more screen of the PC, with touch. See **Extra screen** |
 | Power | Sleep, restart, shut down or sign out, now or later |
 | Open windows | Every window with its app and screen: bring to front, minimise, maximise, close, snap, move to another screen and keep on top |
-| Docker | Containers by compose project with health, CPU, memory and ports: start, stop, restart, pause, last log lines. Never deletes |
-| GitHub | Review requests, your pull requests with checks, issues, notifications and workflow runs, through the signed-in `gh` CLI. Re-run, approve and merge with a hold |
-| Mail | Unread mail in any IMAP account. Subjects, reading, mark read, archive and delete only when you switch previews on |
-| Slack | Unread mentions and direct messages, with reply, mark read, status and do not disturb as far as your token allows |
-| Trello | Your cards by due date, with checklists, moving, ticking and adding |
-| Gitea | Review requests, pull requests, issues and notifications of a Gitea or Forgejo server |
-| GitHub stars | Stars of the repositories you list, the change over a day and a week |
 | Steam friends | Who is online and what they play, chat or join on the PC, and word when a chosen friend comes online |
 | Monitors | Brightness, contrast, input and power of each screen that answers DDC/CI |
 | Network | Connection, ping history and loss, your own targets, and waking devices by MAC address |
@@ -92,43 +97,33 @@ An app of your own on this PC can have a mod too: a folder with one `mod.json` t
 | Clipboard | The PC's copied text or picture, a button that copies its text to the device, text you type there for the PC, and saved snippets. What password managers copy is never shown |
 | Games | Installed games from Steam, Xbox and the Microsoft Store, Epic, GOG, Ubisoft Connect, EA, Battle.net and Riot, and everything else in the NVIDIA app's library, last played first, with covers, search, launch, and what is running. The last spot opens the full list |
 | Voice typing | Speak into the device, and the PC types it into the window in front, with undo and Enter. See **Voice commands** |
-| Home voice | Speak or type to Home Assistant Assist. The pipeline in Home Assistant turns speech into text and speaks the answer, so nothing is recognised on the device |
 | App keys | Keys and a dial that follow the app in front on the PC, with ready-made sets for common programs that you can change |
 | PC notifications | What your Windows apps tell you, with dismiss, open, hide an app and one-tap login codes. Off until you turn it on in the window on the PC |
 | Weather | Current weather, sunrise, sunset and rain, with hours, days, air quality and saved places behind it |
 | Senses | What the device notices right now and which of its automations are on. See **Senses** |
 | Voice commands | A big button to hold while you speak a command. Your words, and what the PC did, appear in it. See **Voice commands** |
-| Plex, Jellyfin | What plays where, with position, controls, volume, audio and subtitle tracks and the queue, and continue watching, new items and the libraries to start on a chosen player |
+| News | Your feeds and Hacker News |
+| Web page | Any web page by its address |
+| Pet | A small companion that reacts to the PC |
+| From a mod | A widget that one of your added mods brings, such as the sessions of your coding agents. See **More mods** |
 | Photo frame | Pictures from folders on the PC or an Immich album, shrunk on the PC before they are sent |
-| Camera | An IP camera over RTSP, MJPEG or snapshots, with ONVIF pan, tilt and zoom, or a PC screen or window you allow |
-| Listen, Device microphone | The PC's sound on the device, and the device as the PC's microphone through a virtual audio cable. Both also as keys, and the microphone can start muted |
-| Clock, Analog clock, Word clock, World clock | The time and date as digits, hands or words, and hours compared across cities |
-| Timer, Note, Prayer times, Water, Counter, Habits, Focus history | Kept and run on the PC, the same on every device. See **Time and notes** |
-| Time gone, Next up, Moon | How much of the day, week, month and year has passed, a countdown to your next event, and tonight's moon |
-| Breathe, Quotes, Pet | Slow breathing to follow, one quote at a time or your own, and a small companion that reacts to the PC and your agents |
+| Listen | The PC's sound on the device, also as a key |
+| Clock, Analog clock, World clock | The time and date as digits or hands, and hours compared across cities |
+| Timer, Note, Prayer times, Water, Habits | Kept and run on the PC, the same on every device. See **Time and notes** |
 | Title, Stack, Page buttons, Computers | A heading, several widgets taking turns in one place, buttons that open your pages, and a switch between paired PCs |
 | Home Assistant, Home dashboard | Lights, switches, climate and scenes of your home, or one of your Home Assistant dashboards as it is |
-| 3D printers | Klipper, Bambu Lab and OctoPrint printers: temperatures and progress, pause, resume, stop, and start a stored file |
-| MQTT | Values and switches from your MQTT broker |
 | OBS Studio | Scenes, sources, sound, recording, streaming, replay and the virtual camera |
 | Sound devices, Microphone | Levels, mute and the default output and microphone, audio profiles, and one microphone with hold to talk |
-| Voicemeeter | The strips and buses of Voicemeeter, with mute, solo and routing |
 | Soundboard, Radio | Your own sounds and internet radio stations, played on the PC |
 | Spectrum, On air | The PC's sound as moving bars, and a light for when you are heard, seen, recorded or live |
-| Stocks, Crypto, Exchange rates | Prices and rates for the list you choose, with their recent history |
-| News, Websites | Your feeds and Hacker News, and whether your sites answer and how fast, with an alert if you want one |
-| Pushed value, Messages | Values and messages that your own scripts send, through **Webhooks** under **Mods** |
-| Picture, Web page | A picture or webcam from the web, any web page, or your own HTML with live data from the PC |
-| Local models, Hermes | Load and unload models in llama-swap, Ollama and LM Studio, and see Hermes profiles, boards, tokens and cost |
 | Rules | What your rules do right now, with a pause |
-| Jobs, Command output | Start and stop builds, servers and Windows services, and show what a command of yours prints |
 | Computer time | How long you used each app, once you switch it on |
 
 Tap a widget to open what is behind it. Tap the pencil to edit a page, or hold a page's bubble in the dock to rename it and choose its icon. Drag a widget to move it and pull its corner to resize it. The others make room while you drag, an outline shows where it will land, and a red edge means that it does not fit there. On a page that scrolls, hold a widget for a moment before you drag it. **Undo** in the dock takes back the last changes to your pages.
 
-Sideways swipes turn the page. Only a mixer with more faders than fit scrolls first. Faders move up and down from where they are, and approving an agent, ending a process, sleeping, restarting or shutting down the PC and forgetting it all need a hold.
+Sideways swipes turn the page. Only a mixer with more faders than fit scrolls first. Faders move up and down from where they are, and ending a process, sleeping, restarting or shutting down the PC and forgetting it all need a hold.
 
-The dock also shows what happens on the other pages. A page that glows green has something on, such as the extra screen, music or a call. Three moving dots mean that something works there, such as an agent, a timer or a print. An orange dot means that something needs you: an agent that waits, a timer that rings, a paused print, a processor at 90 °C or a graphics card at 85 °C. A mouse pointer means that the PC's mouse is on the extra screen.
+The dock also shows what happens on the other pages. A page that glows green has something on, such as the extra screen, music or a call. Three moving dots mean that something works there, such as a timer. An orange dot means that something needs you: a timer that rings, a processor at 90 °C or a graphics card at 85 °C. A mouse pointer means that the PC's mouse is on the extra screen.
 
 Swipe along the dock to turn the page, also where the page itself takes your swipes. When not all pages fit in the dock, a swipe scrolls it instead. **Dock at**, in the device's settings, chooses the edge. **Floating** gives the page the whole screen, with a small bar over it whose last button brings the full dock for a few seconds. **Hidden** leaves only that button.
 
@@ -171,27 +166,12 @@ Lyrics come from [LRCLIB](https://lrclib.net). The PC asks only while a device s
 
 The PC is the only source. The device shows what the PC reads and asks the PC to change it; it uses none of its own calendars and asks for no calendar permission.
 
-- **Strata** is switched on and added in the window on the PC, under Mods, Strata. Make an access token in Strata under Settings, Developer, with `items:read` to show calendars and tasks and `items:write` to change them. Windows Credential Manager keeps the token. An address is needed only for your own Strata server.
-- **Google Calendar** is connected inside Strata. New events are copied to the Google calendar chosen there, which **Calendars and reminders** can change.
-- **Any other calendar** (Google, Outlook, iCloud and others) comes from its private ICS link, added under Mods, Calendar. These are read only, as are the calendars Strata follows.
+- **Any calendar** (Google, Outlook, iCloud and others) comes from its private ICS link, added under Mods, Calendar. These are read only.
+- **[Strata](mods/strata/README.md)**, one of the [mods you can add](#more-mods), makes a calendar you can also change from the device.
 
 **Calendars and reminders** in the month sheet, or **Mods**, **Calendar** in the window, chooses the calendars that show and their colours, how long before an event to be reminded and whether it makes a sound. These are kept on the PC. The PC reminds once, on Windows and on every connected device.
 
-Strata has no way to answer an invitation, to change one time of a repeating event, or to move an event to another calendar.
-
-- **GitHub workflows** that have `workflow_dispatch` can be added under Mods too, then started from the GitHub sheet or a key.
-
 An event that is in two calendars is shown once.
-
-### Lattice and Beacon
-
-Slate reads coding agent sessions from each agent's own files. The **Lattice** and **Beacon** mods add what [Lattice](https://github.com/Project-Graphite/lattice) and [Beacon](https://github.com/Project-Graphite/beacon) know when they run on the PC: Lattice the stored sessions, tokens and limits, Beacon the live states and approvals. Each works without the other, and switching one off leaves the sessions Slate finds itself. The **Sessions**, **AI quotas** and **Deep work** pages are offered when Slate finds a coding agent.
-
-Approvals work for Claude Code through Beacon, or through Slate's own **Agent approvals** mod, which answers Claude Code, Codex, Cursor, Copilot CLI, Pi, Gentle Shell, WorkBuddy, OpenCode and Mistral Vibe. Prompts work for Claude Code sessions, through Beacon. Codex and Antigravity sessions can be followed, snoozed, dismissed, opened, continued and started. Antigravity limits come from its `agy` command, which Slate runs at most every 15 minutes while a device shows them.
-
-A session opens as a conversation: its last 30 messages in order, the newest at the bottom, with headings, lists, tables, code and links shown formatted. A link opens on the PC. The reply box stays below it, and a prompt sent while the agent works waits there until its turn ends. The information button has the folder, model, tokens, cost, tasks and activity, with snooze, dismiss and Lattice.
-
-Keys can approve the next request (held) and show how many agents wait. With Beacon running they can also snooze agents and clear finished ones, and with Lattice running start a session.
 
 ### Your own commands
 
@@ -235,7 +215,7 @@ Without the NVIDIA app, Record, Save clip and Screenshot use the Windows Game Ba
 - **Typing.** What you type on the device goes to the PC's front window, with arrows, latching modifiers, media keys and a number pad.
 - **Keys** can also type a saved text, run several steps with waits between them, alternate between two actions, hold a key down for as long as your finger stays, or open a folder of more keys. A run of steps stops at the first one that fails and says which.
 - **Power.** A delayed sleep, restart, shut down or sign out shows a countdown on every page, with a way to cancel it. A planned restart or shutdown does not force apps to close.
-- **Time and notes.** Pomodoro, stopwatch, countdowns to a date, alarms, several timers that can run a PC action when they end, meeting timers, notes and checklists, habits, water, counters and prayer times. All of it lives on the PC, which also rings: it shows a notification and plays a sound, and every connected device shows the same ring with Stop, Snooze and Start again. The device sets no Android alarms and rings only while Slate is open and connected. An alarm can wake a sleeping PC if Windows allows wake timers. While the PC is away, widgets show the last known state. **Time and notes** in the window on the PC changes everything with no device connected, and, with the Strata mod on, can keep notes and habits in Strata too.
+- **Time and notes.** Pomodoro, stopwatch, countdowns to a date, alarms, several timers that can run a PC action when they end, meeting timers, notes and checklists, habits, water and prayer times. All of it lives on the PC, which also rings: it shows a notification and plays a sound, and every connected device shows the same ring with Stop, Snooze and Start again. The device sets no Android alarms and rings only while Slate is open and connected. An alarm can wake a sleeping PC if Windows allows wake timers. While the PC is away, widgets show the last known state. **Time and notes** in the window on the PC changes everything with no device connected.
 - **Pages that follow the PC.** Make a rule under **Automations**, **Routines** with **An app is in front** or **An app fills the screen** and the action **Turn to a page**. It can turn back when the rule ends.
 
 The PC releases held keys and mouse buttons when the device disconnects or stops answering.
@@ -264,8 +244,7 @@ Each of these is off until you turn it on.
 - **PC notifications** are switched on in the window on the PC, under **Mods**, where you can also hide apps or show titles only. Dismissing on the device dismisses on the PC.
 - **Following the PC.** The device dims when the PC locks, sleeps or is idle, and can wake a sleeping PC over the network. **Screen off when the PC**, under **Screen and night** in its settings, turns the screen off at once when the PC shuts down, restarts or sleeps, or also when it is locked, and on again when Slate is back on the PC. Android asks once to let Slate lock the screen. It works while Slate is on the screen, comes back by itself while the device is charging, also when **Screen off after** had turned it off before, and a device with a PIN asks for it. When the PC disappears without a word, the screen goes off after a minute without a touch.
 - **USB cable.** Switch on **USB cable** once in the window on the PC, under **Devices**. From then on Slate uses the cable by itself while a device is plugged into the PC, and Wi-Fi when it is not. It needs `adb` on the PC and USB debugging allowed on the device. The dock on the device shows **USB cable** or **Wi-Fi**, and **Devices** on the PC says the same. A new device can be paired over the cable too. Under **Mods**, **USB cable** ignores single devices and installs `Slate.apk` from the folder of `Slate.exe` on a device without Slate.
-- **Charging.** For a device that is always plugged in, Slate reminds you to unplug and plug it in at the levels you choose, or switches a smart charger through two web addresses or commands set on the PC.
-- **What a device may do.** Under **Devices**, each one may do everything, control only media and sound, or only look.
+- **What a device may do.** Under **Devices**, each one may do everything, control only media and sound, or only look. The banner with which a mod asks something, such as a command a coding agent wants to run, comes only to devices that may do everything. A widget shows its content on every device you put it on.
 
 ## Updates
 
@@ -297,7 +276,7 @@ The device can also wake from its dimmed page or its clock when you look at it. 
 
 The device finds faces and movement itself and sends only what it noticed, such as “two knocks” or “somebody is there”. Pictures leave it in three cases: when somebody moves the device while the PC is locked and that automation is on, when you scan, and in a time-lapse. The PC keeps them in **Pictures, Slate**; a scan is read and not kept. Time at the desk is kept in `desk.json` on the PC, and when it last saw you in `seen.txt`, so that it knows after a restart how long you were away.
 
-**Scan** in a device's Senses page reads text with the back camera, in English or Arabic when Windows has that language, into the clipboard or a note, finds the total of a receipt, or looks up a book or film in Graphite Tracker. It can also take a time-lapse.
+**Scan** in a device's Senses page reads text with the back camera, in English or Arabic when Windows has that language, into the clipboard or a note, finds the total of a receipt, or searches the web for the title of a book or film. It can also take a time-lapse.
 
 Slate does not record what the sensors read, and has no switch for it. For work on Senses itself you can add `"record": true` to `senses` in your own `config.json` while Slate is closed. It then uses every sensor and the front camera all the time, while Slate is on the device's screen, and keeps the numbers in `sensed`, in the settings folder on that PC. Nothing sends them anywhere. Pictures and sound are never part of it: of the camera it keeps how bright 16 by 12 spots are, once a second. At 2 GB the oldest days are deleted. The Senses page then shows a switch and **Delete**.
 
@@ -306,14 +285,16 @@ Slate does not record what the sensors read, and has no switch for it. For work 
 
 What the sensors notice can start your own rules as well: choose **A device senses something**, **You are at the desk** and the others as the condition.
 
+**The camera can recognise things** when [Understanding](https://github.com/Project-Graphite/modules/tree/main/understanding), a module of Project Graphite, is installed on the device. In a rule, choose **A device is in some state** and write what the camera has to see: `sees cup`, `sees cat`, `sees person`, or `sees people` for more than one. It knows 80 everyday things and looks every three seconds, only while a rule needs it. **Teach the camera what you do** in the device's Senses page adds your own, such as “reading”, from ten pictures each. Say “what do you see” and the device shows what it recognises. The pictures stay on the device and are not kept.
+
 ## Voice commands
 
-Hold **Win + `` ` ``** on the PC, or hold the **Voice commands** widget, and say what the PC should do: “next song”, “volume 30”, “open Chrome”, “timer 10 minutes”, “remind me to call Sam in half an hour”, “show agents”, “lock the PC”. Let go when you are done. While you hold, a short pause is enough for the PC to act, so you can say one command after another. Say “help” for the whole list.
+Hold **Win + `` ` ``** on the PC, or hold the **Voice commands** widget, and say what the PC should do: “next song”, “volume 30”, “open Chrome”, “timer 10 minutes”, “remind me to call Sam in half an hour”, “lock the PC”. Let go when you are done. While you hold, a short pause is enough for the PC to act, so you can say one command after another. Say “help” for the whole list.
 
 The device only lends its microphone. The PC understands every word with one speech model of its own, about 530 MB, which you download once under **Automations**, **Voice**, in the window on the PC. The PC's own microphone is never used.
 
-- **It listens only while you ask it to**, for 30 seconds at most, and it never answers with a voice.
-- **A keyword** can start it too, and none is set at first. Choose a word under **Voice** on the PC or under **Voice commands** in a device's settings, then say it and the command in one go: “slate, open Slack”. Or say only the word, wait until the device shows that it listens, and then say the command. The device's microphone stays on for this while Slate is on its screen, and Android shows that with a green dot. Loud talk or music near the device can hide it.
+- **It listens only when you ask it to** and stops by itself: after the command or the answer, after 6 seconds without a word, and after 15 seconds of talk or noise. Only a question it asked you keeps it listening, for up to 12 seconds, and never longer than 30 seconds in all. It does not answer with a voice.
+- **A keyword** can start it too, and none is set at first. Choose a word under **Voice** on the PC or under **Voice commands** in a device's settings, then say it and the command in one go: “slate, open Slack”. Or say only the word, wait until the device shows that it listens, and then say the command. The word has to come first, with nothing but “hey” or “okay” before it: a word that only sounds like it, or the word in the middle of a sentence, starts nothing. The device's microphone stays on for this while Slate is on its screen, and Android shows that with a green dot. Loud talk or music near the device can hide it.
 - **A short press works too**: press the shortcut once, or tap the widget or the microphone in the dock, and it stops when you stop talking. A key on the deck, two or three knocks in Senses and any rule can start it the same way.
 - **Dictation** types what you say into the window in front, with capitals and punctuation. Hold **Win + Shift + `` ` ``** while you speak, press it once to start and once to stop, use the **Voice typing** widget, or say “dictate”. “New line”, “new paragraph”, “scratch that” and “stop dictating” do what they say. It stops by itself after 30 seconds without a word.
 - **The shortcuts** are under **Automations**, **Voice**, in the window on the PC. Windows Terminal uses Win + `` ` `` for its drop-down window: whichever program starts first keeps it, and Slate tells you when it did not get the shortcut.
@@ -327,6 +308,18 @@ The device only lends its microphone. The PC understands every word with one spe
 It understands English and works without the internet after the download. The sound goes from the device to your PC over the same encrypted connection as everything else, is understood there and is not kept or sent anywhere. The last 20 things heard are kept as text until Slate closes on the PC, and never written to a file. The model uses the processor, not the graphics card, and about 500 MB of memory that Windows takes back when it needs it. Uninstalling Slate removes it.
 
 The model is [Cohere Transcribe 2.0 nano](https://huggingface.co/handy-computer/cohere-transcribe-2.0-nano-gguf), run by [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp).
+
+### Assistant
+
+With the **Assistant** added under [More mods](#more-mods), you need not know the words. You can talk to Slate about nearly everything it does and shows:
+
+- **Say it your way.** “Put the sound on the other speaker”, “make a checklist called packing, and add socks to it”, “wake me at half past six on weekdays”. It looks at how things are before it acts. The next speaker, for example, is another command with SteelSeries Sonar than without it, and another one again in Sonar's streamer mode.
+- **Ask.** “How hot is the graphics card”, “how much space is left on D”, “which device needs charging”, “who sings this”. The PC reads the answer aloud with one of Windows' own voices, and the device shows it. A command that is only carried out stays silent. Say “only write your answers” and it never speaks.
+- **Go on.** For two minutes it remembers what you spoke about, so you can start it again and say only “and the processor”, “make that two hours”, “undo that” or “call it pasta”. It stops listening after each answer. When something is missing, it asks and waits for your answer.
+- **See what it understood.** The device shows what it heard and what it did, with **Undo** where that is possible and **No, I meant…** with the likeliest others. What you choose there is remembered for the same words. The Assistant widget lists what you taught it, to forget it again.
+- **See what you can say.** When you say nothing for two seconds, the device suggests three things that fit the page and what is running.
+
+When it is not sure, it shows what you may have meant instead of guessing, and it asks before anything that cannot be undone, is sent to somebody or ends the session. The phrases above keep working at once. It runs on the PC's processor, takes about 500 MB of memory from the first word until ten minutes after the last, and your words never leave the PC. [Its README](mods/assistant/README.md) says how it works and what it is built from.
 
 ## Lock the device
 
@@ -351,7 +344,7 @@ It covers the profile Slate runs in. **Lock to Slate** also has the button that 
 
 The PC only reads what a device is showing. With no device connected, nothing is read at all. The device connects only while Slate is open, or follows the PC while you have switched that on, keeps to the visible page, and on battery asks less often and turns the live meters off.
 
-When nobody touches the device it switches to an always-on display: a large clock with the date, the weather, the next event, what is playing, a running timer, agents that wait for you and low batteries. It redraws about once a minute, moves a little to spare the screen, and comes sooner when the PC is locked. The moon button shows it right away, and a touch brings the page back. The button next to it turns the screen off completely, until you wake the device the way you always do. **Screen off after**, under **Screen and night** in its settings, does the same by itself when nobody has touched the device for 5 minutes to an hour. The screen stays on while you use the PC, with the mouse, the keyboard, a game or a video, and comes back when you start to use the PC again. Looking at the device counts as a touch while Senses wakes it that way, and the screen stays on while it is in use as an extra screen, plays the PC's sound, is its microphone or takes a time-lapse. A timer or alarm turns it on again. Android asks once to let Slate lock the screen; to uninstall Slate later, switch that off in Android's settings first. Settings has its delay and brightness, or the dimmed page instead.
+When nobody touches the device it switches to an always-on display: a large clock with the date, the weather, the next event, what is playing, a running timer and low batteries. It redraws about once a minute, moves a little to spare the screen, and comes sooner when the PC is locked. The moon button shows it right away, and a touch brings the page back. The button next to it turns the screen off completely, until you wake the device the way you always do. **Screen off after**, under **Screen and night** in its settings, does the same by itself when nobody has touched the device for 5 minutes to an hour. The screen stays on while you use the PC, with the mouse, the keyboard, a game or a video, and comes back when you start to use the PC again. Looking at the device counts as a touch while Senses wakes it that way, and the screen stays on while it is in use as an extra screen, plays the PC's sound or takes a time-lapse. A timer or alarm turns it on again. Android asks once to let Slate lock the screen; to uninstall Slate later, switch that off in Android's settings first. Settings has its delay and brightness, or the dimmed page instead.
 
 The time zone, 12 or 24 hour clock, first day of the week, country and units follow the PC unless you choose otherwise in the settings, under **Rarely changed**.
 
@@ -359,16 +352,15 @@ When an action fails, `slate.log` in the settings folder keeps the reason too.
 
 ## Sound and pictures on the device
 
-Listening, the device microphone, voice and the extra screen each use a second connection to the PC that pairs and encrypts like the first. Listening, the microphone and voice stop when Slate leaves the screen. The PC sound is heard only after **Let devices hear this PC** is on under Mods, Device sound, in the PC window. Windows has no virtual microphone, so the microphone plays into the output you choose there, usually the input of a virtual audio cable.
-
-A camera's address and login stay on the PC, except for an RTSP camera when no ffmpeg is found: then the device plays the stream itself and is given the address with the login.
+Listening, voice and the extra screen each use a second connection to the PC that pairs and encrypts like the first. Listening and voice stop when Slate leaves the screen. The PC sound is heard only after **Let devices hear this PC** is on under Mods, Device sound, in the PC window.
 
 ## Security
 
 - The connection is TLS 1.3 or 1.2 to a certificate the device pins when it pairs. The code on both screens proves nobody is in between.
 - The PC answers only paired devices on the local network. It keeps a hash of each device's token, and seals its own key with Windows data protection. The device seals its token with the Android Keystore.
-- Unless you limit it, a paired device can move the mouse, type, press keys, open installed apps and web links, and start a coding agent in a folder that Lattice knows. That is as much as someone sitting at the PC can do, so pair only devices you trust and forget the ones you no longer use.
-- It can also read the clipboard, close windows, stop containers, and approve and merge pull requests as you.
+- Unless you limit it, a paired device can move the mouse, type, press keys, and open installed apps and web links. That is as much as someone sitting at the PC can do, so pair only devices you trust and forget the ones you no longer use.
+- It can also read the clipboard, close windows and use the mods you added.
+- An added mod is a program with the rights of your account. The ones under **More mods** come from this repository. Add one from elsewhere only if you trust who made it.
 - Snippets are kept in `config.json` as plain text. Games without a local cover are looked up by name on the Steam store.
 
 ## Build from source
@@ -381,7 +373,7 @@ cd android; .\gradlew.bat assembleDebug
 adb install app\build\outputs\apk\debug\app-debug.apk
 ```
 
-The first line builds the tray program, installs it for your account and starts it.
+The first line builds the tray program, installs it for your account and starts it. `scripts\mods.ps1 -Install` builds the mods of `mods/` and hands them to that Slate, which puts them in place when it starts again. The Assistant's two models and llama.cpp are downloaded for it once, from the addresses in `mods/assistant/files.txt`.
 
 A release build of the app is smaller and faster than the debug build. Without a signing key of your own, `-PdebugKey` signs it with this computer's debug key:
 
@@ -396,10 +388,11 @@ It installs over an earlier build signed with the same debug key and keeps its p
 
 ```powershell
 cd agent; cargo test
+cd mods; cargo test
 cd android; .\gradlew.bat testDebugUnitTest
 ```
 
-A release is a `v<version>` tag that matches `version` in `agent/Cargo.toml`. It publishes the installer, `Slate.exe`, `Slate.apk` and their checksums, and `Slate.exe` is what a running Slate updates itself from. The app is signed with a key kept in the repository's Actions secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`; without them nothing is published. `scripts/setup.ps1` makes the same files locally with [Inno Setup](https://jrsoftware.org/isinfo.php) and the same variables, or `ANDROID_KEYSTORE_PATH` for a keystore file.
+A release is a `v<version>` tag that matches `version` in `agent/Cargo.toml`. It publishes the installer, `Slate.exe`, `Slate.apk`, the mods with `mods.json`, and their checksums, and `Slate.exe` is what a running Slate updates itself from. The app is signed with a key kept in the repository's Actions secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`; without them nothing is published. `scripts/setup.ps1` makes the same files locally with [Inno Setup](https://jrsoftware.org/isinfo.php) and the same variables, or `ANDROID_KEYSTORE_PATH` for a keystore file.
 
 `Slate.exe --bind 127.0.0.1` keeps the agent off the network, and an Android emulator still reaches it. `SLATE_HOME` moves its settings folder.
 

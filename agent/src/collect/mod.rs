@@ -1,5 +1,3 @@
-pub mod agents;
-pub mod assistants;
 pub mod audio;
 pub mod batteries;
 pub mod bridge;
@@ -7,15 +5,12 @@ pub mod calendar;
 pub mod clipboard;
 pub mod detail;
 pub mod discord;
-pub mod docker;
 pub mod extrascreen;
 pub mod front;
 mod gamebar;
 pub mod games;
-pub mod github;
 pub mod graphics;
 pub mod house;
-pub mod lattice;
 pub mod library;
 mod listener;
 pub mod looks;
@@ -33,7 +28,7 @@ pub mod power;
 pub mod privacy;
 pub mod process;
 pub mod processes;
-pub mod quotas;
+pub mod program;
 pub mod routines;
 pub mod senses;
 pub mod sensors;
@@ -45,7 +40,6 @@ pub mod spotify;
 pub mod startup;
 pub mod stats;
 pub mod studio;
-pub mod transcript;
 pub mod voice;
 pub mod weather;
 pub mod web;
@@ -53,13 +47,20 @@ pub mod web;
 use crate::actions::Actions;
 use crate::config::Config;
 use crate::hub::Hub;
-use crate::local::{BEACON, LATTICE};
 use crate::registry::Registry;
 use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
 type Run = Box<dyn FnOnce(Arc<Hub>) + Send>;
+
+pub fn named<'a>(names: impl Iterator<Item = &'a str> + Clone, wanted: &str) -> Option<usize> {
+    names.clone().position(|name| name == wanted).or_else(|| {
+        names
+            .clone()
+            .position(|name| name.eq_ignore_ascii_case(wanted))
+    })
+}
 
 pub fn register(registry: &mut Registry) {
     calendar::register(registry);
@@ -69,8 +70,6 @@ pub fn register(registry: &mut Registry) {
     library::register(registry);
     web::register(registry);
     people::register(registry);
-    assistants::register(registry);
-    quotas::register(registry);
     routines::register(registry);
     senses::register(registry);
     voice::register(registry);
@@ -185,21 +184,6 @@ pub fn start(
             })
         }),
     );
-    let apps = config.clone();
-    lazy(
-        "agents",
-        Box::new(move |hub| BEACON.run(&hub, &apps, "agents", agents::reduce)),
-    );
-    let apps = config.clone();
-    lazy(
-        "lattice",
-        Box::new(move |hub| LATTICE.run(&hub, &apps, "lattice", lattice::reduce)),
-    );
-    let quotas = actions.quotas.clone();
-    lazy(
-        "quotas",
-        Box::new(move |hub| hub.collect("quotas", Duration::from_secs(30), || quotas.read())),
-    );
     spawn("front", Box::new(|hub| front::run(&hub)));
     let sonar = actions.sonar.clone();
     lazy(
@@ -212,12 +196,6 @@ pub fn start(
     spawn("capture", Box::new(move |hub| shadowplay.run(&hub)));
     let windows = actions.windows.clone();
     spawn("windows", Box::new(move |hub| windows.run(&hub)));
-    let stats = actions.docker.clone();
-    lazy("dockerstats", Box::new(move |hub| stats.run_stats(&hub)));
-    let docker = actions.docker.clone();
-    lazy("docker", Box::new(move |hub| docker.run(&hub)));
-    let github = actions.github.clone();
-    lazy("github", Box::new(move |hub| github.run(&hub)));
     let monitors = actions.monitors.clone();
     lazy("monitors", Box::new(move |hub| monitors.run(&hub)));
     let network = actions.network.clone();

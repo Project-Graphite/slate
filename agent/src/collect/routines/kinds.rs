@@ -27,7 +27,6 @@ const PLAIN: Kind = Kind {
 };
 const LEVELS: &[&str] = &[">", "<"];
 const COMPARED: &[&str] = &["on", ">", ">=", "<", "<=", "=", "!="];
-const PUSHED: &[&str] = &["on", ">", ">=", "<", "<=", "=", "!=", "stale"];
 
 const fn level(
     id: &'static str,
@@ -315,31 +314,6 @@ pub const KINDS: &[Kind] = &[
         &["obs", "capture"],
     ),
     named(
-        "agent",
-        "An agent waits for you",
-        "an agent waits for you in {name}",
-        "Any project or agent, or part of its name",
-        &["sessions", "agents", "approvals"],
-    ),
-    named(
-        "busy",
-        "An agent is working",
-        "an agent is working in {name}",
-        "Any project or agent, or part of its name",
-        &["sessions", "agents"],
-    ),
-    Kind {
-        id: "quota",
-        title: "A plan limit is used up",
-        says: "a limit of {name} is {op} {value} %",
-        name: "Any plan, or part of its name",
-        unit: "%",
-        value: Some(80.0),
-        ops: LEVELS,
-        topics: &["quotas"],
-        ..PLAIN
-    },
-    named(
         "offline",
         "The internet is gone",
         "the internet is gone",
@@ -357,48 +331,6 @@ pub const KINDS: &[Kind] = &[
         topics: &["network"],
         ..PLAIN
     },
-    named(
-        "website",
-        "A website is down",
-        "{name} is down",
-        "Any site, or part of its name",
-        &["websites"],
-    ),
-    named(
-        "checks",
-        "GitHub checks fail",
-        "checks fail on {name}",
-        "Any repository, or part of its name",
-        &["github"],
-    ),
-    named(
-        "review",
-        "A review is asked of you",
-        "a review waits for you in {name}",
-        "Any repository, or part of its name",
-        &["github"],
-    ),
-    named(
-        "mail",
-        "Mail is unread",
-        "{name} has unread mail",
-        "Any account, or part of its name",
-        &["mail"],
-    ),
-    named(
-        "trello",
-        "A Trello card is due",
-        "a card on {name} is due today",
-        "Any board, or part of its name",
-        &["trello"],
-    ),
-    named(
-        "printer",
-        "A printer has finished",
-        "{name} has finished printing",
-        "Any printer, or part of its name",
-        &["printers"],
-    ),
     Kind {
         id: "screentime",
         title: "Computer time today",
@@ -416,22 +348,6 @@ pub const KINDS: &[Kind] = &[
         "Entity, such as binary_sensor.door",
         COMPARED,
         &["home"],
-    ),
-    compared(
-        "mqtt",
-        "An MQTT value",
-        "the MQTT value {name} is {op} {arg}",
-        "Name of the value",
-        COMPARED,
-        &["mqtt"],
-    ),
-    compared(
-        "pushed",
-        "A pushed value",
-        "the value {name} is {op} {arg}",
-        "Name of the value",
-        PUSHED,
-        &["pushed"],
     ),
     named(
         "event",
@@ -461,7 +377,7 @@ pub const KINDS: &[Kind] = &[
         "state",
         "A device is in some state",
         "a device senses {name}",
-        "looking|face down|held",
+        "looking|face down|held|sees person",
         &["senses"],
     ),
     named(

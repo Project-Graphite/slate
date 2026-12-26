@@ -1,4 +1,3 @@
-use super::assist;
 use super::entities::{self, domain, name_of};
 use super::web::{self, Address};
 use super::{followed, tell};
@@ -22,7 +21,7 @@ const HEARTBEAT: Duration = Duration::from_secs(30);
 pub static SERVICE: Service = Service {
     id: "homeassistant",
     name: "Home Assistant",
-    about: "Lights, switches, climate, locks, scenes and your voice assistant",
+    about: "Lights, switches, climate, locks and scenes",
     group: "Home",
     help: "In Home Assistant open your profile, then Security, and create a long-lived access token",
     page: "https://my.home-assistant.io/redirect/profile_security/",
@@ -108,25 +107,6 @@ impl Assistant {
 
     fn get(&self, path: &str) -> Result<Value, String> {
         self.request("GET", path, None)
-    }
-
-    pub(super) fn download(&self, path: &str) -> Result<Vec<u8>, String> {
-        let bearer = format!("Bearer {}", self.token);
-        let (status, answer) = web::ask(
-            &self.account,
-            &self.address,
-            "GET",
-            path,
-            &[("Authorization", &bearer)],
-            None,
-            web::PATIENCE,
-        )?;
-        match status {
-            200 => Ok(answer),
-            other => Err(format!(
-                "Home Assistant answered {other} for the spoken answer"
-            )),
-        }
     }
 
     fn state(&self, entity: &str) -> Result<Value, String> {
@@ -260,52 +240,6 @@ impl Assistant {
             "problem": problem,
         }))
     }
-
-    fn converse(&self, message: &Value) -> Result<Value, String> {
-        let text = spoken(message["text"].as_str().unwrap_or_default());
-        if text.is_empty() {
-            return Err("Nothing was heard".to_owned());
-        }
-        if text.chars().count() > 1_000 {
-            return Err("That was too long for Home Assistant".to_owned());
-        }
-        let mut body = json!({"text": text});
-        for (key, from) in [
-            ("language", "language"),
-            ("conversation_id", "conversation"),
-        ] {
-            if let Some(value) = message[from].as_str().filter(|value| !value.is_empty()) {
-                body[key] = value.into();
-            }
-        }
-        let answer = self.request("POST", "/api/conversation/process", Some(&body))?;
-        let reply = spoken(
-            answer["response"]["speech"]["plain"]["speech"]
-                .as_str()
-                .unwrap_or_default(),
-        );
-        if reply.is_empty() {
-            return Err("Home Assistant answered without any words".to_owned());
-        }
-        let mut said = json!({"reply": reply, "conversation": answer["conversation_id"]});
-        if message["speak"] == true
-            && let Err(why) = assist::aloud(
-                self,
-                message["assistant"].as_str().unwrap_or_default(),
-                &mut said,
-            )
-        {
-            said["silent"] = why.into();
-        }
-        Ok(said)
-    }
-}
-
-fn spoken(text: &str) -> String {
-    text.split(|letter: char| letter.is_whitespace() || letter.is_control())
-        .filter(|word| !word.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ")
 }
 
 pub(super) struct Live {
@@ -338,12 +272,6 @@ impl Live {
     fn next(&mut self, patience: Duration) -> Result<Value, String> {
         self.receive(patience)?
             .ok_or_else(|| "Home Assistant did not answer".to_owned())
-    }
-
-    pub(super) fn sound(&mut self, handler: u8, chunk: &[u8]) -> Result<(), String> {
-        self.socket
-            .send_bytes(&[&[handler], chunk].concat())
-            .map_err(|error| web::why(&error))
     }
 
     pub(super) fn call(&mut self, command: Value) -> Result<Value, String> {
@@ -433,7 +361,7 @@ impl Home {
 
     fn wanted(&self) -> BTreeSet<String> {
         let mut wanted = self.shown.lock().unwrap().clone();
-        wanted.extend(followed().home);
+        wanted.extend(followed());
         wanted
     }
 
@@ -442,14 +370,14 @@ impl Home {
         loop {
             self.config.wait_allowed("home");
             hub.wait_for(TOPIC, Duration::from_secs(3_600), |watched| {
-                watched || !followed().home.is_empty()
+                watched || !followed().is_empty()
             });
             if !self.config.allows("home") {
                 continue;
             }
             if !hub.watched(TOPIC) {
                 self.shown.lock().unwrap().clear();
-                if followed().home.is_empty() {
+                if followed().is_empty() {
                     continue;
                 }
             }
@@ -506,7 +434,7 @@ impl Home {
             }
             if !hub.watched(TOPIC) {
                 self.shown.lock().unwrap().clear();
-                if followed().home.is_empty() {
+                if followed().is_empty() {
                     return Ok(());
                 }
             }
@@ -538,7 +466,7 @@ impl Home {
                         continue;
                     };
                     let state = data["new_state"].take();
-                    if followed().home.contains(&id)
+                    if followed().contains(&id)
                         && let Some(now) = state["state"].as_str()
                         && data["old_state"]["state"] != now
                     {
@@ -601,7 +529,6 @@ impl Home {
             "ha.entities" => assistant.entities(),
             "ha.history" => assistant.history(entity),
             "ha.dashboard" => assistant.dashboards(),
-            "ha.ask" => assistant.converse(message),
             other => Err(format!("unknown action {other}")),
         }
     }
@@ -715,12 +642,11 @@ pub(super) mod tests {
     }
 
     #[test]
-    fn history_is_thinned_and_words_are_cleaned() {
+    fn history_is_thinned() {
         let history = json!([(0..300)
             .map(|n| json!({"state": n.to_string()}))
             .collect::<Vec<_>>()]);
         assert_eq!(points(&history).as_array().unwrap().len(), 100);
-        assert_eq!(spoken(" turn\n on\tit "), "turn on it");
     }
 
     #[test]

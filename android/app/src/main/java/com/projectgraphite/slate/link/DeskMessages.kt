@@ -26,7 +26,6 @@ import com.projectgraphite.slate.ui.paletteFor
 import com.projectgraphite.slate.widgets.Ready
 import com.projectgraphite.slate.widgets.catalogue
 import com.projectgraphite.slate.widgets.cityName
-import com.projectgraphite.slate.widgets.appThere
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -66,9 +65,8 @@ private fun stored(reading: Reading) = (wire.encodeToJsonElement(reading) as Jso
 private fun fields(kind: Kind, zones: List<Pair<String, String>>) = JsonArray(
     buildList {
         if (kind == Kind.NOTE) add(field("note", "Note", "text"))
-        if (kind == Kind.QUOTE) add(field("note", "Your quotes, one a line", "text"))
         if (kind == Kind.DIAL) add(field("zones", "Another city (the last one counts)", "many", zones))
-        if (kind == Kind.STACK) add(field("stack", "Widgets in this stack", "many", Kind.entries.filter { it != Kind.STACK }.map { it.name to it.title }))
+        if (kind == Kind.STACK) add(field("stack", "Widgets in this stack", "many", Kind.entries.filter { it != Kind.STACK && it != Kind.MOD }.map { it.name to it.title }))
         if (kind == Kind.WORLD_CLOCK) add(field("zones", "Cities", "many", zones))
         (kind.options + COMMON).forEach { add(chosen(it)) }
         add(field("name", "Name", "line"))
@@ -133,6 +131,7 @@ fun catalogue(zoneIds: List<String>): JsonObject = buildJsonObject {
                 put("way", setting.way.name.lowercase())
                 if (setting.only.isNotEmpty()) put("only", JsonArray(setting.only.map(::JsonPrimitive)))
                 setting.together?.let { put("together", it) }
+                if (setting.fine) put("fine", true)
                 if (setting.way == Way.THEME || setting.way == Way.ACCENT) putJsonObject("colours") {
                     setting.choices.forEach { (id) ->
                         val look = paletteFor(setting.write(Preferences(), id))
@@ -187,5 +186,5 @@ fun catalogue(zoneIds: List<String>): JsonObject = buildJsonObject {
         }
     }
     putJsonObject("icons") { Icons.names.forEach { put(it, Icons.path(it)) } }
-    put("ready", readyKeys(catalogue.filter { appThere(it.action, null, null) }, topics))
+    put("ready", readyKeys(catalogue, topics))
 }

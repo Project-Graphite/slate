@@ -30,21 +30,34 @@ pub const RECORD: &str = "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 9a3 3 0 1 0 0 
 pub const SPARKLE: &str = "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM18.5 15.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z";
 pub const MESSAGE: &str =
     "M5 5h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-9l-5 4v-4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z";
-pub const DOCKER: &str = "M3 12.5h18c0 4-3.5 6.5-9 6.5s-9-2.5-9-6.5zM5.5 9.5h3v3h-3zM10.5 9.5h3v3h-3zM15.5 9.5h3v3h-3zM10.5 5h3v3h-3z";
-pub const PULL: &str = "M6 3.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM6 15.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM18 15.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM6 8.5v7M18 15.5V9a3 3 0 0 0-3-3h-3M14 3.5 11.5 6 14 8.5";
 pub const KEYBOARD: &str = "M4 6h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zM7 10h1M11.5 10h1M16 10h1M8 14h8";
 pub const HOME: &str = "M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z";
-pub const PRINTER: &str =
-    "M5 3.5h14M5 3.5v17M19 3.5v17M3.5 20.5h17M5 9h14M10 9v3h4V9M12 12v2M8 17.5h8";
 pub const LINK: &str = "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1";
 pub const SPEAKER: &str = "M4 9h3l5-4v14l-5-4H4zM16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11";
-pub const CAMERA: &str =
-    "M4 7h11a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1zM16 10.5l5-3v9l-5-3z";
 pub const IMAGE: &str = "M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM3 16l5-5 4 4 3-3 6 6M15.5 8a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z";
 pub const STAR: &str = "M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8-5.3-2.8-5.3 2.8 1-5.8-4.2-4.1 5.9-.9z";
 pub const RADIO: &str = "M5 9h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zM7 9l10-5M9 12.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM15 13h2M15 16h2";
 pub const BELL: &str = "M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 20.5a2 2 0 0 0 4 0";
 pub const CLOCK: &str = "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 7.5V12l3 2";
-pub const FOLDER: &str =
-    "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z";
 pub const REFRESH: &str = "M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7";
+
+pub fn named(name: &str) -> &'static str {
+    match name {
+        "bell" => BELL,
+        "calendar" => CALENDAR,
+        "clock" => CLOCK,
+        "dashboard" => DASHBOARD,
+        "game" => GAME,
+        "home" => HOME,
+        "image" => IMAGE,
+        "link" => LINK,
+        "message" => MESSAGE,
+        "mic" => MIC,
+        "monitor" => MONITOR,
+        "music" => MUSIC,
+        "sliders" => SLIDERS,
+        "sparkle" => SPARKLE,
+        "star" => STAR,
+        _ => BOLT,
+    }
+}

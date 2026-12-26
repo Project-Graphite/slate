@@ -1,5 +1,6 @@
 package com.projectgraphite.slate.widgets
 
+import com.projectgraphite.slate.board.get
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -16,7 +17,6 @@ import com.projectgraphite.slate.board.WIDGET_LOOKS
 import com.projectgraphite.slate.board.over
 import com.projectgraphite.slate.ui.Looked
 import com.projectgraphite.slate.board.Tile
-import com.projectgraphite.slate.board.get
 import com.projectgraphite.slate.board.offers
 import com.projectgraphite.slate.ui.Card
 import com.projectgraphite.slate.ui.Hint
@@ -58,12 +58,7 @@ private fun Content(tile: Tile, preferences: Preferences, tablet: Power) = when 
     Kind.ROUTING -> RoutingWidget()
     Kind.KEYS -> KeysWidget(tile, preferences.colour)
     Kind.BATTERIES -> BatteriesWidget(tile, tablet, preferences.lowBattery)
-    Kind.AGENTS -> AgentsWidget()
-    Kind.LIMITS -> LimitsWidget()
-    Kind.TOKENS -> TokensWidget()
     Kind.WINDOWS -> WindowsWidget(tile)
-    Kind.DOCKER -> DockerWidget(tile)
-    Kind.GITHUB -> GitHubWidget(tile)
     Kind.MONITORS -> MonitorsWidget(tile)
     Kind.NETWORK -> NetworkWidget(tile)
     Kind.PRIVACY -> PrivacyWidget(tile)
@@ -76,15 +71,16 @@ private fun Content(tile: Tile, preferences: Preferences, tablet: Power) = when 
     Kind.TYPING -> TypingWidget()
     Kind.EXTRA_SCREEN -> ExtraScreenWidget()
     Kind.POWER -> PowerWidget()
-    Kind.HOME_ASSISTANT, Kind.HOME_DASHBOARD, Kind.HOME_VOICE, Kind.PRINTERS, Kind.MQTT -> HouseWidgets(tile)
-    Kind.OBS, Kind.OUTPUTS, Kind.VOICE, Kind.SPECTRUM, Kind.SOUNDBOARD, Kind.RADIO, Kind.CONSOLE, Kind.ON_AIR -> StudioWidgets(tile, preferences)
-    Kind.PLEX, Kind.JELLYFIN, Kind.PHOTOS, Kind.CAMERA, Kind.LISTEN, Kind.TABLET_MIC -> LibraryWidgets(tile, preferences)
-    Kind.STOCKS, Kind.CRYPTO, Kind.RATES, Kind.NEWS, Kind.WEBSITES, Kind.PUSHED, Kind.INBOX, Kind.PICTURE, Kind.WEB_PAGE -> WebWidgets(tile, preferences)
-    Kind.MAIL, Kind.SLACK, Kind.TRELLO, Kind.GITEA, Kind.STARS, Kind.FRIENDS -> PeopleWidgets(tile, preferences)
-    Kind.MODELS, Kind.HERMES -> AssistantsWidgets(tile, preferences)
-    Kind.RULES, Kind.OUTPUT, Kind.SCREEN_TIME, Kind.JOBS -> RoutinesWidgets(tile, preferences)
+    Kind.HOME_ASSISTANT, Kind.HOME_DASHBOARD -> HouseWidgets(tile)
+    Kind.OBS, Kind.OUTPUTS, Kind.VOICE, Kind.SPECTRUM, Kind.SOUNDBOARD, Kind.RADIO, Kind.ON_AIR -> StudioWidgets(tile, preferences)
+    Kind.PHOTOS, Kind.LISTEN -> LibraryWidgets(tile, preferences)
+    Kind.NEWS -> NewsWidget(tile)
+    Kind.WEB_PAGE -> WebPageWidget(tile)
+    Kind.FRIENDS -> FriendsWidget(tile)
+    Kind.MOD -> ModWidget(tile)
+    Kind.RULES, Kind.SCREEN_TIME -> RoutinesWidgets(tile, preferences)
     Kind.SENSES -> SensesWidget()
     Kind.VOICE_COMMANDS -> VoiceCommandsWidget()
     Kind.DICTATION, Kind.APP_KEYS, Kind.PC_NOTICES -> BridgeWidgets(tile, preferences)
-    Kind.DIAL, Kind.WORDS, Kind.PROGRESS, Kind.NEXT_UP, Kind.PRAYER, Kind.MOON, Kind.FOCUS, Kind.WATER, Kind.COUNTER, Kind.HABITS, Kind.BREATHE, Kind.QUOTE, Kind.PET, Kind.TITLE, Kind.STACK, Kind.PAGES, Kind.COMPUTERS -> DeskWidgets(tile, preferences, tablet)
+    Kind.DIAL, Kind.NEXT_UP, Kind.PRAYER, Kind.WATER, Kind.HABITS, Kind.PET, Kind.TITLE, Kind.STACK, Kind.PAGES, Kind.COMPUTERS -> DeskWidgets(tile, preferences, tablet)
 }

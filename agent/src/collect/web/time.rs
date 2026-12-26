@@ -1,22 +1,3 @@
-pub const DAY: u64 = 86_400_000;
-
-pub fn date(at: u64) -> String {
-    let days = (at / DAY) as i64 + 719_468;
-    let era = days / 146_097;
-    let of_era = days - era * 146_097;
-    let year_of_era = (of_era - of_era / 1_460 + of_era / 36_524 - of_era / 146_096) / 365;
-    let of_year = of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let shifted = (5 * of_year + 2) / 153;
-    let day = of_year - (153 * shifted + 2) / 5 + 1;
-    let month = if shifted < 10 {
-        shifted + 3
-    } else {
-        shifted - 9
-    };
-    let year = year_of_era + era * 400 + i64::from(month <= 2);
-    format!("{year:04}-{month:02}-{day:02}")
-}
-
 fn days(year: i64, month: i64, day: i64) -> i64 {
     let year = year - i64::from(month <= 2);
     let era = year / 400;
@@ -100,13 +81,11 @@ mod tests {
     #[test]
     fn feed_dates_are_read_in_both_styles() {
         let noon = 1_767_268_800_000;
-        assert_eq!(date(noon), "2026-01-01");
         assert_eq!(read("Thu, 01 Jan 2026 12:00:00 GMT"), Some(noon));
         assert_eq!(read("1 Jan 2026 14:00:00 +0200"), Some(noon));
         assert_eq!(read("2026-01-01T12:00:00.123Z"), Some(noon));
         assert_eq!(read("2026-01-01T07:00:00-05:00"), Some(noon));
         assert_eq!(read("2026-01-01 20:00:00 +08:00"), Some(noon));
         assert_eq!(read("yesterday"), None);
-        assert_eq!(date(1_772_323_200_000), "2026-03-01");
     }
 }

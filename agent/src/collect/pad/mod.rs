@@ -1,15 +1,13 @@
 mod act;
-mod clock;
+pub mod clock;
 mod due;
 mod prayer;
 mod ring;
 mod state;
 mod store;
-mod strata;
 mod view;
 
 use crate::actions::Actions;
-use crate::collect::calendar;
 use crate::config::Config;
 use crate::hub::Hub;
 use crate::icons;
@@ -18,9 +16,8 @@ use crate::registry::Registry;
 use crate::server::now_ms;
 use clock::Zone;
 use due::{Allowed, News, When};
-use serde_json::{Value, json};
+use serde_json::Value;
 use state::{Pad, Ring};
-use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, OnceLock};
 use windows::Win32::Foundation::HANDLE;
 use windows::Win32::System::Threading::{CreateEventW, SetEvent};
@@ -39,7 +36,7 @@ static MODS: [Mod; 5] = [
         WORK,
         "notes",
         "Notes",
-        "Notes and checklists, kept on this PC or in Strata",
+        "Notes and checklists, kept on this PC",
         icons::CLIPBOARD,
         &["notes"],
         &[],
@@ -48,7 +45,7 @@ static MODS: [Mod; 5] = [
         TIME,
         "habits",
         "Habits and water",
-        "Habits, water, counters and focus history",
+        "Habits and water",
         icons::STAR,
         &["habits"],
         &[],
@@ -80,8 +77,6 @@ pub struct Book {
     hub: Arc<Hub>,
     pad: Mutex<Pad>,
     changed: isize,
-    sync: Sender<()>,
-    problem: Mutex<String>,
 }
 
 fn feature_of(part: &str) -> Option<&'static str> {
@@ -90,31 +85,28 @@ fn feature_of(part: &str) -> Option<&'static str> {
             Some("timers")
         }
         "note" => Some("notes"),
-        "water" | "count" | "focus" | "habit" => Some("habits"),
+        "water" | "habit" => Some("habits"),
         "prayer" => Some("prayer"),
         "key" => Some("keyson"),
         _ => None,
     }
 }
 
-fn unconnected() -> String {
-    "Add your Strata access token in Slate on the PC, under Mods".to_owned()
-}
-
 impl Book {
-    fn open(config: Arc<Config>, hub: Arc<Hub>) -> std::io::Result<(Arc<Self>, Receiver<()>)> {
+    fn open(config: Arc<Config>, hub: Arc<Hub>) -> std::io::Result<Arc<Self>> {
         let changed = unsafe { CreateEventW(None, false, false, None) }?;
-        let (sync, synced) = channel();
+        let mut pad = store::load(config.folder())?;
+        if pad.book.is_empty() {
+            pad.book = act::fresh();
+        }
         let book = Arc::new(Self {
-            pad: Mutex::new(store::load(config.folder())?),
+            pad: Mutex::new(pad),
             changed: changed.0 as isize,
             config,
             hub,
-            sync,
-            problem: Mutex::default(),
         });
         book.publish();
-        Ok((book, synced))
+        Ok(book)
     }
 
     fn changed(&self) -> HANDLE {
@@ -147,11 +139,6 @@ impl Book {
         }
     }
 
-    fn kept_in_strata_allowed(&self) -> bool {
-        self.config.allows("strata")
-            && (self.config.allows("notes") || self.config.allows("habits"))
-    }
-
     fn views(&self, pad: &Pad) -> [(&'static str, Value); 5] {
         let place = self.place(pad);
         view::topics(
@@ -161,16 +148,6 @@ impl Book {
                 now: now_ms() as i64,
                 place: place.as_ref(),
                 wake_problem: pad.wake.then(ring::wake_problem).flatten(),
-                strata: if self.config.allows("strata") {
-                    json!({
-                        "on": pad.strata,
-                        "connected": self.kept_in_strata_allowed()
-                            && calendar::connection(&self.config).is_some(),
-                        "problem": *self.problem.lock().unwrap(),
-                    })
-                } else {
-                    Value::Null
-                },
             },
         )
     }
@@ -245,32 +222,9 @@ impl Book {
                 .map_or(feature, |known| known.name);
             return Err(format!("{name} is switched off in Slate on the PC"));
         }
-        let said = if part == "strata" {
-            if !self.config.allows("strata") {
-                return Err("Strata is switched off in Slate on the PC".to_owned());
-            }
-            let on = message["on"].as_bool().ok_or("Say on or off")?;
-            if on && calendar::connection(&self.config).is_none() {
-                return Err(unconnected());
-            }
-            self.problem.lock().unwrap().clear();
-            self.change(|pad| {
-                pad.strata = on;
-                Ok(if on {
-                    "Notes and habits are kept in Strata too"
-                } else {
-                    "Notes and habits stay on this PC"
-                }
-                .to_owned())
-            })?
-        } else {
-            self.change(|pad| act::apply(pad, message, now_ms() as i64, Zone::Local))?
-        };
+        let said = self.change(|pad| act::apply(pad, message, now_ms() as i64, Zone::Local))?;
         self.publish();
         self.signal();
-        if matches!(part, "note" | "habit" | "strata" | "adopt") {
-            let _ = self.sync.send(());
-        }
         Ok(said.into())
     }
 }
@@ -311,14 +265,12 @@ pub fn register(registry: &mut Registry) {
     MODS.iter()
         .flat_map(|one| one.topics)
         .for_each(|topic| registry.hub.know(topic));
-    let (book, synced) = match Book::open(registry.config.clone(), registry.hub.clone()) {
+    let book = match Book::open(registry.config.clone(), registry.hub.clone()) {
         Ok(opened) => opened,
         Err(error) => return crate::log::write(&format!("timers and notes are off: {error}")),
     };
     let held = BOOK.get_or_init(|| book).clone();
-    let acting = held.clone();
-    registry.family("pad", &[], move |message| acting.act(message));
-    registry.always("notes in Strata", move |_| strata::run(&held, &synced));
+    registry.family("pad", &[], move |message| held.act(message));
 }
 
 #[cfg(test)]
@@ -330,7 +282,7 @@ mod tests {
     fn an_alarm_rings_even_when_it_cannot_be_saved() {
         let folder = std::env::temp_dir().join(format!("slate-pad-full-{}", std::process::id()));
         let config = Arc::new(Config::at(folder.clone()).unwrap());
-        let (book, _synced) = Book::open(config, Arc::new(Hub::default())).unwrap();
+        let book = Book::open(config, Arc::new(Hub::default())).unwrap();
         let now = 1_797_930_000_000;
         book.pad.lock().unwrap().alarms.push(Alarm {
             hour: 9,

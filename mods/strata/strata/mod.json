@@ -1,0 +1,17 @@
+{
+  "name": "Strata",
+  "about": "Calendar events and tasks, with your Google and followed calendars, and your notes and habits",
+  "version": "1.0.0",
+  "icon": "calendar",
+  "get": "https://strata.project-graphite.com/settings/developer",
+  "help": "In Strata, open Settings, then Developer, and make an access token. Tick items:read to show calendars and tasks, and items:write to change them. Connect Google Calendar and follow other calendars inside Strata. Leave the address empty unless you run your own Strata.",
+  "run": "slate-strata.exe",
+  "settings": [
+    { "key": "token", "title": "Access token", "ask": "secret", "hint": "strata_pat_", "needed": true },
+    { "key": "address", "title": "Strata address", "ask": "text", "hint": "https://strata.project-graphite.com" },
+    { "key": "notes", "title": "Keep notes and habits in Strata too", "ask": "switch" }
+  ],
+  "reads": ["notes", "habits"],
+  "does": ["pad"],
+  "calendar": true
+}

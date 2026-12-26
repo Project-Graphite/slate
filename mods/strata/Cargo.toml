@@ -1,0 +1,16 @@
+[package]
+name = "slate-strata"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+description = "Events, tasks, notes and habits kept in Strata, for Slate"
+
+[dependencies]
+slate-mod.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+ureq.workspace = true
+windows = { version = "0.62.2", features = ["Win32_Foundation", "Win32_System_SystemInformation"] }

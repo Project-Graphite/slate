@@ -9,7 +9,7 @@ use windows::Storage::Streams::{DataWriter, InMemoryRandomAccessStream};
 use windows::Win32::System::SystemInformation::GetLocalTime;
 use windows::core::HSTRING;
 
-const TRACKER: &str = "https://graphite-tracker.project-graphite.com/search?q=";
+const SEARCH: &str = "https://www.google.com/search?q=";
 
 #[derive(Debug, PartialEq)]
 pub struct Line {
@@ -159,7 +159,7 @@ pub fn scan(picture: &[u8], into: &str, language: &str) -> Result<Value, String>
                     }
                 })
                 .collect::<String>();
-            ask(&json!({"act": "link", "url": format!("{TRACKER}{query}")}))?;
+            ask(&json!({"act": "link", "url": format!("{SEARCH}{query}")}))?;
             Ok(format!("Looking up “{title}”").into())
         }
         _ => {

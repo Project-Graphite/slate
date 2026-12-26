@@ -1,0 +1,79 @@
+{
+  "name": "Lattice",
+  "about": "Stored sessions, tokens and plan limits from Lattice, and new sessions on the PC",
+  "version": "1.0.0",
+  "icon": "dashboard",
+  "get": "https://github.com/Project-Graphite/lattice",
+  "run": "slate-agents.exe",
+  "arguments": [
+    "lattice"
+  ],
+  "widgets": [
+    {
+      "id": "sessions",
+      "name": "Lattice sessions",
+      "about": "Stored and running sessions",
+      "icon": "message",
+      "width": 3,
+      "height": 3,
+      "filters": [
+        {
+          "key": "agent",
+          "title": "Agent",
+          "all": "Every agent",
+          "choices": [
+            [
+              "claude",
+              "Claude Code"
+            ],
+            [
+              "codex",
+              "Codex"
+            ],
+            [
+              "antigravity",
+              "Antigravity"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "tokens",
+      "name": "Tokens",
+      "about": "Tokens used per day and model",
+      "icon": "dashboard",
+      "width": 3,
+      "height": 3
+    },
+    {
+      "id": "limits",
+      "name": "Lattice plan limits",
+      "about": "How much of each plan is used",
+      "icon": "battery",
+      "width": 3,
+      "height": 3,
+      "filters": [
+        {
+          "key": "agent",
+          "title": "Agent",
+          "all": "Every agent",
+          "choices": [
+            [
+              "claude",
+              "Claude"
+            ],
+            [
+              "codex",
+              "Codex"
+            ],
+            [
+              "antigravity",
+              "Antigravity"
+            ]
+          ]
+        }
+      ]
+    }
+  ]
+}

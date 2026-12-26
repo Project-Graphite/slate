@@ -23,7 +23,13 @@ const fn lasting(name: &'static str, title: &'static str, sensor: &'static str) 
     }
 }
 
-pub const SENSORS: [(&str, &str); 2] = [("camera", "Front camera"), ("motion", "Motion sensor")];
+pub const SIGHT: &str = "sight";
+pub const SENSORS: [(&str, &str); 3] = [
+    ("camera", "Front camera"),
+    ("motion", "Motion sensor"),
+    (SIGHT, "What the camera recognises"),
+];
+const SEES: &str = "sees …";
 
 pub const SIGNS: &[Sign] = &[
     moment("double knock", "Two knocks on the desk", "motion"),
@@ -32,10 +38,22 @@ pub const SIGNS: &[Sign] = &[
     lasting("face down", "The device lies face down", "motion"),
     lasting("held", "The device is in your hands", "motion"),
     lasting("looking", "You look at the device", "camera"),
+    lasting(SEES, "The camera sees something", SIGHT),
 ];
 
+fn seen(name: &str) -> Option<&str> {
+    name.strip_prefix("sees ").filter(|what| !what.is_empty())
+}
+
 pub fn sign(name: &str) -> Option<&'static Sign> {
+    let name = seen(name).map_or(name, |_| SEES);
     SIGNS.iter().find(|sign| sign.name == name)
+}
+
+pub fn title(name: &str) -> Option<String> {
+    seen(name)
+        .map(|what| format!("The camera sees: {what}"))
+        .or_else(|| Some(sign(name)?.title.to_owned()))
 }
 
 pub fn names(text: &str) -> impl Iterator<Item = &str> {

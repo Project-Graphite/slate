@@ -14,7 +14,6 @@ path = "src/main.rs"
 
 [dependencies]
 graphite-notifications = { git = "https://github.com/Project-Graphite/modules", tag = "notifications/v0.2.0" }
-graphite-usage-limits = { git = "https://github.com/Project-Graphite/modules", rev = "cbfd34db6abfc1d719c1a24b58dc518ca6e5d5e1" }
 ring = "0.17"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde = { version = "1", features = ["derive"] }
@@ -31,7 +30,9 @@ windows = { version = "0.62.2", features = [
     "Management_Deployment",
     "Media",
     "Media_Control",
+    "Media_Core",
     "Media_Ocr",
+    "Media_SpeechSynthesis",
     "UI_Notifications",
     "UI_Notifications_Management",
     "ApplicationModel",
@@ -66,7 +67,6 @@ windows = { version = "0.62.2", features = [
     "Win32_Security_Credentials",
     "Win32_Security_Cryptography",
     "Win32_Storage_FileSystem",
-    "Win32_Storage_Xps",
     "Win32_System_Com",
     "Win32_System_Com_StructuredStorage",
     "Win32_System_DataExchange",
@@ -82,7 +82,6 @@ windows = { version = "0.62.2", features = [
     "Win32_System_ProcessStatus",
     "Win32_System_Registry",
     "Win32_System_RemoteDesktop",
-    "Win32_System_Services",
     "Win32_System_Shutdown",
     "Win32_System_SystemInformation",
     "Win32_System_Threading",

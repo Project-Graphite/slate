@@ -43,6 +43,7 @@ import com.projectgraphite.slate.link.RuleDevice
 import com.projectgraphite.slate.link.PcCondition
 import com.projectgraphite.slate.link.PcRule
 import com.projectgraphite.slate.link.PcStep
+import com.projectgraphite.slate.link.understood
 import com.projectgraphite.slate.link.wire
 import com.projectgraphite.slate.tools.Rule
 import com.projectgraphite.slate.tools.Shown
@@ -55,7 +56,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 private const val FRESH = 30_000L
@@ -73,7 +73,7 @@ private fun Slate.perform(steps: List<PcStep>, detail: String, goTo: (String) ->
     when (step.kind) {
         "message" -> announce(step.text.replace("{detail}", detail), step.level)
         "sound" -> chime()
-        "key" -> step.key?.let { run(wire.decodeFromJsonElement(KeyAction.serializer(), it), goTo) }
+        "key" -> step.key?.understood<KeyAction>()?.let { run(it, goTo) }
     }
 }
 
@@ -102,12 +102,14 @@ fun SenseDriver(editing: Boolean, goTo: (String) -> Unit) {
 }
 
 @Composable
-fun VoiceDriver(goTo: (String) -> Unit) {
+fun VoiceDriver(goTo: (String) -> Unit, onRest: () -> Unit, onEdit: () -> Unit) {
     val slate = LocalSlate.current
     val go by rememberUpdatedState(goTo)
+    val reach by rememberUpdatedState(Reach(goTo, rememberGuard(), onRest, onEdit))
     LaunchedEffect(Unit) {
         slate.voice.steps.collect { steps ->
             slate.perform(steps, "", go)
+            steps.filter { it.kind == "tablet" }.forEach { step -> (step.run as? JsonObject)?.let { slate.obey(it, reach) } }
             if (steps.any { it.kind == "dim" && slate.mine(it) }) dimming = dimming + "voice ${slate.link.pcNow()}"
             steps.lastOrNull { it.kind == "page" && slate.mine(it) }?.let { go(it.page) }
         }
@@ -258,8 +260,8 @@ class RuleSheet(private val start: PcRule) : Sheet(if (start.id.isEmpty()) "New 
             Heading("After it stops being true")
             Options(listOf(null, 0L, 60L, 600L), rule.keep, { if (it == null) "Automatic" else if (it == 0L) "Ends at once" else "Stays ${it / 60} min" }) { rule = rule.copy(keep = it) }
         }
-        if (rule.then.any { it.kind == "page" || (it.run as? JsonObject)?.get("act") == JsonPrimitive("pushed.set") }) {
-            Heading("When it ends, pages and set values")
+        if (rule.then.any { it.kind == "page" }) {
+            Heading("When it ends, pages")
             Options(listOf(true, false), rule.back, { if (it) "Are undone" else "Stay" }) { rule = rule.copy(back = it) }
         }
         TextButton("Save", Modifier.fillMaxWidth(), strong = true) {
@@ -406,7 +408,6 @@ private enum class Does(val title: String) { ACTION("Action"), APP("App"), WEB("
 private class StepSheet(private val onPick: (PcStep) -> Unit) : Sheet("Add an action", scrolls = false) {
     private var does by mutableStateOf(Does.ACTION)
     private var written by mutableStateOf("")
-    private var value by mutableStateOf("")
     override val unsaved get() = written.isNotEmpty()
 
     @Composable
@@ -450,22 +451,6 @@ private class StepSheet(private val onPick: (PcStep) -> Unit) : Sheet("Add an ac
             Does.OTHER -> {
                 TextButton("Dim the screen", Modifier.fillMaxWidth(), "moon") { pick(PcStep("dim")) }
                 TextButton("Play a sound", Modifier.fillMaxWidth(), "bell") { pick(PcStep("sound")) }
-                Heading("Set a value for devices to show")
-                TextBox(written, "Name of the value") { written = it }
-                TextBox(value, "Value") { value = it }
-                TextButton("Set it", Modifier.fillMaxWidth(), enabled = written.isNotBlank()) {
-                    pick(
-                        PcStep(
-                            "run",
-                            "Set a value",
-                            run = buildJsonObject {
-                                put("act", "pushed.set")
-                                put("key", written)
-                                put("value", value)
-                            },
-                        ),
-                    )
-                }
             }
         }
     }

@@ -96,7 +96,7 @@ class Bridge(private val context: Context, private val slate: Slate) {
     fun hidden() {
         if (--windows > 0) return
         inView.value = false
-        slate.tabletSound.stop()
+        slate.tabletSound.stopListening()
         slate.extraScreen.pause()
         slate.link.quiet(true)
         if ((preferences.turnsOff || gone) && !screen.isInteractive && runCatching { context.startService(Intent(context, Waiting::class.java)) }.isSuccess) {

@@ -1,5 +1,6 @@
 package com.projectgraphite.slate.widgets
 
+import com.projectgraphite.slate.board.get
 import androidx.compose.runtime.remember
 import android.graphics.BitmapFactory
 import android.util.Base64
@@ -38,7 +39,6 @@ import com.projectgraphite.slate.board.GAME_SOURCE
 import com.projectgraphite.slate.board.GAME_TITLES
 import com.projectgraphite.slate.board.KeyAction
 import com.projectgraphite.slate.board.Tile
-import com.projectgraphite.slate.board.get
 import com.projectgraphite.slate.board.shows
 import com.projectgraphite.slate.link.ActionFailed
 import com.projectgraphite.slate.link.Game

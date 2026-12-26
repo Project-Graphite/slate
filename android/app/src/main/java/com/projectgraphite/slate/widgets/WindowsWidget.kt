@@ -1,5 +1,6 @@
 package com.projectgraphite.slate.widgets
 
+import com.projectgraphite.slate.board.get
 import androidx.compose.runtime.remember
 import com.projectgraphite.slate.ui.expecting
 import androidx.compose.foundation.clickable
@@ -25,7 +26,6 @@ import com.projectgraphite.slate.board.MINIMISED_WINDOWS
 import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.board.WINDOW_SCREEN
 import com.projectgraphite.slate.board.WINDOW_TAP
-import com.projectgraphite.slate.board.get
 import com.projectgraphite.slate.board.shows
 import com.projectgraphite.slate.link.OpenWindow
 import com.projectgraphite.slate.ui.AppIcon

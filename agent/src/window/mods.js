@@ -1,8 +1,8 @@
 import { tr } from "/lang.js";
 import { store, h, glyph, redraw, toggle, pc, current } from "/app.js";
-import { serviceForms, approvalsPanel, calendarPanel, discordPanel, extraScreenPanel, placePanel, sensorsPanel, usbPanel } from "/pc.js";
-import { scriptsPanel, widgetsPanel } from "/web.js";
+import { serviceForms, calendarPanel, discordPanel, extraScreenPanel, placePanel, sensorsPanel, usbPanel } from "/pc.js";
 import { batteriesPanel, networkPanel, snippetsPanel } from "/lists.js";
+import { button, megabytes } from "/steps.js";
 
 const filters = [
   ["all", tr("All"), () => true],
@@ -26,17 +26,14 @@ const extras = {
   readings: sensorsPanel,
   extrascreen: extraScreenPanel,
   usb: usbPanel,
-  approvals: approvalsPanel,
-  webhooks: scriptsPanel,
-  pages: widgetsPanel,
   commands: elsewhere(tr("Commands"), tr("The programs and scripts a key can run."), "commands"),
   rules: elsewhere(tr("Routines"), tr("Rules, what starts them and what they do."), "routines"),
   senses: elsewhere(tr("Senses"), tr("Every automation, with a switch and a try button."), "senses"),
   voice: elsewhere(tr("Voice commands"), tr("What you can say, and what it does."), "voice"),
   profiles: elsewhere(tr("Routines"), tr("Save and apply window layouts and screen profiles."), "routines"),
   timers: elsewhere(tr("Time and notes"), tr("Timers, alarms and what is ringing."), "time"),
-  notes: elsewhere(tr("Time and notes"), tr("Notes and checklists, and where they are kept."), "time"),
-  habits: elsewhere(tr("Time and notes"), tr("Habits, water and counters."), "time"),
+  notes: elsewhere(tr("Time and notes"), tr("Notes and checklists."), "time"),
+  habits: elsewhere(tr("Time and notes"), tr("Habits and water."), "time"),
   prayer: elsewhere(tr("Time and notes"), tr("How prayer times are worked out."), "time"),
   screentime: elsewhere(tr("Routines"), tr("Switch computer time on and choose what it leaves out."), "routines"),
 };
@@ -90,6 +87,31 @@ export function mods() {
     draw();
   }
 
+  function get(offer) {
+    const { getting } = store.pc.shelf;
+    return getting?.id === offer.id
+      ? h("progress", { max: offer.size, value: getting.done, "aria-label": tr("Download {name}", { name: tr(offer.name) }) })
+      : button(`shelf ${offer.id}`, `${offer.here ? tr("Update") : tr("Get")} · ${megabytes(offer.size)}`, () => pc({ do: "shelf.get", id: offer.id }), "strong");
+  }
+
+  function added(one) {
+    const offer = store.pc.shelf.offers.find((known) => known.id === one.id && known.here !== known.version);
+    return h("div", { class: "actions" }, offer ? get(offer) : null, button(`shelf remove ${one.id}`, tr("Remove"), () => confirm(tr('Remove "{name}"?', { name: tr(one.name) })) && pc({ do: "shelf.remove", id: one.id }), "danger"));
+  }
+
+  function shelf(matching) {
+    const { offers, trouble } = store.pc.shelf;
+    const open = offers.filter((one) => !one.here && matching(one));
+    if (!open.length && !trouble) return null;
+    return h(
+      "section",
+      { class: "group" },
+      h("h3", null, tr("More mods")),
+      trouble ? h("p", { class: "hint" }, tr(trouble)) : null,
+      open.length ? h("div", { class: "list" }, open.map((one) => h("div", { class: "row" }, glyph(one.icon), h("div", { class: "words" }, h("strong", null, tr(one.name)), h("p", null, tr(one.about))), get(one)))) : null,
+    );
+  }
+
   function details(one) {
     if (one.on && extras[one.id]) panel ||= extras[one.id](draw);
     return h(
@@ -104,6 +126,7 @@ export function mods() {
         : null,
       services ? services(draw) : null,
       provided(one),
+      one.added ? added(one) : null,
     );
   }
 
@@ -139,7 +162,9 @@ export function mods() {
     if (open && !panel && !services) show(open);
     const text = query.trim().toLowerCase();
     const matches = filters.find(([id]) => id === filter)[2];
-    const shown = all.filter((one) => one.id === open || (matches(one) && [one.name, one.about, one.group, one.words].some((words) => tr(words).toLowerCase().includes(text))));
+    const named = (...words) => words.some((one) => tr(one).toLowerCase().includes(text));
+    const shown = all.filter((one) => one.id === open || (matches(one) && named(one.name, one.about, one.group, one.words)));
+    const more = filter === "all" ? shelf((one) => named(one.name, one.about)) : null;
     redraw(
       element,
       h("header", null, h("h1", null, tr("Mods"))),
@@ -154,7 +179,8 @@ export function mods() {
         ),
       ),
       [...new Set(shown.map((one) => one.group))].map((name) => h("section", { class: "group" }, h("h3", null, tr(name)), h("div", { class: "list" }, shown.filter((one) => one.group === name).map(line)))),
-      shown.length ? null : h("p", { class: "hint" }, tr("No mod matches.")),
+      more,
+      shown.length || more ? null : h("p", { class: "hint" }, tr("No mod matches.")),
     );
     if (jump) element.querySelector(`[data-key="open ${jump}"]`)?.scrollIntoView({ block: "start" });
   }
@@ -166,6 +192,6 @@ export function mods() {
       wanted = addressed();
       draw();
     },
-    enter: () => pc({ do: "mods.check" }),
+    enter: () => Promise.all([pc({ do: "mods.check" }), pc({ do: "shelf.look" })]),
   };
 }

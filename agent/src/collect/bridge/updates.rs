@@ -19,9 +19,9 @@ const LARGEST: u64 = 200 * 1024 * 1024;
 const DETACHED: u32 = 0x0000_0008;
 
 #[derive(Clone, Debug, PartialEq)]
-struct Asset {
-    address: String,
-    sha256: String,
+pub struct Asset {
+    pub address: String,
+    pub sha256: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -51,13 +51,12 @@ pub static UPDATES: Service = Service {
     check: checked,
 };
 
-fn latest_address(repository: &str) -> Option<String> {
+fn releases(repository: &str) -> Option<String> {
     let path = repository
         .strip_prefix("https://github.com/")?
         .trim_end_matches('/')
         .trim_end_matches(".git");
-    (path.split('/').count() == 2)
-        .then(|| format!("https://api.github.com/repos/{path}/releases/latest"))
+    (path.split('/').count() == 2).then(|| format!("https://api.github.com/repos/{path}/releases"))
 }
 
 fn numbers(version: &str) -> Option<Vec<u64>> {
@@ -68,37 +67,39 @@ fn numbers(version: &str) -> Option<Vec<u64>> {
         .collect()
 }
 
+pub fn asset(release: &Value, name: &str) -> Option<Asset> {
+    let asset = release["assets"]
+        .as_array()?
+        .iter()
+        .find(|asset| asset["name"] == name)?;
+    Some(Asset {
+        address: asset["browser_download_url"].as_str()?.to_owned(),
+        sha256: asset["digest"]
+            .as_str()?
+            .strip_prefix("sha256:")?
+            .to_owned(),
+    })
+}
+
 fn newer(release: &Value, current: &str) -> Result<Option<Release>, String> {
     let version = release["tag_name"].as_str().unwrap_or_default();
     let found = numbers(version).ok_or("The newest release has no version number")?;
     if Some(found) <= numbers(current) {
         return Ok(None);
     }
-    let asset = |name: &str| {
-        let asset = release["assets"]
-            .as_array()?
-            .iter()
-            .find(|asset| asset["name"] == name)?;
-        Some(Asset {
-            address: asset["browser_download_url"].as_str()?.to_owned(),
-            sha256: asset["digest"]
-                .as_str()?
-                .strip_prefix("sha256:")?
-                .to_owned(),
-        })
-    };
     Ok(Some(Release {
         version: version.trim_start_matches('v').to_owned(),
-        program: asset(PROGRAM).ok_or("The newest release has no program with a checksum")?,
-        package: asset(PACKAGE),
+        program: asset(release, PROGRAM)
+            .ok_or("The newest release has no program with a checksum")?,
+        package: asset(release, PACKAGE),
     }))
 }
 
-fn look() -> Result<Option<Release>, String> {
-    let Some(address) = latest_address(env!("CARGO_PKG_REPOSITORY")) else {
+pub fn release(which: &str) -> Result<Option<Value>, String> {
+    let Some(address) = releases(env!("CARGO_PKG_REPOSITORY")) else {
         return Ok(None);
     };
-    let answer = ureq::get(address)
+    let answer = ureq::get(format!("{address}/{which}"))
         .config()
         .timeout_global(Some(Duration::from_secs(20)))
         .build()
@@ -106,17 +107,19 @@ fn look() -> Result<Option<Release>, String> {
         .header("Accept", "application/vnd.github+json")
         .call();
     match answer {
-        Ok(mut answer) => newer(
-            &answer
-                .body_mut()
-                .read_json()
-                .map_err(|_| "GitHub sent something Slate does not understand")?,
-            env!("CARGO_PKG_VERSION"),
-        ),
+        Ok(mut answer) => answer
+            .body_mut()
+            .read_json()
+            .map(Some)
+            .map_err(|_| "GitHub sent something Slate does not understand".to_owned()),
         Err(ureq::Error::StatusCode(404)) => Ok(None),
         Err(ureq::Error::StatusCode(code)) => Err(format!("GitHub answered {code}")),
         Err(_) => Err("GitHub could not be reached".to_owned()),
     }
+}
+
+fn look() -> Result<Option<Release>, String> {
+    release("latest")?.map_or(Ok(None), |found| newer(&found, env!("CARGO_PKG_VERSION")))
 }
 
 fn package() -> Option<PathBuf> {
@@ -193,7 +196,7 @@ fn verified(bytes: &[u8], sha256: &str) -> Result<(), String> {
         })
 }
 
-fn fetch(asset: &Asset) -> Result<Vec<u8>, String> {
+pub fn fetch(asset: &Asset) -> Result<Vec<u8>, String> {
     let bytes = ureq::get(&asset.address)
         .config()
         .timeout_global(Some(Duration::from_secs(600)))
@@ -249,16 +252,29 @@ pub fn install() -> Result<String, String> {
     let package = release.package.as_ref().map(fetch).transpose()?;
     save(folder, name, &bytes, package.as_deref())
         .map_err(|error| format!("The new version was not saved: {error}"))?;
-    std::process::Command::new(&program)
-        .args(["--after", &std::process::id().to_string()])
-        .creation_flags(DETACHED)
-        .spawn()
-        .map_err(|error| format!("The new version did not start: {error}"))?;
+    start_again()?;
+    Ok(format!("Slate {} is starting", release.version))
+}
+
+pub fn start_again() -> Result<(), String> {
+    let mut given = env::args().skip(1).collect::<Vec<_>>();
+    if let Some(at) = given.iter().position(|one| one == "--after") {
+        given.drain(at..(at + 2).min(given.len()));
+    }
+    env::current_exe()
+        .and_then(|program| {
+            std::process::Command::new(program)
+                .args(given)
+                .args(["--after", &std::process::id().to_string()])
+                .creation_flags(DETACHED)
+                .spawn()
+        })
+        .map_err(|error| format!("Slate did not start again: {error}"))?;
     thread::spawn(|| {
         thread::sleep(Duration::from_millis(500));
         tray::quit();
     });
-    Ok(format!("Slate {} is starting", release.version))
+    Ok(())
 }
 
 pub fn wait_for(process: u32) {
@@ -339,11 +355,11 @@ mod tests {
     #[test]
     fn the_repository_decides_where_to_look() {
         assert_eq!(
-            latest_address("https://github.com/owner/name.git").as_deref(),
-            Some("https://api.github.com/repos/owner/name/releases/latest")
+            releases("https://github.com/owner/name.git").as_deref(),
+            Some("https://api.github.com/repos/owner/name/releases")
         );
-        assert_eq!(latest_address(""), None);
-        assert_eq!(latest_address("https://example.com/owner/name"), None);
+        assert_eq!(releases(""), None);
+        assert_eq!(releases("https://example.com/owner/name"), None);
     }
 
     #[test]

@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,17 +40,11 @@ import com.projectgraphite.slate.link.HaEntity
 import com.projectgraphite.slate.link.HaHistory
 import com.projectgraphite.slate.link.HaListed
 import com.projectgraphite.slate.link.HomeStates
-import com.projectgraphite.slate.link.Mqtt
-import com.projectgraphite.slate.link.MqttAction
-import com.projectgraphite.slate.link.MqttValue
 import com.projectgraphite.slate.link.domain
 import com.projectgraphite.slate.link.plain
 import com.projectgraphite.slate.link.risky
 import com.projectgraphite.slate.link.says
 import com.projectgraphite.slate.link.wire
-import com.projectgraphite.slate.widgets.Camera
-import com.projectgraphite.slate.widgets.PrinterSummary
-import com.projectgraphite.slate.widgets.ago
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.add
@@ -349,163 +342,5 @@ class DashboardSheet(private val tile: String) : Sheet("Dashboard view") {
                 sheets.close()
             }
         }
-    }
-}
-
-class PrintersSheet : Sheet("Printers") {
-    override val topics = listOf("printers")
-
-    @Composable
-    override fun ColumnScope.Content() {
-        val sheets = LocalSheets.current
-        val known by LocalSlate.current.link.topics.house.printers.value.collectAsStateWithLifecycle()
-        val printers = known?.printers ?: return Hint("Waiting for the PC", Modifier.height(80.dp))
-        if (printers.isEmpty()) Text("Add a printer in Slate on the PC, under Mods.", color = LocalPalette.current.muted, style = Type.small)
-        printers.forEach { printer -> Choice(printer.name, null, Modifier.fillMaxWidth(), printer.summary()) { sheets.open(PrinterSheet(printer.id, printer.name)) } }
-    }
-}
-
-class PrinterSheet(private val id: String, name: String) : Sheet(name, wide = true) {
-    override val topics = listOf("printers")
-
-    @Composable
-    override fun ColumnScope.Content() {
-        val slate = LocalSlate.current
-        val sheets = LocalSheets.current
-        val known by slate.link.topics.house.printers.value.collectAsStateWithLifecycle()
-        val printer = known?.printers?.firstOrNull { it.id == id } ?: return Hint("Waiting for the PC", Modifier.height(80.dp))
-        PrinterSummary(printer, null)
-        if (!printer.connected) return
-        Camera(id, 3_000, Modifier.fillMaxWidth())
-        val send = { action: String, held: Boolean, build: JsonObjectBuilder.() -> Unit ->
-            slate.act(action) {
-                put("id", id)
-                if (held) put("held", true)
-                build()
-            }
-        }
-        if (printer.printing) TextButton("Pause", Modifier.fillMaxWidth(), "pause", strong = true) { send("printer.pause", false) {} }
-        if (printer.paused) HoldButton("Hold to resume", Modifier.fillMaxWidth(), "play") { send("printer.resume", true) {} }
-        if (printer.busy) HoldButton("Hold to stop the print", Modifier.fillMaxWidth(), "close") { send("printer.stop", true) {} }
-        printer.light?.let { on -> Choice("Light", on, Modifier.fillMaxWidth()) { send("printer.light", false) { put("on", !on) } } }
-        printer.speed?.let { speed ->
-            Heading("Speed")
-            if (printer.maker == "bambu") Options(listOf("Silent" to 1, "Standard" to 2, "Sport" to 3, "Ludicrous" to 4), "" to speed, { it.first }) { send("printer.speed", false) { put("value", it.second) } }
-            else Options(listOf(50, 75, 100, 125, 150), speed, { "$it%" }) { send("printer.speed", false) { put("value", it) } }
-        }
-        printer.heats.filter { it.set }.forEach { heat ->
-            var wanted by remember(heat.id) { mutableStateOf("") }
-            Heading("${heat.name} ${heat.reading()}" + heat.material?.let { ", $it" }.orEmpty())
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                TextBox(wanted, "Degrees", Modifier.weight(1f), keyboard = KeyboardType.Number) { wanted = it }
-                HoldButton("Hold to heat") {
-                    wanted.toIntOrNull()?.takeIf { it > 0 }?.let { degrees ->
-                        send("printer.heat", true) {
-                            put("heat", heat.id)
-                            put("value", degrees)
-                        }
-                    }
-                }
-                TextButton("Off") {
-                    send("printer.heat", false) {
-                        put("heat", heat.id)
-                        put("value", 0)
-                    }
-                }
-            }
-        }
-        if (printer.filaments.isNotEmpty()) {
-            Heading("Filament")
-            printer.filaments.forEach { Line(it.material.ifEmpty { "Unknown" } + if (it.active) ", in use" else "") }
-        }
-        if (!printer.busy) HoldButton("Hold to home all axes", Modifier.fillMaxWidth(), "home") { send("printer.home", true) {} }
-        if (!printer.busy && printer.maker != "bambu") TextButton("Start a stored file", Modifier.fillMaxWidth(), "folder") { sheets.open(PrinterFiles(id)) }
-    }
-}
-
-private class PrinterFiles(private val id: String) : Sheet("Stored files") {
-    @Composable
-    override fun ColumnScope.Content() {
-        val slate = LocalSlate.current
-        val sheets = LocalSheets.current
-        var query by remember { mutableStateOf("") }
-        TextBox(query, "Search files", draft = false) { query = it }
-        val listed = asked("The printer has no files") { slate.listed<String>("printer.files") { put("id", id) } } ?: return
-        listed.filter { it.contains(query.trim(), ignoreCase = true) }.take(60).forEach { file ->
-            HoldButton("Hold to print $file", Modifier.fillMaxWidth(), "play") {
-                slate.act("printer.start") {
-                    put("id", id)
-                    put("file", file)
-                    put("held", true)
-                }
-                sheets.back()
-            }
-        }
-    }
-}
-
-@Composable
-fun MqttStatus(mqtt: Mqtt) {
-    val link = LocalSlate.current.link
-    rememberTick(30_000)
-    Line(mqtt.summary() + mqtt.last?.let { ", last message ${ago(link.pcNow() - it)}" }.orEmpty(), style = Type.small, color = LocalPalette.current.muted)
-}
-
-@Composable
-fun MqttValues(values: List<MqttValue>) {
-    val link = LocalSlate.current.link
-    rememberTick(30_000)
-    values.forEach { value ->
-        Row(Modifier.fillMaxWidth().heightIn(min = 32.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            Line(value.name, Modifier.weight(1f))
-            Line(value.value?.let { "$it ${value.unit}".trim() } ?: "Nothing yet", style = Type.strong)
-            value.at?.let { Line(ago(link.pcNow() - it), style = Type.small, color = LocalPalette.current.muted) }
-        }
-    }
-}
-
-@Composable
-fun MqttActions(actions: List<MqttAction>) {
-    val slate = LocalSlate.current
-    actions.forEach { action ->
-        val send = { message: String, build: JsonObjectBuilder.() -> Unit ->
-            slate.act(message) {
-                put("id", action.id)
-                if (!action.tap) put("held", true)
-                build()
-            }
-        }
-        val (on, expect) = expecting(action.on == true, action.id)
-        val label = if (action.kind == "toggle") "${action.name}, " + if (action.on == null) "state not known" else if (on) "on" else "off" else action.name
-        when {
-            action.kind == "slider" -> {
-                var wanted by remember(action.id, action.value) { mutableStateOf(action.percent()) }
-                Line("$label, ${plain(action.at(wanted))}", style = Type.label)
-                Slide(wanted, false, action.name, onRelease = {
-                    wanted = it
-                    if (action.tap) send("mqtt.volume") { put("value", action.at(it)) }
-                }) {}
-                if (!action.tap) HoldButton("Hold to send ${plain(action.at(wanted))}", Modifier.fillMaxWidth()) { send("mqtt.volume") { put("value", action.at(wanted)) } }
-            }
-            action.tap -> TextButton(label, Modifier.fillMaxWidth(), strong = on) {
-                if (action.kind == "toggle" && action.on != null) expect(!on) { slate.perform("mqtt.send") { put("id", action.id) } }
-                else send("mqtt.send") {}
-            }
-            else -> HoldButton(label, Modifier.fillMaxWidth()) { send("mqtt.send") {} }
-        }
-    }
-}
-
-class MqttSheet : Sheet("MQTT") {
-    override val topics = listOf("mqtt")
-
-    @Composable
-    override fun ColumnScope.Content() {
-        val known by LocalSlate.current.link.topics.house.mqtt.value.collectAsStateWithLifecycle()
-        val mqtt = known ?: return Hint("Waiting for the PC", Modifier.height(80.dp))
-        MqttStatus(mqtt)
-        if (mqtt.values.isEmpty() && mqtt.actions.isEmpty()) Text("Add values and actions in Slate on the PC, under Mods.", color = LocalPalette.current.muted, style = Type.small)
-        MqttValues(mqtt.values)
-        MqttActions(mqtt.actions)
     }
 }

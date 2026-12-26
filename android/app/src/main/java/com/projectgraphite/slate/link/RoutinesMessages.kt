@@ -106,31 +106,6 @@ data class CommandState(
 data class Outputs(val commands: List<CommandState> = emptyList())
 
 @Serializable
-data class JobState(
-    val id: String,
-    val name: String,
-    val server: Boolean = false,
-    val state: String = "idle",
-    val since: Long? = null,
-    val took: Long? = null,
-    val lines: List<String> = emptyList(),
-    val port: Int? = null,
-    val open: Boolean? = null,
-    val web: Boolean = false,
-) {
-    val running get() = state == "running"
-}
-
-@Serializable
-data class ServiceState(val id: String, val name: String, val state: String = "")
-
-@Serializable
-data class ProjectState(val id: String, val name: String, val folder: String = "")
-
-@Serializable
-data class Jobs(val jobs: List<JobState> = emptyList(), val services: List<ServiceState> = emptyList(), val projects: List<ProjectState> = emptyList())
-
-@Serializable
 data class NamedLayout(val name: String, val windows: Int = 0)
 
 @Serializable
@@ -172,17 +147,14 @@ data class PcChoice(val group: String, val label: String, val icon: String, val 
 class RoutinesTopics : TopicFamily() {
     val rules = Topic("rules", RulesState.serializer())
     val outputs = Topic("outputs", Outputs.serializer())
-    val jobs = Topic("jobs", Jobs.serializer())
     val profiles = Topic("profiles", Profiles.serializer())
     val screenTime = Topic("screentime", ScreenTime.serializer())
 
-    override val all = listOf(rules, outputs, jobs, profiles, screenTime)
+    override val all = listOf(rules, outputs, profiles, screenTime)
     override val shownBy = mapOf(
         Kind.RULES to listOf(rules),
-        Kind.OUTPUT to listOf(outputs),
-        Kind.JOBS to listOf(jobs),
         Kind.SCREEN_TIME to listOf(screenTime),
     )
-    override val pace = mapOf<Topic<*>, Int>(rules to 1_000, outputs to 1_000, jobs to 2_000, profiles to 3_000, screenTime to 30_000)
+    override val pace = mapOf<Topic<*>, Int>(rules to 1_000, outputs to 1_000, profiles to 3_000, screenTime to 30_000)
     override val kept = setOf<Topic<*>>(rules)
 }

@@ -1,13 +1,11 @@
 use super::engine::Engine;
 use crate::config::Config;
-use crate::server::hex;
+use crate::download::{Wanted, download};
 use serde_json::{Value, json};
-use std::fs::{self, File};
-use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::thread;
-use std::time::Duration;
+use std::{fs, io};
 
 macro_rules! shipped {
     ($($name:literal),* $(,)?) => {
@@ -37,8 +35,6 @@ const MODEL: &str = "cohere-transcribe-2.0-nano-Q8_0.gguf";
 const FROM: &str = "https://huggingface.co/handy-computer/cohere-transcribe-2.0-nano-gguf/resolve/e964315c3683c5c767418452ccce0819f455ac11";
 const SHA256: &str = "2afb16bce03e75f2c25aefc3dbc0eaba8734a98a6ddb3bba50147d6b6fcbcd89";
 const SIZE: u64 = 527_797_280;
-const PIECE: u64 = 8 * 1024 * 1024;
-const TRIES: u32 = 10;
 
 struct Fetching {
     done: Option<u64>,
@@ -77,76 +73,21 @@ pub fn fetch(config: &Config) {
     (fetching.done, fetching.failed) = (Some(0), None);
     let folder = folder(config.folder());
     thread::spawn(move || {
-        let failed = download(&folder).err();
+        let wanted = Wanted {
+            name: "The speech model",
+            address: &format!("{FROM}/{MODEL}"),
+            sha256: SHA256,
+            size: SIZE,
+        };
+        let failed = download(&wanted, &folder.join(MODEL), |done| {
+            FETCHING.lock().unwrap().done = Some(done);
+        })
+        .err();
         if let Some(why) = &failed {
             crate::log::write(&format!("voice: {why}"));
         }
         *FETCHING.lock().unwrap() = Fetching { done: None, failed };
     });
-}
-
-fn download(folder: &Path) -> Result<(), String> {
-    let unsaved = |error: io::Error| format!("The speech model was not saved: {error}");
-    let draft = folder.join(format!("{MODEL}.part"));
-    fs::create_dir_all(folder).map_err(unsaved)?;
-    let mut file = File::options()
-        .create(true)
-        .append(true)
-        .open(&draft)
-        .map_err(unsaved)?;
-    let mut done = file.metadata().map_err(unsaved)?.len();
-    let mut tries = 0;
-    while done < SIZE {
-        FETCHING.lock().unwrap().done = Some(done);
-        match piece(done) {
-            Ok(bytes) => {
-                file.write_all(&bytes).map_err(unsaved)?;
-                done += bytes.len() as u64;
-                tries = 0;
-            }
-            Err(why) if tries == TRIES => return Err(why),
-            Err(_) => {
-                tries += 1;
-                thread::sleep(Duration::from_secs(3));
-            }
-        }
-    }
-    file.sync_all().map_err(unsaved)?;
-    drop(file);
-    if digest(&draft).map_err(unsaved)? != SHA256 {
-        fs::remove_file(&draft).map_err(unsaved)?;
-        return Err(
-            "The speech model did not arrive as it was published. Download it again".into(),
-        );
-    }
-    fs::rename(&draft, folder.join(MODEL)).map_err(unsaved)
-}
-
-fn piece(from: u64) -> Result<Vec<u8>, String> {
-    let to = (from + PIECE).min(SIZE) - 1;
-    ureq::get(format!("{FROM}/{MODEL}"))
-        .config()
-        .timeout_global(Some(Duration::from_secs(120)))
-        .build()
-        .header("User-Agent", "Slate")
-        .header("Range", format!("bytes={from}-{to}"))
-        .call()
-        .and_then(|mut answer| answer.body_mut().with_config().limit(PIECE).read_to_vec())
-        .map_err(|_| {
-            "The speech model could not be downloaded. Check the internet connection".to_owned()
-        })
-}
-
-fn digest(path: &Path) -> io::Result<String> {
-    let mut file = File::open(path)?;
-    let mut all = ring::digest::Context::new(&ring::digest::SHA256);
-    let mut part = vec![0; 1024 * 1024];
-    loop {
-        match file.read(&mut part)? {
-            0 => return Ok(hex(all.finish().as_ref())),
-            length => all.update(&part[..length]),
-        }
-    }
 }
 
 fn unpacked(folder: &Path) -> io::Result<PathBuf> {

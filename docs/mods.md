@@ -1,16 +1,24 @@
 # Mods of your own
 
-A personal mod connects Slate to an app of yours that runs on this PC and answers over HTTP. It puts
-that app's switches on your devices as keys, lit up with what is really on. It is a folder with one
-file, `mod.json`, in `%LOCALAPPDATA%\Slate\mods\<folder name>\` (or `%SLATE_HOME%\mods\` when that
-variable is set).
+A mod is a folder with a file `mod.json` in `%LOCALAPPDATA%\Slate\mods\<folder name>\` (or
+`%SLATE_HOME%\mods\` when that variable is set). There are two kinds:
 
-Slate reads the folder when it starts. A new mod is **off**. Switch it on under **Personal mods** in
-**Mods**, in the window on the PC. A mod only talks to this PC and runs no program, and while it is
-off Slate asks it nothing. One that cannot work says there what is wrong with it. To remove a mod,
-delete its folder and start Slate again.
+- **An app that is already there** and answers over HTTP on this PC. The mod puts its switches on your
+  devices as keys, lit up with what is really on. Slate runs nothing. See
+  [An app over HTTP](#an-app-over-http).
+- **A program that Slate runs.** It can bring widgets, keys, settings, a calendar or an understanding
+  of what is said. See [A program](#a-program). The mods in [`mods/`](../mods) of this repository are
+  of this kind.
 
-## The file
+Slate reads the folder when it starts. A mod you put there is **off**. Switch it on in **Mods**, in the
+window on the PC. While it is off Slate asks it nothing and runs nothing of it. One that cannot work
+says there what is wrong with it. To remove a mod, press **Remove** there, or delete its folder and
+start Slate again.
+
+A program has all the rights of your Windows account, and Slate does not hold it back. Add one only
+if you trust who made it.
+
+## An app over HTTP
 
 ```json
 {
@@ -127,3 +135,103 @@ through your own Spotify sign-in.
 An item has `Kind` (`track`, `playlist`, `album`, `artist` or `device`), `Uri`, `Title`, `Sub` and
 `Cover`. Beside `Items`, a list can have `Next`, the `Offset` of its next page, and `Play`, the `Uri`
 that plays all of it.
+
+## A program
+
+```json
+{
+  "name": "Dice",
+  "about": "One plain sentence.",
+  "version": "1.0.0",
+  "icon": "sparkle",
+  "run": "dice.exe",
+  "settings": [{ "key": "sides", "title": "Sides", "hint": "6" }],
+  "widgets": [{ "id": "last", "name": "Last throw", "about": "What fell last", "icon": "sparkle", "width": 2, "height": 1 }],
+  "keys": [{ "id": "throw", "title": "Throw", "icon": "bolt" }]
+}
+```
+
+`run` is a file in the mod's folder, and `arguments` are what it gets. Slate starts it when the mod is
+on, ends it when the mod is switched off or Slate ends, and starts it again after a crash, with longer
+and longer pauses. What it writes to standard error goes to `slate.log`.
+
+| Field | Meaning |
+| --- | --- |
+| `settings` | What the window on the PC asks for: `key`, `title`, and `ask`, one of `text` (the default), `secret` (kept in Windows Credential Manager), `switch` or `lines`. `hint` is an example, and `needed` says that the mod does not work without it |
+| `help` | A sentence above the settings |
+| `widgets` | What can be put on a page: `id`, `name`, `about`, `icon`, the usual `width` and `height`, and `filters` |
+| `keys` | As [above](#keys) |
+| `reads`, `does` | The topics of Slate the mod reads and the actions it does, such as `["notes"]` and `["pad"]`. `["*"]` is all of them |
+| `boards` | `true` to read and change the pages of a device |
+| `calendar`, `voice` | `true` to be the calendar Slate reads and writes, or to hear what is said to it. One mod can be each |
+
+A filter has a `key`, a `title`, `choices` as pairs of value and name, and `all`, the name of no choice.
+A widget with a filter shows only rows that fit it.
+
+### What they say to each other
+
+One JSON object a line, in UTF-8, over the program's standard input and output.
+
+Slate says:
+
+| Message | When |
+| --- | --- |
+| `{"t": "hello", "api": 1, "slate": "1.3.0", "folder": "…", "settings": {…}}` | First. `folder` is where the mod may keep its own data, `%LOCALAPPDATA%\Slate\mods-data\<folder name>`. It stays when the mod is updated or removed |
+| `{"t": "settings", "settings": {…}}` | They changed |
+| `{"t": "shown", "widgets": ["last"], "banners": true}` | What devices show now. `banners` says that one would show a notice at once. Nothing shown means nothing to do |
+| `{"t": "topic", "topic": "notes", "value": …}` | A topic the mod watches |
+| `{"t": "ask", "id": 7, "what": "key", …}` | Something that wants an answer |
+| `{"t": "answer", "id": 3, "value": …}` or `"error": "…"` | To what the mod asked for |
+
+The mod says:
+
+| Message | Meaning |
+| --- | --- |
+| `{"t": "answer", "id": 7, "value": …}` or `"error": "…"` | To an `ask`, within 15 seconds. An error is shown to the person as it is |
+| `{"t": "show", "widget": "last", "view": {…}}` | What a widget shows |
+| `{"t": "asking", "asking": [notice, …]}` | Everything that wants an answer from the person now |
+| `{"t": "state", "state": {"Lamp": true}}` | What `on` and `dark` in `mod.json` name |
+| `{"t": "watch", "topics": {"notes": 1000}}` | Topics to hear about, each with how often Slate should read it, in milliseconds. When somebody else asks for it more often, you hear it more often too |
+| `{"t": "read", "id": 1, "topics": ["stats"], "fresh": true}` | Read topics once. `fresh` first reads again what Slate otherwise reads only while somebody looks at it. The answer is `{"values": {…}, "off": {…}}`, and `off` says why a topic is not there |
+| `{"t": "do", "id": 2, "do": {"act": "pad.note.save", …}}` | Do something in Slate |
+| `{"t": "boards", "id": 3, "device": "…"}`, `{"t": "change", "id": 4, "device": "…", "change": {…}}` | Read and change the pages of a device |
+
+| `what` | With | Answer |
+| --- | --- | --- |
+| `check` | | How it stands, in a sentence, or what is wrong |
+| `key` | `key` | A sentence for the person who pressed, or `null` |
+| `open` | `with`, from what was tapped | The view of a sheet |
+| `press` | `with`, `text` from a `write` row, `chosen` from a `choose` row | A sentence, `null`, or `{"say": "…", "view": {…}, "close": true}` |
+| `off` | | The mod is being switched off or removed. Put back what it changed on this PC, within 5 seconds. An error says what is still changed: the person sees it, and the mod is not removed. After no answer at all, a second **Remove** removes it anyway |
+
+An answer to a `what` the mod does not know is an error.
+
+[`mods/kit`](../mods/kit) does all of this for a mod in Rust. What `calendar` and `voice` add is in the
+sources of [Strata](../mods/strata) and the [Assistant](../mods/assistant).
+
+### A view
+
+```json
+{ "title": "Last throw", "rows": [{ "title": "Four", "note": "just now" }], "buttons": [{ "title": "Throw again", "press": { "throw": true } }] }
+```
+
+`title`, `note` (about all rows, so a widget with a filter hides it), `empty` (shown without rows), `problem` (shown instead of rows), `rows` and `buttons`.
+A sheet can also say `again`: ask for it again after so many milliseconds. A row is one of these:
+
+| Row | Fields |
+| --- | --- |
+| Heading | `head`, `note` |
+| Line | `title`, `sub`, `note` and `value` at its end, `icon`, `tone` (`good`, `accent`, `danger` or `muted`), `bar` from 0 to 1 with a `mark` on it, `open`, `press`, `buttons` |
+| Text | `text`, and `as`: `plain`, `quiet`, `markdown`, `code` or `diff` |
+| Numbers side by side | `numbers`: a list of `name` and `value` |
+| Bars side by side | `bars`: a list of `name`, `value`, `said` and `open` |
+| Something to write | `write`: `hint`, `lines`, `send`, `press` |
+| Something to choose | `choose`: `id`, `many`, `from` (a list of `id`, `title` and `sub`) and `own` for an answer of one's own |
+
+A row with `"of": {"agent": "claude"}` is hidden by a filter `agent` with another value. `open` and
+`press` are any JSON, which comes back as `with`. A button has a `title`, an `icon`, `press` or `open`,
+and `strong`, `danger`, `hold` (it has to be held, so say so in the title: “Hold to allow”) or `confirm` (a question first).
+
+A notice has `id`, `title`, `text`, `icon`, `open`, `buttons`, `until` (milliseconds since 1970) and
+`quiet` (no sound). Devices show it above any page until it leaves the list, is swiped away or `until`
+has passed.

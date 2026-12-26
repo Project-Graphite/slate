@@ -26,8 +26,6 @@ val OWN_OPACITY = Option("opacity", "Card", "" to AS_PAGE, "100" to "Solid", "75
 val WIDGET_LOOKS = listOf(OWN_FONT, OWN_ACCENT, OWN_EDGES, OWN_CORNERS, OWN_INNER, OWN_OPACITY)
 val COMMON = listOf(HEADING, LOOK, TEXT_SIZE) + WIDGET_LOOKS
 
-val DOCKER_STOPPED = switch("stopped", "Stopped containers")
-val DOCKER_PORTS = switch("ports", "Ports")
 val SECONDS = switch("seconds", "Seconds", on = false)
 val NETWORK_GRAPHS = switch("graphs", "Ping graphs")
 val NETWORK_WAKE = switch("wake", "Wake buttons")
@@ -40,8 +38,6 @@ val PRIVACY_NAMES = switch("apps", "App names")
 val WINDOW_TAP = Option("tap", "Tap a window", "front" to "Bring to front", "actions" to "Show actions")
 val MINIMISED_WINDOWS = switch("minimised", "Minimised windows")
 val WINDOW_SCREEN = switch("screen", "Screen number")
-val GITHUB_LIST = Option("list", "List", "all" to "Everything", "REVIEWS" to "Review requests", "PULLS" to "My pull requests", "NOTIFICATIONS" to "Notifications", "RUNS" to "Workflow runs", "ISSUES" to "Assigned issues")
-val GITHUB_COUNTS = switch("counts", "Counts")
 val DISCORD_IDLE = Option("idle", "When not in a call", "rooms" to "Channels to join", "buttons" to "Buttons only", "notices" to "Notifications", "ticker" to "One notification at a time")
 val DISCORD_WORDS = switch("words", "Message text", on = false)
 val DISCORD_FACES = switch("faces", "Pictures")
@@ -86,3 +82,5 @@ val APP_ORDER = Option("order", "Order of apps", "name" to "By name", "loud" to 
 val METERS = switch("meters", "Level meters")
 val MICROPHONE = switch("microphone", "Microphone fader")
 val SYSTEM_SOUNDS = switch("system", "System sounds")
+val MOD_WIDGET = typed("widget", "Widget", "Which widget of a mod")
+val MOD_FILTERS = typed("filters", "Filters", "Empty shows everything")

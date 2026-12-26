@@ -23,7 +23,10 @@ pub fn load(folder: &Path) -> io::Result<Pad> {
     };
     Ok(match usable(KEPT, "pad.unreadable.json")? {
         Some(pad) => pad,
-        None => usable(BEFORE, "pad.backup.unreadable.json")?.unwrap_or_default(),
+        None => Pad {
+            book: String::new(),
+            ..usable(BEFORE, "pad.backup.unreadable.json")?.unwrap_or_default()
+        },
     })
 }
 
@@ -40,19 +43,33 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_file_with_fields_of_removed_features_still_loads() {
+        let folder = std::env::temp_dir().join(format!("slate-pad-old-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(
+            folder.join(KEPT),
+            r#"{"strata":true,"goneNotes":["a"],"goneHabits":["b"],"focus":{"20809":25},"focus_goal":60,"focusGoal":60,"counts":{"c":{"n":3}},"notes":[{"id":"n","strata":{"id":"x"}}],"habits":[{"id":"h","strata":{"id":"y"}}]}"#,
+        )
+        .unwrap();
+        let pad = load(&folder).unwrap();
+        assert_eq!((pad.notes.len(), pad.habits.len()), (1, 1));
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
     fn a_broken_file_gives_way_to_the_one_before_it() {
         let folder = std::env::temp_dir().join(format!("slate-pad-store-{}", std::process::id()));
         fs::create_dir_all(&folder).unwrap();
         assert_eq!(load(&folder).unwrap(), Pad::default());
         let first = Pad {
-            focus_goal: 60,
+            rang: 60,
             ..Pad::default()
         };
         save(&folder, &first).unwrap();
         save(
             &folder,
             &Pad {
-                focus_goal: 90,
+                rang: 90,
                 ..Pad::default()
             },
         )

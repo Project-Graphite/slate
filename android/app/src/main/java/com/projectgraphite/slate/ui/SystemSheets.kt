@@ -45,7 +45,6 @@ import com.projectgraphite.slate.widgets.span
 import com.projectgraphite.slate.widgets.speed
 import com.projectgraphite.slate.widgets.text
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import java.time.Instant
 import java.time.ZoneId

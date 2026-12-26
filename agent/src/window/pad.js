@@ -274,20 +274,11 @@ export function pad() {
     element.querySelector(`[data-key="note ${state.notes.notes.find((one) => !had.has(one.id)).id} name"]`).select();
   }
 
-  function notes({ notes, strata }) {
+  function notes({ notes }) {
     return h(
       "section",
       { class: "group notes" },
       h("h3", null, tr("Notes and checklists")),
-      strata && h(
-        "div",
-        { class: "list" },
-        row(
-          tr("Keep notes and habits in Strata too"),
-          strata.problem ? tr(strata.problem) : strata.connected ? null : tr("Add your Strata access token under Mods first"),
-          toggle("strata", tr("Keep notes and habits in Strata too"), strata.on, (on) => send("pad.strata", { on })),
-        ),
-      ),
       notes.map(note),
       h(
         "div",
@@ -298,7 +289,7 @@ export function pad() {
     );
   }
 
-  function habits({ water, habits, counts }) {
+  function habits({ water, habits }) {
     const set = (key, value) => send("pad.water.set", { [key]: value });
     return [
       group(
@@ -328,21 +319,6 @@ export function pad() {
         ),
         adder("habit", [["name", tr("New habit")]], ({ name }) => send("pad.habit.save", { name })),
       ),
-      Object.keys(counts).length
-        ? group(
-            tr("Counters"),
-            Object.entries(counts).map(([id, count], at) =>
-              row(
-                tr("Counter {number}: {count}", { number: at + 1, count: count.n }),
-                tr("Starts again every day"),
-                toggle(`count ${id} daily`, tr("Starts again every day"), count.daily, (daily) => send("pad.count.set", { id, daily })),
-                button(`count ${id} less`, "-1", () => send("pad.count", { id, by: -1 })),
-                button(`count ${id} more`, "+1", () => send("pad.count", { id, by: 1 }), "strong"),
-                button(`count ${id} reset`, tr("Reset"), () => send("pad.count.reset", { id }), "quiet"),
-              ),
-            ),
-          )
-        : null,
     ];
   }
 

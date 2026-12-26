@@ -253,7 +253,7 @@ pub fn document(shown: &Shown, context: &Context) -> Value {
     })
 }
 
-pub fn common(catalog: &Catalog, off: &Value) -> Value {
+pub fn common(catalog: &Catalog, off: &Value, mods: &Value) -> Value {
     let off = |list: &str, wanted: &Option<String>| {
         wanted.as_ref().is_some_and(|wanted| {
             off[list]
@@ -298,6 +298,7 @@ pub fn common(catalog: &Catalog, off: &Value) -> Value {
         .collect();
     json!({
         "kinds": kinds,
+        "mods": mods["mods"],
         "looks": looks,
         "sets": sets,
         "styles": catalog.styles,

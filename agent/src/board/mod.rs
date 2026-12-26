@@ -14,13 +14,13 @@ use crate::config::{self, Device};
 use crate::server::Server;
 use crate::{apps, log};
 use backup::unbase64;
-use catalog::Catalog;
+use catalog::{Catalog, Setting};
 use document::{Screen, Shown, document};
 use edit::{App, Context};
 use files::Files;
-use model::{Board, FONT};
+use model::{Board, FONT, Tile};
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -121,12 +121,7 @@ fn has(server: &Server) -> HashSet<String> {
                     .collect()
             })
         })
-        .unwrap_or_else(|| {
-            abilities::list(&server.config)
-                .into_iter()
-                .map(str::to_owned)
-                .collect()
-        })
+        .unwrap_or_else(|| abilities::list().into_iter().map(str::to_owned).collect())
 }
 
 fn installed() -> Option<Vec<App>> {
@@ -456,12 +451,12 @@ impl Boards {
     }
 
     pub fn common(&self, server: &Server) -> Value {
-        let off = server.hub.last("off").unwrap_or_default();
+        let last = |topic| server.hub.last(topic).unwrap_or_default();
+        let (off, mods) = (last("off"), last("mods"));
         let state = self.state.lock().unwrap();
-        state
-            .catalog
-            .as_ref()
-            .map_or(Value::Null, |catalog| document::common(catalog, &off))
+        state.catalog.as_ref().map_or(Value::Null, |catalog| {
+            document::common(catalog, &off, &mods)
+        })
     }
 
     pub fn document(&self, server: &Server, device: &str) -> Value {
@@ -493,6 +488,68 @@ impl Boards {
             lacks: &stored.lacks,
         };
         document(&shown, &context)
+    }
+
+    pub fn told(&self, device: &str) -> Value {
+        let state = self.state.lock().unwrap();
+        let (Some(catalog), Some(stored)) = (&state.catalog, state.devices.get(device)) else {
+            return Value::Null;
+        };
+        let board = &stored.board;
+        let title = |tile: &Tile| {
+            let kind = catalog.kind(&tile.kind).map(|kind| kind.title.as_str());
+            Some(tile.name.as_str())
+                .filter(|name| !name.is_empty())
+                .or(kind)
+                .unwrap_or_default()
+                .to_owned()
+        };
+        let shown = state.shown.get(device).map_or("", String::as_str);
+        let page = board
+            .pages
+            .iter()
+            .find(|page| page.id == shown)
+            .or_else(|| board.pages.get(board.home()));
+        let widgets = page
+            .into_iter()
+            .flat_map(|page| &page.tiles)
+            .flat_map(Tile::with_stacked)
+            .map(|tile| {
+                let topic = catalog
+                    .kind(&tile.kind)
+                    .and_then(|kind| kind.topic.as_deref());
+                json!({"id": tile.id, "title": title(tile), "kind": tile.kind, "topic": topic})
+            })
+            .collect::<Vec<_>>();
+        let settings = catalog
+            .settings
+            .iter()
+            .map(|setting| {
+                let value = edit::read_setting(catalog, &board.preferences, &setting.key);
+                (setting, value)
+            })
+            .collect::<Vec<_>>();
+        let label = |setting: &Setting, value: &str| {
+            setting
+                .choices
+                .iter()
+                .find(|(key, _)| key == value)
+                .map_or(value, |(_, label)| label)
+                .to_owned()
+        };
+        json!({
+            "pages": board.pages.iter().map(|page| json!({"id": page.id, "name": page.name})).collect::<Vec<_>>(),
+            "page": page.map(|page| json!({"id": page.id, "name": page.name, "widgets": widgets})),
+            "layouts": board.saved.iter().map(|layout| json!({"name": layout.name})).collect::<Vec<_>>(),
+            "settings": settings.iter().map(|(setting, value)| (setting.key.clone(), value.as_str().into())).collect::<Map<_, _>>(),
+            "named": settings.iter().map(|(setting, value)| json!({"name": setting.title, "value": label(setting, value)})).collect::<Vec<_>>(),
+            "catalogue": {
+                "widgets": catalog.kinds.iter().map(|kind| json!({"id": kind.kind, "name": kind.title})).collect::<Vec<_>>(),
+                "templates": catalog.templates.iter().map(|one| json!({"id": one.id, "name": one.title})).collect::<Vec<_>>(),
+                "styles": catalog.styles,
+            },
+            "titles": board.tiles().map(|tile| (tile.id.clone(), title(tile).into())).collect::<Map<_, _>>(),
+        })
     }
 
     pub fn layouts(&self) -> Vec<(String, String)> {

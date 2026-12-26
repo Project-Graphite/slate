@@ -1,5 +1,6 @@
 package com.projectgraphite.slate.widgets
 
+import com.projectgraphite.slate.board.get
 import kotlinx.serialization.json.put
 import com.projectgraphite.slate.ui.expecting
 import androidx.compose.runtime.setValue
@@ -30,7 +31,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.board.DISCORD_FACES
 import com.projectgraphite.slate.board.DISCORD_IDLE
@@ -38,7 +38,6 @@ import com.projectgraphite.slate.board.DISCORD_TALK
 import com.projectgraphite.slate.board.DISCORD_WORDS
 import com.projectgraphite.slate.board.KeyAction
 import com.projectgraphite.slate.board.Tile
-import com.projectgraphite.slate.board.get
 import com.projectgraphite.slate.board.shows
 import com.projectgraphite.slate.link.Discord
 import com.projectgraphite.slate.link.DiscordKeys

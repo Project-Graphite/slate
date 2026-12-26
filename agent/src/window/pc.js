@@ -68,6 +68,7 @@ function control(setting, own, set) {
 export function tabletSettings() {
   let query = "";
   let area = null;
+  const unfolded = new Set();
   return sheet(tr("Device settings"), (draw) => {
     const tablet = current();
     const desk = tablet?.desk;
@@ -102,7 +103,12 @@ export function tabletSettings() {
         h("div", { class: "chips", role: "group", "aria-label": tr("Settings") }, areas.map((name) => pressed(`area ${name}`, tr(name), !text && name === area, () => ((area = name), (query = ""), draw()), "quiet", tr(name)))),
       ),
       found.length ? null : h("p", { class: "hint" }, tr("No setting is called that.")),
-      [...new Set(found.map((setting) => setting.part))].map((name) => group(tr(name), extras[name]?.(), found.filter((setting) => setting.part === name).map(line))),
+      [...new Set(found.map((setting) => setting.part))].map((name) => {
+        const lines = found.filter((setting) => setting.part === name).map((setting, at, all) => [setting.fine && !text, line(setting, at, all)]);
+        const fine = lines.filter(([folded, one]) => folded && one).map(([, one]) => one);
+        const more = fine.length ? h("details", { open: unfolded.has(name), ontoggle: (event) => (event.target.open ? unfolded.add(name) : unfolded.delete(name)) }, h("summary", null, tr("More")), fine) : null;
+        return group(tr(name), extras[name]?.(), lines.filter(([folded]) => !folded).map(([, one]) => one), more);
+      }),
     ];
   });
 }
@@ -419,69 +425,6 @@ export function discordPanel() {
     );
 }
 
-export function approvalsPanel(draw) {
-  let known = null;
-  let why = null;
-  const content = () => {
-    if (!known) return why ? failure(why, load) : h("p", { class: "hint" }, tr("Looking for agents"));
-    const change = async (body) => {
-      await pc(body);
-      load();
-    };
-    const card = (agent) => {
-      const save = (values) => change({ do: "approvals.save", agent: agent.id, ...values });
-      const check = (key, title, on) => row(words(title), toggle(`${agent.id} ${key}`, `${agent.name}: ${title}`, on, (value) => save({ [key]: value })));
-      const state = agent.beacon ? tr("Beacon answers these, so Slate leaves them to Beacon.") : !agent.found && !agent.on ? tr("Not found on this PC.") : `${tr(agent.about)}.`;
-      return group(
-        null,
-        row(
-          words(agent.name, state),
-          agent.on
-            ? button(`off ${agent.id}`, tr("Turn off"), () => change({ do: "approvals.off", agent: agent.id }), "danger")
-            : h("button", { type: "button", "data-key": `on ${agent.id}`, class: "strong", disabled: agent.beacon || !agent.found, onclick: () => change({ do: "approvals.on", agent: agent.id }) }, tr("Turn on")),
-        ),
-        agent.files.length
-          ? row([
-              h("p", null, agent.on ? tr("Slate changed:") : tr("Turning it on changes:")),
-              agent.files.map((file) => h("p", { class: "hint" }, file)),
-              h("details", null, h("summary", null, tr("What Slate adds")), h("pre", null, agent.adds)),
-            ])
-          : null,
-        agent.on
-          ? [
-              row(
-                words(tr("Seconds to answer"), tr("After this the question goes back to the terminal.")),
-                h("input", { type: "number", "data-key": `${agent.id} seconds`, "aria-label": `${agent.name}: ${tr("Seconds to answer")}`, min: 10, max: 3600, value: agent.seconds, onchange: (event) => save({ seconds: Number(event.target.value) }) }),
-              ),
-              check("away", tr("Only when I am away from the PC"), agent.away),
-              agent.canReply ? check("reply", tr("Offer a reply when a turn ends"), agent.reply) : null,
-              agent.canWsl ? check("wsl", tr("Also in running Linux distributions"), agent.wsl) : null,
-            ]
-          : null,
-      );
-    };
-    return [
-      h("p", { class: "hint" }, tr("Answer agents from a device. Everything is off until you turn it on, one agent at a time. Settings files are copied first, and turning an agent off removes only what Slate added.")),
-      known.agents.map(card),
-      known.remembered.length
-        ? group(
-            tr("Allowed without asking"),
-            known.remembered.map(([folder, tool]) => row(words(tool, folder))),
-            row(words(tr("Ask again for all of these")), button("forget remembered", tr("Forget"), () => confirm(tr("Forget everything allowed without asking?")) && change({ do: "approvals.forget" }), "danger")),
-          )
-        : null,
-    ];
-  };
-  async function load() {
-    const reply = await pc({ do: "approvals.list" });
-    why = reply.ok ? null : reply.error;
-    if (reply.ok) known = reply.v;
-    draw();
-  }
-  load();
-  return content;
-}
-
 const places = [
   ["top-start", tr("Top left")],
   ["top", tr("Top")],
@@ -499,11 +442,10 @@ const actionNames = {
   keys: tr("Key press"),
   link: tr("Open link"),
   command: tr("Command"),
-  strata: "Strata",
+  agenda: tr("Calendar"),
   calendar: tr("Calendars"),
   end: tr("End process"),
   place: tr("Weather place"),
-  tablet: tr("Device"),
 };
 
 const actionName = (act) => {

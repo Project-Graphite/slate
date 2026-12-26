@@ -1,5 +1,5 @@
 use crate::clipboard;
-use crate::collect::{bridge, discord, extrascreen, library, pad};
+use crate::collect::{discord, extrascreen, library, pad};
 use crate::config::Config;
 use crate::overlay;
 use crate::server::Server;
@@ -260,18 +260,12 @@ unsafe extern "system" fn procedure(
                 if let Some(server) = SERVER.get() {
                     let asleep = wparam.0 as u32 == PBT_APMSUSPEND;
                     server.actions.set_asleep(asleep);
-                    if asleep {
-                        bridge::tablet::power_on();
-                        std::thread::sleep(std::time::Duration::from_millis(300));
-                    }
                 }
                 return LRESULT(1);
             }
             WM_ENDSESSION if wparam.0 != 0 => {
                 if let Some(server) = SERVER.get() {
                     server.actions.set_asleep(true);
-                    bridge::tablet::power_on();
-                    std::thread::sleep(std::time::Duration::from_millis(300));
                 }
             }
             WM_TIMECHANGE => pad::refresh(),
@@ -291,7 +285,6 @@ unsafe extern "system" fn procedure(
             }
             WM_COMMAND => choose(window, wparam.0 & 0xffff),
             WM_DESTROY => {
-                bridge::tablet::power_on();
                 PostQuitMessage(0);
             }
             _ if message == taskbar_created() => notify_icon(window, NIM_ADD),

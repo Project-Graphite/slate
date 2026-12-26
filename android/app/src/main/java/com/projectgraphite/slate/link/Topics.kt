@@ -9,7 +9,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.ListSerializer
-import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -43,6 +42,11 @@ abstract class TopicFamily {
 class Topics {
     val pc = Topic("pc", PcState.serializer())
     val off = Topic("off", Off.serializer())
+    val mods = Topic("mods", Mods.serializer())
+    val asking = Topic("asking", Asking.serializer())
+    private val views = ConcurrentHashMap<String, Topic<ModView>>()
+    fun view(widget: String) = viewed("mod.${widget.replace('/', '.')}")
+    private fun viewed(key: String) = views.getOrPut(key) { Topic(key, ModView.serializer()) }
     val personal = Topic("personal", Personal.serializer())
     val stats = Topic("stats", Stats.serializer())
     val drives = Topic("drives", ListSerializer(Drive.serializer()))
@@ -53,15 +57,11 @@ class Topics {
     val peaks = Topic("peaks", Peaks.serializer())
     val sonar = Topic("sonar", Sonar.serializer())
     val batteries = Topic("batteries", ListSerializer(Battery.serializer()))
-    val agents = Topic("agents", Agents.serializer())
-    val lattice = Topic("lattice", Lattice.serializer())
-    val approvals = Topic("approvals", Approvals.serializer())
-    val plans = Topic("quotas", ListSerializer(Plan.serializer()))
     val capture = Topic("capture", Capture.serializer())
     val discord = Topic("discord", Discord.serializer())
     val discordLists = Topic("discordlist", DiscordLists.serializer())
     val weather = Topic("weather", Weather.serializer())
-    val calendar = Topic("calendar", StrataCalendar.serializer())
+    val calendar = Topic("calendar", PcCalendar.serializer())
     val spotify = Topic("spotify", Spotify.serializer())
     val lyrics = Topic("lyrics", Lyrics.serializer())
     val power = Topic("power", PowerPlan.serializer())
@@ -76,28 +76,24 @@ class Topics {
     val machine = Topic("machine", Machine.serializer())
 
     val openWindows = Topic("windows", OpenWindows.serializer())
-    val docker = Topic("docker", Docker.serializer())
-    val github = Topic("github", GitHub.serializer())
     val monitors = Topic("monitors", Monitors.serializer())
     val network = Topic("network", Network.serializer())
     val privacy = Topic("privacy", Privacy.serializer())
     val clipboard = Topic("clipboard", Clipboard.serializer())
     val games = Topic("games", Games.serializer())
-    val dockerStats = Topic("dockerstats", MapSerializer(String.serializer(), ContainerUse.serializer()))
 
     val house = HouseTopics()
     val studio = StudioTopics()
     val library = LibraryTopics()
     val web = WebTopics()
     val people = PeopleTopics()
-    val assistants = AssistantsTopics()
     val routines = RoutinesTopics()
     val bridge = BridgeTopics()
     val sensors = SensorsTopics()
     val pad = PadTopics()
     val senses = SensesTopics()
     val voice = VoiceTopics()
-    val families = listOf(house, studio, library, web, people, assistants, routines, bridge, sensors, pad, senses, voice)
+    val families = listOf(house, studio, library, web, people, routines, bridge, sensors, pad, senses, voice)
 
     val byKind: Map<Kind, List<Topic<*>>> by lazy {
         val own = mapOf(
@@ -114,12 +110,7 @@ class Topics {
             Kind.MIXER to listOf(sound, peaks),
             Kind.SONAR to listOf(sonar),
             Kind.ROUTING to listOf(sonar),
-            Kind.AGENTS to listOf(agents, lattice, approvals),
-            Kind.LIMITS to listOf(plans, lattice),
-            Kind.TOKENS to listOf(lattice),
             Kind.WINDOWS to listOf(openWindows),
-            Kind.DOCKER to listOf(docker),
-            Kind.GITHUB to listOf(github),
             Kind.MONITORS to listOf(monitors),
             Kind.NETWORK to listOf(network),
             Kind.PRIVACY to listOf(privacy),
@@ -137,7 +128,7 @@ class Topics {
 
     val paces: Map<String, Int> by lazy { families.flatMap { it.pace.entries }.associate { it.key.key to it.value } }
 
-    private val all = (listOf(cores, graphics, memory, adapters, health, startup, machine, pc, off, personal, stats, drives, processes, media, art, sound, peaks, sonar, batteries, agents, lattice, approvals, plans, weather, calendar, capture, discord, discordLists, spotify, lyrics, power, front, openWindows, docker, dockerStats, github, monitors, network, privacy, clipboard, games) + families.flatMap { it.all }).groupBy { it.key }
+    private val all = (listOf(cores, graphics, memory, adapters, health, startup, machine, pc, off, mods, asking, personal, stats, drives, processes, media, art, sound, peaks, sonar, batteries, weather, calendar, capture, discord, discordLists, spotify, lyrics, power, front, openWindows, monitors, network, privacy, clipboard, games) + families.flatMap { it.all }).groupBy { it.key }
 
     val latest = ConcurrentHashMap<String, JsonElement>()
     private val arrived = MutableSharedFlow<String>(extraBufferCapacity = 64)
@@ -147,9 +138,10 @@ class Topics {
         latest[key] = element
         arrived.tryEmit(key)
         all[key]?.forEach { it.accept(element) }
+        if (key.startsWith("mod.")) viewed(key).accept(element)
     }
 
-    internal fun reset() = all.values.flatten().forEach { it.clear() }
+    internal fun reset() = (all.values.flatten() + views.values).forEach { it.clear() }
 
-    internal fun clear() = (listOf(cores, graphics, memory, adapters, personal, stats, processes, media, art, sound, peaks, sonar, agents, lattice, approvals, capture, discord, discordLists, spotify, lyrics, power, front, openWindows, docker, dockerStats, github, monitors, network, privacy, clipboard, games) + families.flatMap { it.all - it.kept }).forEach { it.clear() }
+    internal fun clear() = (listOf(cores, graphics, memory, adapters, personal, stats, processes, media, art, sound, peaks, sonar, capture, discord, discordLists, spotify, lyrics, power, front, openWindows, monitors, network, privacy, clipboard, games, mods, asking) + views.values + families.flatMap { it.all - it.kept }).forEach { it.clear() }
 }

@@ -1,8 +1,8 @@
 use super::clock::{MINUTE, Zone};
 use super::prayer::{self, METHODS};
 use super::state::{
-    Alarm, Count, Countdown, Habit, Item, LATE, Meeting, Note, Pad, Ring, Run, Until, Weekday,
-    added, steps,
+    Alarm, Countdown, Habit, Item, LATE, Meeting, Note, Pad, Ring, Run, Until, Weekday, added,
+    steps,
 };
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
@@ -147,8 +147,12 @@ fn timer(pad: &mut Pad, message: &Value, now: i64) -> Said {
             if let Some(millis) = millis
                 && millis != timer.millis
             {
+                let running = timer.running();
                 timer.millis = millis;
                 timer.reset();
+                if running {
+                    timer.start(now);
+                }
             }
             if let Some(sound) = message["sound"].as_bool() {
                 timer.sound = sound;
@@ -311,6 +315,7 @@ fn alarm(pad: &mut Pad, message: &Value, now: i64, zone: Zone) -> Said {
     let id = id(message)?;
     let found = pad.alarms.iter().position(|alarm| alarm.id == id);
     if message["on"] == false {
+        hush(&mut pad.ringing, "alarm", &id);
         hush(&mut pad.snoozed, "alarm", &id);
     }
     match act {
@@ -457,9 +462,6 @@ fn note(pad: &mut Pad, message: &Value, today: i64) -> Said {
     let at = found.ok_or("That note is gone")?;
     if act == "pad.note.remove" {
         let gone = pad.notes.remove(at);
-        if let Some(link) = gone.strata {
-            pad.gone_notes.push(link.id);
-        }
         return Ok(format!("“{}” is deleted", gone.name));
     }
     let note = &mut pad.notes[at];
@@ -544,32 +546,6 @@ fn water(pad: &mut Pad, message: &Value, now: i64, today: i64) -> Said {
     }
 }
 
-fn count(pad: &mut Pad, message: &Value, today: i64) -> Said {
-    let id = text(message, "id")?.to_owned();
-    if !pad.counts.contains_key(&id) && pad.counts.len() >= MANY {
-        return Err(format!("There are already {MANY} counters"));
-    }
-    let count = pad.counts.entry(id).or_default();
-    match message["act"].as_str().unwrap_or_default() {
-        "pad.count" => {
-            count.n = count.on(today) + number(message, "by", -1_000_000..=1_000_000)?;
-            count.day = today;
-        }
-        "pad.count.reset" => {
-            count.n = 0;
-            count.day = today;
-        }
-        "pad.count.set" => {
-            let daily = message["daily"].as_bool().ok_or("Say daily or not")?;
-            count.n = count.on(today);
-            count.day = today;
-            count.daily = daily;
-        }
-        _ => return Err("Update Slate on the PC to do this".to_owned()),
-    }
-    Ok(format!("The count is {}", count.n))
-}
-
 fn habit(pad: &mut Pad, message: &Value, today: i64) -> Said {
     let id = id(message)?;
     let found = pad.habits.iter().position(|habit| habit.id == id);
@@ -610,9 +586,6 @@ fn habit(pad: &mut Pad, message: &Value, today: i64) -> Said {
         }
         "pad.habit.remove" => {
             let gone = pad.habits.remove(found.ok_or("That habit is gone")?);
-            if let Some(link) = gone.strata {
-                pad.gone_habits.push(link.id);
-            }
             Ok(format!("“{}” is deleted", gone.name))
         }
         _ => Err("Update Slate on the PC to do this".to_owned()),
@@ -733,20 +706,10 @@ pub fn adopt(pad: &mut Pad, message: &Value, now: i64, zone: Zone) -> Said {
         pad.stopwatch.since = moved(pad.stopwatch.since);
     }
     let desk = &tools["desk"];
-    for (key, days) in [("water", &mut pad.water.drunk), ("focus", &mut pad.focus)] {
-        if desk[key].is_null() {
-            continue;
-        }
-        for (day, amount) in read::<std::collections::BTreeMap<i64, i64>>(&desk[key])? {
-            let kept = days.entry(day).or_default();
+    if !desk["water"].is_null() {
+        for (day, amount) in read::<std::collections::BTreeMap<i64, i64>>(&desk["water"])? {
+            let kept = pad.water.drunk.entry(day).or_default();
             *kept = amount.max(*kept);
-        }
-    }
-    if let Some(counts) = desk["counts"].as_object() {
-        for (id, count) in counts {
-            if !pad.counts.contains_key(id) {
-                pad.counts.insert(id.clone(), read(count)?);
-            }
         }
     }
     if let Some(watches) = desk["meetings"].as_object() {
@@ -765,15 +728,6 @@ pub fn adopt(pad: &mut Pad, message: &Value, now: i64, zone: Zone) -> Said {
             let meeting = pad.meetings.entry(id.clone()).or_default();
             meeting.minutes = number(chosen, "minutes", 1..=1_440)?;
             meeting.name = words(chosen, "name", NAME)?.unwrap_or_default();
-        }
-    }
-    if let Some(daily) = message["counters"].as_object() {
-        for (id, daily) in daily {
-            let count = pad.counts.entry(id.clone()).or_insert_with(|| Count {
-                day: today,
-                ..Count::default()
-            });
-            count.daily = daily.as_bool().ok_or("pad.adopt needs counters")?;
         }
     }
     if let Some(on) = tools["on"].as_array() {
@@ -803,11 +757,6 @@ pub fn adopt(pad: &mut Pad, message: &Value, now: i64, zone: Zone) -> Said {
         }
         self::prayer(pad, &Value::Object(settings))?;
     }
-    if let Some(goal) = maybe(message, "focusGoal", 0..=1_440)?
-        && pad.chosen.insert("focus".to_owned())
-    {
-        pad.focus_goal = goal;
-    }
     Ok("The PC keeps the timers, alarms and notes now".to_owned())
 }
 
@@ -824,12 +773,6 @@ pub fn apply(pad: &mut Pad, message: &Value, now: i64, zone: Zone) -> Said {
         "date" => date(pad, message),
         "note" => note(pad, message, today),
         "water" => water(pad, message, now, today),
-        "count" => count(pad, message, today),
-        "focus" => {
-            pad.focus_goal = number(message, "goal", 0..=1_440)?;
-            pad.chosen.insert("focus".to_owned());
-            Ok("Saved on the PC".to_owned())
-        }
         "habit" => habit(pad, message, today),
         "prayer" => prayer(pad, message),
         "key" => key(pad, message),
@@ -914,12 +857,23 @@ mod tests {
             ..Ring::default()
         };
         pad.snoozed = vec![ring("alarm", "a"), ring("timer", "t")];
+        pad.ringing = vec![ring("alarm", "a")];
         act(
             &mut pad,
             json!({"act": "pad.alarm.on", "id": "a", "on": false}),
         )
         .unwrap();
         assert_eq!(pad.snoozed, [ring("timer", "t")]);
+        assert!(pad.ringing.is_empty());
+        for millis in [120_000, 30_000] {
+            act(
+                &mut pad,
+                json!({"act": "pad.timer.save", "id": "t", "millis": millis}),
+            )
+            .unwrap();
+            assert!(pad.timers[0].running());
+            assert_eq!(pad.timers[0].remaining(TUESDAY), millis);
+        }
         act(&mut pad, json!({"act": "pad.timer.remove", "id": "t"})).unwrap();
         assert!(pad.snoozed.is_empty());
         pad.ringing = vec![ring("alarm", "a")];
@@ -960,8 +914,6 @@ mod tests {
         assert_eq!((pad.water.goal, pad.water.glass), (3000, 330));
         assert_eq!(pad.water.drunk.values().sum::<i64>(), 500);
         assert_eq!(pad.prayer.method, "egypt");
-        assert_eq!(pad.focus_goal, 120);
-        assert!(!pad.counts["c"].daily);
         assert_eq!(
             (pad.meetings["m"].minutes, pad.meetings["m"].before),
             (45, 9)
@@ -1041,7 +993,6 @@ mod tests {
             json!({"act": "pad.prayer.set", "place": "Cairo"}),
             json!({"act": "pad.alarm.save", "hour": 24}),
             json!({"act": "pad.habit.save", "name": "  "}),
-            json!({"act": "pad.count", "id": "c"}),
         ] {
             assert!(act(&mut pad, message.clone()).is_err(), "{message}");
         }

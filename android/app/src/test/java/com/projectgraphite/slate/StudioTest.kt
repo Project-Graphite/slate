@@ -6,9 +6,7 @@ import com.projectgraphite.slate.link.Obs
 import com.projectgraphite.slate.link.ObsRun
 import com.projectgraphite.slate.link.Playable
 import com.projectgraphite.slate.link.Privacy
-import com.projectgraphite.slate.link.PushedValue
 import com.projectgraphite.slate.link.Endpoint
-import com.projectgraphite.slate.link.lit
 import com.projectgraphite.slate.link.wire
 import com.projectgraphite.slate.widgets.Bars
 import com.projectgraphite.slate.widgets.does
@@ -26,16 +24,10 @@ import org.junit.Test
 
 class StudioTest {
     @Test
-    fun `a pushed value lights up only when it says so`() {
-        listOf(JsonPrimitive(true), JsonPrimitive(2), JsonPrimitive("On"), JsonPrimitive("live")).forEach { assertEquals(it.toString(), true, lit(it)) }
-        listOf(null, JsonPrimitive(false), JsonPrimitive(0), JsonPrimitive("off"), JsonPrimitive("idle")).forEach { assertEquals(it.toString(), false, lit(it)) }
-    }
-
-    @Test
-    fun `on air shows what is heard, seen, recorded, live or pushed`() {
-        val on = lights(Privacy(mic = listOf("Call", "Quiet"), camera = emptyList()), listOf("Quiet"), null, Obs(stream = ObsRun(on = true)), mapOf("door" to PushedValue(JsonPrimitive(1))), "door").filter { it.on }
-        assertEquals(listOf("Mic", "Live", "door"), on.map { it.name })
-        assertEquals(listOf("Mic", "Camera", "Recording", "Live"), lights(null, emptyList(), null, null, null, "  ").map { it.name })
+    fun `on air shows what is heard, seen, recorded or live`() {
+        val on = lights(Privacy(mic = listOf("Call", "Quiet"), camera = emptyList()), listOf("Quiet"), null, Obs(stream = ObsRun(on = true))).filter { it.on }
+        assertEquals(listOf("Mic", "Live"), on.map { it.name })
+        assertEquals(listOf("Mic", "Camera", "Recording", "Live"), lights(null, emptyList(), null, null).map { it.name })
     }
 
     @Test
@@ -69,7 +61,6 @@ class StudioTest {
     @Test
     fun `chosen keys keep their name`() {
         assertEquals("Scene Intro", studioReady(does("obs.scene", "name" to JsonPrimitive("Intro")))?.label)
-        assertEquals("Desk mute", studioReady(does("console.toggle", "id" to JsonPrimitive("Strip[0]"), "what" to JsonPrimitive("Mute"), "name" to JsonPrimitive("Desk")))?.label)
         assertNull(studioReady(KeyAction.Do("audio.mute")))
     }
 }

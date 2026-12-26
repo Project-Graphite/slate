@@ -1,5 +1,6 @@
 package com.projectgraphite.slate.widgets
 
+import com.projectgraphite.slate.board.get
 import com.projectgraphite.slate.ui.Hint
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -19,14 +20,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.board.AIR_LOOK
-import com.projectgraphite.slate.board.AIR_PUSHED
-import com.projectgraphite.slate.board.KeyAction
 import com.projectgraphite.slate.board.Tile
-import com.projectgraphite.slate.board.get
 import com.projectgraphite.slate.link.Capture
 import com.projectgraphite.slate.link.Obs
 import com.projectgraphite.slate.link.Privacy
-import com.projectgraphite.slate.link.PushedValue
 import com.projectgraphite.slate.link.lit
 import com.projectgraphite.slate.ui.Card
 import com.projectgraphite.slate.ui.ControlShape
@@ -38,30 +35,28 @@ import kotlinx.serialization.json.JsonPrimitive
 
 data class Light(val name: String, val icon: String, val on: Boolean)
 
-fun lights(privacy: Privacy?, quiet: List<String>, capture: Capture?, obs: Obs?, pushed: Map<String, PushedValue>?, name: String): List<Light> {
+fun lights(privacy: Privacy?, quiet: List<String>, capture: Capture?, obs: Obs?): List<Light> {
     val recording = capture?.recording == true || obs?.record?.on == true
     return listOfNotNull(
         Light("Mic", "mic", privacy?.heard(quiet) == true),
         Light("Camera", "camera", !privacy?.camera.isNullOrEmpty()),
         Light("Recording", "record", recording),
         Light("Live", "send", obs?.stream?.on == true),
-        name.trim().takeIf(String::isNotEmpty)?.let { Light(it, "bolt", lit(pushed?.get(it)?.value)) },
     )
 }
 
 @Composable
-private fun known(name: String, quiet: List<String>): List<Light>? {
+private fun known(quiet: List<String>): List<Light>? {
     val topics = LocalSlate.current.link.topics
     val privacy by topics.privacy.value.collectAsStateWithLifecycle()
     val capture by topics.capture.value.collectAsStateWithLifecycle()
     val obs by topics.studio.obs.value.collectAsStateWithLifecycle()
-    val pushed by topics.studio.pushed.value.collectAsStateWithLifecycle()
-    return if (privacy == null && capture == null && obs == null && pushed == null) null else lights(privacy, quiet, capture, obs, pushed, name)
+    return if (privacy == null && capture == null && obs == null) null else lights(privacy, quiet, capture, obs)
 }
 
-val onAirKey = Ready("Studio", "On air", "camera", does("device.dark", "from" to JsonPrimitive("onair")), careful = true, topics = { listOf(studio.obs, studio.pushed, privacy, capture) }) {
+val onAirKey = Ready("Studio", "On air", "camera", does("device.dark", "from" to JsonPrimitive("onair")), careful = true, topics = { listOf(studio.obs, privacy, capture) }) {
     val board by store.board.collectAsStateWithLifecycle()
-    val on = (known("", board.preferences.quietApps) ?: return@Ready null).filter(Light::on)
+    val on = (known(board.preferences.quietApps) ?: return@Ready null).filter(Light::on)
     Face(on = on.isNotEmpty(), note = on.joinToString(", ") { it.name }.ifEmpty { "Off" })
 }
 
@@ -69,7 +64,7 @@ val onAirKey = Ready("Studio", "On air", "camera", does("device.dark", "from" to
 fun OnAirWidget(tile: Tile, quiet: List<String>) {
     val palette = LocalPalette.current
     Card(padding = 8.dp) {
-        val all = known(tile[AIR_PUSHED], quiet) ?: return@Card Hint("Waiting for the PC")
+        val all = known(quiet) ?: return@Card Hint("Waiting for the PC")
         val on = all.filter(Light::on)
         if (tile[AIR_LOOK] == "lights") {
             BoxWithConstraints(Modifier.fillMaxSize()) {

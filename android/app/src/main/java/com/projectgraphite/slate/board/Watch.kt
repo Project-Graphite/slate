@@ -11,14 +11,11 @@ val neededActions = mapOf(
     Kind.TRACKPAD to "input",
     Kind.TYPING to "input",
     Kind.HOME_DASHBOARD to "ha",
-    Kind.HOME_VOICE to "ha",
     Kind.DICTATION to "input",
     Kind.APP_KEYS to "keys",
     Kind.WEB_PAGE to "webpage",
-    Kind.PICTURE to "picture",
     Kind.PHOTOS to "photos",
     Kind.LISTEN to "listen",
-    Kind.TABLET_MIC to "microphone",
     Kind.EXTRA_SCREEN to "extrascreen",
 )
 
@@ -38,31 +35,28 @@ fun Topics.uses(kind: Kind): List<String> = listOfNotNull(shows(kind).firstOrNul
 
 fun Topics.uses(ready: Ready): List<String> = listOfNotNull(ready.topics(this).firstOrNull()?.key ?: family(ready.action))
 
+private fun Topics.reads(tile: Tile) =
+    if (tile.kind == Kind.MOD) listOfNotNull(mods, tile[MOD_WIDGET].takeIf { '/' in it }?.let(::view)) else shows(tile.kind)
+
 private fun Topics.byOptions(tile: Tile) = when {
-    tile.kind == Kind.PET -> listOf(agents, stats, github, media, plans)
+    tile.kind == Kind.PET -> listOf(stats, media)
     tile.kind == Kind.STAT && tile[STAT_LOOK] == "graphics" -> listOf(graphics, processes)
-    tile.kind == Kind.MOON && tile.shows(MOON_SUN) -> listOf(weather)
-    tile.kind == Kind.CLOCK -> listOfNotNull(weather.takeIf { tile.shows(CLOCK_WEATHER) }, plans.takeIf { tile.shows(CLOCK_STATUS) })
+    tile.kind == Kind.CLOCK -> listOfNotNull(weather.takeIf { tile.shows(CLOCK_WEATHER) })
     tile.kind == Kind.STACK && tile[STACK_ORDER] == "important" -> tile.stack.flatMap {
-        when (it.kind) {
-            Kind.AGENTS -> listOf(agents)
-            Kind.MEDIA, Kind.LYRICS -> listOf(media)
-            Kind.GITHUB -> listOf(github)
-            else -> emptyList()
-        }
+        listOfNotNull(media.takeIf { _ -> it.kind == Kind.MEDIA || it.kind == Kind.LYRICS })
     }
     else -> emptyList()
 }
 
 fun Topics.glance(): Map<String, Int> =
-    mapOf(pc.key to 3_000, media.key to 3_000, agents.key to 3_000, batteries.key to 180_000, weather.key to 900_000, calendar.key to 900_000)
+    mapOf(pc.key to 3_000, media.key to 3_000, batteries.key to 180_000, weather.key to 900_000, calendar.key to 900_000)
 
 fun Topics.always(): Map<String, Int> =
     mapOf(power.key to 3_000, off.key to 3_000, routines.rules.key to 1_000, senses.sensing.key to 1_000, pad.keys.key to 3_000)
 
 fun Topics.plan(tiles: List<Tile>, slow: Boolean, opened: List<String> = emptyList()): Map<String, Int> {
     val seen = tiles.map(Tile::visible)
-    val wanted = tiles.flatMap { tile -> byOptions(tile).map { it.key } } + seen.flatMap { tile -> (shows(tile.kind) + byOptions(tile).takeIf { tile !in tiles }.orEmpty()).map { it.key } + tile.keys.flatMap { key -> (key.action as? KeyAction.Folder)?.keys ?: listOf(key) }.flatMap { key -> readyFor(key.action)?.topics?.invoke(this).orEmpty().map { it.key } } }
+    val wanted = tiles.flatMap { tile -> byOptions(tile).map { it.key } } + seen.flatMap { tile -> (reads(tile) + byOptions(tile).takeIf { tile !in tiles }.orEmpty()).map { it.key } + tile.keys.flatMap { key -> (key.action as? KeyAction.Folder)?.keys ?: listOf(key) }.flatMap { key -> readyFor(key.action)?.topics?.invoke(this).orEmpty().map { it.key } } }
     val keys = wanted.toSet() + opened + pc.key + batteries.key - if (slow) setOf(peaks.key) else emptySet()
     return keys.associateWith { key ->
         paces[key]?.let { return@associateWith if (slow) it * 3 else it }
@@ -71,11 +65,10 @@ fun Topics.plan(tiles: List<Tile>, slow: Boolean, opened: List<String> = emptyLi
             sound.key -> if (slow) 3_000 else 50
             weather.key -> 900_000
             calendar.key -> 300_000
-            batteries.key, drives.key, plans.key -> if (slow) 180_000 else 60_000
+            batteries.key, drives.key -> if (slow) 180_000 else 60_000
             processes.key -> if (slow) 5_000 else 2_000
-            github.key -> 60_000
             monitors.key, network.key, games.key -> if (slow) 30_000 else 5_000
-            docker.key, dockerStats.key, privacy.key -> if (slow) 10_000 else 2_000
+            privacy.key -> if (slow) 10_000 else 2_000
             stats.key -> if (slow || seen.none { it.kind == Kind.STAT || it.kind == Kind.GRAPH || it.kind == Kind.DRIVES }) 5_000 else 1_000
             startup.key, machine.key -> 60_000
             else -> if (slow) 3_000 else 1_000

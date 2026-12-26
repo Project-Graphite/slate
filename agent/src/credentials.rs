@@ -4,7 +4,6 @@ use windows::Win32::Security::Credentials::{
 };
 use windows::core::{HSTRING, PCWSTR, PWSTR, Result, w};
 
-pub const STRATA: &str = "Slate/Strata";
 pub const DISCORD: PCWSTR = w!("Slate/Discord");
 
 pub fn read(entry: PCWSTR) -> Option<String> {

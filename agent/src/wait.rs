@@ -1,7 +1,5 @@
 use std::time::{Duration, Instant};
 
-pub const BETWEEN_ASKS: Duration = Duration::from_secs(1);
-
 pub fn until(patience: Duration, done: impl FnMut() -> bool) -> bool {
     until_every(patience, Duration::from_millis(60), done)
 }

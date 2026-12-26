@@ -8,7 +8,7 @@ use std::io;
 use std::sync::Arc;
 use std::time::Duration;
 
-type Run = Box<dyn FnOnce(Arc<Hub>) + Send>;
+pub type Run = Box<dyn FnOnce(Arc<Hub>) + Send>;
 type Act = Box<dyn Fn(&Value) -> Result<Value, String> + Send + Sync>;
 
 pub type Apart = Box<dyn FnMut(&[u8]) -> io::Result<()> + Send>;

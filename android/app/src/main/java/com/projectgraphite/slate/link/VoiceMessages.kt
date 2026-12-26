@@ -44,18 +44,28 @@ data class VoiceState(
 }
 
 @Serializable
-data class VoiceGuess(val name: String, val say: String) {
+data class VoiceGuess(val name: String = "", val say: String = "", val id: String = "") {
     val whole get() = '{' !in say
 }
 
 @Serializable
 data class VoiceAnswer(
-    val text: String,
+    val text: String = "",
     val did: String? = null,
     val then: List<PcStep> = emptyList(),
+    val answer: String? = null,
     val sure: String? = null,
+    val ask: String? = null,
+    val choices: List<String> = emptyList(),
     val maybe: List<VoiceGuess> = emptyList(),
-)
+    val others: List<VoiceGuess> = emptyList(),
+    val undo: Boolean = false,
+    val speaks: Long = 0,
+) {
+    val told get() = listOfNotNull(did, answer).filter(String::isNotEmpty).joinToString(". ")
+    val waits get() = ask != null || sure != null
+    val whole get() = answer != null || waits || undo || maybe.isNotEmpty() || others.isNotEmpty()
+}
 
 class VoiceTopics : TopicFamily() {
     val state = Topic("voice", VoiceState.serializer())

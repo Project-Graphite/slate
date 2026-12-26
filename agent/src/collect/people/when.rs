@@ -75,10 +75,6 @@ pub fn epoch(text: &str) -> Option<i64> {
     Some(day * DAY + clock - offset)
 }
 
-pub fn utc(value: &serde_json::Value) -> Option<String> {
-    value.as_str().and_then(epoch).map(iso)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -90,7 +86,7 @@ mod tests {
         assert_eq!(month_length(2026, 2), 28);
         assert_eq!(weekday(days(2026, 12, 22)), 1);
         assert_eq!(
-            utc(&"2026-03-01T01:30:00.5+02:00".into()).unwrap(),
+            iso(epoch("2026-03-01T01:30:00.5+02:00").unwrap()),
             "2026-02-28T23:30:00Z"
         );
     }

@@ -504,6 +504,13 @@ fn ready() -> Vec<Ready> {
             &["trackpad", "show the trackpad", "open the trackpad"],
             tool("Trackpad", "trackpad"),
         ),
+        does(
+            DEVICE,
+            "see",
+            "Say what the camera sees",
+            &["what do you see", "what is this", "look at this"],
+            json!({"act": "senses.see"}),
+        ),
         one(
             DEVICE,
             "keyboard",
@@ -522,7 +529,7 @@ fn ready() -> Vec<Ready> {
             DEVICE,
             "help",
             "Show what you can say",
-            &["help", "what can i say", "show the commands", "voice commands"],
+            &["help", "what can i say", "what can you do", "show the commands", "voice commands"],
             tool("Voice commands", "voice.list"),
         ),
     ]

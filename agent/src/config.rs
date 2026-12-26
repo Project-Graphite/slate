@@ -115,20 +115,7 @@ impl Settings {
         }
     }
 
-    pub fn introduce(&mut self, fresh: bool, off_at_first: &[&str]) {
-        if !fresh && self.introduced.is_empty() {
-            for (old, new) in [
-                ("agents", "lattice"),
-                ("agents", "beacon"),
-                ("calendar", "strata"),
-            ] {
-                if self.off.contains(old) {
-                    self.switch(new, false);
-                }
-            }
-            self.introduced
-                .extend(["approvals", "lattice", "beacon", "strata"].map(str::to_owned));
-        }
+    pub fn introduce(&mut self, off_at_first: &[&str]) {
         for id in off_at_first {
             if self.introduced.insert((*id).to_owned()) {
                 self.switch(id, false);
@@ -256,6 +243,21 @@ mod tests {
     use std::sync::Arc;
     use std::sync::mpsc::channel;
     use std::thread;
+
+    #[test]
+    fn settings_of_someone_who_used_removed_features_still_load() {
+        let folder = env::temp_dir().join(format!("slate-removed-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(
+            folder.join("config.json"),
+            r#"{"off":["docker","lattice"],"introduced":["approvals","lattice","beacon","strata"],"services":{"plex":[{"id":"a","values":{"address":"x"}}],"llama-swap":[{"id":"b","values":{}}]},"webhooks":{"token":"x"},"calendar":{"hidden":["strata"]},"routines":{"rules":[{"id":"r","name":"An agent needs me","when":{"kind":"agent"},"then":[{"kind":"run","run":{"act":"pushed.set","key":"onair"}}]}]}}"#,
+        )
+        .unwrap();
+        let config = Config::at(folder.clone()).unwrap();
+        assert!(!config.fresh);
+        assert_eq!(config.accounts("plex").len(), 1);
+        fs::remove_dir_all(folder).unwrap();
+    }
 
     #[test]
     fn a_waiting_loop_stops_at_once_when_switched_off_and_goes_on_when_switched_on() {

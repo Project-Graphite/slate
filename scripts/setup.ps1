@@ -24,6 +24,7 @@ Push-Location $root
 try {
     cargo build --release --locked --manifest-path agent\Cargo.toml
     if ($LASTEXITCODE) { throw 'The agent did not build.' }
+    & (Join-Path $PSScriptRoot 'licences.ps1') -Manifest agent\Cargo.toml -Into (Join-Path $root 'agent\target\LICENCES.txt')
 } finally { Pop-Location }
 
 $written = $null
@@ -46,6 +47,7 @@ try {
 
 Copy-Item (Join-Path $root 'agent\target\release\Slate.exe') $dist
 Copy-Item (Join-Path $root 'android\app\build\outputs\apk\release\app-release.apk') (Join-Path $dist 'Slate.apk')
+& (Join-Path $PSScriptRoot 'mods.ps1') -Into $dist
 & $inno /Qp "/DVersion=$known" "/DProgram=$(Join-Path $dist 'Slate.exe')" "/DPackage=$(Join-Path $dist 'Slate.apk')" "/O$dist" (Join-Path $PSScriptRoot 'setup.iss')
 if ($LASTEXITCODE) { throw 'The setup file was not made.' }
 

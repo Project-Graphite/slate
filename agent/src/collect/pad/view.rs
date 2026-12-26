@@ -2,14 +2,13 @@ use super::clock::Zone;
 use super::due;
 use super::prayer::{self, METHODS, Place};
 use super::state::{Habit, Pad, week};
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 
 pub struct Seen<'a> {
     pub zone: Zone,
     pub now: i64,
     pub place: Option<&'a Place>,
     pub wake_problem: Option<&'a str>,
-    pub strata: Value,
 }
 
 fn habit(habit: &Habit, today: i64) -> Value {
@@ -94,20 +93,9 @@ pub fn topics(pad: &Pad, seen: &Seen) -> [(&'static str, Value); 5] {
         .map(|note| {
             let mut note = note.clone();
             note.turn(today);
-            note.strata = None;
             json!(note)
         })
         .collect::<Vec<_>>();
-    let counts = pad
-        .counts
-        .iter()
-        .map(|(id, count)| {
-            (
-                id.clone(),
-                json!({"n": count.on(today), "daily": count.daily}),
-            )
-        })
-        .collect::<Map<_, _>>();
     let days = |kept: &std::collections::BTreeMap<i64, i64>| {
         kept.iter()
             .map(|(day, amount)| json!([day, amount]))
@@ -115,6 +103,7 @@ pub fn topics(pad: &Pad, seen: &Seen) -> [(&'static str, Value); 5] {
     };
     let water = &pad.water;
     let habits = json!({
+        "book": pad.book,
         "day": today,
         "water": {
             "today": water.drunk.get(&today).copied().unwrap_or_default(),
@@ -124,14 +113,11 @@ pub fn topics(pad: &Pad, seen: &Seen) -> [(&'static str, Value); 5] {
             "sound": water.sound,
             "days": days(&water.drunk),
         },
-        "focus": {"goal": pad.focus_goal, "days": days(&pad.focus)},
-        "counts": counts,
         "habits": pad.habits.iter().map(|one| habit(one, today)).collect::<Vec<_>>(),
-        "strata": seen.strata,
     });
     [
         ("timers", timers),
-        ("notes", json!({"notes": notes, "strata": seen.strata})),
+        ("notes", json!({"book": pad.book, "notes": notes})),
         ("habits", habits),
         ("prayers", praying(pad, seen)),
         ("keyson", json!({"on": pad.on})),

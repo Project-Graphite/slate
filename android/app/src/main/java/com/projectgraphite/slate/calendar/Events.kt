@@ -2,9 +2,10 @@ package com.projectgraphite.slate.calendar
 
 import com.projectgraphite.slate.link.EventDetails
 import com.projectgraphite.slate.link.FeedEntry
-import com.projectgraphite.slate.link.StrataCalendar
-import com.projectgraphite.slate.link.StrataEntry
+import com.projectgraphite.slate.link.PcCalendar
+import com.projectgraphite.slate.link.CalendarEntry
 import java.net.URLEncoder
+import java.time.DateTimeException
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -19,24 +20,30 @@ data class Event(
     val detail: String? = null,
     val location: String? = null,
     val colour: Int? = null,
-    val strata: StrataEntry? = null,
+    val entry: CalendarEntry? = null,
     val feed: FeedEntry? = null,
 ) {
     fun covers(day: LocalDate) = starts.toLocalDate() <= day && (if (ends > starts) ends.minusNanos(1) else ends).toLocalDate() >= day
 
-    val task get() = strata?.kind == "task"
+    val task get() = entry?.kind == "task"
 }
 
-fun agenda(strata: StrataCalendar?, zone: ZoneId = ZoneId.systemDefault()): List<Event> =
-    (strata?.events.orEmpty().map { it.toEvent(zone) } + strata?.feeds.orEmpty().map { it.toEvent(zone) })
+fun agenda(known: PcCalendar?, zone: ZoneId = ZoneId.systemDefault()): List<Event> =
+    (known?.events.orEmpty().mapNotNull { it.toEvent(zone) } + known?.feeds.orEmpty().mapNotNull { it.toEvent(zone) })
         .distinctBy { Triple(it.title.trim().lowercase(), it.starts.toInstant(), it.allDay) }
         .sortedWith(compareBy({ it.starts.toInstant() }, { !it.allDay }))
 
 fun colourOf(text: String?): Int? = text?.removePrefix("#")?.toIntOrNull(16)?.let { it or (0xFF shl 24) }
 
-fun StrataEntry.toEvent(zone: ZoneId): Event {
+fun <T> dated(read: () -> T): T? = try {
+    read()
+} catch (_: DateTimeException) {
+    null
+}
+
+fun CalendarEntry.toEvent(zone: ZoneId): Event? = dated {
     val starts = if (allDay) LocalDate.parse(start).atStartOfDay(zone) else Instant.parse(start).atZone(zone)
-    return Event(
+    Event(
         title = title,
         starts = starts,
         ends = if (allDay) LocalDate.parse(end ?: start).plusDays(1).atStartOfDay(zone) else end?.let { Instant.parse(it).atZone(zone) } ?: starts,
@@ -47,13 +54,13 @@ fun StrataEntry.toEvent(zone: ZoneId): Event {
         },
         location = location,
         colour = colourOf(colour),
-        strata = this,
+        entry = this,
     )
 }
 
-fun FeedEntry.toEvent(zone: ZoneId): Event {
+fun FeedEntry.toEvent(zone: ZoneId): Event? = dated {
     val starts = if (allDay) LocalDate.parse(start).atStartOfDay(zone) else Instant.parse(start).atZone(zone)
-    return Event(
+    Event(
         title = title,
         starts = starts,
         ends = if (allDay) LocalDate.parse(end ?: start).plusDays(1).atStartOfDay(zone) else end?.let { Instant.parse(it).atZone(zone) } ?: starts,

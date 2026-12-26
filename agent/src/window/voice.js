@@ -1,6 +1,6 @@
 import { tr } from "/lang.js";
 import { store, h, redraw, field, toggle, pc, current } from "/app.js";
-import { button, input, readOffered, startAdding, steps } from "/steps.js";
+import { button, input, megabytes, readOffered, startAdding, steps } from "/steps.js";
 
 const run = (message) => pc({ do: "routine", message });
 const EVERY = 3000;
@@ -49,12 +49,14 @@ export function voice() {
     return reply;
   }
 
-  async function say(text, sure) {
-    const pages = (current()?.desk?.pages ?? []).map(({ id, name }) => ({ id, name }));
-    const reply = await run({ act: "voice.heard", texts: [text], pages, sure });
+  async function converse(message, text) {
+    const reply = await run(message);
     answer = reply.ok ? { ...reply.v, typed: text } : null;
     await refresh();
   }
+
+  const say = (text, sure) => converse({ act: "voice.heard", texts: [text], pages: (current()?.desk?.pages ?? []).map(({ id, name }) => ({ id, name })), sure }, text);
+  const mean = (one) => () => (one.id ? converse({ act: "voice.mind", do: "meant", id: one.id, text: answer.text }, answer.text) : say(one.say));
 
   function redrawList() {
     drawn.delete(list);
@@ -63,9 +65,23 @@ export function voice() {
 
   function answered() {
     if (!answer) return null;
-    if (answer.sure) return h("div", { class: "row" }, words(tr("{name}?", { name: tr(answer.sure) })), button("voice sure", tr("Yes, do it"), () => say(answer.text, true), "strong"), button("voice no", tr("No"), () => ((answer = null), draw()), "quiet"));
-    if (answer.maybe) return h("div", { class: "row" }, words(tr("“{text}” is not one of your commands", { text: answer.text }), answer.maybe.length ? h("p", null, `${tr("Close to it:")} ${quoted(answer.maybe.map((one) => one.say))}`) : null), button("voice teach", tr("Make it a command"), () => edit(blank(answer.text))));
-    return h("div", { class: "row" }, words(tr(answer.did)));
+    const { did, answer: told, ask, sure, choices = [], maybe = [], others = [], undo } = answer;
+    const known = did || told || ask || sure;
+    const asks = ask ?? (sure ? tr("{name}?", { name: tr(sure).replace(/\?$/, "") }) : maybe.length ? tr("Did you mean one of these?") : null);
+    const title = [did && tr(did), told, asks].filter(Boolean).join(". ") || tr("“{text}” is not one of your commands", { text: answer.text });
+    return h(
+      "div",
+      { class: "row" },
+      words(
+        title,
+        others.length ? h("details", { class: "hint" }, h("summary", null, tr("No, I meant…")), others.map((one) => button(`voice other ${one.id}`, one.name, mean(one), "quiet"))) : null,
+      ),
+      sure ? [button("voice sure", tr("Yes, do it"), () => say(answer.text, true), "strong"), button("voice no", tr("No"), () => say("no"), "quiet")] : null,
+      choices.map((one) => button(`voice choice ${one}`, one, () => say(one))),
+      maybe.map((one, at) => button(`voice maybe ${at}`, tr(one.name), mean(one))),
+      undo ? button("voice undo", tr("Undo"), () => converse({ act: "voice.mind", do: "undo" }, "")) : null,
+      known ? null : button("voice teach", tr("Make it a command"), () => edit(blank(answer.text))),
+    );
   }
 
   const blank = (text = "") => ({ id: "", name: "", on: true, say: text, then: [], ask: false });
@@ -193,8 +209,6 @@ export function voice() {
 
   const shown = (keys) => keys.split("+").map((key) => key[0].toUpperCase() + key.slice(1)).join(" + ");
 
-  const megabytes = (bytes) => `${Math.floor(bytes / 1e6)} MB`;
-
   function model() {
     const { size, done, failed } = state.model;
     return group(
@@ -241,6 +255,9 @@ export function voice() {
       keys("voice keys", tr("Shortcut for a command"), tr("Hold it while you speak and let go when you are done. Or press it once, and it stops when you stop talking."), state.keys, state.trouble, false),
       keys("voice dictation", tr("Shortcut to dictate"), tr("What you say is typed into the window in front. Hold it while you speak, or press it once to start and once to stop. “New line”, “new paragraph” and “scratch that” work too."), state.dictation, state.dictationTrouble, true),
       h("div", { class: "row" }, words(tr("Lower the apps on the PC while you speak"), h("p", null, tr("So music does not drown you out. They go back up right after."))), toggle("voice quiet", tr("Lower the apps on the PC while you speak"), state.quiet, (on) => send({ act: "voice.quiet", on }))),
+      store.pc.mods.some((one) => one.id === "assistant")
+        ? null
+        : h("div", { class: "row" }, words(tr("Say it in your own words"), h("p", null, tr("The Assistant mod understands what you mean, answers questions about your PC and asks when it is not sure."))), button("voice assistant", tr("Show it"), () => (location.hash = "mods/assistant"))),
     );
   }
 

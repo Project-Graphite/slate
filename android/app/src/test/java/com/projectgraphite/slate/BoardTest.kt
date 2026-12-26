@@ -9,6 +9,7 @@ import com.projectgraphite.slate.board.ROWS
 import com.projectgraphite.slate.board.Reading
 import com.projectgraphite.slate.board.Step
 import com.projectgraphite.slate.board.Tile
+import com.projectgraphite.slate.board.Tone
 import com.projectgraphite.slate.board.arrange
 import com.projectgraphite.slate.board.decodeBoard
 import com.projectgraphite.slate.board.Preferences
@@ -50,12 +51,12 @@ class BoardTest {
     @Test
     fun aBoardWithARemovedWidgetOrKeyLoadsWithoutThem() {
         val apps = """{"type":"tool","what":"apps"}"""
-        val focus = """{"type":"tool","what":"focus"}"""
+        val computers = """{"type":"tool","what":"computers"}"""
         val keys = """[
             {"label":"Apps","action":$apps},
-            {"label":"Both","action":{"type":"toggle","on":$apps,"off":$focus}},
-            {"label":"Steps","action":{"type":"steps","steps":[{"action":$apps},{"action":$focus}]}},
-            {"label":"Focus","action":$focus,"held":$apps}
+            {"label":"Both","action":{"type":"toggle","on":$apps,"off":$computers}},
+            {"label":"Steps","action":{"type":"steps","steps":[{"action":$apps},{"action":$computers}]}},
+            {"label":"Computers","action":$computers,"held":$apps}
         ]"""
         val pages = """[{"name":"Home","tiles":[
             {"kind":"TABLET_APPS","x":0,"y":0},
@@ -66,10 +67,31 @@ class BoardTest {
         (board.pages + board.saved.single().pages).forEach { page ->
             assertEquals(listOf(Kind.STACK, Kind.KEYS), page.tiles.map { it.kind })
             assertEquals(listOf(Kind.CLOCK), page.tiles[0].stack.map { it.kind })
-            assertEquals(listOf("Steps", "Focus"), page.tiles[1].keys.map { it.label })
-            assertEquals(KeyAction.Steps(listOf(Step(KeyAction.Tool("focus")))), page.tiles[1].keys[0].action)
+            assertEquals(listOf("Steps", "Computers"), page.tiles[1].keys.map { it.label })
+            assertEquals(KeyAction.Steps(listOf(Step(KeyAction.Tool("computers")))), page.tiles[1].keys[0].action)
             assertNull(page.tiles[1].keys[1].held)
         }
+    }
+
+    @Test
+    fun whatIsLeftEmptyByRemovedWidgetsGoesAway() {
+        val pages = """[
+            {"id":"a","name":"Markets","tiles":[{"kind":"STOCKS","x":0,"y":0},{"kind":"STACK","x":4,"y":0,"stack":[{"kind":"CRYPTO","x":0,"y":0}]}]},
+            {"id":"b","name":"Web","tiles":[{"kind":"WEB_PAGE","x":0,"y":0,"options":{"widget":"mine"}},{"kind":"WEB_PAGE","x":6,"y":0,"options":{"widget":"mine","url":"https://example.com"}}]},
+            {"id":"c","name":"Blank","tiles":[]}
+        ]"""
+        val board = decodeBoard("""{"pages":$pages}""")
+        assertEquals(listOf("b", "c"), board.pages.map(Page::id))
+        assertEquals(listOf(6), board.pages.first().tiles.map(Tile::x))
+        val only = decodeBoard("""{"pages":[{"id":"a","name":"Markets","tiles":[{"kind":"STOCKS","x":0,"y":0}]},{"id":"b","name":"More","tiles":[{"kind":"CRYPTO","x":0,"y":0}]}]}""")
+        assertEquals(listOf("a"), only.pages.map(Page::id))
+        assertTrue(only.pages.single().tiles.isEmpty())
+    }
+
+    @Test
+    fun theSoundForApprovalsIsNowTheOneForMods() {
+        assertEquals(Tone.OFF, Preferences().toneAsking)
+        assertEquals(Tone.RISING, decodeBoard("""{"pages":[],"preferences":{"toneApproval":"RISING"}}""").preferences.toneAsking)
     }
 
     @Test
@@ -184,13 +206,13 @@ class BoardTest {
         assertFalse("peaks" in topics.plan(mixer, slow = true))
         assertEquals(setOf("pc", "batteries"), topics.plan(listOf(left), slow = false).keys)
         val deck = defaultBoard().pages.first { it.name == "Deck" }.tiles
-        assertEquals(setOf("pc", "batteries", "audio", "sonar", "media", "capture"), topics.plan(deck, slow = false).keys)
+        assertEquals(setOf("pc", "batteries", "audio", "media"), topics.plan(deck, slow = false).keys)
     }
 
     @Test
     fun theAlwaysOnDisplayAsksForLessThanAnyPage() {
         val glance = Topics().glance()
-        assertEquals(setOf("pc", "media", "agents", "batteries", "weather", "calendar"), glance.keys)
+        assertEquals(setOf("pc", "media", "batteries", "weather", "calendar"), glance.keys)
         assertTrue(glance.values.all { it >= 3_000 })
     }
 

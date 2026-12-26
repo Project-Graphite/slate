@@ -40,20 +40,12 @@ data class Notebook(val notes: List<Note> = emptyList())
 data class Water(val today: Int = 0, val goal: Int = 2_000, val glass: Int = 250, val remind: Int = 0, val sound: Boolean = false, val days: List<List<Long>> = emptyList())
 
 @Serializable
-data class Focus(val goal: Int = 0, val days: List<List<Long>> = emptyList())
-
-@Serializable
-data class Count(val n: Int = 0, val daily: Boolean = true)
-
-@Serializable
 data class Habit(val id: String, val name: String, val perWeek: Int = 7, val done: Boolean = false, val thisWeek: Int = 0, val recent: List<Boolean> = emptyList())
 
 @Serializable
 data class Habits(
     val day: Long = 0,
     val water: Water = Water(),
-    val focus: Focus = Focus(),
-    val counts: Map<String, Count> = emptyMap(),
     val habits: List<Habit> = emptyList(),
 )
 
@@ -88,9 +80,7 @@ class PadTopics : TopicFamily() {
         Kind.TIMER to listOf(timers),
         Kind.NOTE to listOf(notes),
         Kind.PRAYER to listOf(prayers),
-        Kind.FOCUS to listOf(habits, timers),
         Kind.WATER to listOf(habits),
-        Kind.COUNTER to listOf(habits),
         Kind.HABITS to listOf(habits),
     )
 }

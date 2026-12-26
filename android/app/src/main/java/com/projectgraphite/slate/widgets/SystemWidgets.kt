@@ -1,7 +1,7 @@
 package com.projectgraphite.slate.widgets
 
-import androidx.compose.runtime.remember
 import com.projectgraphite.slate.board.get
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row

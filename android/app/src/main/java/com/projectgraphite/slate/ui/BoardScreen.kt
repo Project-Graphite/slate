@@ -47,7 +47,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -64,7 +63,6 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.rememberUpdatedState
 import com.projectgraphite.slate.board.Board
-import com.projectgraphite.slate.board.Buzz
 import com.projectgraphite.slate.board.Connection
 import com.projectgraphite.slate.board.Motion
 import com.projectgraphite.slate.board.columnsFor
@@ -74,7 +72,6 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import com.projectgraphite.slate.board.Side
 import com.projectgraphite.slate.board.Theme
-import com.projectgraphite.slate.board.Tone
 import com.projectgraphite.slate.board.homeIndex
 import com.projectgraphite.slate.board.nearestTo
 import com.projectgraphite.slate.board.over
@@ -106,8 +103,8 @@ import kotlinx.coroutines.launch
 
 val GAP @Composable get() = LocalGap.current
 private val onTablet = setOf(
-    Kind.CLOCK, Kind.WORLD_CLOCK, Kind.CALENDAR, Kind.AGENDA, Kind.TIMER, Kind.NOTE, Kind.BATTERIES, Kind.DIAL, Kind.WORDS, Kind.PROGRESS, Kind.NEXT_UP, Kind.PRAYER, Kind.MOON,
-    Kind.FOCUS, Kind.WATER, Kind.COUNTER, Kind.HABITS, Kind.BREATHE, Kind.QUOTE, Kind.PET, Kind.TITLE, Kind.STACK, Kind.PAGES, Kind.COMPUTERS,
+    Kind.CLOCK, Kind.WORLD_CLOCK, Kind.CALENDAR, Kind.AGENDA, Kind.TIMER, Kind.NOTE, Kind.BATTERIES, Kind.DIAL, Kind.NEXT_UP, Kind.PRAYER,
+    Kind.WATER, Kind.HABITS, Kind.PET, Kind.TITLE, Kind.STACK, Kind.PAGES, Kind.COMPUTERS,
 )
 private val faded = Modifier.graphicsLayer {
     alpha = 0.4f
@@ -131,7 +128,7 @@ fun Root(board: Board, power: Power, dimmed: Boolean, night: Boolean, onRest: ()
         Column {
             if (!night) {
                 ReminderBanner()
-                if (board.preferences.agentBanner) AgentBanner()
+                if (state is LinkState.Connected && !dimmed && !adding && LocalSlate.current.sheets.stack.isEmpty()) AskingBanner()
             }
             val clear = { side: Side -> if (board.preferences.side == side) 82.dp else 8.dp }
             Column(
@@ -184,12 +181,12 @@ private fun BoardScreen(whole: Board, state: LinkState, power: Power, dimmed: Bo
     val signs by remember(board.pages) { slate.signs(board.pages) }.collectAsStateWithLifecycle(emptyMap())
     val seen by remember { derivedStateOf { pager.layoutInfo.visiblePagesInfo.map { it.index } } }
     var warm by remember(night || aod) { mutableStateOf(false) }
-    val watched = remember(whole.pages, drop, board.tools, preferences.artTint, preferences.wallpaper, preferences.toneApproval, preferences.buzz, slow, aod, night) {
+    val watched = remember(whole.pages, drop, board.tools, preferences.artTint, preferences.wallpaper, slow, aod, night) {
         derivedStateOf {
-            val listening = mapOf(slate.link.topics.pad.timers.key to 1_000, slate.link.topics.routines.rules.key to 1_000) + if (preferences.toneApproval != Tone.OFF || preferences.buzz != Buzz.OFF) mapOf(slate.link.topics.agents.key to 5_000, slate.link.topics.approvals.key to 5_000) else emptyMap()
+            val listening = mapOf(slate.link.topics.pad.timers.key to 1_000, slate.link.topics.routines.rules.key to 1_000, slate.link.topics.asking.key to 2_000)
             listening + when {
-                night -> mapOf(slate.link.topics.pc.key to 10_000, slate.link.topics.agents.key to 10_000, slate.link.topics.approvals.key to 10_000)
-                aod -> slate.link.topics.glance() + (slate.link.topics.approvals.key to 3_000)
+                night -> mapOf(slate.link.topics.pc.key to 10_000)
+                aod -> slate.link.topics.glance()
                 else -> {
                     val pages = slate.store.board.value.turning.pages
                     val shown = (seen + pager.currentPage + pager.targetPage).map(place).toSet().flatMap { pages[it].tiles } + if (!warm || panels.shown == Panel.PAGE) drop.tiles else emptyList()
@@ -269,7 +266,7 @@ private fun BoardScreen(whole: Board, state: LinkState, power: Power, dimmed: Bo
     CompositionLocalProvider(LocalSheets provides sheets, LocalGoTo provides goTo) {
         RuleDriver(board, board.pages[current].id, editing, goTo)
         SenseDriver(editing, goTo)
-        VoiceDriver(goTo)
+        VoiceDriver(goTo, onRest) { editing = true }
         if (night) NightClock(preferences, shift)
         else if (aod) Looked(preferences.copy(theme = Theme.DARK, black = true)) { AlwaysOnDisplay(preferences, state is LinkState.Connected, power, shift) }
         else {

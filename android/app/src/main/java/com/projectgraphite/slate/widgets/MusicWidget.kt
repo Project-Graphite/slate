@@ -1,5 +1,6 @@
 package com.projectgraphite.slate.widgets
 
+import com.projectgraphite.slate.board.get
 import com.projectgraphite.slate.ui.expecting
 import android.graphics.BitmapFactory
 import android.util.LruCache
@@ -62,7 +63,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.board.coverSize
-import com.projectgraphite.slate.board.get
 import com.projectgraphite.slate.board.lyricSize
 import com.projectgraphite.slate.board.playerLike
 import com.projectgraphite.slate.board.playerName

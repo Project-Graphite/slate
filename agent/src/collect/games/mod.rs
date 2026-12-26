@@ -632,6 +632,10 @@ fn art(folder: &Path) -> Option<PathBuf> {
     })
 }
 
+pub fn steam_found() -> bool {
+    registry_text(HKEY_CURRENT_USER, STEAM, "SteamPath").is_some()
+}
+
 fn steam_running() -> Option<u32> {
     let mut app = 0u32;
     let mut size = size_of::<u32>() as u32;

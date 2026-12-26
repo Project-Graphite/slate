@@ -1,24 +1,24 @@
 use super::{SHARE, State, UNSHARE, pc, serve};
 use crate::actions::Actions;
 use crate::board::Boards;
-use crate::collect::{senses, voice};
+use crate::collect::bridge::shelf;
+use crate::collect::{program, senses, voice};
 use crate::config::{Config, Device};
 use crate::hub::Hub;
 use crate::identity::Identity;
 use crate::input::Held;
-use crate::local::fake;
-use crate::mods::{Health, Mod, Mods, answered, connection_off, standing};
-use crate::registry::Registry;
+use crate::mods::{Mod, Mods};
+use crate::registry::{Registry, Run};
 use crate::server::Server;
 use serde_json::{Value, json};
 use std::fs;
-use std::io::{self, Read, Write};
+use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 fn waited(bench: &Bench, seen: impl Fn(&State) -> bool) -> bool {
     let state = bench.server.window.state.lock().unwrap();
@@ -543,7 +543,7 @@ fn an_edit_from_the_page_reaches_the_device() {
 fn a_feature_that_is_off_is_quiet_and_refuses() {
     let bench = Bench::new("features");
     let server = &bench.server;
-    for id in ["lattice", "beacon", "strata"] {
+    for id in ["spotify", "sonar", "discord"] {
         server.actions.turn(id, true).unwrap();
     }
     let lines = bench.connect();
@@ -841,12 +841,18 @@ fn only_what_happened_is_logged() {
 #[test]
 #[ignore = "serves the window with made-up data for a browser to look at"]
 fn serve_made_up_data() {
+    let mut always = Vec::new();
     let paired = Paired::over(Bench::with("made-up", |registry| {
         registry
             .config
             .update(|settings| settings.switch("calendar", false))
             .unwrap();
+        if std::env::var_os("SLATE_MODS").is_some() {
+            add_mods(registry, "assistant");
+            add_mods(registry, "strata");
+        }
         crate::collect::register(registry);
+        always = std::mem::take(&mut registry.always);
         let watched = std::mem::take(&mut registry.watched);
         for (_, run) in watched
             .into_iter()
@@ -894,6 +900,9 @@ fn serve_made_up_data() {
         let actions = paired.bench.server.actions.clone();
         thread::spawn(move || crate::collect::routines::run(&hub, &config, actions));
     }
+    if std::env::var_os("SLATE_MODS").is_some() {
+        start_mods(server, always);
+    }
     let (url, _) = serve::start(server).unwrap();
     println!("open {url}");
     std::io::stdout().flush().unwrap();
@@ -914,6 +923,103 @@ fn serve_made_up_data() {
     thread::sleep(Duration::from_secs(seconds));
 }
 
+fn add_mods(registry: &Registry, which: &str) {
+    let mods = PathBuf::from(std::env::var_os("SLATE_MODS").expect("SLATE_MODS is a folder"));
+    let copied = std::process::Command::new("robocopy")
+        .args([
+            mods.join(which).as_path(),
+            &registry.config.folder().join("mods-next").join(which),
+            Path::new("/E"),
+        ])
+        .output()
+        .unwrap();
+    assert!(copied.status.code().unwrap() < 8);
+    let data = registry.config.folder().join("mods-data").join(which);
+    fs::create_dir_all(&data).unwrap();
+    fs::write(data.join("silent"), "").unwrap();
+    shelf::settle(&registry.config);
+}
+
+fn start_mods(server: &Arc<Server>, always: Vec<(&'static str, Run)>) {
+    let (told, hides) = (server.clone(), server.clone());
+    program::open(program::Door {
+        told: Box::new(move |device| told.boards.told(device)),
+        change: Box::new(|_, _| Err("Nothing is changed here".to_owned())),
+        hides: Box::new(move |topic| hides.actions.mods.hides(topic)),
+    });
+    let mods = server.config.folder().join("mods");
+    for (name, run) in always {
+        if name == "mods" || mods.join(name).exists() {
+            let hub = server.hub.clone();
+            thread::spawn(move || run(hub));
+        }
+    }
+}
+
+#[test]
+#[ignore = "talks with a built assistant: SLATE_MODS is the folder scripts/mods.ps1 fills, SLATE_ASKED a file of questions"]
+fn show_a_conversation() {
+    let asked = fs::read_to_string(std::env::var_os("SLATE_ASKED").expect("SLATE_ASKED is a file"));
+    let recorded = std::env::var_os("SLATE_RECORDINGS").map(PathBuf::from);
+    let mut parts = None;
+    let bench = Bench::with("conversation", |registry| {
+        add_mods(registry, "assistant");
+        crate::collect::register(registry);
+        parts = Some((
+            std::mem::take(&mut registry.watched),
+            std::mem::take(&mut registry.always),
+        ));
+    });
+    let server = &bench.server;
+    let (watched, always) = parts.unwrap();
+    start_mods(server, always);
+    crate::collect::start(
+        &server.hub,
+        &server.config,
+        &server.actions,
+        watched,
+        Vec::new(),
+    );
+    let ask = |message: Value| server.actions.run(&message, &mut Held::default());
+    let start = Instant::now();
+    pc::act(server, &json!({"do": "mods.check", "id": "assistant"})).unwrap();
+    println!("ready after {} ms", start.elapsed().as_millis());
+    let asked = asked.unwrap();
+    let asked = asked.lines().filter(|line| !line.is_empty());
+    if let Some(folder) = recorded {
+        let real = Config::at(folder.join("slate")).unwrap();
+        server
+            .config
+            .update(|settings| {
+                settings.voice =
+                    serde_json::from_value(json!({"keyword": "slate", "loud": true})).unwrap();
+            })
+            .unwrap();
+        let told = bench.connect();
+        for file in asked {
+            let sound = fs::read(folder.join(file)).unwrap();
+            let slate = (&*server.hub, &*server.config, TABLET);
+            let (since, line) = crate::collect::voice::speak(slate, &told, &real, &sound[44..]);
+            println!(
+                "{file}\n  {} ms after the last word  {line}",
+                since.as_millis()
+            );
+        }
+    } else {
+        for text in asked {
+            let start = Instant::now();
+            let reply = ask(json!({"act": "voice.heard", "texts": [text], "pages": []}));
+            println!("{text}\n  {} ms  {reply:?}", start.elapsed().as_millis());
+        }
+    }
+    server.actions.mods.turn("assistant", false).unwrap();
+    let mods = bench.folder.join("mods");
+    let start = Instant::now();
+    while fs::remove_dir_all(&mods).is_err() && start.elapsed() < PATIENCE * 2 {
+        thread::sleep(PATIENCE / 20);
+    }
+}
+
 #[test]
 fn every_service_belongs_to_one_mod_and_a_mod_that_is_off_offers_nothing() {
     let folder = std::env::temp_dir().join(format!("slate-window-mods-{}", std::process::id()));
@@ -925,7 +1031,7 @@ fn every_service_belongs_to_one_mod_and_a_mod_that_is_off_offers_nothing() {
     let mut registry = Registry::new(hub.clone(), config.clone());
     crate::collect::register(&mut registry);
     let actions = Actions::new(registry);
-    assert!(!config.allows("approvals") && config.allows("docker") && !config.allows("usb"));
+    assert!(!config.allows("spotify") && config.allows("weather") && !config.allows("usb"));
     for service in &actions.services.all {
         let owners = actions
             .mods
@@ -977,7 +1083,7 @@ fn every_service_belongs_to_one_mod_and_a_mod_that_is_off_offers_nothing() {
             .as_array()
             .unwrap()
             .iter()
-            .all(|one| one["words"] == "Off")
+            .all(|one| one["words"] == "Off" || one["words"] == "Off. Found on this PC")
     );
     assert!(
         crate::actions::permit(crate::config::Access::Look, &json!({"act": "mods.list"})).is_ok()
@@ -1007,52 +1113,21 @@ fn restarted(folder: &std::path::Path) -> (Actions, Arc<Hub>) {
     (Actions::new(registry), hub)
 }
 
-fn on(actions: &Actions) -> Vec<&'static str> {
-    ["agents", "lattice", "beacon", "calendar", "strata"]
-        .into_iter()
-        .filter(|id| actions.config().allows(id))
-        .collect()
-}
+const WELL_KNOWN: [&str; 6] = ["spotify", "sonar", "discord", "obs", "home", "steam"];
 
 #[test]
-fn the_other_graphite_apps_are_off_on_a_new_install() {
-    let (folder, actions, _) = started("fresh", None);
-    assert_eq!(on(&actions), ["agents", "calendar"]);
-    drop(actions);
-    assert_eq!(on(&restarted(&folder).0), ["agents", "calendar"]);
-    fs::remove_dir_all(folder).unwrap();
-}
-
-#[test]
-fn an_update_keeps_the_choices_already_made_for_the_other_apps() {
-    let everything = ["agents", "lattice", "beacon", "calendar", "strata"];
-    let cases: [(&str, &[&str], &[&str]); 3] = [
-        ("nothing-off", &[], &everything),
-        ("agents-off", &["agents"], &["calendar", "strata"]),
-        (
-            "calendar-off",
-            &["calendar"],
-            &["agents", "lattice", "beacon"],
-        ),
-    ];
-    for (name, off, expected) in cases {
-        let (folder, actions, _) = started(name, Some(json!({"off": off})));
-        assert_eq!(on(&actions), expected, "{name}");
+fn well_known_apps_are_off_on_a_new_install_and_stay_as_they_were_on_an_old_one() {
+    for (name, kept, on) in [
+        ("known-fresh", None, false),
+        ("known-old", Some(json!({"off": []})), true),
+    ] {
+        let (folder, actions, _) = started(name, kept);
+        let allowed = |actions: &Actions| WELL_KNOWN.map(|id| actions.config().allows(id));
+        assert_eq!(allowed(&actions), [on; 6], "{name}");
         drop(actions);
-        assert_eq!(on(&restarted(&folder).0), expected, "{name}");
+        assert_eq!(allowed(&restarted(&folder).0), [on; 6], "{name}");
         fs::remove_dir_all(folder).unwrap();
     }
-}
-
-#[test]
-fn the_old_choices_are_carried_over_only_once() {
-    let (folder, actions, _) = started("once", Some(json!({"off": ["agents", "calendar"]})));
-    for id in ["lattice", "strata"] {
-        actions.turn(id, true).unwrap();
-    }
-    drop(actions);
-    assert_eq!(on(&restarted(&folder).0), ["lattice", "strata"]);
-    fs::remove_dir_all(folder).unwrap();
 }
 
 static LATER: Mod = Mod::new("Test", "later-mod", "Later mod", "", "", &[], &[]).off_at_first();
@@ -1078,188 +1153,4 @@ fn a_mod_added_later_is_off_until_it_is_switched_on() {
         assert!(with_it().1.allows("later-mod"), "{name}");
         fs::remove_dir_all(folder).unwrap();
     }
-}
-
-fn works(actions: &Actions, hub: &Hub, topic: &'static str, action: &str) -> (bool, bool) {
-    hub.watch(1, &json!({ topic: 1000 }));
-    (hub.watched(topic), actions.mods.refuses(action).is_none())
-}
-
-#[test]
-fn each_app_is_switched_without_taking_its_neighbours_with_it() {
-    let (folder, actions, hub) = started("apart", Some(json!({})));
-    hub.join("a".into(), "Tablet".into(), channel().0);
-    let turn = |id: &str, to: bool| actions.turn(id, to).unwrap();
-    turn("lattice", false);
-    turn("beacon", false);
-    assert_eq!(
-        works(&actions, &hub, "sessions", "sessions.messages"),
-        (true, true)
-    );
-    assert_eq!(
-        works(&actions, &hub, "agents", "agents.snooze"),
-        (true, false)
-    );
-    assert_eq!(
-        works(&actions, &hub, "lattice", "lattice.start"),
-        (false, false)
-    );
-    turn("beacon", true);
-    turn("agents", false);
-    assert_eq!(
-        works(&actions, &hub, "agents", "agents.snooze"),
-        (true, true)
-    );
-    assert_eq!(
-        works(&actions, &hub, "sessions", "sessions.messages"),
-        (false, false)
-    );
-    turn("beacon", false);
-    assert!(!works(&actions, &hub, "agents", "agents.snooze").0);
-    turn("calendar", false);
-    assert_eq!(
-        works(&actions, &hub, "calendar", "strata.done"),
-        (true, true)
-    );
-    assert!(actions.mods.refuses("calendar.sound").is_none());
-    turn("calendar", true);
-    turn("strata", false);
-    assert_eq!(
-        works(&actions, &hub, "calendar", "strata.done"),
-        (true, false)
-    );
-    assert!(actions.mods.refuses("agenda.range").is_none());
-    assert_eq!(
-        actions.mods.refuses("strata.done").unwrap(),
-        "Strata is switched off in Slate on the PC"
-    );
-    fs::remove_dir_all(folder).unwrap();
-}
-
-#[test]
-fn an_app_says_where_it_stands_and_where_to_get_it() {
-    let (folder, actions, _) = started("stands", None);
-    let listed = |id: &str| {
-        actions
-            .mods
-            .state(&actions.services)
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|one| one["id"] == id)
-            .cloned()
-            .unwrap()
-    };
-    for id in ["lattice", "beacon", "strata"] {
-        assert_eq!(listed(id)["state"], "off", "{id}");
-        assert_eq!(listed(id)["link"], true, "{id}");
-        assert!(
-            actions.mods.link(id).unwrap().starts_with("https://"),
-            "{id}"
-        );
-    }
-    assert!(actions.mods.link("weather").is_err());
-    actions.turn("strata", true).unwrap();
-    if actions.config().account("strata").is_none() {
-        assert_eq!(listed("strata")["state"], "setup");
-        assert_eq!(
-            listed("strata")["words"],
-            "Needs setting up. Add your Strata access token below"
-        );
-    }
-    let said = |health: Health| match health {
-        Health::Ready(words) => ("ready", words),
-        Health::Setup(words) => ("setup", words),
-        Health::Absent(words) => ("absent", words),
-        Health::Trouble(words) => ("trouble", words),
-    };
-    let away = || Err(io::Error::from(io::ErrorKind::NotFound));
-    assert_eq!(
-        said(standing("Lattice", away(), false)),
-        ("setup", "Lattice is not installed on this PC".to_owned())
-    );
-    assert_eq!(
-        said(standing("Lattice", away(), true)),
-        (
-            "setup",
-            "Lattice is installed but not running. Open it on this PC".to_owned()
-        )
-    );
-    assert_eq!(
-        said(standing("Lattice", Ok(()), false)),
-        ("ready", "Lattice is running".to_owned())
-    );
-    assert_eq!(
-        said(standing("Lattice", Err(io::Error::other("busy")), true)),
-        ("trouble", "Lattice did not answer: busy".to_owned())
-    );
-    for installed in [true, false] {
-        assert_eq!(
-            said(connection_off("Lattice", away(), installed, || true)),
-            (
-                "setup",
-                "Lattice is running. Switch Slate on in Lattice under Customise > Mods".to_owned()
-            )
-        );
-    }
-    assert_eq!(
-        said(connection_off("Lattice", away(), true, || false)),
-        said(standing("Lattice", away(), true))
-    );
-    assert_eq!(
-        said(connection_off("Lattice", Ok(()), true, || true)),
-        ("ready", "Lattice is running".to_owned())
-    );
-    fs::remove_dir_all(folder).unwrap();
-}
-
-#[test]
-fn an_app_that_refuses_slate_is_shown_with_its_own_words() {
-    let refusal = "Lattice has this app switched off";
-    let requests = fake::serve(
-        &fake::REFUSING,
-        move |_| json!({"ok": false, "error": refusal}),
-    );
-    let running = Health::Ready("Lattice is running".to_owned());
-    let Health::Setup(words) = answered(&fake::REFUSING, running) else {
-        panic!("Lattice refused and still counts as connected");
-    };
-    assert_eq!(words, refusal);
-    assert_eq!(requests.recv().unwrap()["op"], "subscribe");
-    fake::clear(&fake::REFUSING);
-}
-
-#[test]
-fn an_app_whose_mod_is_off_is_not_connected_to() {
-    let folder = std::env::temp_dir().join(format!("slate-apps-quiet-{}", std::process::id()));
-    let config = Arc::new(Config::at(folder.clone()).unwrap());
-    config
-        .update(|settings| settings.switch("lattice", false))
-        .unwrap();
-    let requests = fake::serve(&fake::LATTICE, |_| json!({"ok": true, "snapshot": {}}));
-    let hub = Arc::new(Hub::default());
-    let (out, lines) = channel();
-    let id = hub.join("a".into(), "Tablet".into(), out);
-    hub.watch(id, &json!({"agents": 1000}));
-    let (watched, settings) = (hub.clone(), config.clone());
-    thread::spawn(move || {
-        fake::LATTICE.run(&watched, &settings, "agents", |_| json!({"running": true}))
-    });
-    assert!(
-        lines
-            .recv_timeout(Duration::from_secs(5))
-            .unwrap()
-            .contains("false")
-    );
-    assert!(!fake::LATTICE.running(&config));
-    assert!(requests.recv_timeout(Duration::from_millis(500)).is_err());
-    config
-        .update(|settings| settings.switch("lattice", true))
-        .unwrap();
-    assert_eq!(
-        requests.recv_timeout(Duration::from_secs(5)).unwrap()["op"],
-        "subscribe"
-    );
-    fake::clear(&fake::LATTICE);
-    fs::remove_dir_all(folder).unwrap();
 }

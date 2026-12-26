@@ -1,6 +1,10 @@
 package com.projectgraphite.slate.ui
 
 import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.LocalActivity
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -31,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.link.Found
@@ -82,12 +87,31 @@ private fun Search() {
     val found = remember { mutableStateMapOf<String, Found>() }
     var address by rememberSaveable { mutableStateOf("") }
     var allowed by remember { mutableIntStateOf(0) }
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed++ }
+    var refused by remember { mutableStateOf(false) }
+    val activity = LocalActivity.current
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        if (!it && refused && activity?.shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_LOCAL_NETWORK) == false) {
+            context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+        }
+        refused = !it
+        allowed++
+    }
     LaunchedEffect(Unit) {
         if (Build.VERSION.SDK_INT >= 37 && context.checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED) ask.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
     }
+    LifecycleResumeEffect(Unit) {
+        if (refused && context.checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED) {
+            refused = false
+            allowed++
+        }
+        onPauseOrDispose {}
+    }
     LaunchedEffect(allowed) { link.finder.search().collect { found[it.fingerprint] = it } }
     Text("Pair with your PC", style = Type.title)
+    if (refused) {
+        Text("Slate may not reach devices on your network, so it cannot find the PC. Allow it here, or in Android's settings under Apps, Slate, Permissions.", color = palette.danger)
+        TextButton("Allow") { ask.launch(Manifest.permission.ACCESS_LOCAL_NETWORK) }
+    }
     Text("Start Slate on the PC. Use the same Wi-Fi, or a USB cable with USB cable switched on in Slate's window.", color = palette.muted)
     val cable by produceState<Found?>(null) {
         while (true) {

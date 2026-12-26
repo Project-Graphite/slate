@@ -1,7 +1,5 @@
 package com.projectgraphite.slate.widgets
 
-import java.time.LocalDateTime
-import com.projectgraphite.slate.board.MOON_SUN
 import com.projectgraphite.slate.board.get
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -14,21 +12,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
@@ -36,20 +28,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.board.DIAL_FACE
 import com.projectgraphite.slate.board.DIAL_SECONDS
-import com.projectgraphite.slate.board.MOON_VIEW
 import com.projectgraphite.slate.board.NEXT_ALL_DAY
 import com.projectgraphite.slate.board.PRAYER_SUNRISE
-import com.projectgraphite.slate.board.PROGRESS_ROWS
 import com.projectgraphite.slate.board.Tile
-import com.projectgraphite.slate.board.WORD_DATE
 import com.projectgraphite.slate.board.shows
 import com.projectgraphite.slate.calendar.callLink
 import com.projectgraphite.slate.ui.rememberDetails
 import com.projectgraphite.slate.calendar.Event
 import com.projectgraphite.slate.calendar.countdown
 import com.projectgraphite.slate.calendar.span
-import com.projectgraphite.slate.tools.inWords
-import com.projectgraphite.slate.tools.moonAt
 import com.projectgraphite.slate.ui.pcData
 import com.projectgraphite.slate.ui.rememberPcNow
 import com.projectgraphite.slate.ui.Bar
@@ -60,9 +47,7 @@ import com.projectgraphite.slate.ui.Figure
 import com.projectgraphite.slate.ui.Hint
 import com.projectgraphite.slate.ui.Line
 import com.projectgraphite.slate.ui.LocalPalette
-import com.projectgraphite.slate.ui.LocalUnits
 import com.projectgraphite.slate.ui.MonthSheet
-import com.projectgraphite.slate.ui.MoonSheet
 import com.projectgraphite.slate.ui.PrayerSheet
 import com.projectgraphite.slate.ui.TextButton
 import com.projectgraphite.slate.ui.Type
@@ -71,11 +56,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
-import java.time.temporal.ChronoUnit
-import java.util.Locale
-import kotlin.math.abs
 import kotlin.math.cos
-import kotlin.math.min
 import kotlin.math.sin
 
 @Composable
@@ -120,53 +101,13 @@ fun DialWidget(tile: Tile) {
     }
 }
 
-@Composable
-fun WordsWidget(tile: Tile) {
-    val palette = LocalPalette.current
-    val now = rememberNowAt(30_000)
-    val phrase = inWords(now.toLocalTime(), Locale.getDefault().language)
-    Card {
-        Column(Modifier.fillMaxSize()) {
-            Line(phrase.lead, style = Type.headline, color = palette.muted)
-            phrase.words.forEachIndexed { index, word -> Figure(word, Modifier.weight(1f).fillMaxWidth(), color = if (index == phrase.words.lastIndex) palette.accent else palette.ink) }
-            if (tile.shows(WORD_DATE)) Line(DateTimeFormatter.ofPattern("EEEE d MMMM").format(now), style = Type.small, color = palette.muted)
-        }
-    }
-}
-
-fun gone(now: ZonedDateTime, start: ZonedDateTime, end: ZonedDateTime) = ((now.toEpochSecond() - start.toEpochSecond()).toFloat() / (end.toEpochSecond() - start.toEpochSecond())).coerceIn(0f, 1f)
-
-@Composable
-fun ProgressWidget(tile: Tile) {
-    val palette = LocalPalette.current
-    val weeks = LocalUnits.current.weeks()
-    val now = rememberNowAt(60_000)
-    val day = now.toLocalDate().atStartOfDay(now.zone)
-    val week = now.toLocalDate().with(weeks.dayOfWeek(), 1).atStartOfDay(now.zone)
-    val month = now.toLocalDate().withDayOfMonth(1).atStartOfDay(now.zone)
-    val year = now.toLocalDate().withDayOfYear(1).atStartOfDay(now.zone)
-    val spans = listOf(day to day.plusDays(1), week to week.plusWeeks(1), month to month.plusMonths(1), year to year.plusYears(1))
-    Card(title = "Time gone") {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-            PROGRESS_ROWS.zip(spans).filter { tile.shows(it.first) }.forEach { (row, span) ->
-                val share = gone(now, span.first, span.second)
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                        Line(row.title, style = Type.label)
-                        Line("${(share * 100).toInt()}%", style = Type.small, color = palette.muted)
-                    }
-                    Bar(share, Modifier.fillMaxWidth().height(4.dp))
-                }
-            }
-        }
-    }
-}
-
 fun nextUp(events: List<Event>, now: ZonedDateTime, allDay: Boolean): Event? {
     val open = events.filter { !it.task && (allDay || !it.allDay) && (it.ends > now || it.ends == it.starts && it.starts >= now.minusMinutes(5)) }
     val soon = open.firstOrNull { it.starts > now && it.starts <= now.plusMinutes(5) }
     return soon ?: open.firstOrNull { it.starts <= now && !it.allDay } ?: open.firstOrNull()
 }
+
+fun gone(now: ZonedDateTime, start: ZonedDateTime, end: ZonedDateTime) = ((now.toEpochSecond() - start.toEpochSecond()).toFloat() / (end.toEpochSecond() - start.toEpochSecond())).coerceIn(0f, 1f)
 
 @Composable
 fun NextUpWidget(tile: Tile) {
@@ -175,9 +116,9 @@ fun NextUpWidget(tile: Tile) {
     val now = rememberNowAt(30_000)
     val event = nextUp(rememberAgenda(), now, tile.shows(NEXT_ALL_DAY))
     val details = rememberDetails(event)
-    val strata by slate.link.topics.calendar.value.collectAsStateWithLifecycle()
+    val source by slate.link.topics.calendar.value.collectAsStateWithLifecycle()
     Card(title = "Next up", detail = event?.let(::EventSheet) ?: MonthSheet()) {
-        if (event == null) return@Card Hint(if (strata.unconnected) CONNECT else if (strata == null) "Waiting for the PC" else "Nothing is planned")
+        if (event == null) return@Card Hint(if (source.unconnected) CONNECT else if (source == null) "Waiting for the PC" else "Nothing is planned")
         val call = event.callLink(details)
         val running = !event.allDay && event.starts <= now && event.ends > event.starts
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -229,64 +170,6 @@ fun PrayerWidget(tile: Tile) {
                     }
                 }
                 Line(if (prayers.estimated) "$left, estimated this far north or south" else left, Modifier.padding(top = 6.dp), Type.small, palette.muted)
-            }
-        }
-    }
-}
-
-@Composable
-fun MoonDisc(phase: Double, south: Boolean, modifier: Modifier) {
-    val palette = LocalPalette.current
-    Canvas(modifier) {
-        val radius = size.minDimension / 2 * 0.96f
-        val waxing = phase < 0.5
-        val turned = if (waxing) phase else 1 - phase
-        drawCircle(palette.outline, radius)
-        scale(if (waxing != south) 1f else -1f, 1f) {
-            val outer = Rect(center, radius)
-            val curve = radius * abs(cos(turned * 2 * Math.PI)).toFloat()
-            val path = Path().apply {
-                arcTo(outer, -90f, 180f, true)
-                arcTo(Rect(center.x - curve, outer.top, center.x + curve, outer.bottom), 90f, if (turned < 0.25) -180f else 180f, false)
-                close()
-            }
-            drawPath(path, palette.ink)
-        }
-    }
-}
-
-fun daysUntil(at: Instant, now: ZonedDateTime) = when (val days = ChronoUnit.DAYS.between(now.toLocalDate(), at.atZone(now.zone).toLocalDate())) {
-    0L -> "today"
-    1L -> "tomorrow"
-    else -> "in $days days"
-}
-
-@Composable
-fun MoonWidget(tile: Tile) {
-    val palette = LocalPalette.current
-    val now = rememberNowAt(600_000)
-    val moon = moonAt(now.toInstant())
-    val weather by LocalSlate.current.link.topics.weather.value.collectAsStateWithLifecycle()
-    val today = weather?.days?.firstOrNull()?.takeIf { tile.shows(MOON_SUN) && it.sunrise != null && it.sunset != null }
-    val clock = clockFormat()
-    Card(detail = MoonSheet(tile.id)) {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            val wide = maxWidth > maxHeight * 1.7f
-            val words: @Composable () -> Unit = {
-                Line(moon.name, style = Type.strong)
-                Line("${(moon.lit * 100).toInt()}% lit", style = Type.small, color = palette.muted)
-                if (today != null) Line("Sun ${clock.format(LocalDateTime.parse(today.sunrise))} to ${clock.format(LocalDateTime.parse(today.sunset))}", style = Type.small)
-                if (min(maxWidth.value, maxHeight.value) > 120 || wide) {
-                    Line("Full ${daysUntil(moon.nextFull, now)}", style = Type.small, color = palette.muted)
-                    Line("New ${daysUntil(moon.nextNew, now)}", style = Type.small, color = palette.muted)
-                }
-            }
-            if (wide) Row(Modifier.fillMaxSize(), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-                MoonDisc(moon.phase, tile[MOON_VIEW] == "south", Modifier.weight(1f).fillMaxSize())
-                Column(Modifier.weight(1f)) { words() }
-            } else Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-                MoonDisc(moon.phase, tile[MOON_VIEW] == "south", Modifier.weight(1f).fillMaxWidth().padding(bottom = 6.dp))
-                words()
             }
         }
     }

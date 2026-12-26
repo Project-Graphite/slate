@@ -58,6 +58,8 @@ pub struct Setting {
     pub only: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub together: Option<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub fine: bool,
     #[serde(skip_serializing_if = "Map::is_empty")]
     pub colours: Map<String, Value>,
 }

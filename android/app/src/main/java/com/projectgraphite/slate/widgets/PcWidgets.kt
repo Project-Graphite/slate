@@ -320,7 +320,7 @@ private fun ProcessRow(process: PcProcess, open: Boolean, onOpen: () -> Unit, on
     if (open) {
         val sheets = LocalSheets.current
         TextButton("Details", Modifier.fillMaxWidth().padding(bottom = 8.dp), "more") { sheets.open(ProcessSheet(process.name)) }
-        if (process.safe) HoldButton("Hold to end $name", Modifier.fillMaxWidth().padding(bottom = 8.dp), "close", onEnd)
+        if (process.safe) HoldButton("Hold to end $name", Modifier.fillMaxWidth().padding(bottom = 8.dp), "close", onHeld = onEnd)
         else Line("Windows needs this process", Modifier.padding(bottom = 10.dp), Type.small, palette.muted)
     }
 }
@@ -363,6 +363,15 @@ fun batteryIcon(kind: String) = when (kind) {
     "controller" -> "game"
     "headphones", "mouse", "keyboard", "phone", "laptop", "tablet" -> kind
     else -> "battery"
+}
+
+fun span(millis: Long): String {
+    val minutes = millis / 60_000
+    return when {
+        minutes < 60 -> "$minutes min"
+        minutes < 1_440 -> "${minutes / 60} h ${minutes % 60} min"
+        else -> "${minutes / 1_440} d ${minutes % 1_440 / 60} h"
+    }
 }
 
 fun ago(millis: Long): String {

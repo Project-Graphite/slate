@@ -1,8 +1,10 @@
+use super::program::{self, Program};
 use crate::config::Config;
 use crate::icons;
-use crate::mods::{BUILT_IN, Health, Mod, PERSONAL};
+use crate::mods::{BUILT_IN, EXTRA, Health, Mod, PERSONAL};
 use crate::registry::Registry;
-use serde::Deserialize;
+use crate::services::{Ask, Field};
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::HashSet;
 use std::fs;
@@ -15,11 +17,36 @@ const TOPIC: &str = "personal";
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Manifest {
-    name: String,
+pub struct Manifest {
+    pub name: String,
     about: String,
     #[serde(default)]
+    pub version: String,
+    #[serde(default)]
+    pub icon: String,
+    #[serde(default)]
     get: String,
+    #[serde(default)]
+    help: String,
+    #[serde(default)]
+    pub run: String,
+    #[serde(default)]
+    pub arguments: Vec<String>,
+    #[serde(default)]
+    settings: Vec<Setting>,
+    #[serde(default)]
+    pub widgets: Vec<Widget>,
+    #[serde(default)]
+    pub reads: Vec<String>,
+    #[serde(default)]
+    pub does: Vec<String>,
+    #[serde(default)]
+    pub boards: bool,
+    #[serde(default)]
+    pub calendar: bool,
+    #[serde(default)]
+    pub voice: bool,
+    #[serde(default)]
     address: String,
     #[serde(default)]
     state: String,
@@ -50,6 +77,53 @@ pub struct Key {
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Kind {
+    Text,
+    Secret,
+    Switch,
+    Lines,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Setting {
+    key: String,
+    title: String,
+    ask: Kind,
+    #[serde(default)]
+    hint: String,
+    #[serde(default)]
+    needed: bool,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Widget {
+    pub id: String,
+    name: String,
+    #[serde(default)]
+    about: String,
+    #[serde(default)]
+    icon: String,
+    #[serde(default)]
+    width: u8,
+    #[serde(default)]
+    height: u8,
+    #[serde(default)]
+    filters: Vec<Filter>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Filter {
+    key: String,
+    title: String,
+    all: String,
+    choices: Vec<(String, String)>,
+}
+
+#[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Player {
     state: String,
@@ -58,13 +132,14 @@ struct Player {
 
 pub struct Personal {
     pub id: String,
-    manifest: Manifest,
+    manifest: &'static Manifest,
+    program: Option<Program>,
     problem: Option<String>,
     agent: Agent,
     switched_off: Mutex<HashSet<String>>,
 }
 
-fn plain(id: &str) -> bool {
+pub fn plain(id: &str) -> bool {
     !id.is_empty()
         && id
             .chars()
@@ -87,19 +162,14 @@ impl Manifest {
                     .map_err(|error| error.to_string())
             })
             .map_err(|error| format!("mod.json cannot be read: {error}"))?;
-        if !on_this_pc(&manifest.address) {
-            return Err(
-                "address has to be http://localhost: with a port. A mod only talks to this PC"
-                    .to_owned(),
-            );
-        }
+        manifest.fits(folder)?;
         if !manifest.get.is_empty() && !manifest.get.starts_with("https://") {
             return Err("get has to start with https://".to_owned());
         }
-        if !manifest.keys.is_empty() && manifest.press.is_empty() {
-            return Err("keys need press, the path a pressed key is sent to".to_owned());
-        }
-        let mut ids = HashSet::new();
+        let mut ids = match manifest.run.as_str() {
+            "" => HashSet::new(),
+            _ => HashSet::from(["open", "press"].map(str::to_owned)),
+        };
         for key in &mut manifest.keys {
             if !plain(&key.id) || !ids.insert(key.id.clone()) {
                 return Err(format!(
@@ -115,12 +185,76 @@ impl Manifest {
             }
             key.act = format!("{id}.{}", key.id);
         }
-        if manifest.state.is_empty()
+        if manifest.run.is_empty()
+            && manifest.state.is_empty()
             && (!manifest.dark.is_empty() || manifest.keys.iter().any(|key| !key.on.is_empty()))
         {
             return Err("on and dark need state, the path they are read from".to_owned());
         }
         Ok(manifest)
+    }
+
+    fn fits(&self, folder: &Path) -> Result<(), String> {
+        if self.run.is_empty() {
+            if !on_this_pc(&self.address) {
+                return Err(
+                    "address has to be http://localhost: with a port. A mod only talks to this PC"
+                        .to_owned(),
+                );
+            }
+            if !self.keys.is_empty() && self.press.is_empty() {
+                return Err("keys need press, the path a pressed key is sent to".to_owned());
+            }
+            let more = [
+                !self.widgets.is_empty(),
+                !self.settings.is_empty(),
+                self.boards,
+                self.calendar,
+                self.voice,
+            ];
+            return (!more.contains(&true)).then_some(()).ok_or_else(|| {
+                "widgets, settings, boards, calendar and voice need run, a program".to_owned()
+            });
+        }
+        if !self.address.is_empty() || !self.state.is_empty() || !self.press.is_empty() {
+            return Err(
+                "run and address exclude each other, and state and press belong to address"
+                    .to_owned(),
+            );
+        }
+        if self.run.contains(['/', '\\', ':']) || !folder.join(&self.run).is_file() {
+            return Err(format!("{} is not in the folder of the mod", self.run));
+        }
+        let mut ids = HashSet::new();
+        for id in self.widgets.iter().map(|widget| &widget.id) {
+            if !plain(id) || !ids.insert(id) {
+                return Err(format!(
+                    "the widget id “{id}” has to be its own, in small letters, digits and hyphens"
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    pub fn help(&self) -> &str {
+        &self.help
+    }
+
+    pub fn fields(&self) -> impl Iterator<Item = Field> + '_ {
+        self.settings.iter().map(|setting| {
+            let hint = || &*setting.hint.clone().leak();
+            Field {
+                key: setting.key.clone().leak(),
+                title: setting.title.clone().leak(),
+                ask: match setting.ask {
+                    Kind::Text => Ask::Text(hint()),
+                    Kind::Secret => Ask::Secret(hint()),
+                    Kind::Switch => Ask::Switch,
+                    Kind::Lines => Ask::Lines(hint()),
+                },
+                needed: setting.needed,
+            }
+        })
     }
 }
 
@@ -146,9 +280,13 @@ impl Personal {
                 Some(why),
             ),
         };
+        let manifest = &*Box::leak(Box::new(manifest));
+        let program =
+            (!manifest.run.is_empty()).then(|| Program::new(id.clone().leak(), manifest, folder));
         Self {
             id,
             manifest,
+            program,
             problem,
             agent: Agent::config_builder()
                 .timeout_global(Some(Duration::from_secs(15)))
@@ -164,16 +302,37 @@ impl Personal {
         &self.manifest.name
     }
 
+    pub fn version(&self) -> &str {
+        &self.manifest.version
+    }
+
+    pub fn is_program(&self) -> bool {
+        self.program.is_some()
+    }
+
     fn listed(&'static self) -> Mod {
-        Mod::new(
-            PERSONAL,
+        let topics = self.program.iter().flat_map(|program| program.topics());
+        let one = Mod::new(
+            if self.is_program() { EXTRA } else { PERSONAL },
             &self.id,
             &self.manifest.name,
             &self.manifest.about,
-            icons::BOLT,
-            &[TOPIC],
+            icons::named(&self.manifest.icon),
+            [TOPIC]
+                .iter()
+                .chain(topics)
+                .copied()
+                .collect::<Vec<_>>()
+                .leak(),
             Box::leak(Box::new([self.id.as_str()])),
-        )
+        );
+        let settings = &self.manifest.settings;
+        if settings.is_empty() {
+            one
+        } else {
+            one.services(Box::leak(Box::new([self.id.as_str()])))
+                .needing(settings.iter().any(|setting| setting.needed).into())
+        }
         .personal(self)
         .from(&self.manifest.get)
         .off_at_first()
@@ -182,6 +341,13 @@ impl Personal {
     pub fn health(&self) -> Health {
         if let Some(why) = &self.problem {
             return Health::Trouble(why.clone());
+        }
+        if let Some(program) = &self.program {
+            return match program.ask("check", &json!({})) {
+                Ok(said) => Health::Ready(said.as_str().unwrap_or("Ready").to_owned()),
+                Err(why) if program.runs() => Health::Setup(why),
+                Err(why) => Health::Trouble(why),
+            };
         }
         match self.state() {
             Ok(Value::Null) => Health::Ready("Ready".to_owned()),
@@ -230,6 +396,9 @@ impl Personal {
     }
 
     fn state(&self) -> Result<Value, String> {
+        if let Some(program) = &self.program {
+            return program.lights();
+        }
         match self.manifest.state.as_str() {
             "" => Ok(Value::Null),
             path => self.get(path),
@@ -268,6 +437,11 @@ impl Personal {
 
     fn act(&self, message: &Value) -> Result<Value, String> {
         let act = message["act"].as_str().unwrap_or_default();
+        if let Some(program) = &self.program
+            && let Some((_, what @ ("open" | "press"))) = act.rsplit_once('.')
+        {
+            return program.ask(what, message);
+        }
         let key = self
             .manifest
             .keys
@@ -279,7 +453,10 @@ impl Personal {
         {
             return Ok(Value::Null);
         }
-        Ok(self.ask(&self.manifest.press, key.id.clone())?["Say"].take())
+        match &self.program {
+            Some(program) => program.ask("key", &json!({"key": key.id})),
+            None => Ok(self.ask(&self.manifest.press, key.id.clone())?["Say"].take()),
+        }
     }
 }
 
@@ -322,7 +499,7 @@ pub fn register(registry: &mut Registry) {
         .into_iter()
         .flatten()
         .flatten()
-        .filter(|entry| entry.path().is_dir())
+        .filter(|entry| entry.path().join("mod.json").is_file())
         .map(|entry| {
             let id = entry.file_name().to_string_lossy().into_owned();
             &*Box::leak(Box::new(Personal::open(&entry.path(), id, &taken)))
@@ -337,6 +514,14 @@ pub fn register(registry: &mut Registry) {
             registry.family(&one.id, &[TOPIC], move |message| one.act(message));
         }
     }
+    program::register(
+        registry,
+        found
+            .iter()
+            .filter(|one| one.problem.is_none())
+            .filter_map(|one| one.program.as_ref())
+            .collect(),
+    );
     registry.config.install(found);
     let config = registry.config.clone();
     registry.topic(TOPIC, move |hub| {

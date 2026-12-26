@@ -1,4 +1,4 @@
-use super::rest::{Api, Body, now, query};
+use super::rest::{Api, now, query};
 use super::when;
 use crate::apps;
 use crate::config::Config;
@@ -70,9 +70,7 @@ impl Client {
 
     fn get(&self, path: &str, pairs: &[(&str, &str)]) -> Result<Value, String> {
         let url = format!("{}/{path}/?{}", self.base, query(pairs));
-        let reply = self
-            .api
-            .send("GET", &url, &[("x-webapi-key", &self.key)], Body::None)?;
+        let reply = self.api.send("GET", &url, &[("x-webapi-key", &self.key)])?;
         match reply.status {
             200 => Ok(reply.body),
             403 => Err("Steam did not accept the Web API key".to_owned()),

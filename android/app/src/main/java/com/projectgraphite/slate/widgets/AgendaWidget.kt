@@ -39,7 +39,7 @@ import com.projectgraphite.slate.ui.rememberPress
 import com.projectgraphite.slate.calendar.Event
 import com.projectgraphite.slate.calendar.agenda
 import com.projectgraphite.slate.calendar.colourOf
-import com.projectgraphite.slate.link.StrataCalendar
+import com.projectgraphite.slate.link.PcCalendar
 import com.projectgraphite.slate.ui.Choice
 import com.projectgraphite.slate.ui.Heading
 import com.projectgraphite.slate.ui.Options
@@ -60,18 +60,18 @@ import java.time.format.DateTimeFormatter
 
 const val CONNECT = "Add the link of your calendar in Slate on the PC, under Mods, Calendar"
 
-val StrataCalendar?.unconnected get() = this != null && strata == "off" && calendars.isEmpty()
+val PcCalendar?.unconnected get() = this != null && state == "off" && calendars.isEmpty()
 
 @Composable
 fun rememberAgenda(): List<Event> {
-    val strata by LocalSlate.current.link.topics.calendar.value.collectAsStateWithLifecycle()
-    return remember(strata) { agenda(strata) }
+    val source by LocalSlate.current.link.topics.calendar.value.collectAsStateWithLifecycle()
+    return remember(source) { agenda(source) }
 }
 
 @Composable
 fun AgendaWidget(tile: Tile) {
     val palette = LocalPalette.current
-    val strata by LocalSlate.current.link.topics.calendar.value.collectAsStateWithLifecycle()
+    val source by LocalSlate.current.link.topics.calendar.value.collectAsStateWithLifecycle()
     val events = rememberAgenda()
     val now = Instant.ofEpochMilli(rememberTick(60_000)).atZone(ZoneId.systemDefault())
     val today = now.toLocalDate()
@@ -80,7 +80,7 @@ fun AgendaWidget(tile: Tile) {
     val days = remember(events, now, ahead, tasks) {
         (0L..ahead).map(today::plusDays).associateWith { day -> events.filter { (tasks || !it.task) && if (it.task && it.ends < now) day == today else it.covers(day) && it.ends >= now } }.filterValues { it.isNotEmpty() }
     }
-    val problem = strata?.problems?.firstOrNull()
+    val problem = source?.problems?.firstOrNull()
     Card(title = "Agenda", detail = MonthSheet()) {
         when {
             days.isNotEmpty() -> LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -90,8 +90,8 @@ fun AgendaWidget(tile: Tile) {
                     items(planned) { Planned(it, day, now) }
                 }
             }
-            strata.unconnected -> Hint(CONNECT)
-            strata == null -> Hint("Waiting for the PC")
+            source.unconnected -> Hint(CONNECT)
+            source == null -> Hint("Waiting for the PC")
             else -> Hint(problem ?: "Nothing is planned")
         }
     }
@@ -154,8 +154,8 @@ private fun nearness(starts: ZonedDateTime, now: ZonedDateTime): String? {
 fun CalendarSources() {
     val slate = LocalSlate.current
     val palette = LocalPalette.current
-    val strata by slate.link.topics.calendar.value.collectAsStateWithLifecycle()
-    val known = strata ?: return Text("Waiting for the PC", color = palette.muted)
+    val source by slate.link.topics.calendar.value.collectAsStateWithLifecycle()
+    val known = source ?: return Text("Waiting for the PC", color = palette.muted)
     Heading("Remind before an event")
     Options(listOf(-1, 0, 5, 10, 15, 30, 60), known.lead, { if (it < 0) "Off" else if (it == 0) "At start" else "$it min" }) { slate.act("calendar.lead") { put("minutes", it) } }
     Heading("Reminder sound")
@@ -183,10 +183,10 @@ fun CalendarSources() {
     }
     if (known.goesTo.isNotEmpty()) {
         Heading("New events go to")
-        known.goesTo.forEach { target -> Choice(target.name, target.default, Modifier.fillMaxWidth()) { slate.act("strata.default") { put("id", target.id) } } }
+        known.goesTo.forEach { target -> Choice(target.name, target.default, Modifier.fillMaxWidth()) { slate.act("agenda.default") { put("id", target.id) } } }
     }
-    if (known.strata == "on" && !known.writable) Text(READ_ONLY, color = palette.muted)
-    if (known.strata == "off") Text("To show Strata, add it in Slate on the PC, under Mods.", color = palette.muted)
+    if (known.state == "on" && !known.writable) Text(READ_ONLY, color = palette.muted)
+    if (known.state == "off") Text("To show your calendar, add it in Slate on the PC, under Mods.", color = palette.muted)
     Text("For Outlook, iCloud or any other calendar, add its private ICS link in Slate on the PC, under Mods.", color = palette.muted)
     known.problems.forEach { Text(it, color = palette.danger) }
 }

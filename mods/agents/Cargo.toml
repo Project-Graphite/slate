@@ -1,0 +1,31 @@
+[package]
+name = "slate-agents"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+description = "Slate's mods for coding agents, Beacon and Lattice"
+
+[dependencies]
+slate-mod.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+ureq.workspace = true
+ring = "0.17"
+graphite-usage-limits = { git = "https://github.com/Project-Graphite/modules", rev = "cbfd34db6abfc1d719c1a24b58dc518ca6e5d5e1" }
+windows = { version = "0.62.2", features = [
+    "Wdk_System_SystemInformation",
+    "Wdk_System_Threading",
+    "Win32_Foundation",
+    "Win32_NetworkManagement_IpHelper",
+    "Win32_Networking_WinSock",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Security_Credentials",
+    "Win32_Storage_FileSystem",
+    "Win32_System_IO",
+    "Win32_System_Pipes",
+    "Win32_System_Threading",
+] }

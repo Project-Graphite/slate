@@ -17,7 +17,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
@@ -26,25 +25,17 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
-import com.projectgraphite.slate.board.PUSH_KEY
-import com.projectgraphite.slate.board.with
 import com.projectgraphite.slate.link.ActionFailed
 import com.projectgraphite.slate.link.Article
 import com.projectgraphite.slate.link.wire
-import com.projectgraphite.slate.widgets.History
 import com.projectgraphite.slate.widgets.NewsPicture
-import com.projectgraphite.slate.widgets.PushedFace
-import com.projectgraphite.slate.widgets.SiteDot
 import com.projectgraphite.slate.widgets.age
-import com.projectgraphite.slate.widgets.pushedLook
-import com.projectgraphite.slate.widgets.pushedText
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import kotlin.math.floor
 
 class NewsSheet : Sheet("News", wide = true) {
     override val topics = listOf("news")
@@ -125,114 +116,5 @@ class NewsItemSheet(private val id: String) : Sheet("Reading", wide = true) {
         read.paragraphs.forEach { Text(it, color = palette.ink, style = Type.body) }
         read.why?.let { Text(it, color = palette.muted, style = Type.small) }
         if (read.paragraphs.isEmpty()) Text("There is no text to show. Open the page instead", color = palette.muted)
-    }
-}
-
-class WebsitesSheet : Sheet("Websites") {
-    override val topics = listOf("websites")
-
-    @Composable
-    override fun ColumnScope.Content() {
-        val slate = LocalSlate.current
-        val sheets = LocalSheets.current
-        val websites by slate.link.topics.web.websites.value.collectAsStateWithLifecycle()
-        val known = websites?.takeIf { it.setup } ?: return Text("Add a site in Slate on the PC, under Mods", color = LocalPalette.current.muted)
-        TextButton("Check now", Modifier.fillMaxWidth(), "refresh") { slate.act("websites.check") }
-        known.sites.forEach { site ->
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(ControlShape).clickable { sheets.open(SiteSheet(site.id, site.name)) },
-                Arrangement.spacedBy(12.dp),
-                Alignment.CenterVertically,
-            ) {
-                SiteDot(site)
-                Line(site.name, Modifier.weight(1f))
-                Line(site.why ?: site.ms?.let { "$it ms" } ?: "Not checked yet", style = Type.small, color = LocalPalette.current.muted)
-            }
-        }
-    }
-}
-
-class SiteSheet(private val id: String, name: String) : Sheet(name) {
-    override val topics = listOf("websites")
-
-    @Composable
-    override fun ColumnScope.Content() {
-        val slate = LocalSlate.current
-        val palette = LocalPalette.current
-        val websites by slate.link.topics.web.websites.value.collectAsStateWithLifecycle()
-        val site = websites?.sites?.firstOrNull { it.id == id } ?: return Text("Waiting for the PC", color = palette.muted)
-        Text(
-            when (site.up) {
-                true -> "Up"
-                false -> "Down"
-                null -> "Checking"
-            },
-            color = if (site.up == false) palette.danger else palette.ink,
-            style = Type.title,
-        )
-        site.why?.let { Text(it, color = palette.ink) }
-        site.ms?.let { Text("Answered in $it ms${site.code?.let { code -> " with $code" }.orEmpty()}", color = palette.muted) }
-        site.since?.takeIf { it > 0 }?.let { Text("Like this since ${age(it)}", color = palette.muted) }
-        site.checked?.takeIf { it > 0 }?.let { Text("Checked ${age(it)}", color = palette.muted) }
-        site.expires?.let {
-            val days = floor((it - slate.link.pcNow()) / 86_400_000.0).toLong()
-            Text(if (days < 0) "The certificate has expired" else "The certificate ends in $days days", color = if (days < 14) palette.danger else palette.muted)
-        }
-        Heading("Response times")
-        History(site.history.orEmpty(), Modifier.fillMaxWidth().height(80.dp))
-        Text(if (site.alerts) "You are told when it goes down" else "Switch on the alert for this site on the PC to be told when it goes down", color = palette.muted, style = Type.small)
-        TextButton("Check now", Modifier.fillMaxWidth(), "refresh") { slate.act("websites.check") }
-        TextButton("Open on the PC", Modifier.fillMaxWidth(), "monitor") { slate.act("websites.open") { put("id", id) } }
-    }
-}
-
-class PushedSheet(private val tileId: String) : Sheet("Pushed value") {
-    override val topics = listOf("pushed")
-
-    @Composable
-    override fun ColumnScope.Content() {
-        val slate = LocalSlate.current
-        val palette = LocalPalette.current
-        val pushed by slate.link.topics.web.pushed.value.collectAsStateWithLifecycle()
-        val board by slate.store.board.collectAsStateWithLifecycle()
-        val key = board.pages.firstNotNullOfOrNull { page -> page.tiles.firstOrNull { it.id == tileId } }?.options?.get(PUSH_KEY.key).orEmpty()
-        val entry = pushed?.get(key)
-        if (entry != null) {
-            PushedFace(entry, pushedLook(entry, "auto"), Modifier.fillMaxWidth().height(200.dp))
-            Line("Sent ${age(entry.at)}", style = Type.small, color = palette.muted)
-            HoldButton("Hold to delete $key", Modifier.fillMaxWidth(), "trash") { slate.act("pushed.remove") { put("key", key) } }
-        }
-        Heading("Keys sent by your scripts")
-        val keys = pushed?.keys.orEmpty()
-        if (keys.isEmpty()) Text("Nothing has been sent yet. See Webhooks in Slate on the PC, under Mods", color = palette.muted)
-        keys.forEach { name ->
-            Choice(name, name == key, Modifier.fillMaxWidth(), pushed?.get(name)?.let(::pushedText)) {
-                slate.store.changeTile(tileId) { it.with(PUSH_KEY, name) }
-            }
-        }
-    }
-}
-
-class InboxSheet : Sheet("Messages") {
-    override val topics = listOf("inbox")
-
-    @Composable
-    override fun ColumnScope.Content() {
-        val slate = LocalSlate.current
-        val palette = LocalPalette.current
-        val inbox by slate.link.topics.web.inbox.value.collectAsStateWithLifecycle()
-        val messages = inbox?.messages.orEmpty()
-        if (messages.isEmpty()) return Text("No messages", color = palette.muted)
-        HoldButton("Hold to clear all", Modifier.fillMaxWidth(), "trash") { slate.act("inbox.clear") }
-        messages.forEach { message ->
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    if (message.title.isNotEmpty()) Text(message.title, color = if (message.level == "error") palette.danger else palette.ink, style = Type.strong)
-                    if (message.text.isNotEmpty()) Text(message.text, color = palette.ink, style = Type.small)
-                    Line(age(message.at), style = Type.label, color = palette.faint)
-                }
-                GlyphButton("trash", "Delete") { slate.act("inbox.remove") { put("id", message.id) } }
-            }
-        }
     }
 }

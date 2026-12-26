@@ -86,11 +86,7 @@ impl Clipboard {
                 let text = self
                     .config
                     .read(|settings| {
-                        settings
-                            .snippets
-                            .iter()
-                            .find(|snippet| snippet.name == name)
-                            .map(|snippet| snippet.text.clone())
+                        at(&settings.snippets, name).map(|at| settings.snippets[at].text.clone())
                     })
                     .ok_or_else(|| format!("There is no snippet called {name}"))?;
                 if unsafe { GetForegroundWindow() }.is_invalid() {
@@ -122,7 +118,11 @@ impl Clipboard {
             "clip.forget" => {
                 let name = field("name")?;
                 self.config
-                    .update(|settings| settings.snippets.retain(|snippet| snippet.name != name))
+                    .update(|settings| {
+                        if let Some(at) = at(&settings.snippets, name) {
+                            settings.snippets.remove(at);
+                        }
+                    })
                     .map_err(|error| format!("The snippet was not removed: {error}"))?;
                 Ok(format!("Removed {name}").into())
             }
@@ -145,9 +145,13 @@ fn state(sequence: u32, held: &Held, snippets: &[Snippet]) -> Value {
     })
 }
 
+fn at(snippets: &[Snippet], name: &str) -> Option<usize> {
+    super::named(snippets.iter().map(|snippet| snippet.name.as_str()), name)
+}
+
 fn keep(snippets: &mut Vec<Snippet>, snippet: Snippet) {
-    match snippets.iter_mut().find(|known| known.name == snippet.name) {
-        Some(known) => *known = snippet,
+    match at(snippets, &snippet.name) {
+        Some(at) => snippets[at] = snippet,
         None => snippets.push(snippet),
     }
 }
@@ -386,6 +390,17 @@ mod tests {
         keep(&mut snippets, snippet("a", "three"));
         assert_eq!(snippets.len(), 2);
         assert_eq!(snippets[0].text, "three");
+    }
+
+    #[test]
+    fn a_snippet_name_said_in_another_case_is_the_same_snippet() {
+        let mut snippets = vec![snippet("Address", "one")];
+        keep(&mut snippets, snippet("address", "two"));
+        assert_eq!(snippets.len(), 1);
+        assert_eq!(snippets[0].text, "two");
+        let mut both = vec![snippet("work", "one"), snippet("Work", "two")];
+        keep(&mut both, snippet("Work", "three"));
+        assert_eq!((&*both[0].text, &*both[1].text), ("one", "three"));
     }
 
     #[test]

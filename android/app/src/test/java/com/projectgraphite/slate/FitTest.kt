@@ -1,6 +1,5 @@
 package com.projectgraphite.slate
 
-import com.projectgraphite.slate.board.Page
 import com.projectgraphite.slate.board.arrange
 import com.projectgraphite.slate.board.columnsFor
 import com.projectgraphite.slate.board.defaultBoard

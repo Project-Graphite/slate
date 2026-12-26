@@ -188,6 +188,10 @@ fn terminal(name: &str, command: &Command, parts: &[String]) -> Result<String, S
     Ok(format!("{name} is running in a terminal"))
 }
 
+pub fn already(command: &Command, on: bool) -> bool {
+    !command.off.is_empty() && check(command) == Some(on)
+}
+
 pub fn run(name: &str, command: &Command, given: Option<f64>) -> Result<String, String> {
     let was = check(command);
     let args = if was == Some(true) && !command.off.is_empty() {
@@ -337,6 +341,20 @@ mod tests {
             last_number(&["load 3 of 7.5 GB.".to_owned(), "done".to_owned()]),
             Some(7.5)
         );
+    }
+
+    #[test]
+    fn an_on_off_command_knows_when_it_is_already_there() {
+        let lit = Command {
+            check: ["cmd.exe", "/d", "/c", "exit 0"]
+                .map(str::to_owned)
+                .to_vec(),
+            off: vec!["off".to_owned()],
+            ..cmd(&["on"])
+        };
+        assert!(already(&lit, true));
+        assert!(!already(&lit, false));
+        assert!(!already(&cmd(&["once"]), true));
     }
 
     #[test]

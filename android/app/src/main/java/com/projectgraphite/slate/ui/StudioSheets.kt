@@ -25,7 +25,6 @@ import com.projectgraphite.slate.link.Playable
 import com.projectgraphite.slate.link.Endpoint
 import com.projectgraphite.slate.widgets.ObsParts
 import com.projectgraphite.slate.widgets.runningTime
-import com.projectgraphite.slate.widgets.switched
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -151,20 +150,6 @@ fun LevelRow(device: Endpoint) {
     }
 }
 
-class SliderSheet(private val name: String, private val family: String, private val id: String) : Sheet(name) {
-    @Composable
-    override fun ColumnScope.Content() {
-        val slate = LocalSlate.current
-        Slide(0, false, name, Modifier.fillMaxWidth()) { value ->
-            slate.link.send("$family.volume") {
-                put("id", id)
-                put("value", value)
-            }
-        }
-        TextButton("Send the saved message", Modifier.fillMaxWidth(), "send") { slate.act("$family.send") { put("id", id) } }
-    }
-}
-
 @Serializable
 data class Station(val id: String = "", val name: String = "", val address: String = "", val picture: String = "", val country: String = "", val codec: String = "", val bitrate: Int = 0)
 
@@ -225,27 +210,5 @@ class RadioSheet : Sheet("Radio") {
                 }
             }
         }
-    }
-}
-
-class ConsoleChannelSheet(private val id: String, name: String) : Sheet(name) {
-    override val topics = listOf("console")
-
-    @Composable
-    override fun ColumnScope.Content() {
-        val slate = LocalSlate.current
-        val console by slate.link.topics.studio.console.value.collectAsStateWithLifecycle()
-        val channel = console?.run { strips + buses }?.firstOrNull { it.id == id } ?: return Text("Voicemeeter is not running.", color = LocalPalette.current.muted)
-        Line("${channel.db} dB", style = Type.title)
-        (listOfNotNull("Mute", "Solo".takeIf { channel.solo != null }) + channel.routes.keys).forEach { what ->
-            Choice(if (what in channel.routes) "Send to $what" else what, channel.switched(what), Modifier.fillMaxWidth()) {
-                slate.act("console.toggle") {
-                    put("id", id)
-                    put("what", what)
-                }
-            }
-        }
-        Heading("Audio engine")
-        HoldButton("Hold to restart", Modifier.fillMaxWidth(), "refresh") { slate.act("console.restart") }
     }
 }

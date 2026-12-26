@@ -44,7 +44,6 @@ static SHARED: LazyLock<Shared> = LazyLock::new(Shared::default);
 
 #[derive(Default)]
 struct Probes {
-    started: u64,
     running: Vec<String>,
     offline: bool,
     ticks: u64,
@@ -114,24 +113,12 @@ pub fn perform(steps: &[Step], detail: &str, undoing: bool) -> Result<(), String
         .ok_or_else(|| failed.join(". "))
 }
 
-fn undone(rule: &Rule) -> Vec<Step> {
-    rule.then
-        .iter()
-        .filter(|step| rule.back && step.run["act"] == "pushed.set")
-        .map(|step| Step {
-            kind: "run".to_owned(),
-            run: json!({"act": "pushed.remove", "key": step.run["key"]}),
-            ..Step::default()
-        })
-        .collect()
-}
-
 fn follow(event: &Event) -> Result<(), String> {
     let (Event::Started(rule) | Event::Ended(rule)) = event;
     let detail = SHARED.engine.lock().unwrap().detail(&rule.id).to_owned();
     let done = match event {
         Event::Started(rule) => perform(&rule.then, &detail, false),
-        Event::Ended(rule) => perform(&[undone(rule), rule.after.clone()].concat(), &detail, true),
+        Event::Ended(rule) => perform(&rule.after, &detail, true),
     };
     if matches!(event, Event::Started(_)) {
         let why = match detail.as_str() {
@@ -213,10 +200,10 @@ fn kinds_of(leaves: &[&Condition]) -> impl Iterator<Item = &'static Kind> {
 fn pace(topic: &str) -> u64 {
     match topic {
         "front" => 1_000,
-        "sessions" | "discord" | "devices" | "capture" => 5_000,
+        "discord" | "devices" | "capture" => 5_000,
         "network" => 10_000,
-        "printers" | "batteries" | "screentime" | "monitors" | "github" => 60_000,
-        "calendar" | "quotas" | "mail" | "trello" => 300_000,
+        "batteries" | "screentime" | "monitors" => 60_000,
+        "calendar" => 300_000,
         "weather" => 900_000,
         _ => 3_000,
     }
@@ -225,15 +212,15 @@ fn pace(topic: &str) -> u64 {
 fn wanted(leaves: &[&Condition]) -> Map<String, Value> {
     kinds_of(leaves)
         .flat_map(|kind| kind.topics)
-        .filter(|topic| !["home", "mqtt", "approvals", "senses"].contains(topic))
+        .filter(|topic| !["home", "senses"].contains(topic))
         .map(|topic| ((*topic).to_owned(), pace(topic).into()))
         .collect()
 }
 
-fn followed(leaves: &[&Condition], config: &Config, kind: &str) -> Vec<String> {
+fn followed(leaves: &[&Condition], config: &Config) -> Vec<String> {
     let mut names = leaves
         .iter()
-        .filter(|one| one.kind == kind && config.allows(kind))
+        .filter(|one| one.kind == "home" && config.allows("home"))
         .map(|one| one.name.clone())
         .collect::<Vec<_>>();
     names.sort();
@@ -286,7 +273,6 @@ fn gather(hub: &Hub, config: &Config, leaves: &[&Condition], probes: &mut Probes
     World {
         topics,
         now,
-        started: probes.started,
         minute: clock.minute,
         weekday: clock.weekday,
         idle,
@@ -296,8 +282,7 @@ fn gather(hub: &Hub, config: &Config, leaves: &[&Condition], probes: &mut Probes
         kept: has("kept") && world::kept_awake(),
         running: probes.running.clone(),
         new_day: now < probes.fresh,
-        home: read_back(&followed(leaves, config, "home"), house::home_state),
-        mqtt: read_back(&followed(leaves, config, "mqtt"), house::mqtt_value),
+        home: read_back(&followed(leaves, config), house::home_state),
         devices: hub
             .present()
             .into_iter()
@@ -310,22 +295,17 @@ fn gather(hub: &Hub, config: &Config, leaves: &[&Condition], probes: &mut Probes
     }
 }
 
-fn unready(topics: &HashMap<&'static str, Value>, config: &Config, topic: &str) -> Option<String> {
+fn unready(topics: &HashMap<&'static str, Value>, topic: &str) -> Option<String> {
     let state = topics.get(topic)?;
-    let add = |what: &str| Some(format!("Add {what} in Slate on the PC, under Mods"));
     let why = || state["why"].as_str().filter(|why| !why.is_empty());
     match topic {
-        "mail" if state["state"] == "off" => add("a mail account"),
-        "trello" if state["state"] == "off" => add("your Trello key"),
-        "websites" if state["setup"] == false => add("a website"),
-        "printers" if config.accounts("printer").is_empty() => add("a printer"),
         "weather" if state["place"].is_null() && state["days"].is_null() => {
             Some("Choose a place for the weather in Slate on the PC".to_owned())
         }
         "screentime" if state["on"] == false => {
             Some("Switch on computer time in Slate on the PC, under Routines".to_owned())
         }
-        "home" | "mqtt" if state["state"] != "ok" && state["state"] != "connected" => {
+        "home" if state["state"] != "ok" && state["state"] != "connected" => {
             why().map(str::to_owned)
         }
         "obs" if state["connected"] == false => why().map(str::to_owned),
@@ -335,7 +315,6 @@ fn unready(topics: &HashMap<&'static str, Value>, config: &Config, topic: &str) 
 
 fn blocked(
     topics: &HashMap<&'static str, Value>,
-    config: &Config,
     actions: &Actions,
     rule: &Rule,
 ) -> Option<String> {
@@ -352,7 +331,7 @@ fn blocked(
         if !off.is_empty() && off.iter().all(Option::is_some) {
             off.into_iter().flatten().next()
         } else {
-            unready(topics, config, kind.topics.first()?)
+            unready(topics, kind.topics.first()?)
         }
     });
     waited
@@ -387,13 +366,13 @@ pub fn track(id: &str) -> (bool, Value) {
     (held, json!(SHARED.ran.lock().unwrap().get(id)))
 }
 
-pub fn trouble(config: &Config, rule: &Rule) -> Option<String> {
+pub fn trouble(rule: &Rule) -> Option<String> {
     let mut leaves = Vec::new();
     if let Some(condition) = &rule.when {
         condition.each(&mut |one| leaves.push(one));
     }
     let topics = latest(SHARED.hub.get()?, &leaves);
-    blocked(&topics, config, SHARED.actions.get()?, rule)
+    blocked(&topics, SHARED.actions.get()?, rule)
 }
 
 pub fn attempt(config: &Config, id: &str) -> Result<Value, String> {
@@ -459,7 +438,7 @@ fn state(
                         .actions
                         .get()
                         .filter(|_| rule.on)
-                        .and_then(|actions| blocked(topics, config, actions, rule))
+                        .and_then(|actions| blocked(topics, actions, rule))
                 );
                 shown
             })
@@ -477,11 +456,8 @@ pub fn run(hub: &Arc<Hub>, config: &Arc<Config>, actions: Arc<Actions>) -> ! {
     recall(config);
     let listener = hub.join(String::new(), String::new(), channel().0);
     let mut watching = Map::new();
-    let mut told = (Vec::new(), Vec::new());
-    let mut probes = Probes {
-        started: now_ms(),
-        ..Probes::default()
-    };
+    let mut told = Vec::new();
+    let mut probes = Probes::default();
     loop {
         let saved = known(config);
         let leaves = leaves(&saved);
@@ -493,13 +469,10 @@ pub fn run(hub: &Arc<Hub>, config: &Arc<Config>, actions: Arc<Actions>) -> ! {
             watching = wanted;
             hub.watch(listener, &Value::Object(watching.clone()));
         }
-        let names = (
-            followed(&leaves, config, "home"),
-            followed(&leaves, config, "mqtt"),
-        );
+        let names = followed(&leaves, config);
         if names != told {
             told = names;
-            house::follow(told.0.clone(), told.1.clone());
+            house::follow(told.clone());
         }
         let world = gather(hub, config, &leaves, &mut probes);
         let events = {
@@ -540,14 +513,11 @@ fn report_power(message: &Value) -> Result<Value, String> {
 }
 
 const YOURS: &str = "Your own";
-const JOINED: [(&str, &str); 7] = [
+const JOINED: [(&str, &str); 4] = [
     ("obs", "OBS Studio"),
     ("sound", "Soundboard"),
     ("radio", "Radio"),
     ("device", "Speakers and microphones"),
-    ("console", "Voicemeeter"),
-    ("midi", "MIDI and OSC"),
-    ("osc", "MIDI and OSC"),
 ];
 
 fn placed(group: &str, label: &str) -> (&'static str, String) {
@@ -555,7 +525,6 @@ fn placed(group: &str, label: &str) -> (&'static str, String) {
         "Window layouts" => ("Windows", format!("Layout: {label}")),
         "Screen profiles" => ("Windows", format!("Screens: {label}")),
         "Power plans" => ("The PC", format!("Power plan: {label}")),
-        "Windows services" => (YOURS, format!("Start or stop {label}")),
         "Profiles" => (YOURS, format!("Profile: {label}")),
         _ => (YOURS, label.to_owned()),
     }
@@ -746,34 +715,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_reason_goes_into_what_a_rule_runs_and_a_set_value_is_taken_back() {
-        let set = Step {
+    fn the_reason_goes_into_what_a_rule_runs() {
+        let call = Step {
             kind: "run".to_owned(),
-            run: json!({"act": "pushed.set", "key": "onair", "value": "{detail} on air"}),
+            run: json!({"act": "callout.send", "id": "a"}),
             ..Step::default()
         };
-        assert_eq!(request(&set, "Teams")["value"], "Teams on air");
-        let call = Step {
-            run: json!({"act": "callout.send", "id": "a"}),
-            ..set.clone()
-        };
         assert_eq!(request(&call, "Teams")["text"], "Teams");
-        let rule = Rule {
-            then: vec![set, call],
-            ..Rule::default()
+        let set = Step {
+            run: json!({"act": "pad.text", "text": "{detail} on air"}),
+            ..call
         };
-        assert_eq!(
-            undone(&rule)[0].run,
-            json!({"act": "pushed.remove", "key": "onair"})
-        );
-        assert_eq!(undone(&rule).len(), 1);
-        assert!(
-            undone(&Rule {
-                back: false,
-                ..rule
-            })
-            .is_empty()
-        );
+        assert_eq!(request(&set, "Teams")["text"], "Teams on air");
     }
 
     #[test]
@@ -819,15 +772,14 @@ mod tests {
             ..Rule::default()
         };
         let rules = [
-            rule("mail", true),
+            rule("screentime", true),
             rule("cpu", false),
-            rule("agent", true),
+            rule("sense", true),
             rule("home", true),
         ];
         let wanted = wanted(&leaves(&rules));
-        assert_eq!(wanted["mail"], 300_000);
-        assert!(wanted.contains_key("sessions"));
-        for quiet in ["stats", "approvals", "home"] {
+        assert_eq!(wanted["screentime"], 60_000);
+        for quiet in ["stats", "senses", "home"] {
             assert!(!wanted.contains_key(quiet), "{quiet}");
         }
     }

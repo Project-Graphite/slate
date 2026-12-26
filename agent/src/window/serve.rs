@@ -17,7 +17,7 @@ use windows::core::{HSTRING, w};
 
 const STARTING: Duration = Duration::from_secs(30);
 const PATIENCE: Duration = Duration::from_secs(10);
-const PAGES: [(&str, &str, &str); 15] = [
+const PAGES: [(&str, &str, &str); 14] = [
     (
         "/lang.js",
         "text/javascript; charset=utf-8",
@@ -83,11 +83,6 @@ const PAGES: [(&str, &str, &str); 15] = [
         "/mods.js",
         "text/javascript; charset=utf-8",
         include_str!("mods.js"),
-    ),
-    (
-        "/web.js",
-        "text/javascript; charset=utf-8",
-        include_str!("web.js"),
     ),
 ];
 
@@ -172,7 +167,7 @@ pub(super) fn start(server: &Arc<Server>) -> io::Result<(String, bool)> {
     let client = server.hub.join(String::new(), String::new(), out);
     server
         .hub
-        .watch(client, &json!({"rules": 1000, "off": 1000}));
+        .watch(client, &json!({"rules": 1000, "off": 1000, "mods": 1000}));
     let heard = server.clone();
     thread::spawn(move || follow_topics(&heard, lines));
     let serving = server.clone();
@@ -202,7 +197,7 @@ fn follow_topics(server: &Server, lines: Receiver<Arc<str>>) {
             .as_deref()
         {
             Some("rules") => server.window.change(|state| state.pc += 1),
-            Some("off") => server.window.tablets_changed(),
+            Some("off" | "mods") => server.window.tablets_changed(),
             _ => {}
         }
     }
@@ -239,7 +234,7 @@ fn watch(server: &Server, number: u64, port: u16) {
     let _ = TcpStream::connect((Ipv4Addr::LOCALHOST, port));
 }
 
-fn handle(server: &Server, number: u64, mut socket: TcpStream) -> io::Result<()> {
+fn handle(server: &Arc<Server>, number: u64, mut socket: TcpStream) -> io::Result<()> {
     socket.set_read_timeout(Some(PATIENCE))?;
     socket.set_write_timeout(Some(PATIENCE))?;
     let request = http::read(&mut socket)?;

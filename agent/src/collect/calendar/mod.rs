@@ -1,21 +1,20 @@
-pub mod strata;
+mod source;
 
 use crate::collect::people::feeds;
 use crate::collect::people::when::{date, day_of, epoch};
 use crate::config::{self, Config};
-use crate::credentials;
 use crate::hub::Hub;
 use crate::overlay::{self, Tone};
 use crate::registry::Registry;
-use crate::services::{Account, Ask, Entry, Field, Service};
+use crate::services::Account;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use source::Source;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-use strata::Strata;
 use windows::Win32::System::SystemInformation::GetLocalTime;
 
 const FRESH: Duration = Duration::from_secs(300);
@@ -29,43 +28,6 @@ const COLOURS: [(&str, &str); 7] = [
     ("#b88f9e", "Rose"),
     ("#a293c2", "Violet"),
 ];
-
-pub static SERVICE: Service = Service {
-    id: "strata",
-    name: "Strata",
-    about: "Calendar events and tasks, with your Google and followed calendars",
-    group: "Work and people",
-    help: "In Strata, open Settings, then Developer, and make an access token. Tick items:read to show calendars and tasks, and items:write to change them. Connect Google Calendar and follow other calendars inside Strata. Leave the address empty unless you run your own Strata.",
-    page: "https://strata.project-graphite.com/settings/developer",
-    many: false,
-    fields: &[
-        Field {
-            key: "token",
-            title: "Access token",
-            ask: Ask::Secret("strata_pat_"),
-            needed: true,
-        },
-        Field {
-            key: "address",
-            title: "Strata address",
-            ask: Ask::Text(strata::ADDRESS),
-            needed: false,
-        },
-    ],
-    topics: &["calendar"],
-    check: |account| {
-        Strata::of(account)
-            .ok_or("Fill in the access token")?
-            .check(&day_from_today(-37), &day_from_today(45))
-    },
-};
-
-pub fn connection(config: &Config) -> Option<Strata> {
-    config
-        .account(SERVICE.id)
-        .filter(|_| config.allows("strata"))
-        .and_then(|account| Strata::of(&account))
-}
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
@@ -116,7 +78,7 @@ impl Known {
 
 struct Book {
     config: Arc<Config>,
-    kept: Mutex<(Option<Instant>, Known)>,
+    kept: Mutex<(Option<Instant>, Known, u64)>,
     changes: AtomicU64,
 }
 
@@ -124,13 +86,13 @@ impl Book {
     fn new(config: Arc<Config>) -> Self {
         Self {
             config,
-            kept: Mutex::new((None, Known::nothing("off"))),
+            kept: Mutex::new((None, Known::nothing("off"), 0)),
             changes: AtomicU64::new(0),
         }
     }
 
-    fn strata(&self) -> Option<Strata> {
-        connection(&self.config)
+    fn source(&self) -> Option<Source> {
+        source::connected(&self.config)
     }
 
     fn prefs(&self) -> Prefs {
@@ -138,14 +100,17 @@ impl Book {
     }
 
     fn known(&self, age: Duration) -> Known {
-        let strata = self.strata();
+        let source = self.source();
         let mut kept = self.kept.lock().unwrap();
-        match strata {
-            None => *kept = (None, Known::nothing("off")),
-            Some(strata) if kept.0.is_none_or(|at| at.elapsed() >= age) => {
-                *kept = (Some(Instant::now()), fetch(&strata, &kept.1));
-            }
-            Some(_) => {}
+        let settled = source.as_ref().map_or(0, Source::settled);
+        if source.is_none() || settled != kept.2 {
+            *kept = (None, Known::nothing("off"), settled);
+        }
+        if let Some(source) = source
+            && kept.0.is_none_or(|at| at.elapsed() >= age)
+        {
+            kept.1 = fetch(|from, to| source.read(from, to), &kept.1);
+            kept.0 = Some(Instant::now());
         }
         kept.1.clone()
     }
@@ -183,8 +148,8 @@ impl Book {
     }
 
     fn range(&self, message: &Value) -> Result<Value, String> {
-        let from = strata::day(message, "from")?;
-        let to = strata::day(message, "to")?;
+        let from = day(message, "from")?;
+        let to = day(message, "to")?;
         if day_of(from)
             .zip(day_of(to))
             .is_none_or(|(from, to)| !(1..=100).contains(&(to - from)))
@@ -192,18 +157,22 @@ impl Book {
             return Err("Those dates do not look right".to_owned());
         }
         let mut known = self.known(FRESH);
-        if let Some(strata) = self.strata() {
-            known.events = strata.agenda(from, to)?;
+        if let Some(source) = self.source() {
+            known.events = list(&source.read(from, to)?, "events");
             (known.from, known.to) = (from.to_owned(), to.to_owned());
         }
         let (feeds, problems) = self.feeds(from, to);
         Ok(compose(&self.prefs(), known, feeds, problems, &[]))
     }
 
-    fn look(&self, message: &Value) -> Result<Value, String> {
+    fn agenda(&self, message: &Value) -> Result<Value, String> {
+        let source = || {
+            self.source()
+                .ok_or("Connect a calendar in Slate on the PC, under Mods")
+        };
         match message["act"].as_str() {
             Some("agenda.range") => self.range(message),
-            Some("agenda.details") => self.strata().ok_or_else(unconnected)?.look(message),
+            Some("agenda.details") => source()?.look(message),
             Some("agenda.calendars") => {
                 let value = self.value(FRESH);
                 Ok(json!({
@@ -215,14 +184,12 @@ impl Book {
                     "colours": value["colours"],
                 }))
             }
-            _ => Err("unknown agenda action".to_owned()),
+            _ => {
+                let done = source()?.act(message);
+                self.stale();
+                done
+            }
         }
-    }
-
-    fn act(&self, message: &Value) -> Result<Value, String> {
-        let done = self.strata().ok_or_else(unconnected)?.act(message);
-        self.stale();
-        done.map(Value::from)
     }
 
     fn set(&self, message: &Value) -> Result<Value, String> {
@@ -282,15 +249,15 @@ impl Book {
     fn remind(&self, hub: &Hub) -> ! {
         let kept = self.config.folder().join("reminded.json");
         let mut fired = load(&kept);
-        let mut read: Option<(Instant, u64, Value)> = None;
+        let mut read = None::<(Instant, (u64, Option<u64>), Value)>;
         loop {
             std::thread::sleep(Duration::from_secs(15));
             let lead = self.prefs().lead;
-            let connected = self.strata().is_some() || !self.links().is_empty();
-            if lead < 0 || !connected {
+            let agenda = self.source().map(|source| source.settled());
+            if lead < 0 || agenda.is_none() && self.links().is_empty() {
                 continue;
             }
-            let changes = self.changes.load(Ordering::Relaxed);
+            let changes = (self.changes.load(Ordering::Relaxed), agenda);
             if read
                 .as_ref()
                 .is_none_or(|(at, seen, _)| at.elapsed() >= FRESH || *seen != changes)
@@ -318,46 +285,44 @@ impl Book {
     }
 }
 
-fn fetch(strata: &Strata, last: &Known) -> Known {
-    if let Err(refused) = strata.refresh() {
-        crate::log::write(&format!(
-            "calendar: Strata kept its last copy: {}",
-            refused.why
-        ));
-    }
+fn list(found: &Value, key: &str) -> Vec<Value> {
+    found[key].as_array().cloned().unwrap_or_default()
+}
+
+fn fetch(read: impl FnOnce(&str, &str) -> Result<Value, String>, last: &Known) -> Known {
     let (from, to) = (day_from_today(-37), day_from_today(45));
-    let read = || {
-        Ok::<_, strata::Refused>(Known {
+    match read(&from, &to) {
+        Ok(found) => Known {
             state: "on",
-            events: strata.agenda(&from, &to)?,
-            followed: strata.followed()?,
-            google: strata.google()?,
-            writable: strata.writable(),
-            from: from.clone(),
-            to: to.clone(),
+            writable: found["writable"] == true,
+            events: list(&found, "events"),
+            followed: list(&found, "followed"),
+            google: list(&found, "google"),
+            from,
+            to,
             problem: None,
-        })
-    };
-    match read() {
-        Ok(known) => known,
-        Err(refused) if matches!(refused.status, 401 | 403) => Known {
-            problem: Some(refused.why),
-            ..Known::nothing("refused")
         },
-        Err(refused) => {
-            crate::log::write(&format!("calendar: {}", refused.why));
+        Err(why) => {
+            crate::log::write(&format!("calendar: {why}"));
             Known {
                 state: "away",
                 writable: false,
                 problem: Some(if last.events.is_empty() {
-                    "Strata did not answer".to_owned()
+                    why
                 } else {
-                    "Strata did not answer. This is what it said last".to_owned()
+                    format!("{why}. This is what it said last")
                 }),
                 ..last.clone()
             }
         }
     }
+}
+
+fn day<'a>(message: &'a Value, key: &str) -> Result<&'a str, String> {
+    message[key]
+        .as_str()
+        .filter(|day| day.len() == 10 && day_of(day).is_some())
+        .ok_or_else(|| format!("A date is needed as {key}"))
 }
 
 fn compose(
@@ -388,8 +353,8 @@ fn compose(
     let mut calendars = Vec::new();
     if matches!(known.state, "on" | "away") {
         calendars.push(calendar(
-            "strata".to_owned(),
-            "Strata",
+            "agenda".to_owned(),
+            "Your agenda",
             if known.google.is_empty() {
                 "Your events and tasks"
             } else {
@@ -402,7 +367,7 @@ fn compose(
         calendars.push(calendar(
             format!("followed:{}", followed["id"].as_str().unwrap_or_default()),
             name,
-            "Followed in Strata, read only",
+            "Followed, read only",
         ));
         if let Some(why) = followed["lastError"].as_str() {
             problems.push(format!("{name}: {why}"));
@@ -421,7 +386,7 @@ fn compose(
         .filter_map(|entry| {
             let key = match entry["calendarId"].as_str() {
                 Some(id) => format!("followed:{id}"),
-                None => "strata".to_owned(),
+                None => "agenda".to_owned(),
             };
             shown(key, entry)
         })
@@ -435,7 +400,7 @@ fn compose(
         .collect::<Vec<_>>();
     problems.extend(known.problem);
     let mut value = json!({
-        "strata": known.state,
+        "state": known.state,
         "writable": known.writable,
         "events": events,
         "feeds": feeds,
@@ -507,10 +472,6 @@ fn is_colour(text: &str) -> bool {
         .is_some_and(|hex| hex.len() == 6 && hex.chars().all(|c| c.is_ascii_hexdigit()))
 }
 
-fn unconnected() -> String {
-    "Strata is not connected. Add it in Slate on the PC, under Mods".to_owned()
-}
-
 fn now() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -523,42 +484,18 @@ fn day_from_today(days: i64) -> String {
     date(day_of(&text).unwrap_or_default() + days)
 }
 
-fn keep_connected(config: &Config) {
-    if !config.allows("strata")
-        || config.account(SERVICE.id).is_some()
-        || credentials::read_named(credentials::STRATA).is_none()
-    {
-        return;
-    }
-    let entry = Entry {
-        id: SERVICE.id.to_owned(),
-        values: BTreeMap::new(),
-    };
-    if let Err(error) = config.update(|settings| {
-        settings.services.insert(SERVICE.id.to_owned(), vec![entry]);
-    }) {
-        crate::log::write(&format!("calendar: {error}"));
-    }
-}
-
 pub fn register(registry: &mut Registry) {
-    keep_connected(&registry.config);
-    registry.service(&SERVICE);
     let book = Arc::new(Book::new(registry.config.clone()));
     let read = book.clone();
     registry.topic("calendar", move |hub| {
         hub.collect("calendar", FRESH, move || Some(read.value(FRESH)))
     });
     let held = book.clone();
-    registry.family("strata", &["calendar"], move |message| held.act(message));
-    let held = book.clone();
-    registry.family("agenda", &[], move |message| held.look(message));
+    registry.family("agenda", &["calendar"], move |message| held.agenda(message));
     let held = book.clone();
     registry.family("calendar", &["calendar"], move |message| held.set(message));
-    for id in ["calendar", "strata"] {
-        let held = book.clone();
-        registry.switched(id, move |_| held.stale());
-    }
+    let held = book.clone();
+    registry.switched("calendar", move |_| held.stale());
     registry.always("reminders", move |hub| book.remind(&hub));
 }
 
@@ -567,7 +504,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn days_are_written_the_way_strata_reads_them() {
+    fn days_are_written_year_first() {
         let days = [-37, 0, 45].map(day_from_today);
         assert!(days.is_sorted());
         assert!(
@@ -611,15 +548,15 @@ mod tests {
             .collect::<Vec<_>>();
         assert_eq!(
             shown,
-            [("strata", true), ("followed:f", false), ("link:a", true)]
+            [("agenda", true), ("followed:f", false), ("link:a", true)]
         );
         assert_eq!(value["problems"], json!(["Team: No answer"]));
     }
 
     #[test]
-    fn feeds_and_the_last_known_events_stay_while_strata_is_away() {
-        let strata = Strata::at("http://127.0.0.1:9", "strata_pat_test".to_owned());
-        let away = fetch(&strata, &held("on"));
+    fn feeds_and_the_last_known_events_stay_while_the_calendar_is_away() {
+        let silent = |_: &str, _: &str| Err("The calendar did not answer".to_owned());
+        let away = fetch(silent, &held("on"));
         assert_eq!(away.state, "away");
         let value = compose(
             &Prefs::default(),
@@ -655,12 +592,12 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "reads the connected Strata account"]
+    #[ignore = "reads the connected calendar"]
     fn prints_the_live_agenda() {
         let value = Book::new(Arc::new(Config::load().unwrap())).value(Duration::ZERO);
         println!(
             "{} writable {} entries {}",
-            value["strata"],
+            value["state"],
             value["writable"],
             value["events"].as_array().map_or(0, Vec::len)
         );
@@ -673,8 +610,8 @@ mod tests {
         for message in [
             json!({"act": "calendar.lead", "minutes": 30}),
             json!({"act": "calendar.sound", "on": false}),
-            json!({"act": "calendar.show", "calendar": "strata", "shown": false}),
-            json!({"act": "calendar.colour", "calendar": "strata", "colour": "#aabbcc"}),
+            json!({"act": "calendar.show", "calendar": "agenda", "shown": false}),
+            json!({"act": "calendar.colour", "calendar": "agenda", "colour": "#aabbcc"}),
         ] {
             book.set(&message).unwrap();
         }
@@ -683,15 +620,15 @@ mod tests {
                 .is_err()
         );
         assert!(
-            book.set(&json!({"act": "calendar.colour", "calendar": "strata", "colour": "red"}))
+            book.set(&json!({"act": "calendar.colour", "calendar": "agenda", "colour": "red"}))
                 .is_err()
         );
         let prefs = Config::at(folder.clone())
             .unwrap()
             .read(|settings| settings.calendar.clone());
         assert_eq!((prefs.lead, prefs.sound), (30, false));
-        assert!(prefs.hidden.contains("strata"));
-        assert_eq!(prefs.colours["strata"], "#aabbcc");
+        assert!(prefs.hidden.contains("agenda"));
+        assert_eq!(prefs.colours["agenda"], "#aabbcc");
         std::fs::remove_dir_all(folder).unwrap();
     }
 }

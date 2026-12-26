@@ -18,83 +18,14 @@ import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.link.CommandState
 import com.projectgraphite.slate.tools.span
 import com.projectgraphite.slate.widgets.DayBars
-import com.projectgraphite.slate.widgets.StateRow
 import com.projectgraphite.slate.widgets.lasted
 import com.projectgraphite.slate.widgets.tidy
-import com.projectgraphite.slate.widgets.words
 import kotlinx.serialization.json.put
 import kotlin.math.roundToInt
 
 @Composable
 private fun Output(lines: List<String>) {
     lines.forEach { Text(it, style = Type.small.copy(fontFamily = FontFamily.Monospace)) }
-}
-
-class JobsSheet : Sheet("Jobs", wide = true) {
-    override val topics = listOf("jobs")
-
-    @Composable
-    override fun ColumnScope.Content() {
-        val slate = LocalSlate.current
-        val sheets = LocalSheets.current
-        val palette = LocalPalette.current
-        val state by slate.link.topics.routines.jobs.value.collectAsStateWithLifecycle()
-        val known = state ?: return Text("Waiting for the PC", color = palette.muted)
-        if (known.jobs.isEmpty() && known.services.isEmpty() && known.projects.isEmpty()) {
-            Text("Add jobs, servers, Windows services and projects in Slate on the PC, under Mods.", color = palette.muted)
-        }
-        if (known.jobs.isNotEmpty()) Heading("Jobs and servers")
-        known.jobs.forEach { job -> StateRow(job.name, job.words(), job.running, job.state == "failed") { sheets.open(JobSheet(job.id, job.name)) } }
-        if (known.services.isNotEmpty()) Heading("Windows services")
-        known.services.forEach { service -> StateRow(service.name, service.state.replaceFirstChar(Char::uppercase), service.state == "running", service.state == "missing") { sheets.open(ServiceSheet(service.id, service.name)) } }
-        if (known.projects.isNotEmpty()) Heading("Projects")
-        known.projects.forEach { project ->
-            TextButton("Open ${project.name}", Modifier.fillMaxWidth(), "folder") { slate.act("project.open") { put("id", project.id) } }
-        }
-    }
-}
-
-class JobSheet(private val id: String, name: String) : Sheet(name, wide = true) {
-    override val topics = listOf("jobs")
-
-    @Composable
-    override fun ColumnScope.Content() {
-        val slate = LocalSlate.current
-        val palette = LocalPalette.current
-        val state by slate.link.topics.routines.jobs.value.collectAsStateWithLifecycle()
-        val job = state?.jobs?.firstOrNull { it.id == id } ?: return Text("This job is gone", color = palette.muted)
-        val send = { act: String -> slate.act(act) { put("id", id) } }
-        Line(job.words(), style = Type.headline, color = if (job.state == "failed") palette.danger else palette.ink)
-        if (job.running) {
-            HoldButton("Hold to stop", Modifier.fillMaxWidth(), "power") { send("job.stop") }
-            HoldButton("Hold to restart", Modifier.fillMaxWidth(), "refresh") { send("job.restart") }
-        } else {
-            TextButton("Start", Modifier.fillMaxWidth(), "play", strong = true) { send("job.start") }
-        }
-        if (job.web) TextButton("Open in the browser on the PC", Modifier.fillMaxWidth(), "link") { send("job.open") }
-        Heading("Last lines")
-        if (job.lines.isEmpty()) Text("Nothing yet", color = palette.muted)
-        Output(job.lines)
-    }
-}
-
-class ServiceSheet(private val id: String, name: String) : Sheet(name) {
-    override val topics = listOf("jobs")
-
-    @Composable
-    override fun ColumnScope.Content() {
-        val slate = LocalSlate.current
-        val palette = LocalPalette.current
-        val state by slate.link.topics.routines.jobs.value.collectAsStateWithLifecycle()
-        val service = state?.services?.firstOrNull { it.id == id } ?: return Text("This service is gone", color = palette.muted)
-        val send = { act: String -> slate.act(act) { put("id", id) } }
-        Line(service.state.replaceFirstChar(Char::uppercase), style = Type.headline)
-        if (service.state == "stopped") TextButton("Start", Modifier.fillMaxWidth(), "play", strong = true) { send("winservice.start") }
-        if (service.state == "running") {
-            HoldButton("Hold to stop", Modifier.fillMaxWidth(), "power") { send("winservice.stop") }
-            HoldButton("Hold to restart", Modifier.fillMaxWidth(), "refresh") { send("winservice.restart") }
-        }
-    }
 }
 
 class CommandsSheet : Sheet("Your commands", wide = true) {
@@ -123,7 +54,7 @@ class CommandsSheet : Sheet("Your commands", wide = true) {
     private fun Run(command: CommandState) {
         val slate = LocalSlate.current
         val run = { slate.act("command") { put("name", command.name) } }
-        if (command.confirm) HoldButton("Hold to run", Modifier.fillMaxWidth(), "play", run)
+        if (command.confirm) HoldButton("Hold to run", Modifier.fillMaxWidth(), "play", onHeld = run)
         else TextButton(if (command.running) "Running" else "Run", Modifier.fillMaxWidth(), "play", enabled = !command.running) { run() }
     }
 }

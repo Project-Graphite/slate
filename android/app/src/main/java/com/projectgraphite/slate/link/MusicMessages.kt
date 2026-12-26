@@ -27,6 +27,7 @@ data class Listing(
 @Serializable
 data class Spotify(
     val full: Boolean = false,
+    val own: Boolean = false,
     val title: String = "",
     val liked: Boolean = false,
     val uri: String = "",

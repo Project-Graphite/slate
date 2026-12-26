@@ -2,6 +2,7 @@ mod engine;
 mod gate;
 mod keyword;
 mod listen;
+mod mind;
 pub mod model;
 mod phrases;
 mod ready;
@@ -18,6 +19,9 @@ use crate::mods::{DEVICES, Health, Mod};
 use crate::registry::Registry;
 use crate::server::now_ms;
 use listen::Ask;
+#[cfg(test)]
+pub use listen::tests::speak;
+pub use listen::{guarded, zone};
 use phrases::{Lists, Named, SLOTS, Slots, Understood, check, fill, slots, understand};
 use ready::{PC, READY, switches};
 use serde::{Deserialize, Serialize};
@@ -366,9 +370,14 @@ impl Ready {
     }
 }
 
-fn ready(config: &Config, pages: &Value) -> Ready {
+fn switched_on(config: &Config) -> Vec<Command> {
     let mut commands = config.read(|settings| commands(&settings.voice, config.personal()));
     commands.retain(|command| command.on);
+    commands
+}
+
+fn ready(config: &Config, pages: &Value) -> Ready {
+    let commands = switched_on(config);
     Ready {
         says: commands.iter().map(|command| command.say.clone()).collect(),
         lists: lists(config, &commands, pages),
@@ -387,21 +396,57 @@ fn texts(message: &Value) -> Vec<String> {
         .collect()
 }
 
-fn reply(text: &str) -> Option<bool> {
-    ASKED
-        .lock()
-        .unwrap()
-        .as_ref()
-        .filter(|(_, at)| at.elapsed() < ANSWERABLE)?;
+fn agrees(text: &str) -> Option<bool> {
     match text.replace(['.', ',', '!'], "").to_lowercase().as_str() {
-        "yes" | "yes do it" | "do it" => Some(true),
-        "no" | "cancel" | "never mind" => Some(false),
+        "yes" | "yes please" | "yes do it" | "do it" | "yeah" | "yep" | "sure" | "okay" | "ok"
+        | "go ahead" => Some(true),
+        "no" | "no thanks" | "nope" | "cancel" | "never mind" | "nevermind" | "stop"
+        | "leave it" => Some(false),
         _ => None,
     }
 }
 
+fn ends(text: &str) -> bool {
+    matches!(
+        text.replace(['.', ',', '!', '\''], "")
+            .to_lowercase()
+            .as_str(),
+        "thanks"
+            | "thank you"
+            | "thats all"
+            | "thanks thats all"
+            | "thank you thats all"
+            | "nothing"
+    )
+}
+
+fn reply(device: Option<&str>, text: &str) -> Option<bool> {
+    let asked = ASKED
+        .lock()
+        .unwrap()
+        .as_ref()
+        .is_some_and(|(_, at)| at.elapsed() < ANSWERABLE);
+    agrees(text).filter(|_| asked || mind::waits(device))
+}
+
+fn noted(said: &str, answer: Result<Value, String>) -> Result<Value, String> {
+    let did = answer.as_ref().ok().and_then(|answer| {
+        [
+            &answer["did"],
+            &answer["answer"],
+            &answer["ask"],
+            &answer["sure"],
+        ]
+        .into_iter()
+        .find_map(Value::as_str)
+    });
+    remember(said, did, answer.as_ref().err().map(String::as_str));
+    answer
+}
+
 fn hear(
     hub: &Hub,
+    config: &Config,
     ready: &Ready,
     device: Option<&str>,
     texts: &[String],
@@ -409,15 +454,40 @@ fn hear(
 ) -> Result<Value, String> {
     let commands = &ready.commands;
     let first = texts.first().ok_or("Nothing was heard")?;
-    let replied = reply(first);
-    let asked = ASKED.lock().unwrap().take();
-    match (replied, asked) {
-        (Some(true), Some((text, _))) => return hear(hub, ready, device, &[text], true),
-        (Some(false), _) => return Ok(json!({"text": first, "did": "Cancelled", "then": []})),
+    let agreed = if sure { Some(true) } else { agrees(first) };
+    let asked = ASKED
+        .lock()
+        .unwrap()
+        .take()
+        .filter(|(_, at)| at.elapsed() < ANSWERABLE);
+    match (agreed, asked) {
+        (Some(true), Some((text, _))) if !sure => {
+            return hear(hub, config, ready, device, &[text], true);
+        }
+        (Some(false), Some(_)) => {
+            return Ok(json!({"text": first, "did": "Cancelled", "then": []}));
+        }
         _ => {}
     }
-    let heard = match ready.understand(texts) {
+    let understood = ready.understand(texts);
+    let known = match &understood {
+        Understood::Sure(heard) => {
+            json!({"id": commands[heard.at].id, "own": commands[heard.at].own, "slots": heard.slots})
+        }
+        Understood::Unsure(_) => Value::Null,
+    };
+    let idle =
+        !sure && (ends(first) || agreed.is_some() && !["stop", "cancel"].contains(&first.as_str()));
+    let said =
+        json!({"text": first, "agreed": agreed, "sure": sure, "idle": idle, "command": known});
+    if let Some(answer) = mind::hears(config, device, said) {
+        return noted(first, answer);
+    }
+    let heard = match understood {
         Understood::Sure(heard) => heard,
+        Understood::Unsure(_) if idle => {
+            return Ok(json!({"text": first, "then": []}));
+        }
         Understood::Unsure(near) => {
             remember(first, None, None);
             let maybe = near
@@ -431,6 +501,10 @@ fn hear(
             return Ok(json!({"text": first, "maybe": maybe}));
         }
     };
+    let said = texts
+        .iter()
+        .find(|text| *text == heard.text)
+        .unwrap_or(first);
     let command = &commands[heard.at];
     let asks = command.ask
         || heard
@@ -440,16 +514,16 @@ fn hear(
     if asks && !sure {
         *ASKED.lock().unwrap() = Some((heard.text.to_owned(), Instant::now()));
         let name = heard.slots.get("routine").and_then(Value::as_str);
-        return Ok(json!({"text": heard.text, "sure": name.unwrap_or(&command.name)}));
+        return Ok(json!({"text": said, "sure": name.unwrap_or(&command.name)}));
     }
     let done = carry_out(hub, command, heard.slots, device);
     remember(
-        heard.text,
+        said,
         Some(&command.name),
         done.as_ref().err().map(String::as_str),
     );
     let mut done = done?;
-    done["text"] = heard.text.into();
+    done["text"] = said.as_str().into();
     Ok(done)
 }
 
@@ -579,6 +653,7 @@ fn act(hub: &Arc<Hub>, config: &Config, message: &Value) -> Result<Value, String
                 listen::start(hub, config, device, message["dictates"] == true)?;
             } else if message["drop"] == true {
                 *ASKED.lock().unwrap() = None;
+                mind::drops(config, device.as_deref());
                 listen::stop(hub, device, Ask::Drop);
             } else {
                 let tap = message["tap"] == true;
@@ -586,6 +661,7 @@ fn act(hub: &Arc<Hub>, config: &Config, message: &Value) -> Result<Value, String
             }
             Ok(Value::Null)
         }
+        "voice.mind" => mind::asks(config, device(), message),
         "voice.keys" => {
             let keys = message["keys"].as_str().unwrap_or_default().trim();
             shortcuts::choose(config, keys, message["dictates"] == true)?;
@@ -608,6 +684,7 @@ fn act(hub: &Arc<Hub>, config: &Config, message: &Value) -> Result<Value, String
             let ready = ready(config, &message["pages"]);
             hear(
                 hub,
+                config,
                 &ready,
                 device().as_deref(),
                 &texts(&message["texts"]),

@@ -7,7 +7,6 @@ import com.projectgraphite.slate.board.KeyAction
 import com.projectgraphite.slate.link.Sonar
 import com.projectgraphite.slate.link.SonarPreset
 import com.projectgraphite.slate.link.Sound
-import com.projectgraphite.slate.ui.ask
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonPrimitive
 import kotlin.math.abs
@@ -84,7 +83,7 @@ fun soundReady(action: KeyAction.Do): Ready? {
 
 @Composable
 fun soundChoices(every: Long): List<Ready> {
-    val apps = kept("apps", every) { ask<String>("audio.apps") }
-    val presets = kept("presets", every) { ask<SonarPreset>("sonar.favorites") }
+    val apps = kept("apps", every) { offered<String>("audio.apps") }
+    val presets = kept("presets", every) { offered<SonarPreset>("sonar.favorites") }
     return apps.flatMap { listOf(appMute(it), appSolo(it)) } + presets.map { presetKey(it.name, it.id) }
 }

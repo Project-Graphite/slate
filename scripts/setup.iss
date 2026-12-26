@@ -36,6 +36,7 @@ Source: "{#Program}"; DestDir: "{app}"; DestName: "Slate.exe"; Flags: ignorevers
 Source: "{#Package}"; DestDir: "{app}"; DestName: "Slate.apk"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\NOTICE.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\agent\target\LICENCES.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Tasks]
 Name: "startup"; Description: "Start Slate with Windows"; Check: FirstTime
@@ -160,7 +161,7 @@ begin
   if Forget then
     Options := Options + ' --forget';
   if not Exec(ExpandConstant('{app}\Slate.exe'), Options, '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
-    SuppressibleMsgBox('Slate could not clean up after itself. Its approval hooks, temperature helper and firewall rules may still be there.', mbError, MB_OK, IDOK)
+    SuppressibleMsgBox('Slate could not clean up after itself. Its temperature helper, firewall rules and mods may still be there.', mbError, MB_OK, IDOK)
   else if LoadStringsFromFile(Report, Left) then
   begin
     Said := '';
@@ -172,6 +173,8 @@ begin
       SuppressibleMsgBox(Said, mbInformation, MB_OK, IDOK);
     end;
   end;
-  if Forget and not DelTree(Data, True, True, True) then
+  if Forget and DirExists(Data + '\mods') then
+    SuppressibleMsgBox('Your settings stay in ' + Data + ', because some mods are still there. Delete that folder yourself when you no longer need it.', mbInformation, MB_OK, IDOK)
+  else if Forget and not DelTree(Data, True, True, True) then
     SuppressibleMsgBox('Some files stay in ' + Data + '.', mbInformation, MB_OK, IDOK);
 end;

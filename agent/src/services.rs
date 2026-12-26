@@ -60,6 +60,10 @@ impl Account {
         &self.values
     }
 
+    pub fn service(&self) -> &str {
+        &self.service
+    }
+
     pub fn text(&self, key: &str) -> &str {
         self.values.get(key).map_or("", String::as_str)
     }
@@ -77,9 +81,6 @@ impl Account {
     }
 
     fn place(&self, key: &str) -> String {
-        if self.service == crate::collect::calendar::SERVICE.id && key == "token" {
-            return credentials::STRATA.to_owned();
-        }
         format!("Slate/{}/{}/{key}", self.service, self.id)
     }
 
@@ -96,7 +97,113 @@ impl Account {
     }
 }
 
+const REMOVED: [&str; 17] = [
+    "camera",
+    "charger",
+    "gitea",
+    "hermes",
+    "jellyfin",
+    "llama-swap",
+    "lmstudio",
+    "mail",
+    "mqtt",
+    "mqttaction",
+    "mqttvalue",
+    "ollama-server",
+    "plex",
+    "printer",
+    "slack",
+    "trello",
+    "webhooks",
+];
+
 impl Config {
+    pub fn forget_removed(&self) {
+        REMOVED.iter().for_each(|service| self.forget(service));
+    }
+
+    pub fn bring_strata(&self) {
+        let is_hidden = self.read(|settings| settings.calendar.hidden.contains("strata"));
+        if (is_hidden || self.read(|settings| settings.calendar.colours.contains_key("strata")))
+            && let Err(error) = self.update(|settings| {
+                let prefs = &mut settings.calendar;
+                if prefs.hidden.remove("strata") {
+                    prefs.hidden.insert("agenda".to_owned());
+                }
+                if let Some(colour) = prefs.colours.remove("strata") {
+                    prefs.colours.insert("agenda".to_owned(), colour);
+                }
+            })
+        {
+            crate::log::write(&format!("the settings were not saved: {error}"));
+        }
+        if let Some(account) = self.account("strata")
+            && let Some(token) = credentials::read_named("Slate/Strata")
+            && account.keep_secret("token", &token).is_ok()
+        {
+            let _ = credentials::delete_named("Slate/Strata");
+        }
+        self.bring_strata_links();
+    }
+
+    fn bring_strata_links(&self) {
+        let pad = std::fs::read(self.folder().join("pad.json"))
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+            .unwrap_or_default();
+        let linked = |kind: &str| {
+            pad[kind]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|one| one["strata"].is_object())
+                .filter_map(|one| Some((one["id"].as_str()?.to_owned(), one["strata"].clone())))
+                .collect::<Map<_, _>>()
+        };
+        let (mut notes, habits) = (linked("notes"), linked("habits"));
+        let place = self.folder().join("mods-data").join("strata");
+        let links = place.join("links.json");
+        if notes.is_empty() && habits.is_empty() || links.exists() {
+            return;
+        }
+        for link in notes.values_mut() {
+            (link["name"], link["body"]) = (link["title"].clone(), link["text"].clone());
+        }
+        if let Err(error) = std::fs::create_dir_all(place).and_then(|()| {
+            crate::config::write(
+                &links,
+                json!({"notes": notes, "habits": habits})
+                    .to_string()
+                    .as_bytes(),
+            )
+        }) {
+            crate::log::write(&format!("the links to Strata were not kept: {error}"));
+            return;
+        }
+        if pad["strata"] == true
+            && let Some(account) = self.account("strata")
+            && let Err(why) = self.remember(&account, "notes", "yes")
+        {
+            crate::log::write(&why);
+        }
+    }
+
+    pub fn forget(&self, service: &str) {
+        if !self.read(|settings| settings.services.contains_key(service)) {
+            return;
+        }
+        if let Err(error) = credentials::forget(&format!("Slate/{service}/")) {
+            crate::log::write(&format!(
+                "the sign-ins of {service} stay: {}",
+                error.message()
+            ));
+        } else if let Err(error) = self.update(|settings| {
+            settings.services.remove(service);
+        }) {
+            crate::log::write(&format!("the settings were not saved: {error}"));
+        }
+    }
+
     pub fn accounts(&self, service: &str) -> Vec<Account> {
         self.read(|settings| {
             settings
@@ -401,6 +508,28 @@ mod tests {
             _ => Err("The code is wrong".to_owned()),
         },
     };
+
+    #[test]
+    fn what_was_linked_to_strata_before_the_mod_stays_linked() {
+        let folder = std::env::temp_dir().join(format!("slate-links-{}", std::process::id()));
+        let config = Config::at(folder.clone()).unwrap();
+        std::fs::write(
+            folder.join("pad.json"),
+            r#"{"strata": true, "notes": [{"id": "a", "strata": {"id": "ra", "title": "T", "text": "x"}}, {"id": "b"}], "habits": []}"#,
+        )
+        .unwrap();
+        config.bring_strata_links();
+        let links = folder.join("mods-data").join("strata").join("links.json");
+        let read = || serde_json::from_slice::<Value>(&std::fs::read(&links).unwrap()).unwrap();
+        assert_eq!(
+            read(),
+            json!({"notes": {"a": {"id": "ra", "title": "T", "text": "x", "name": "T", "body": "x"}}, "habits": {}})
+        );
+        std::fs::write(&links, "{}").unwrap();
+        config.bring_strata_links();
+        assert_eq!(read(), json!({}));
+        std::fs::remove_dir_all(folder).unwrap();
+    }
 
     #[test]
     fn a_service_is_saved_checked_and_forgotten_without_its_secret_in_the_settings() {

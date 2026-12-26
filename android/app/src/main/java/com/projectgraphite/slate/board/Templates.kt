@@ -2,16 +2,10 @@ package com.projectgraphite.slate.board
 
 import com.projectgraphite.slate.link.PcApp
 
-private val ANY_AGENT = setOf("agents", "lattice", "beacon")
-
 fun needs(kind: Kind): Set<String> = when (kind) {
     Kind.SONAR, Kind.ROUTING -> setOf("sonar")
     Kind.DISCORD -> setOf("discord")
-    Kind.DOCKER -> setOf("docker")
-    Kind.AGENTS, Kind.LIMITS -> ANY_AGENT
-    Kind.TOKENS -> setOf("lattice")
     Kind.OBS -> setOf("obs")
-    Kind.HERMES -> setOf("hermes")
     else -> emptySet()
 }
 
@@ -83,20 +77,11 @@ val templates by lazy {
         Template("capture", "Recording", "NVIDIA recording and clips", "record", listOf(at(Kind.KEYS, 0, 0, 12, 4, keys = listOf(does("Record", "record", "capture.record"), does("Save clip", "download", "capture.clip"), does("Instant replay", "refresh", "capture.replay"), does("Screenshot", "image", "capture.screenshot"))), at(Kind.MIXER, 0, 4, 12, 4)), setOf("nvidia")),
         Template("games", "Games", "Your games and who is online", "game", listOf(at(Kind.GAMES, 0, 0, 8, 8), at(Kind.FRIENDS, 8, 0, 4, 8))),
         Template("discord", "Discord", "Your call and channels", "message", listOf(at(Kind.DISCORD, 0, 0, 6, 8), at(Kind.VOICE, 6, 0, 6, 4), at(Kind.ON_AIR, 6, 4, 6, 4)), setOf("discord")),
-        Template("sessions", "Sessions", "AI coding sessions and GitHub", "sparkle", listOf(at(Kind.AGENTS, 0, 0, 7, 8), at(Kind.GITHUB, 7, 0, 5, 8)), ANY_AGENT),
-        Template("quotas", "AI quotas", "How much of each plan is used", "sparkle", listOf(at(Kind.LIMITS, 0, 0, 7, 8), at(Kind.TOKENS, 7, 0, 5, 8)), ANY_AGENT),
-        Template("deepwork", "Deep work", "Focus timer, next event and agents", "clock", listOf(at(Kind.TIMER, 0, 0, 4, 5), at(Kind.NEXT_UP, 0, 5, 4, 3), at(Kind.AGENTS, 4, 0, 5, 8), at(Kind.FOCUS, 9, 0, 3, 4), at(Kind.LIMITS, 9, 4, 3, 4)), ANY_AGENT),
-        Template("development", "Development", "Jobs, commands, containers and GitHub", "keyboard", listOf(at(Kind.JOBS, 0, 0, 4, 8), at(Kind.DOCKER, 4, 0, 4, 8), at(Kind.GITHUB, 8, 0, 4, 8))),
-        Template("devops", "DevOps", "Containers, websites, disks and sessions", "docker", listOf(at(Kind.DOCKER, 0, 0, 5, 5), at(Kind.WEBSITES, 5, 0, 4, 5), at(Kind.STAT, 9, 0, 3, 2, Reading.CPU), at(Kind.STAT, 9, 2, 3, 3, Reading.RAM), at(Kind.OUTPUT, 0, 5, 5, 3), at(Kind.GITHUB, 5, 5, 7, 3))),
-        Template("hermes", "Hermes", "Hermes profiles, boards and cost", "sparkle", listOf(at(Kind.HERMES, 0, 0, 12, 8)), setOf("hermes")),
-        Template("work", "Work", "Mail, Slack, Trello and reviews", "message", listOf(at(Kind.MAIL, 0, 0, 3, 4), at(Kind.SLACK, 0, 4, 3, 4), at(Kind.TRELLO, 3, 0, 4, 8), at(Kind.GITHUB, 7, 0, 5, 8))),
         Template("planner", "Planner", "Next event, the month and your agenda", "calendar", listOf(at(Kind.NEXT_UP, 0, 0, 4, 3), at(Kind.CALENDAR, 0, 3, 4, 5), at(Kind.AGENDA, 4, 0, 4, 8), at(Kind.NOTE, 8, 0, 4, 8))),
         Template("clock", "Clock", "A large clock with other cities", "clock", listOf(at(Kind.CLOCK, 0, 0, 12, 5), at(Kind.WORLD_CLOCK, 0, 5, 12, 3))),
         Template("photos", "Photo frame", "Your pictures with a clock", "image", listOf(at(Kind.PHOTOS, 0, 0, 9, 8), at(Kind.CLOCK, 9, 0, 3, 4), at(Kind.WEATHER, 9, 4, 3, 4))),
-        Template("markets", "Markets", "Stocks, crypto, rates and news", "dashboard", listOf(at(Kind.STOCKS, 0, 0, 4, 4), at(Kind.CRYPTO, 4, 0, 4, 4), at(Kind.RATES, 8, 0, 4, 4), at(Kind.NEWS, 0, 4, 12, 4))),
-        Template("feeds", "Feeds", "What your own scripts send", "send", listOf(at(Kind.PUSHED, 0, 0, 3, 3), at(Kind.PUSHED, 3, 0, 3, 3), at(Kind.PUSHED, 0, 3, 3, 5), at(Kind.PUSHED, 3, 3, 3, 5), at(Kind.INBOX, 6, 0, 6, 8))),
-        Template("automation", "Automation", "Rules, on air, messages and batteries", "refresh", listOf(at(Kind.RULES, 0, 0, 4, 8), at(Kind.ON_AIR, 4, 0, 4, 3), at(Kind.BATTERIES, 4, 3, 4, 5), at(Kind.PC_NOTICES, 8, 0, 4, 8))),
-        Template("smarthome", "Smart home", "Home Assistant, printers, MQTT and a camera", "home", listOf(at(Kind.HOME_ASSISTANT, 0, 0, 6, 8), at(Kind.CAMERA, 6, 0, 6, 4), at(Kind.PRINTERS, 6, 4, 3, 4), at(Kind.MQTT, 9, 4, 3, 4))),
+        Template("automation", "Automation", "Rules, on air, PC notifications and batteries", "refresh", listOf(at(Kind.RULES, 0, 0, 4, 8), at(Kind.ON_AIR, 4, 0, 4, 3), at(Kind.BATTERIES, 4, 3, 4, 5), at(Kind.PC_NOTICES, 8, 0, 4, 8))),
+        Template("smarthome", "Smart home", "Home Assistant and one of its dashboards", "home", listOf(at(Kind.HOME_ASSISTANT, 0, 0, 6, 8), at(Kind.HOME_DASHBOARD, 6, 0, 6, 8))),
         Template("remote", "Phone as remote", "Voice typing, typing and keys that follow the app", "cursor", listOf(at(Kind.APP_KEYS, 0, 0, 8, 6), at(Kind.DICTATION, 8, 0, 4, 6), at(Kind.TYPING, 0, 6, 12, 2))),
     )
 }

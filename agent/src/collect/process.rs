@@ -258,6 +258,16 @@ fn restart(all: &[Running], group: &[&Running], top: &Running) -> Result<String,
     }
 }
 
+fn refusal(act: &str, name: &str) -> Option<String> {
+    if is_protected(name) {
+        Some(format!("Windows needs {name}"))
+    } else if matches!(act, "process.end" | "process.tree") && name.eq_ignore_ascii_case(SHELL) {
+        Some("Everything on the desktop runs under Explorer. Restart it instead".to_owned())
+    } else {
+        None
+    }
+}
+
 pub fn act(message: &Value) -> Result<Value, String> {
     let name = message["name"].as_str().ok_or("a process is needed")?;
     let act = message["act"].as_str().unwrap_or_default();
@@ -299,8 +309,8 @@ pub fn act(message: &Value) -> Result<Value, String> {
         let path = path(top).ok_or_else(|| format!("Windows does not say where {name} is"))?;
         return show_in_explorer(&format!("/select,\"{path}\""), name).map(Value::from);
     }
-    if is_protected(name) {
-        return Err(format!("Windows needs {name}"));
+    if let Some(why) = refusal(act, name) {
+        return Err(why);
     }
     match act {
         "process.priority" => {
@@ -326,9 +336,6 @@ pub fn act(message: &Value) -> Result<Value, String> {
                     count(done, group.len())
                 )),
             }
-        }
-        "process.tree" if name.eq_ignore_ascii_case(SHELL) => {
-            Err("Everything on the desktop runs under Explorer. Restart it instead".to_owned())
         }
         "process.tree" => {
             let tree = tree(&all, top, std::process::id());
@@ -443,6 +450,15 @@ mod tests {
             "name": system.name,
         }));
         assert_eq!(refused.unwrap_err(), "Windows needs System");
+    }
+
+    #[test]
+    fn the_desktop_is_restarted_and_never_just_ended() {
+        for act in ["process.end", "process.tree"] {
+            assert!(refusal(act, "Explorer.exe").is_some());
+        }
+        assert_eq!(refusal("process.restart", "explorer.exe"), None);
+        assert_eq!(refusal("process.end", "app.exe"), None);
     }
 
     #[test]

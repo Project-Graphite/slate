@@ -1,0 +1,3 @@
+words.gguf 19f8e292690cc98dd2d954cbc1db0a91b7c9db86437ee5a9639cd125c1074c20 https://github.com/Project-Graphite/modules/releases/download/understanding-models-1/words.gguf
+language.gguf 38fc4fbfee77d0f96aa283fe7fdac06304a70e3a5a4e3d8ccd9edcfeb9ee2046 https://github.com/Project-Graphite/modules/releases/download/understanding-models-1/language.gguf
+llama.zip bcb60afc6f5d6ef4bb534fc150429d91862a2d1596aa6a7994a03464664593b8 https://github.com/ggml-org/llama.cpp/releases/download/b13710/llama-b13710-bin-win-cpu-x64.zip

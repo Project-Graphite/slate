@@ -32,7 +32,6 @@ pub struct Device {
 pub struct World {
     pub topics: HashMap<&'static str, Value>,
     pub now: u64,
-    pub started: u64,
     pub minute: u32,
     pub weekday: u32,
     pub idle: u64,
@@ -43,7 +42,6 @@ pub struct World {
     pub running: Vec<String>,
     pub new_day: bool,
     pub home: HashMap<String, String>,
-    pub mqtt: HashMap<String, String>,
     pub devices: Vec<Device>,
     pub senses: senses::Now,
 }
@@ -182,45 +180,6 @@ impl World {
             }
             _ => Vec::new(),
         }
-    }
-
-    fn agent(&self, name: &str, waiting: bool) -> Option<String> {
-        let (states, direct): (&[&str], &str) = if waiting {
-            (
-                &[
-                    "needs_permission",
-                    "needs_answer",
-                    "needs_plan_approval",
-                    "needs_mcp_input",
-                ],
-                "waiting",
-            )
-        } else {
-            (&["starting", "working"], "working")
-        };
-        let ours = |one: &Value| {
-            ["project", "provider", "folder"]
-                .iter()
-                .any(|key| contains(one[key].as_str().unwrap_or_default(), name))
-        };
-        let beacon = self
-            .list("agents", "sessions")
-            .filter(|one| states.iter().any(|state| one["state"] == *state));
-        let found = beacon
-            .chain(
-                self.list("sessions", "sessions")
-                    .filter(|one| one["state"] == direct),
-            )
-            .chain(self.list("approvals", "requests").filter(move |_| waiting))
-            .find(|one| ours(one))?;
-        let who = ["project", "provider"]
-            .iter()
-            .find_map(|key| found[key].as_str())
-            .unwrap_or("An agent");
-        Some(format!(
-            "{who} {}",
-            if waiting { "needs you" } else { "is working" }
-        ))
     }
 
     fn battery(&self, condition: &Condition, held: bool) -> Option<String> {
@@ -389,23 +348,6 @@ impl World {
                     _ => said(recording || captured, || "The PC is recording".to_owned()),
                 }
             }
-            "agent" => self.agent(name, true),
-            "busy" => self.agent(name, false),
-            "quota" => self
-                .list("quotas", "")
-                .filter(|card| ours(&card["name"]))
-                .find_map(|card| {
-                    let window = card["windows"]
-                        .as_array()?
-                        .iter()
-                        .find(|window| number(&window["used"]).is_some())?;
-                    Some(format!(
-                        "{} {} {:.0} %",
-                        words(&card["name"]),
-                        words(&window["name"]),
-                        window["used"].as_f64()?
-                    ))
-                }),
             "offline" => quiet(self.offline),
             "ping" => self
                 .list("network", "targets")
@@ -421,41 +363,6 @@ impl World {
                         }),
                     }
                 }),
-            "website" => first("websites", "sites", "name", &|site| site["up"] == false)
-                .map(|site| format!("{site} is down")),
-            "checks" => self
-                .list("github", "mine")
-                .find(|pull| pull["checks"] == "failing" && ours(&pull["repo"]))
-                .map(|pull| format!("Checks fail on {}#{}", words(&pull["repo"]), pull["number"])),
-            "review" => self
-                .list("github", "reviews")
-                .find(|pull| pull["draft"] != true && ours(&pull["repo"]))
-                .map(|pull| format!("{}#{}", words(&pull["repo"]), pull["number"])),
-            "mail" => {
-                let unread = self
-                    .list("mail", "accounts")
-                    .filter(|account| ours(&account["name"]))
-                    .filter_map(|account| account["unread"].as_u64())
-                    .sum::<u64>();
-                said(unread > 0, || format!("{unread} unread"))
-            }
-            "trello" => {
-                let midnight = self.now + u64::from(1_440 - self.minute) * 60_000;
-                let due = self
-                    .list("trello", "cards")
-                    .filter(|card| card["done"] != true && ours(&card["board"]))
-                    .filter_map(|card| card["due"].as_str().and_then(epoch_ms))
-                    .filter(|due| *due < midnight)
-                    .count();
-                said(due > 0, || {
-                    let cards = if due == 1 { "card" } else { "cards" };
-                    format!("{due} Trello {cards} due")
-                })
-            }
-            "printer" => first("printers", "printers", "name", &|printer| {
-                printer["status"] == "finished"
-            })
-            .map(|printer| format!("{printer} has finished")),
             "screentime" => {
                 let seconds = self
                     .list("screentime", "today")
@@ -470,21 +377,6 @@ impl World {
                 )
             }
             "home" => read(self.home.get(name)?, condition, held),
-            "mqtt" => read(self.mqtt.get(name)?, condition, held),
-            "pushed" => {
-                let entry = &self.topic("pushed")[name];
-                if condition.op == "stale" {
-                    let since = entry["at"].as_u64().unwrap_or_default().max(self.started);
-                    let quiet = self.now.saturating_sub(since);
-                    return said(quiet as f64 >= condition.value? * 1_000.0, || {
-                        format!("{name} is quiet")
-                    });
-                }
-                let value = &entry["value"];
-                (!value.is_null())
-                    .then(|| read(&words(value), condition, held))
-                    .flatten()
-            }
             "event" => self
                 .events()
                 .find(|(start, end, title)| {
@@ -634,10 +526,6 @@ mod tests {
                 ("front", json!({"program": "code.exe", "full": false})),
                 ("privacy", json!({"mic": ["Teams"], "camera": null})),
                 (
-                    "pushed",
-                    json!({"door": {"value": "open", "at": 1}, "temp": {"value": 31, "at": 1}}),
-                ),
-                (
                     "calendar",
                     json!({"events": [{"title": "Standup", "allDay": false, "start": "1970-01-01T00:10:00Z", "end": "1970-01-01T00:20:00Z"}]}),
                 ),
@@ -653,9 +541,6 @@ mod tests {
         assert!(holds(asked("app", "devenv|Code", "", None, "")));
         assert!(holds(asked("mic", "team", "", None, "")));
         assert!(!holds(asked("camera", "", "", None, "")));
-        assert!(holds(asked("pushed", "door", "=", None, "Open")));
-        assert!(holds(asked("pushed", "temp", ">", Some(30.0), "")));
-        assert!(!holds(asked("mqtt", "temp", ">", Some(30.0), "")));
         assert!(holds(asked("soon", "stand", "", Some(2.0), "")));
         assert!(!holds(asked("event", "", "", None, "")));
         assert!(holds(asked("time", "", "", None, "22:00-07:00")));
@@ -749,56 +634,9 @@ mod tests {
     }
 
     #[test]
-    fn agents_and_plan_limits_are_read() {
-        let beacon = json!({"sessions": [{"id": "b", "provider": "claude", "state": "needs_permission", "project": "slate"}]});
-        assert_eq!(
-            said_by("agents", beacon.clone(), named("agent", "slate")).as_deref(),
-            Some("slate needs you")
-        );
-        assert!(said_by("agents", beacon, named("busy", "")).is_none());
-        let own = json!({"sessions": [{"id": "codex:1", "provider": "codex", "project": "duet", "state": "working"}]});
-        assert!(said_by("sessions", own.clone(), named("busy", "codex")).is_some());
-        assert!(said_by("sessions", own, named("agent", "")).is_none());
-        let approvals = json!({"requests": [{"provider": "claude", "folder": "C:/work/slate"}]});
-        assert_eq!(
-            said_by("approvals", approvals, named("agent", "slate")).as_deref(),
-            Some("claude needs you")
-        );
-        let quotas = json!([{"name": "Claude", "windows": [{"name": "5 hours", "used": 20.0}, {"name": "Week", "used": 93.0}]}]);
-        assert_eq!(
-            said_by("quotas", quotas, above("quota", 90.0)).as_deref(),
-            Some("Claude Week 93 %")
-        );
-    }
-
-    #[test]
     fn what_arrives_from_outside_is_read() {
         let network = json!({"targets": [{"name": "Router", "ms": 180.0, "loss": 0}]});
         assert!(said_by("network", network, above("ping", 100.0)).is_some());
-        let websites = json!({"setup": true, "sites": [{"id": "a", "name": "Blog", "up": false}, {"id": "b", "name": "Shop", "up": null}]});
-        assert_eq!(
-            said_by("websites", websites.clone(), named("website", "")).as_deref(),
-            Some("Blog is down")
-        );
-        assert!(said_by("websites", websites, named("website", "shop")).is_none());
-        let github = json!({"mine": [{"repo": "o/r", "number": 4, "checks": "failing"}], "reviews": [{"repo": "o/r", "number": 5, "draft": false}]});
-        assert!(said_by("github", github.clone(), named("checks", "o/r")).is_some());
-        assert_eq!(
-            said_by("github", github, named("review", "")).as_deref(),
-            Some("o/r#5")
-        );
-        let mail = json!({"state": "ok", "accounts": [{"id": "a", "name": "Work", "unread": 3}, {"id": "b", "name": "Home", "error": "no"}]});
-        assert_eq!(
-            said_by("mail", mail, named("mail", "")).as_deref(),
-            Some("3 unread")
-        );
-        let trello = json!({"state": "ok", "cards": [{"name": "A", "done": false, "board": "Home", "due": "2026-12-22T17:00:00.000Z"}, {"name": "B", "done": true, "board": "Home", "due": "2026-12-22T09:00:00.000Z"}]});
-        assert_eq!(
-            said_by("trello", trello, named("trello", "home")).as_deref(),
-            Some("1 Trello card due")
-        );
-        let printers = json!({"printers": [{"name": "Voron", "status": "finished"}]});
-        assert!(said_by("printers", printers, named("printer", "")).is_some());
         let feeds = json!({"events": [], "feeds": [{"title": "Review", "start": "2026-12-22T14:00:00Z", "end": "2026-12-22T15:00:00Z"}]});
         assert_eq!(
             said_by("calendar", feeds, named("event", "rev")).as_deref(),
@@ -808,15 +646,6 @@ mod tests {
             json!({"days": [{"sunrise": "2026-12-22T06:46", "sunset": "2026-12-22T17:00"}]});
         assert!(said_by("weather", weather.clone(), named("sunup", "")).is_some());
         assert!(said_by("weather", weather, named("sundown", "")).is_none());
-        let pushed = json!({"door": {"value": "open", "at": 1}});
-        assert!(
-            said_by(
-                "pushed",
-                pushed,
-                asked("pushed", "door", "stale", Some(60.0), "")
-            )
-            .is_some()
-        );
     }
 
     #[test]
@@ -835,7 +664,6 @@ mod tests {
                 }),
             }],
             home: HashMap::from([("light.desk".to_owned(), "on".to_owned())]),
-            mqtt: HashMap::from([("room/co2".to_owned(), "1200".to_owned())]),
             ..World::default()
         };
         let said = |condition: Condition| world.found(&condition, false);
@@ -849,7 +677,6 @@ mod tests {
         assert!(said(above("devicetemp", 40.0)).is_some());
         assert!(said(asked("home", "light.desk", "on", None, "")).is_some());
         assert!(said(asked("home", "light.desk", "!=", None, "on")).is_none());
-        assert!(said(asked("mqtt", "room/co2", ">", Some(1_000.0), "")).is_some());
     }
 
     #[test]
