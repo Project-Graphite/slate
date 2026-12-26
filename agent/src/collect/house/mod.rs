@@ -1,9 +1,5 @@
-mod assist;
-mod broker;
 mod entities;
 mod home;
-mod mqtt;
-mod printers;
 mod web;
 
 use crate::hub::Hub;
@@ -12,22 +8,13 @@ use crate::mods::{HOME, Mod};
 use crate::registry::Registry;
 use std::sync::{Arc, Mutex, OnceLock};
 
-#[derive(Clone, Default)]
-pub struct Followed {
-    pub home: Vec<String>,
-    pub mqtt: Vec<String>,
-}
-
 type Listener = fn();
 
-static FOLLOWED: Mutex<Followed> = Mutex::new(Followed {
-    home: Vec::new(),
-    mqtt: Vec::new(),
-});
+static FOLLOWED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static LISTENERS: Mutex<Vec<Listener>> = Mutex::new(Vec::new());
-static HOUSE: OnceLock<(Arc<Hub>, Arc<home::Home>, Arc<broker::Broker>)> = OnceLock::new();
+static HOUSE: OnceLock<(Arc<Hub>, Arc<home::Home>)> = OnceLock::new();
 
-fn followed() -> Followed {
+fn followed() -> Vec<String> {
     FOLLOWED.lock().unwrap().clone()
 }
 
@@ -42,92 +29,38 @@ pub fn listen(listener: Listener) {
     LISTENERS.lock().unwrap().push(listener);
 }
 
-pub fn follow(entities: Vec<String>, values: Vec<String>) {
-    *FOLLOWED.lock().unwrap() = Followed {
-        home: entities,
-        mqtt: values,
-    };
-    if let Some((hub, ..)) = HOUSE.get() {
+pub fn follow(entities: Vec<String>) {
+    *FOLLOWED.lock().unwrap() = entities;
+    if let Some((hub, _)) = HOUSE.get() {
         hub.poke("home");
-        hub.poke("mqtt");
     }
 }
 
 pub fn home_state(entity: &str) -> Option<String> {
-    let (_, home, _) = HOUSE.get()?;
+    let (_, home) = HOUSE.get()?;
     home.states.lock().unwrap().get(entity).cloned()
 }
 
-pub fn mqtt_value(name: &str) -> Option<String> {
-    HOUSE.get()?.2.value(name)
-}
-
-static MODS: [Mod; 3] = [
-    Mod::new(
-        HOME,
-        "home",
-        "Home Assistant",
-        "Your devices, a dashboard and Assist",
-        icons::HOME,
-        &["home"],
-        &["ha", "assist"],
-    )
-    .services(&["homeassistant"])
-    .needing(1),
-    Mod::new(
-        HOME,
-        "printers",
-        "3D printers",
-        "Klipper, Bambu Lab and OctoPrint printers",
-        icons::PRINTER,
-        &["printers"],
-        &["printer"],
-    )
-    .services(&["printer"])
-    .needing(1),
-    Mod::new(
-        HOME,
-        "mqtt",
-        "MQTT",
-        "Values and switches from your broker",
-        icons::LINK,
-        &["mqtt"],
-        &["mqtt"],
-    )
-    .services(&["mqtt", "mqttvalue", "mqttaction"])
-    .needing(1),
-];
+static MOD: Mod = Mod::new(
+    HOME,
+    "home",
+    "Home Assistant",
+    "Your devices and a dashboard",
+    icons::HOME,
+    &["home"],
+    &["ha"],
+)
+.services(&["homeassistant"])
+.needing(1)
+.well_known(|| false);
 
 pub fn register(registry: &mut Registry) {
-    MODS.iter().for_each(|one| registry.integration(one));
+    registry.integration(&MOD);
     let home = Arc::new(home::Home::new(registry.config.clone()));
-    let broker = Arc::new(broker::Broker::new(registry.config.clone()));
-    let printers = Arc::new(printers::Printers::new(registry.config.clone()));
-    for service in [
-        &home::SERVICE,
-        &printers::SERVICE,
-        &broker::BROKER,
-        &broker::VALUES,
-        &broker::ACTIONS,
-    ] {
-        registry.service(service);
-    }
+    registry.service(&home::SERVICE);
     registry.hub.know("home");
-    registry.hub.know("mqtt");
     let watching = home.clone();
     registry.always("home", move |hub| watching.run(&hub));
-    let listening = broker.clone();
-    registry.always("mqtt", move |hub| listening.run(&hub));
-    let following = printers.clone();
-    registry.topic("printers", move |hub| following.run(hub));
-    HOUSE.get_or_init(|| (registry.hub.clone(), home.clone(), broker.clone()));
-    let config = registry.config.clone();
-    registry.stream("assist", move |hello, pipe| {
-        assist::listen(home::Assistant::configured(&config), hello, pipe)
-    });
+    HOUSE.get_or_init(|| (registry.hub.clone(), home.clone()));
     registry.family("ha", &["home"], move |message| home.answer(message));
-    registry.family("mqtt", &["mqtt"], move |message| broker.answer(message));
-    registry.family("printer", &["printers"], move |message| {
-        printers.answer(message)
-    });
 }

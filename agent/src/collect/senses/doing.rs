@@ -20,14 +20,6 @@ struct Stopped {
 pub struct Doing {
     paused: Stopped,
     muted: Stopped,
-    left: Option<Left>,
-}
-
-#[derive(Clone, Debug, Default, PartialEq)]
-struct Left {
-    mail: u64,
-    reviews: BTreeSet<String>,
-    agents: BTreeSet<String>,
 }
 
 impl Stopped {
@@ -136,77 +128,6 @@ fn knock(hub: &Hub) -> Result<Value, String> {
     })
 }
 
-fn unread(mail: &Value) -> u64 {
-    mail["accounts"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|account| account["unread"].as_u64())
-        .sum()
-}
-
-fn standing(hub: &Hub) -> Left {
-    let list = |topic: &str, key: &str| {
-        hub.last(topic)
-            .and_then(|mut state| match state[key].take() {
-                Value::Array(list) => Some(list),
-                _ => None,
-            })
-            .unwrap_or_default()
-    };
-    let word = |one: &Value, key: &str| one[key].as_str().unwrap_or_default().to_owned();
-    Left {
-        mail: hub.last("mail").map_or(0, |mail| unread(&mail)),
-        reviews: list("github", "reviews")
-            .iter()
-            .map(|pull| format!("{}#{}", word(pull, "repo"), pull["number"]))
-            .collect(),
-        agents: list("agents", "sessions")
-            .iter()
-            .filter(|one| word(one, "state").starts_with("needs_"))
-            .chain(
-                list("sessions", "sessions")
-                    .iter()
-                    .filter(|one| one["state"] == "waiting"),
-            )
-            .map(|one| word(one, "project"))
-            .collect(),
-    }
-}
-
-fn many(count: usize, one: &str, more: &str) -> String {
-    format!("{count} {}", if count == 1 { one } else { more })
-}
-
-fn news(before: &Left, now: &Left) -> Option<String> {
-    let mail = now.mail.saturating_sub(before.mail) as usize;
-    let reviews = now.reviews.difference(&before.reviews).collect::<Vec<_>>();
-    let agents = now.agents.difference(&before.agents).collect::<Vec<_>>();
-    let mut parts = Vec::new();
-    if let [only] = agents.as_slice() {
-        parts.push(format!("{only} needs you"));
-    } else if !agents.is_empty() {
-        parts.push(format!("{} agents need you", agents.len()));
-    }
-    if mail > 0 {
-        parts.push(many(mail, "new mail", "new mails"));
-    }
-    if !reviews.is_empty() {
-        parts.push(many(reviews.len(), "new review", "new reviews"));
-    }
-    (!parts.is_empty()).then(|| parts.join(", "))
-}
-
-fn missed(hub: &Hub) -> Value {
-    let Some(before) = SHARED.doing.lock().unwrap().left.take() else {
-        return Value::Null;
-    };
-    if let Some(news) = news(&before, &standing(hub)) {
-        say(hub, &format!("While you were away: {news}"));
-    }
-    Value::Null
-}
-
 fn degrees(value: &Value) -> Option<String> {
     Some(format!("{:.0}°", value.as_f64()?))
 }
@@ -252,26 +173,17 @@ fn at(minute: u64) -> String {
     format!("{:02}:{:02}", minute / 60, minute % 60)
 }
 
-fn day(hub: &Hub) -> Value {
+fn day(hub: &Hub) -> Option<String> {
     let now = now_ms();
-    let waits = standing(hub);
-    let count = |list: &BTreeSet<String>, one, more| {
-        (!list.is_empty()).then(|| many(list.len(), one, more))
-    };
     let parts = [
         hub.last("weather").and_then(|weather| sky(&weather)),
         hub.last("calendar")
             .and_then(|calendar| agenda(&calendar, now - now % 60_000, clock().minute.into())),
-        count(&waits.reviews, "review waits", "reviews wait"),
-        count(&waits.agents, "agent needs you", "agents need you"),
     ]
     .into_iter()
     .flatten()
     .collect::<Vec<_>>();
-    if !parts.is_empty() {
-        say(hub, &parts.join(". "));
-    }
-    Value::Null
+    (!parts.is_empty()).then(|| parts.join(". "))
 }
 
 fn lasted(seconds: u64) -> String {
@@ -283,17 +195,13 @@ fn lasted(seconds: u64) -> String {
     }
 }
 
-fn late(hub: &Hub) -> Value {
+fn late() -> String {
     let seated = SHARED.room.lock().unwrap().now.found.seated;
-    say(
-        hub,
-        &format!(
-            "It is {}. You have sat here for {}",
-            at(clock().minute.into()),
-            lasted(seated)
-        ),
-    );
-    Value::Null
+    format!(
+        "It is {}. You have sat here for {}",
+        at(clock().minute.into()),
+        lasted(seated)
+    )
 }
 
 fn say(hub: &Hub, text: &str) {
@@ -305,10 +213,9 @@ pub fn reads(act: &str) -> &'static [&'static str] {
     match act {
         "senses.pause" => &["media"],
         "senses.mute" => &["discord"],
-        "senses.day" => &["weather", "calendar", "github", "agents", "sessions"],
+        "senses.day" => &["weather", "calendar"],
         "senses.hush" => &["media", "discord"],
         "senses.knock" => &["games", "discord"],
-        "senses.leave" | "senses.missed" => &["mail", "github", "agents", "sessions"],
         _ => &[],
     }
 }
@@ -316,7 +223,18 @@ pub fn reads(act: &str) -> &'static [&'static str] {
 pub fn act(hub: &Hub, message: &Value) -> Option<Result<Value, String>> {
     let (on, back) = (message["on"] != false, message["back"] != false);
     let text = |key: &str| message[key].as_str().unwrap_or_default();
+    let tells = |text: Option<String>| match text {
+        Some(text) if message["quiet"] == true => Ok(text.into()),
+        Some(text) => {
+            say(hub, &text);
+            Ok(Value::Null)
+        }
+        None => Ok(Value::Null),
+    };
     let told = |what: &str, more: Value| {
+        if hub.present().is_empty() && message["quiet"] != true {
+            return Err("No device is connected".to_owned());
+        }
         tell_devices(hub, what, more);
         Ok(Value::Null)
     };
@@ -324,16 +242,10 @@ pub fn act(hub: &Hub, message: &Value) -> Option<Result<Value, String>> {
         "senses.pause" => pause(hub, text("by"), on, back),
         "senses.mute" => mute(hub, text("by"), on, back),
         "senses.hush" => hush(hub, on, text("what")),
-        "senses.day" => Ok(day(hub)),
-        "senses.late" => Ok(late(hub)),
+        "senses.day" => tells(day(hub)),
+        "senses.late" => tells(Some(late())),
         "senses.displays" => displays(),
         "senses.knock" => knock(hub),
-        "senses.leave" => {
-            let now = standing(hub);
-            SHARED.doing.lock().unwrap().left = Some(now);
-            Ok(Value::Null)
-        }
-        "senses.missed" => Ok(missed(hub)),
         "senses.photo" => told("photo", json!({"why": message["why"]})),
         "senses.see" => told("see", Value::Null),
         "senses.trackpad" => told("trackpad", json!({"on": on})),
@@ -360,6 +272,18 @@ mod tests {
         assert!(!stopped.resume("leave"));
         assert!(!stopped.stop("leave", false));
         assert!(!stopped.resume("leave"));
+    }
+
+    #[test]
+    fn what_only_a_device_can_do_needs_one_unless_it_may_be_left_out() {
+        let done = |quiet: bool| {
+            act(
+                &Hub::default(),
+                &json!({"act": "senses.see", "quiet": quiet}),
+            )
+        };
+        assert_eq!(done(false), Some(Err("No device is connected".to_owned())));
+        assert_eq!(done(true), Some(Ok(Value::Null)));
     }
 
     #[test]
@@ -394,25 +318,5 @@ mod tests {
             Some("Review at 14:00")
         );
         assert_eq!(agenda(&json!({}), now, 8 * 60 + 30), None);
-    }
-
-    #[test]
-    fn only_what_is_new_since_you_left_is_told() {
-        let before = Left {
-            mail: 4,
-            reviews: BTreeSet::from(["o/r#1".to_owned()]),
-            agents: BTreeSet::new(),
-        };
-        assert_eq!(news(&before, &before), None);
-        let now = Left {
-            mail: 6,
-            reviews: BTreeSet::from(["o/r#1".to_owned(), "o/r#2".to_owned()]),
-            agents: BTreeSet::from(["slate".to_owned()]),
-        };
-        assert_eq!(
-            news(&before, &now).as_deref(),
-            Some("slate needs you, 2 new mails, 1 new review")
-        );
-        assert_eq!(news(&now, &before), None);
     }
 }

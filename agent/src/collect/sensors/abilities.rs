@@ -1,9 +1,6 @@
 use super::region;
-use crate::collect::assistants;
 use crate::collect::{monitors, network};
-use crate::config::Config;
 use crate::hub::Hub;
-use crate::local::{BEACON, LATTICE};
 use crate::server::computer_name;
 use serde_json::json;
 use std::path::{Path, PathBuf};
@@ -38,8 +35,8 @@ pub fn now() -> Pc {
     *NOW.lock().unwrap()
 }
 
-pub fn publish(hub: &Hub, config: &Config, change: impl FnOnce(&mut Pc)) {
-    let abilities = list(config);
+pub fn publish(hub: &Hub, change: impl FnOnce(&mut Pc)) {
+    let abilities = list();
     let macs = network::macs();
     let mut now = NOW.lock().unwrap();
     change(&mut now);
@@ -58,37 +55,19 @@ pub fn publish(hub: &Hub, config: &Config, change: impl FnOnce(&mut Pc)) {
     );
 }
 
-pub fn list(config: &Config) -> Vec<&'static str> {
+pub fn list() -> Vec<&'static str> {
     static DIMS: OnceLock<bool> = OnceLock::new();
     [
-        ("sonar", under("ProgramData", r"SteelSeries\GG\apps\sonar")),
+        ("sonar", sonar_found()),
         (
             "nvidia",
             under("ProgramFiles", r"NVIDIA Corporation\NVIDIA app"),
         ),
-        (
-            "spotify",
-            spotify(&folder("APPDATA"), &folder("LOCALAPPDATA")),
-        ),
-        (
-            "discord",
-            ["discord", "discordptb", "discordcanary"]
-                .iter()
-                .any(|folder| under("APPDATA", folder)),
-        ),
-        (
-            "docker",
-            under("ProgramFiles", r"Docker\Docker\Docker Desktop.exe"),
-        ),
+        ("spotify", spotify_found()),
+        ("discord", discord_found()),
         ("battery", on_battery_power()),
         ("hibernate", hibernates()),
         ("brightness", *DIMS.get_or_init(monitors::any_dims)),
-        ("lattice", LATTICE.running(config)),
-        ("beacon", BEACON.running(config)),
-        (
-            "agents",
-            (config.allows("agents") || config.allows("quotas")) && assistants::found(),
-        ),
         ("webcam", present(&CAMERAS)),
     ]
     .into_iter()
@@ -98,6 +77,20 @@ pub fn list(config: &Config) -> Vec<&'static str> {
 
 pub fn under(folder: &str, path: &str) -> bool {
     std::env::var_os(folder).is_some_and(|folder| PathBuf::from(folder).join(path).exists())
+}
+
+pub fn sonar_found() -> bool {
+    under("ProgramData", r"SteelSeries\GG\apps\sonar")
+}
+
+pub fn spotify_found() -> bool {
+    spotify(&folder("APPDATA"), &folder("LOCALAPPDATA"))
+}
+
+pub fn discord_found() -> bool {
+    ["discord", "discordptb", "discordcanary"]
+        .iter()
+        .any(|folder| under("APPDATA", folder))
 }
 
 fn folder(name: &str) -> PathBuf {

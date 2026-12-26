@@ -1,6 +1,5 @@
-use super::{address, fetch};
+use super::fetch;
 use crate::apps::base64;
-use crate::registry::Registry;
 use serde_json::{Value, json};
 use windows::Win32::Graphics::Imaging::{
     CLSID_WICImagingFactory, GUID_ContainerFormatJpeg, IWICImagingFactory, WICBitmapEncoderNoCache,
@@ -12,7 +11,6 @@ use windows::Win32::System::Com::{
 use windows::Win32::UI::Shell::SHCreateMemStream;
 
 const FILE: u64 = 12 * 1024 * 1024;
-const WIDEST: u32 = 1920;
 
 fn fitted(width: u32, height: u32, most: u32) -> (u32, u32) {
     let longest = width.max(height).max(1);
@@ -69,30 +67,6 @@ pub fn fetched(url: &str, home: &str, width: u32) -> Result<Value, String> {
     let jpeg =
         encode(&file.bytes, width).map_err(|_| "That address did not give a picture".to_owned())?;
     Ok(json!({"jpeg": base64(&jpeg)}))
-}
-
-pub fn register(registry: &mut Registry) {
-    registry.family("picture", &[], |message| {
-        match message["act"].as_str().unwrap_or_default() {
-            "picture.get" => {
-                let url = message["url"].as_str().unwrap_or_default().trim();
-                let url = if url.contains("://") {
-                    url.to_owned()
-                } else {
-                    format!("http://{url}")
-                };
-                let home = address::split(&url)
-                    .ok_or("That is not a web address")?
-                    .host;
-                let width = message["width"]
-                    .as_u64()
-                    .unwrap_or(1_280)
-                    .clamp(64, u64::from(WIDEST));
-                fetched(&url, home, width as u32)
-            }
-            other => Err(format!("unknown action {other}")),
-        }
-    });
 }
 
 #[cfg(test)]

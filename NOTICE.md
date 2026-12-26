@@ -5,12 +5,11 @@
 Slate replaces [PhoneBox](https://github.com/ersinkoc/phonebox) by Ersin KOÇ and is built on its ideas. Most of Slate's features follow PhoneBox's, and these parts are adapted from its code:
 
 - **Devices:** Razer, Corsair, Sonix and Bluetooth batteries, Corsair device names, MSI Afterburner's shared memory, login codes in notifications, battery care, pairing over wireless debugging, and the subnet check of Wake-on-LAN.
-- **Agents:** where each coding agent keeps its sessions and how their state is read, plan limits, the approval hooks, llama-swap and Hermes.
-- **People and work:** Discord, mail, Slack, Trello, Gitea, GitHub stars and workflows, and Steam friends.
-- **Home:** Home Assistant and Assist, MQTT, and Klipper, Bambu Lab and OctoPrint printers.
-- **Sound and media:** lyrics matching, spectrum bars, OBS sign-in, lowering music while you talk, sound profiles, radio, the sleep timer, Plex queues, Jellyfin, photo folders, camera streams and the microphone buffer.
-- **Web:** stocks, feeds, website checks, pushed values and exchange rates.
-- **Time and control:** prayer times, the word clock, time gone, breathing, quotes, Pomodoro and focus history, the pet's moods, stacks, the rule engine, command values and jobs.
+- **People:** Discord and Steam friends.
+- **Home:** Home Assistant.
+- **Sound and media:** lyrics matching, spectrum bars, OBS sign-in, lowering music while you talk, sound profiles, radio, the sleep timer and photo folders.
+- **Web:** feeds.
+- **Time and control:** prayer times, the word clock, time gone, Pomodoro, the pet's moods, stacks and the rule engine.
 - **Look:** the tones, and ideas for templates and appearance.
 
 ```text
@@ -50,7 +49,7 @@ The SteelSeries Arctis, HyperX, Corsair Void and Logitech Centurion battery requ
 
 Slate follows the published descriptions of these and contains none of their code, unless the line says so:
 
-- obs-websocket 5, the Voicemeeter Remote API, the Plex, Jellyfin, Immich and Spotify Web APIs, ONVIF, and RFC 2617 sign-in for cameras.
+- obs-websocket 5, and the Immich and Spotify Web APIs.
 - The Windows display scale request, as described by [windows-DPI-scaling-sample](https://github.com/lihas/windows-DPI-scaling-sample).
 - The moon's phase, after Jean Meeus, *Astronomical Algorithms*.
 
@@ -79,4 +78,4 @@ Forecasts and place search come from [Open-Meteo](https://open-meteo.com), under
 - Agent: ring, rustls, serde, serde_json, ureq, windows and winresource.
 - App: AndroidX, Jetpack Compose, Kotlin, kotlinx.coroutines and kotlinx.serialization.
 
-Each keeps its own licence.
+Each keeps its own licence. Their texts are in `LICENCES.txt` beside the installed `Slate.exe`, collected by `scripts/licences.ps1`.

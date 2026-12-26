@@ -31,11 +31,7 @@ private fun notes(tone: Tone) = when (tone) {
 private fun chirps(mood: Mood) = when (mood) {
     Mood.IDLE -> null
     Mood.HAPPY -> listOf(880, 1175)
-    Mood.WAITING -> listOf(660, 880)
-    Mood.SAD -> listOf(440, 330)
-    Mood.TIRED -> listOf(392, 330)
     Mood.HOT -> listOf(1047, 1047, 1047)
-    Mood.BUSY -> listOf(523, 659)
     Mood.MUSIC -> listOf(659, 784, 988)
     Mood.SLEEPY -> listOf(330, 262)
 }?.let { Notes(it, 0.12, 0.14) }

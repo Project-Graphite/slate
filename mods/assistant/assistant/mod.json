@@ -1,0 +1,15 @@
+{
+  "name": "Assistant",
+  "about": "Understands what you say in your own words, answers questions about your PC and asks back",
+  "version": "1.0.0",
+  "icon": "sparkle",
+  "help": "Everything it needs runs on this PC. Nothing you say leaves it.",
+  "run": "slate-assistant.exe",
+  "widgets": [
+    { "id": "ask", "name": "Assistant", "about": "Things you can say, and what you taught it", "icon": "sparkle", "width": 3, "height": 2 }
+  ],
+  "reads": ["*"],
+  "does": ["*"],
+  "boards": true,
+  "voice": true
+}

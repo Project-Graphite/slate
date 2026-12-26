@@ -81,21 +81,22 @@ impl Board {
         kind: &str,
         name: &str,
         on: &str,
+        size: Option<(i64, i64)>,
         catalog: &Catalog,
         made: impl Fn(Tile) -> Tile,
     ) -> Result<(), String> {
         let title = &catalog.kind(kind).ok_or(NO_WIDGET)?.title;
         let page = self.page(on)?;
-        match page.room_for(kind, catalog) {
+        let room = |page: &Page| match size {
+            Some(size) => page.room_of(kind, size, catalog),
+            None => page.room_for(kind, catalog),
+        };
+        match room(page) {
             Some(room) => self.update(page.with(made(room))),
             None => {
                 let name = if name.is_empty() { title } else { name };
                 let mut blank = self.blank(name.to_owned(), on)?;
-                blank.tiles = blank
-                    .room_for(kind, catalog)
-                    .map(made)
-                    .into_iter()
-                    .collect();
+                blank.tiles = room(&blank).map(made).into_iter().collect();
                 self.insert(blank, on);
             }
         }
@@ -460,8 +461,14 @@ pub fn apply(board: &Board, op: &Value, context: &Context) -> Result<Board, Stri
             &text(op, "kind")?,
             "",
             &text(op, "page")?,
+            number(op, "w").ok().zip(number(op, "h").ok()),
             catalog,
-            |tile| tile,
+            |mut tile| {
+                if let Some(widget) = op["widget"].as_str() {
+                    tile.options.insert("widget".to_owned(), widget.to_owned());
+                }
+                tile
+            },
         )?,
         "move" | "resize" => {
             let home = board.page(&text(op, "page")?)?;
@@ -594,6 +601,7 @@ pub fn apply(board: &Board, op: &Value, context: &Context) -> Result<Board, Stri
                 &tile.kind,
                 &tile.name,
                 &text(op, "page")?,
+                None,
                 catalog,
                 |room| {
                     let mut copy = tile.renewed();

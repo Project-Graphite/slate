@@ -1,6 +1,5 @@
 package com.projectgraphite.slate
 
-import com.projectgraphite.slate.link.LimitWindow
 import com.projectgraphite.slate.link.Stats
 import com.projectgraphite.slate.link.Topics
 import com.projectgraphite.slate.link.hex
@@ -8,7 +7,6 @@ import com.projectgraphite.slate.link.pairingCode
 import com.projectgraphite.slate.link.unhex
 import com.projectgraphite.slate.link.unreached
 import com.projectgraphite.slate.link.wire
-import com.projectgraphite.slate.widgets.resetsAt
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -42,12 +40,5 @@ class LinkTest {
         assertEquals(Stats(cpu = 12.5, uptime = 61), topics.stats.value.value)
         topics.accept("stats", wire.parseToJsonElement("null"))
         assertEquals(null, topics.stats.value.value)
-    }
-
-    @Test
-    fun resetTimesComeAsTextOrNumbers() {
-        assertEquals(1_800_000_000_000, wire.decodeFromString<LimitWindow>("""{"name":"a","used":1,"resets":1800000000000}""").resetsAt())
-        assertEquals(1_800_000_000_000, wire.decodeFromString<LimitWindow>("""{"name":"a","used":1,"resets":"2027-01-15T08:00:00+00:00"}""").resetsAt())
-        assertEquals(null, wire.decodeFromString<LimitWindow>("""{"name":"a","used":1,"resets":null}""").resetsAt())
     }
 }

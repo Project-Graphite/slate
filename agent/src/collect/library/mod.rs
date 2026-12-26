@@ -1,12 +1,7 @@
-mod camera;
-mod jellyfin;
-mod onvif;
 mod photos;
 mod picture;
-mod plex;
 pub mod sound;
 pub mod spotify_web;
-mod xml;
 
 use crate::icons;
 use crate::mods::{HOME, Mod, SOUND};
@@ -18,29 +13,7 @@ use std::sync::LazyLock;
 use std::thread;
 use std::time::Duration;
 
-static MODS: [Mod; 5] = [
-    Mod::new(
-        SOUND,
-        "plex",
-        plex::SERVICE.name,
-        plex::SERVICE.about,
-        icons::PLAY,
-        &["plex"],
-        &["plex"],
-    )
-    .services(&["plex"])
-    .needing(1),
-    Mod::new(
-        SOUND,
-        "jellyfin",
-        jellyfin::SERVICE.name,
-        jellyfin::SERVICE.about,
-        icons::PLAY,
-        &["jellyfin"],
-        &["jellyfin"],
-    )
-    .services(&["jellyfin"])
-    .needing(1),
+static MODS: [Mod; 2] = [
     Mod::new(
         SOUND,
         "tabletsound",
@@ -48,21 +21,10 @@ static MODS: [Mod; 5] = [
         sound::SERVICE.about,
         icons::SPEAKER,
         &[],
-        &["listen", "microphone"],
+        &["listen"],
     )
     .services(&["tabletsound"])
     .checked(sound::health),
-    Mod::new(
-        HOME,
-        "cameras",
-        "Cameras",
-        camera::SERVICE.about,
-        icons::CAMERA,
-        &["cameras"],
-        &["camera"],
-    )
-    .services(&["camera"])
-    .needing(1),
     Mod::new(
         HOME,
         "photos",
@@ -80,20 +42,12 @@ pub fn register(registry: &mut Registry) {
     for one in &MODS {
         registry.integration(one);
     }
-    registry.switched("plex", |on| {
-        if !on {
-            plex::abandon_sign_in();
-        }
-    });
     registry.switched("spotify", |on| {
         if !on {
             spotify_web::abandon_sign_in();
         }
     });
-    plex::register(registry);
-    jellyfin::register(registry);
     photos::register(registry);
-    camera::register(registry);
     sound::register(registry);
     registry.service(&spotify_web::SERVICE);
 }
@@ -158,54 +112,4 @@ fn in_background(name: &str, work: impl FnOnce() + Send + 'static) {
         .name(name.to_owned())
         .spawn(work)
         .expect("a thread starts");
-}
-
-#[cfg(test)]
-pub mod fake {
-    use std::io::{BufRead, BufReader, Read, Write};
-    use std::net::TcpListener;
-    use std::sync::mpsc::{Receiver, channel};
-
-    pub fn server(
-        reply: impl Fn(&str) -> (u16, String) + Send + 'static,
-    ) -> (String, Receiver<String>) {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let address = format!("http://{}", listener.local_addr().unwrap());
-        let (heard, requests) = channel();
-        std::thread::spawn(move || {
-            for socket in listener.incoming() {
-                let mut socket = BufReader::new(socket.unwrap());
-                let mut head = String::new();
-                while !head.ends_with("\r\n\r\n") {
-                    if socket.read_line(&mut head).unwrap() == 0 {
-                        break;
-                    }
-                }
-                let length = head
-                    .to_ascii_lowercase()
-                    .lines()
-                    .find_map(|line| line.strip_prefix("content-length: ")?.parse().ok())
-                    .unwrap_or(0);
-                let mut body = vec![0; length];
-                socket.read_exact(&mut body).unwrap();
-                let line = head
-                    .lines()
-                    .next()
-                    .unwrap_or_default()
-                    .replace(" HTTP/1.1", "");
-                let (status, answer) = reply(&format!("{line} {}", String::from_utf8_lossy(&body)));
-                let _ = heard.send(
-                    format!("{line} {}", String::from_utf8_lossy(&body))
-                        .trim_end()
-                        .to_owned(),
-                );
-                let _ = write!(
-                    socket.get_mut(),
-                    "HTTP/1.1 {status} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{answer}",
-                    answer.len()
-                );
-            }
-        });
-        (address, requests)
-    }
 }

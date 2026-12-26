@@ -1,13 +1,15 @@
 use super::{SHARE, UNSHARE};
-use crate::collect::assistants::approvals;
-use crate::collect::bridge::{firewall, updates, usb};
+use crate::collect::bridge::{firewall, shelf, updates, usb};
 use crate::collect::sensors::helper;
-use crate::collect::{discord, extrascreen, looks, monitors, network, pad, routines, weather};
+use crate::collect::{
+    discord, extrascreen, looks, monitors, network, pad, program, routines, weather,
+};
 use crate::config::{Command, Settings};
 use crate::server::{Server, computer_name};
 use crate::{actions, apps, tray};
 use graphite_notifications as notifications;
 use serde_json::{Value, json};
+use std::sync::Arc;
 
 pub fn state(server: &Server) -> Value {
     let routes = server.hub.routes();
@@ -52,13 +54,14 @@ pub fn state(server: &Server) -> Value {
         "done": server.window.state.lock().unwrap().done.clone(),
         "usb": usb::state(&server.config),
         "update": updates::state(),
+        "shelf": shelf::state(&server.config),
         "rules": server.hub.last("rules"),
         "sensors": {"on": helper::installed(), "driver": helper::driver()},
         "extrascreen": extrascreen::state(&server.config),
     })
 }
 
-pub fn act(server: &Server, body: &Value) -> Result<Value, String> {
+pub fn act(server: &Arc<Server>, body: &Value) -> Result<Value, String> {
     let text = |key: &str| {
         body[key]
             .as_str()
@@ -89,10 +92,22 @@ pub fn act(server: &Server, body: &Value) -> Result<Value, String> {
             }
             return Ok(Value::Null);
         }
-        "mods.get" => apps::open_link(server.actions.mods.link(text("id")?)?)?,
-        "webhooks.show" | "webhooks.token" | "webhooks.folder" | "pushed.remove" => {
-            return crate::collect::web::window(server, body);
+        "shelf.look" => {
+            shelf::look();
+            String::new()
         }
+        "shelf.get" => {
+            let telling = server.clone();
+            shelf::get(&server.config, text("id")?, move || {
+                telling.window.tablets_changed();
+            })?;
+            String::new()
+        }
+        "shelf.remove" => {
+            shelf::remove(&server.config, text("id")?)?;
+            "Slate is starting again without it".to_owned()
+        }
+        "mods.get" => apps::open_link(server.actions.mods.link(text("id")?)?)?,
         "apps" => return apps::list().map_err(|error| error.message()),
         "calendar" => {
             return server
@@ -200,22 +215,9 @@ pub fn act(server: &Server, body: &Value) -> Result<Value, String> {
                 .map_err(|error| format!("Windows did not change it: {}", error.message()))?;
             String::new()
         }
-        request if request.starts_with("approvals.") => {
-            if request == "approvals.on"
-                && let Some(why) = server.actions.mods.refuses("approvals")
-            {
-                return Err(why);
-            }
-            let answer = approvals::window(server.config.folder(), body)?;
-            if request == "approvals.list" {
-                return Ok(answer);
-            }
-            server.hub.poke("approvals");
-            server.actions.mods.forget("approvals");
-            answer.as_str().unwrap_or_default().to_owned()
-        }
         request if request.starts_with("service.") => {
             let done = server.actions.services.act(&server.config, body);
+            program::settings_changed(&server.config, body["service"].as_str().unwrap_or_default());
             server
                 .actions
                 .mods

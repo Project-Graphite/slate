@@ -1,5 +1,6 @@
 package com.projectgraphite.slate.widgets
 
+import com.projectgraphite.slate.board.get
 import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -11,7 +12,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -34,7 +34,6 @@ import com.projectgraphite.slate.board.PAD_SCROLL
 import com.projectgraphite.slate.board.PAD_SPEED
 import com.projectgraphite.slate.board.PAD_TAPS
 import com.projectgraphite.slate.board.Tile
-import com.projectgraphite.slate.board.get
 import com.projectgraphite.slate.link.LinkState
 import com.projectgraphite.slate.tools.DRAG_HOLD_MILLIS
 import com.projectgraphite.slate.tools.Finger

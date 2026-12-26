@@ -1,5 +1,5 @@
 use super::ics;
-use super::rest::{Api, Body};
+use super::rest::Api;
 use super::when::day_of;
 use crate::config::Config;
 use crate::services::{Account, Ask, Field, Service};
@@ -50,7 +50,7 @@ fn download(api: &Api, account: &Account) -> Result<String, String> {
         Some(rest) => format!("https://{rest}"),
         None => address,
     };
-    let reply = api.send("GET", &address, &[], Body::None)?;
+    let reply = api.send("GET", &address, &[])?;
     match reply.body {
         Value::String(text) if reply.status == 200 && text.contains("BEGIN:VCALENDAR") => Ok(text),
         _ => Err("That address did not give a calendar".to_owned()),

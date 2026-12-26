@@ -91,9 +91,7 @@ impl Condition {
                 )
                 .replace(
                     "{op} {arg}",
-                    &if self.op == "stale" {
-                        format!("quiet for {} s", self.value.unwrap_or_default())
-                    } else if self.op == "on" {
+                    &if self.op == "on" {
                         "on".to_owned()
                     } else {
                         "{op} {arg}".to_owned()
@@ -119,9 +117,7 @@ impl Condition {
                 .replace(
                     "{arg}",
                     &match self.value {
-                        Some(value) if matches!(self.kind.as_str(), "home" | "pushed" | "mqtt") => {
-                            value.to_string()
-                        }
+                        Some(value) if self.kind == "home" => value.to_string(),
                         _ => self.arg.clone(),
                     },
                 )
@@ -146,12 +142,12 @@ impl Condition {
         if !kind.ops.is_empty() && !kind.ops.contains(&self.op.as_str()) {
             return Err(format!("Choose how to compare for “{}”", kind.title));
         }
-        if (kind.value.is_some() || self.op == "stale") && self.value.is_none() {
+        if kind.value.is_some() && self.value.is_none() {
             return Err(format!("Give a number for “{}”", kind.title));
         }
         if matches!(
             self.kind.as_str(),
-            "running" | "app" | "monitor" | "sound" | "home" | "mqtt" | "pushed"
+            "running" | "app" | "monitor" | "sound" | "home"
         ) && self.name.is_empty()
         {
             return Err(format!("Give a name for “{}”", kind.title));
@@ -347,7 +343,6 @@ fn unread(condition: &Condition, world: &World) -> bool {
     condition.each(&mut |one| {
         unread |= match one.kind.as_str() {
             "home" => !world.home.contains_key(&one.name),
-            "mqtt" => !world.mqtt.contains_key(&one.name),
             id => kind(id).is_some_and(|kind| {
                 !kind.topics.is_empty()
                     && !kind
@@ -455,7 +450,7 @@ impl Engine {
             rule: rule.clone(),
             ..Track::default()
         });
-        track.forced = Some(until.unwrap_or(u64::MAX));
+        track.forced = track.forced.max(Some(until.unwrap_or(u64::MAX)));
         let test = until.is_some();
         (track.since.is_none() || test).then(|| {
             track.since.get_or_insert(now);
@@ -689,6 +684,20 @@ mod tests {
             engine.step(&[edited], &World::default(), 4),
             [Event::Ended(profile)]
         );
+    }
+
+    #[test]
+    fn trying_a_profile_that_is_on_leaves_it_on() {
+        let profile = Rule {
+            id: "p".to_owned(),
+            ..Rule::default()
+        };
+        let mut engine = Engine::default();
+        engine.start(&profile, 1, None);
+        engine.start(&profile, 2, Some(2 + TESTED));
+        let rules = [profile];
+        assert!(engine.step(&rules, &cpu(0.), 3 + TESTED).is_empty());
+        assert_eq!(engine.holding("p"), Some(1));
     }
 
     #[test]

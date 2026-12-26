@@ -1,5 +1,14 @@
 package com.projectgraphite.slate.ui
 
+import com.projectgraphite.slate.widgets.title
+import com.projectgraphite.slate.widgets.modTile
+import com.projectgraphite.slate.widgets.modKind
+import com.projectgraphite.slate.widgets.found
+import com.projectgraphite.slate.link.written
+import com.projectgraphite.slate.link.filtersOf
+import com.projectgraphite.slate.board.MOD_FILTERS
+import com.projectgraphite.slate.board.Group
+import androidx.compose.runtime.SideEffect
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -73,6 +82,8 @@ suspend inline fun <reified T> Slate.ask(action: String, noinline build: JsonObj
 fun matches(query: String, vararg texts: String) = texts.any { it.contains(query.trim(), ignoreCase = true) || tr(it).contains(query.trim(), ignoreCase = true) }
 
 class AddTileSheet(private val page: String) : Sheet("Add a widget", scrolls = false) {
+    override val topics = listOf("mods")
+
     @Composable
     override fun ColumnScope.Content() {
         val slate = LocalSlate.current
@@ -83,32 +94,42 @@ class AddTileSheet(private val page: String) : Sheet("Add a widget", scrolls = f
         val off by topics.off.value.collectAsStateWithLifecycle()
         val here = board.pages.firstOrNull { it.id == page } ?: return
         var query by remember { mutableStateOf("") }
-        val rooms = remember(here) { Kind.entries.associateWith(here::roomFor) }
-        val about = { kind: Kind, text: String -> if (rooms[kind] == null) "${tr(text)} · ${tr("on a new page")}" else text }
-        val place = { kind: Kind, name: String, made: (Tile) -> Tile ->
-            val room = rooms[kind]
+        val rooms = remember(here) { Kind.entries.associateWith { here.roomFor(it) } }
+        val mods by topics.mods.value.collectAsStateWithLifecycle()
+        val about = { room: Tile?, text: String -> if (room == null) "${tr(text)} · ${tr("on a new page")}" else text }
+        val place = { kind: Kind, width: Int, height: Int, name: String, made: (Tile) -> Tile ->
+            val room = here.roomFor(kind, width, height)
             if (room != null) slate.store.changeUndoably { it.update(here.with(made(room))) }
-            else board.blank(name, page).let { blank -> blank.copy(tiles = listOfNotNull(blank.roomFor(kind)?.let(made))) }.let { added ->
+            else board.blank(name, page).let { blank -> blank.copy(tiles = listOfNotNull(blank.roomFor(kind, width, height)?.let(made))) }.let { added ->
                 slate.store.changeUndoably { it.insert(added, after = page) }
                 goTo(added.id)
             }
             sheets.close()
         }
-        val found = Kind.entries.filter { kind -> topics.offers(kind, off) && matches(query, kind.title, kind.about, kind.group.title) }
+        val found = Kind.entries.filter { kind -> kind != Kind.MOD && topics.offers(kind, off) && matches(query, kind.title, kind.about, kind.group.title) }
+        val modded = mods.found(query)
         TextBox(query, "Search widgets", draft = false) { query = it }
-        if (found.isEmpty()) Text("Nothing matches", color = LocalPalette.current.muted)
+        if (found.isEmpty() && modded.isEmpty()) Text("Nothing matches", color = LocalPalette.current.muted)
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             slate.copiedTile?.takeIf { query.isBlank() }?.let { copied ->
-                val name = copied.name.ifEmpty { copied.kind.title }
                 item {
-                    Choice("Paste $name", null, Modifier.fillMaxWidth(), about(copied.kind, "The widget you copied")) {
-                        place(copied.kind, name) { room -> copied.renewed().copy(x = room.x, y = room.y, w = room.w, h = room.h, keys = copied.keys.map { key -> key.copy(id = newId()) }) }
+                    val name = copied.name.ifEmpty { copied.title() }
+                    Choice("Paste $name", null, Modifier.fillMaxWidth(), about(rooms[copied.kind], "The widget you copied")) {
+                        place(copied.kind, copied.kind.width, copied.kind.height, name) { room -> copied.renewed().copy(x = room.x, y = room.y, w = room.w, h = room.h, keys = copied.keys.map { key -> key.copy(id = newId()) }) }
                     }
                 }
             }
             found.groupBy(Kind::group).toSortedMap().forEach { (group, kinds) ->
                 item(group) { Heading(group.title) }
-                items(kinds, { it }) { kind -> Choice(kind.title, null, Modifier.fillMaxWidth(), about(kind, kind.about)) { place(kind, kind.title) { it } } }
+                items(kinds, { it }) { kind -> Choice(kind.title, null, Modifier.fillMaxWidth(), about(rooms[kind], kind.about)) { place(kind, kind.width, kind.height, kind.title) { it } } }
+            }
+            if (modded.isNotEmpty()) item(Group.MODS) { Heading(Group.MODS.title) }
+            items(modded) { (mod, widget) ->
+                val made = modTile(mod.id, widget)
+                val room = remember(here, made.w, made.h) { here.roomFor(made.kind, made.w, made.h) }
+                Choice(widget.name, null, Modifier.fillMaxWidth(), about(room, widget.about), widget.icon.ifEmpty { "sparkle" }) {
+                    place(made.kind, made.w, made.h, widget.name) { made.copy(x = it.x, y = it.y, w = it.w, h = it.h) }
+                }
             }
         }
     }
@@ -153,6 +174,10 @@ class PageSheet(private val id: String) : Sheet("Page") {
 }
 
 class TileSheet(private val id: String, kind: Kind) : Sheet(kind.title) {
+    override val topics = listOf("mods")
+    private var named by mutableStateOf(kind.title)
+    override val title get() = named
+
     @Composable
     override fun ColumnScope.Content() {
         val slate = LocalSlate.current
@@ -160,20 +185,19 @@ class TileSheet(private val id: String, kind: Kind) : Sheet(kind.title) {
         val sheets = LocalSheets.current
         val board by store.board.collectAsStateWithLifecycle()
         val tile = board.tileOf(id) ?: return
+        val kindTitle = tile.title()
+        SideEffect { named = kindTitle }
         when (tile.kind) {
+            Kind.MOD -> ModFilters(tile)
             Kind.WORLD_CLOCK, Kind.DIAL -> ZonesContent(tile)
             Kind.STACK -> StackContent(tile)
-            Kind.QUOTE -> {
-                Heading("Your quotes, one a line, the author after a dash")
-                TextBox(tile.text, "Stay hungry - A friend", lines = 8, draft = false) { typed -> store.changeTile(id) { it.copy(text = typed) } }
-            }
             Kind.KEYS -> KeysContent(tile)
             Kind.APP_KEYS -> TextButton("Keys for each app", Modifier.fillMaxWidth(), "keyboard") { sheets.open(AppKeysSheet(id)) }
             Kind.CALENDAR, Kind.AGENDA -> CalendarSources()
             Kind.WEATHER -> TextButton("Choose the place", Modifier.fillMaxWidth(), "search") { sheets.open(PlacesSheet()) }
             else -> Unit
         }
-        (tile.kind.options + COMMON).forEach { option ->
+        (if (tile.kind == Kind.MOD) COMMON else tile.kind.options + COMMON).forEach { option ->
             Heading(option.title)
             if (option.typed != null) TextBox(tile[option], option.typed, draft = false) { typed -> store.changeTile(id) { it.with(option, typed) } }
             else Options(option.choices.toList(), option.choices.first { it.first == tile[option] }, { it.second }) { (value, _) ->
@@ -192,11 +216,25 @@ class TileSheet(private val id: String, kind: Kind) : Sheet(kind.title) {
             }
         }
         Heading("Name")
-        TextBox(tile.name, tile.kind.title, draft = false) { name -> store.changeTile(id) { it.copy(name = name) } }
+        TextBox(tile.name, kindTitle, draft = false) { name -> store.changeTile(id) { it.copy(name = name) } }
         TextButton("Copy this widget", Modifier.fillMaxWidth(), "copy") {
             slate.copiedTile = tile
             slate.notify("Copied. Paste it from “Add a widget” on any page", true)
             sheets.close()
+        }
+    }
+}
+
+@Composable
+private fun ModFilters(tile: Tile) {
+    val store = LocalSlate.current.store
+    val chosen = filtersOf(tile[MOD_FILTERS])
+    tile.modKind()?.filters?.forEach { filter ->
+        val all = listOf("" to filter.all) + filter.choices.filter { it.size == 2 }.map { (id, name) -> id to name }
+        Heading(filter.title)
+        Options(all, all.firstOrNull { it.first == chosen[filter.key] } ?: all.first(), { it.second }) { (value, _) ->
+            val next = written(if (value.isEmpty()) chosen - filter.key else chosen + (filter.key to value))
+            store.changeTile(tile.id) { it.with(MOD_FILTERS, next) }
         }
     }
 }

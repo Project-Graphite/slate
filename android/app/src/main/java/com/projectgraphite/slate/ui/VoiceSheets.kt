@@ -5,9 +5,12 @@ import android.text.format.DateUtils
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -23,6 +26,7 @@ import com.projectgraphite.slate.link.VoiceModel
 import com.projectgraphite.slate.link.VoiceState
 import com.projectgraphite.slate.link.wire
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
@@ -51,7 +55,7 @@ private fun KeywordRow(known: String) {
         TextButton(if (word.isBlank() && known.isNotEmpty()) "Remove" else "Save", enabled = word.trim() != known, strong = true) { slate.act("voice.keyword") { put("keyword", word) } }
     }
     Text(
-        "Say “${known.ifEmpty { "slate" }}, open Slack” in one go, or only the keyword and then the command. This keeps the microphone on while Slate is on the screen. The sound goes only to your PC, and nothing of it is kept.",
+        "Say “${known.ifEmpty { "slate" }}, open Files” in one go, or only the keyword and then the command. This keeps the microphone on while Slate is on the screen. The sound goes only to your PC, and nothing of it is kept.",
         color = LocalPalette.current.muted,
         style = Type.small,
     )
@@ -74,9 +78,10 @@ private fun ModelRow(model: VoiceModel) {
 }
 
 class VoiceCommandsSheet : Sheet("Voice commands", wide = true) {
-    override val topics = listOf("voice")
+    override val topics = listOf("voice", "mods")
     private var which by mutableStateOf<String?>(null)
 
+    @OptIn(ExperimentalLayoutApi::class)
     @Composable
     override fun ColumnScope.Content() {
         val slate = LocalSlate.current
@@ -100,6 +105,18 @@ class VoiceCommandsSheet : Sheet("Voice commands", wide = true) {
         if (allowed(Manifest.permission.RECORD_AUDIO, "Allow the microphone") && known.model.ready) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
             TextButton("Say a command", Modifier.weight(1f), "mic", strong = true) { slate.voice.listen() }
             TextButton("Dictate", Modifier.weight(1f), "keyboard") { slate.voice.listen(dictating = true) }
+        }
+        val mods by slate.link.topics.mods.value.collectAsStateWithLifecycle()
+        mods?.of("assistant")?.let { assistant ->
+            TextButton(assistant.name, Modifier.fillMaxWidth(), assistant.icon.ifEmpty { "sparkle" }) { sheets.open(ViewSheet(assistant.id, JsonObject(emptyMap()), assistant.name)) }
+        }
+        val suggestions by slate.voice.suggestions.collectAsStateWithLifecycle()
+        LaunchedEffect(Unit) { slate.voice.suggest() }
+        if (suggestions.isNotEmpty()) {
+            Heading("What you can say right now")
+            FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
+                suggestions.forEach { one -> Choice("“$one”", null) { slate.voice.say(one) } }
+            }
         }
         Heading("Keyword")
         KeywordRow(known.keyword)

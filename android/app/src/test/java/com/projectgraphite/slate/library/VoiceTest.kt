@@ -38,6 +38,18 @@ class VoiceTest {
     }
 
     @Test
+    fun `an answer stays until its listening ends and what waits stays longest`() {
+        val told = wire.decodeFromString<VoiceAnswer>("""{"text":"how loud is it","then":[],"answer":"The volume is 30 %","others":[{"id":"volume-set","name":"Set the volume"}],"speaks":9000}""")
+        assertEquals("The volume is 30 %", told.told)
+        assertEquals("volume-set", told.others.single().id)
+        assertEquals(9_000L, Hearing.Answered(told).lasts)
+        val asks = wire.decodeFromString<VoiceAnswer>("""{"text":"set a timer","then":[],"ask":"For how long?","choices":[]}""")
+        assertTrue(asks.whole && asks.waits)
+        assertEquals(ANSWERABLE, Hearing.Answered(asks).lasts)
+        assertFalse(wire.decodeFromString<VoiceAnswer>("""{"text":"next","did":"Next song","then":[]}""").whole)
+    }
+
+    @Test
     fun `the commands of the PC are read and a new one is sent whole`() {
         val state = wire.decodeFromString<VoiceState>("""{"commands":[{"id":"next","group":"Music and sound","name":"Next song","on":true,"say":["next","skip"],"then":[{"kind":"run","run":{"act":"media.next"}}],"ask":false,"own":false,"changed":false}],"heard":[{"at":5,"text":"next","did":"Next song","failed":null}],"quiet":true,"keyword":"slate","slots":[{"slot":"{number}","about":"A number"}]}""")
         assertEquals("“next”  “skip”", state.commands.single().quoted)

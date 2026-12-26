@@ -1,5 +1,7 @@
 package com.projectgraphite.slate.ui
 
+import com.projectgraphite.slate.widgets.title
+import com.projectgraphite.slate.widgets.modKind
 import android.view.HapticFeedbackConstants
 import com.projectgraphite.slate.board.BoardStore
 import androidx.compose.animation.core.Animatable
@@ -222,6 +224,7 @@ private fun EditableTile(tile: Tile, modifier: Modifier, moves: Modifier, resize
     val palette = LocalPalette.current
     val sheets = LocalSheets.current
     Box(modifier) {
+        val title = tile.title()
         Box(
             Modifier.fillMaxSize().alpha(if (held) 0.8f else 1f).clip(CardShape).background(palette.raised)
                 .border(if (selected) 2.dp else 1.dp, if (!fits) palette.danger else if (selected) palette.ink else palette.outline, CardShape)
@@ -230,14 +233,14 @@ private fun EditableTile(tile: Tile, modifier: Modifier, moves: Modifier, resize
             Alignment.Center,
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Glyph(tile.kind.icon, tint = palette.muted)
-                Line(tile.name.ifEmpty { if (tile.kind == Kind.STAT || tile.kind == Kind.GRAPH) tile.reading.title else tile.kind.title }, style = Type.label)
+                Glyph(tile.modKind()?.icon?.ifEmpty { null } ?: tile.kind.icon, tint = palette.muted)
+                Line(tile.name.ifEmpty { if (tile.kind == Kind.STAT || tile.kind == Kind.GRAPH) tile.reading.title else title }, style = Type.label)
             }
         }
         if (selected) {
             if (!held) Row(Modifier.align(Alignment.TopEnd)) {
-                GlyphButton("settings", "Set up ${tile.kind.title}") { sheets.open(TileSheet(tile.id, tile.kind)) }
-                GlyphButton("trash", "Delete ${tile.kind.title}", onClick = onDelete)
+                GlyphButton("settings", "Set up $title") { sheets.open(TileSheet(tile.id, tile.kind)) }
+                GlyphButton("trash", "Delete $title", onClick = onDelete)
             }
             Box(Modifier.align(Alignment.BottomEnd).size(48.dp).then(resizes), Alignment.Center) { ResizeMark(palette.ink) }
         }

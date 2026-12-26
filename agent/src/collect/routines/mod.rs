@@ -2,14 +2,12 @@ mod callout;
 mod commands;
 mod desk;
 pub mod displays;
-mod jobs;
 mod kinds;
 mod presets;
 mod process;
 mod rules;
 mod runner;
 mod screentime;
-mod winservices;
 mod world;
 
 use crate::actions::Actions;
@@ -24,6 +22,7 @@ use serde_json::{Value, json};
 use std::time::Duration;
 
 pub use commands::{clean, output, run as run_command};
+pub use process::Tree;
 pub use rules::{Condition, Rule, Step};
 #[cfg(test)]
 pub use rules::{Engine, Event};
@@ -73,15 +72,14 @@ fn layout(config: &Config, message: &Value) -> Result<Value, String> {
         .filter(|name| !name.is_empty())
         .ok_or("Give the layout a name")?
         .to_owned();
+    let at = |layouts: &[Arrangement]| {
+        super::named(layouts.iter().map(|layout| layout.name.as_str()), &name)
+    };
     let saved = || {
         config
             .read(|settings| {
-                settings
-                    .routines
-                    .layouts
-                    .iter()
-                    .find(|layout| layout.name == name)
-                    .cloned()
+                let layouts = &settings.routines.layouts;
+                at(layouts).map(|at| layouts[at].clone())
             })
             .ok_or_else(|| format!("There is no layout called {name}"))
     };
@@ -89,17 +87,20 @@ fn layout(config: &Config, message: &Value) -> Result<Value, String> {
         "layout.save" => {
             let windows = openwindows::arrangement();
             change(config, &mut |kept| {
-                kept.layouts.retain(|layout| layout.name != name);
-                kept.layouts.push(Arrangement {
+                let made = Arrangement {
                     name: name.clone(),
                     windows: windows.clone(),
-                });
+                };
+                match at(&kept.layouts) {
+                    Some(at) => kept.layouts[at] = made,
+                    None => kept.layouts.push(made),
+                }
                 Ok(format!("{name} keeps {} windows", windows.len()))
             })?
         }
         "layout.apply" => openwindows::arrange(&saved()?.windows)?,
         "layout.remove" => {
-            saved()?;
+            let name = saved()?.name;
             change(config, &mut |kept| {
                 kept.layouts.retain(|layout| layout.name != name);
                 Ok(format!("{name} is removed"))
@@ -127,14 +128,6 @@ fn profiles(config: &Config) -> Value {
     })
 }
 
-fn jobs_state(config: &Config) -> Value {
-    json!({
-        "jobs": jobs::JOBS.state(config),
-        "services": winservices::states(config),
-        "projects": jobs::projects(config),
-    })
-}
-
 fn choice(group: &str, label: String, icon: &str, act: &str, with: Value) -> Value {
     json!({"group": group, "label": label, "icon": icon, "act": act, "with": with})
 }
@@ -155,57 +148,6 @@ fn choices(config: &Config) -> Value {
                 "command"
             },
             json!({"name": name, "confirm": command.confirm}),
-        ));
-    }
-    for job in config.accounts(jobs::JOB.id) {
-        let name = job.text("name");
-        let verb = if job.text("kind") == "server" {
-            "Server"
-        } else {
-            "Run"
-        };
-        all.push(choice(
-            "Jobs",
-            format!("{verb} {name}"),
-            "play",
-            "job.toggle",
-            json!({"name": name}),
-        ));
-        if job.text("kind") == "server" {
-            all.push(choice(
-                "Jobs",
-                format!("Restart {name}"),
-                "refresh",
-                "job.restart",
-                json!({"name": name}),
-            ));
-            all.push(choice(
-                "Jobs",
-                format!("Open {name}"),
-                "link",
-                "job.open",
-                json!({"name": name}),
-            ));
-        }
-    }
-    for service in winservices::states(config) {
-        let name = service["name"].as_str().unwrap_or_default();
-        all.push(choice(
-            "Windows services",
-            name.to_owned(),
-            "power",
-            "winservice.toggle",
-            json!({"name": name}),
-        ));
-    }
-    for project in config.accounts(jobs::PROJECT.id) {
-        let name = project.text("name");
-        all.push(choice(
-            "Projects",
-            format!("Open {name}"),
-            "folder",
-            "project.open",
-            json!({"name": name}),
         ));
     }
     for rule in kept.rules.iter().filter(|rule| rule.when.is_none()) {
@@ -257,7 +199,7 @@ fn choices(config: &Config) -> Value {
     all.into()
 }
 
-static MODS: [Mod; 5] = [
+static MODS: [Mod; 4] = [
     Mod::new(
         CONTROL,
         "rules",
@@ -278,17 +220,6 @@ static MODS: [Mod; 5] = [
         &["command"],
     )
     .checked(commands_health),
-    Mod::new(
-        CONTROL,
-        "jobs",
-        "Jobs",
-        "Builds, servers, Windows services and projects",
-        icons::FOLDER,
-        &["jobs"],
-        &["job", "winservice", "project"],
-    )
-    .services(&["job", "project", "winservice"])
-    .needing(3),
     Mod::new(
         CONTROL,
         "profiles",
@@ -336,9 +267,6 @@ pub fn wake_rules() {
 
 pub fn register(registry: &mut Registry) {
     MODS.iter().for_each(|one| registry.integration(one));
-    registry.service(&jobs::JOB);
-    registry.service(&jobs::PROJECT);
-    registry.service(&winservices::SERVICE);
     registry.service(&callout::SERVICE);
     house::listen(wake_rules);
     let kept = registry.config.clone();
@@ -350,16 +278,6 @@ pub fn register(registry: &mut Registry) {
 
     let kept = config();
     registry.family("rules", &[], move |message| runner::act(&kept, message));
-    let kept = config();
-    registry.family("job", &["jobs"], move |message| jobs::act(&kept, message));
-    let kept = config();
-    registry.family("winservice", &["jobs"], move |message| {
-        winservices::act(&kept, message)
-    });
-    let kept = config();
-    registry.family("project", &[], move |message| {
-        jobs::open_project(&kept, message)
-    });
     let kept = config();
     registry.family("layout", &["profiles"], move |message| {
         layout(&kept, message)
@@ -391,6 +309,12 @@ pub fn register(registry: &mut Registry) {
                 let command: Command =
                     kept.read(|settings| settings.commands.get(name).cloned())
                         .ok_or_else(|| format!("“{name}” is not in the PC's config.json"))?;
+                if let Some(on) = message["on"].as_bool()
+                    && commands::already(&command, on)
+                {
+                    let word = if on { "on" } else { "off" };
+                    return Ok(format!("{name} is already {word}").into());
+                }
                 commands::run(name, &command, message["value"].as_f64()).map(Value::from)
             }
             other => Err(format!("unknown routine action {other}")),
@@ -401,12 +325,6 @@ pub fn register(registry: &mut Registry) {
     registry.topic("outputs", move |hub| {
         hub.collect("outputs", Duration::from_secs(1), move || {
             Some(commands::state(&kept))
-        })
-    });
-    let kept = config();
-    registry.topic("jobs", move |hub| {
-        hub.collect("jobs", Duration::from_secs(1), move || {
-            Some(jobs_state(&kept))
         })
     });
     let kept = config();
@@ -423,4 +341,27 @@ pub fn register(registry: &mut Registry) {
     });
     let kept = config();
     registry.always("computer time", move |hub| screentime::run(&kept, &hub));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_layout_is_found_by_its_name_in_any_case() {
+        let folder = std::env::temp_dir().join(format!("slate-layout-{}", std::process::id()));
+        let config = Config::at(folder.clone()).unwrap();
+        config
+            .update(|settings| {
+                settings.routines.layouts.push(Arrangement {
+                    name: "Work".to_owned(),
+                    windows: Vec::new(),
+                });
+            })
+            .unwrap();
+        let remove = json!({"act": "layout.remove", "name": "work"});
+        assert_eq!(layout(&config, &remove).unwrap(), "Work is removed");
+        assert!(layout(&config, &remove).is_err());
+        std::fs::remove_dir_all(folder).unwrap();
+    }
 }

@@ -313,7 +313,17 @@ impl Sonar {
             one => ("render", one),
         };
         let devices = self.devices(flow, &[found(leader)?.1])?;
-        let routes = by_channel(&self.ask("classicRedirections")?);
+        let monitored = flow == "render" && self.mode()? == "stream";
+        let routes = if monitored {
+            let heard = stream(&self.ask("streamRedirections")?, MIXES[1])
+                .map(|stream| stream["deviceId"].clone());
+            heard
+                .map(|device| (leader.to_owned(), device))
+                .into_iter()
+                .collect()
+        } else {
+            by_channel(&self.ask("classicRedirections")?)
+        };
         let after = devices
             .iter()
             .position(|device| Some(&device["id"]) == routes.get(leader))
@@ -346,7 +356,12 @@ impl Sonar {
                     )
                 }
             })?;
-        self.route(channel, next["id"].as_str().unwrap_or_default())
+        let next = next["id"].as_str().unwrap_or_default();
+        if monitored {
+            self.route_stream(MIXES[1], next)
+        } else {
+            self.route(channel, next)
+        }
     }
 
     fn device(&self, flow: &str, id: &str) -> Result<String, String> {
@@ -477,14 +492,14 @@ impl Sonar {
     fn chat_mix(&self, message: &Value) -> Result<Value, String> {
         let balance_to =
             |balance: f64| self.put(&format!("v1/chatMix?balance={:.2}", balance.clamp(-1., 1.)));
-        let Some(by) = message["by"].as_f64() else {
-            balance_to(message["value"].as_f64().ok_or("chat mix needs a value")? / 100.)?;
-            return Ok(Value::Null);
-        };
         let now = self.ask("v1/chatMix")?;
         if now["state"] != "enabled" {
             return Err("Chat mix is off in SteelSeries GG".to_owned());
         }
+        let Some(by) = message["by"].as_f64() else {
+            balance_to(message["value"].as_f64().ok_or("chat mix needs a value")? / 100.)?;
+            return Ok(Value::Null);
+        };
         balance_to(now["balance"].as_f64().unwrap_or_default() + by / 100.)?;
         let balance = self.ask("v1/chatMix")?["balance"]
             .as_f64()
@@ -789,10 +804,20 @@ impl Sonar {
             "sonar.mute" => {
                 let (_, api, name) = found(side)?;
                 let (mode, mix) = (self.mode()?, mix()?);
-                let wanted = !self.muted(api, &mode, mix)?;
-                self.set_muted(api, &mode, mix, wanted)?;
-                if self.muted(api, &mode, mix)? != wanted {
-                    return Err(format!("Sonar left {name} as it was"));
+                let wanted = match message["on"].as_bool() {
+                    Some(on) => on,
+                    None => !self.muted(api, &mode, mix)?,
+                };
+                let mixes = if mode == "stream" && mix.is_none() && *api == "chatCapture" {
+                    MIXES.map(Some).to_vec()
+                } else {
+                    vec![mix]
+                };
+                for mix in mixes {
+                    self.set_muted(api, &mode, mix, wanted)?;
+                    if self.muted(api, &mode, mix)? != wanted {
+                        return Err(format!("Sonar left {name} as it was"));
+                    }
                 }
                 Ok(format!("{name} is {}", if wanted { "muted" } else { "on" }).into())
             }
@@ -1194,6 +1219,7 @@ mod tests {
                 id.clone_into(&mut route);
             }
             match line {
+                "GET /mode" => json!("classic"),
                 "GET /audioDevices" => json!([device("one"), device("two"), device("three"), device("mic")]),
                 "GET /fallbackSettings/lists" => json!({"game": [{"id": "two", "isExcluded": true}, {"id": "three", "isExcluded": false}], "chatCapture": []}),
                 _ => json!(["game", "chat", "media", "aux", "mic"].map(|id| json!({"id": id, "deviceId": if id == "mic" { "mic" } else { &route }}))),
@@ -1206,6 +1232,95 @@ mod tests {
             sonar.swap("mic").unwrap_err(),
             "There is no other microphone"
         );
+    }
+
+    #[test]
+    fn a_mute_can_be_asked_for_by_name_of_the_state() {
+        let sonar = mixer();
+        let mute = |channel: &str, on: bool| {
+            sonar.act(&json!({"act": "sonar.mute", "channel": channel, "on": on}))
+        };
+        assert_eq!(mute("game", true).unwrap(), "Game is muted");
+        assert_eq!(mute("game", true).unwrap(), "Game is muted");
+        assert_eq!(mute("media", false).unwrap(), "Media is on");
+        assert_eq!(muted(&sonar), [true, false, false, false, false]);
+    }
+
+    #[test]
+    fn in_streamer_mode_a_swap_and_a_mute_reach_what_is_heard() {
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let heard = asked.clone();
+        let monitoring = Mutex::new("one".to_owned());
+        let muted = Mutex::new(HashMap::new());
+        let sonar = fake(move |line, _| {
+            heard.lock().unwrap().push(line.to_owned());
+            let device = |id: &str| json!({"id": id, "friendlyName": id, "role": "none", "dataFlow": "render"});
+            let mut monitoring = monitoring.lock().unwrap();
+            let mut muted = muted.lock().unwrap();
+            let parts = line.split('/').collect::<Vec<_>>();
+            match parts.as_slice() {
+                ["GET ", "mode"] => json!("stream"),
+                ["GET ", "audioDevices"] => json!([device("one"), device("two")]),
+                ["GET ", "fallbackSettings", "lists"] => json!({}),
+                ["GET ", "streamRedirections"] => {
+                    json!([{"streamRedirectionId": "monitoring", "deviceId": *monitoring}])
+                }
+                ["PUT ", "streamRedirections", "monitoring", "deviceId", id] => {
+                    (*id).clone_into(&mut monitoring);
+                    json!({})
+                }
+                ["PUT ", "volumeSettings", "streamer", mix, channel, "isMuted", value] => {
+                    muted.insert(format!("{mix} {channel}"), *value == "true");
+                    json!({})
+                }
+                _ => {
+                    let of = |channel: &str| {
+                        let mix = |mix: &str| {
+                            json!({"muted": muted.get(&format!("{mix} {channel}")) == Some(&true)})
+                        };
+                        json!({"stream": {"streaming": mix("streaming"), "monitoring": mix("monitoring")}})
+                    };
+                    json!({"devices": {"chatCapture": of("chatCapture"), "game": of("game")}})
+                }
+            }
+            .to_string()
+        });
+        assert_eq!(sonar.swap("output").unwrap(), "The monitoring mix is two");
+        let mute = |channel: &str| sonar.act(&json!({"act": "sonar.mute", "channel": channel}));
+        asked.lock().unwrap().clear();
+        assert_eq!(mute("mic").unwrap(), "Mic is muted");
+        assert_eq!(mute("game").unwrap(), "Game is muted");
+        let put = asked
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|line| line.starts_with("PUT"))
+            .cloned()
+            .collect::<Vec<_>>();
+        assert_eq!(
+            put,
+            [
+                "PUT /volumeSettings/streamer/streaming/chatCapture/isMuted/true",
+                "PUT /volumeSettings/streamer/monitoring/chatCapture/isMuted/true",
+                "PUT /volumeSettings/streamer/monitoring/game/isMuted/true",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_chat_mix_that_is_off_is_not_moved() {
+        let sonar = fake(|line, _| {
+            assert!(!line.starts_with("PUT"));
+            json!({"balance": 0, "state": "disabled"}).to_string()
+        });
+        for wanted in [json!({"value": 20}), json!({"by": 10})] {
+            let mut message = wanted;
+            message["act"] = "sonar.mix".into();
+            assert_eq!(
+                sonar.act(&message).unwrap_err(),
+                "Chat mix is off in SteelSeries GG"
+            );
+        }
     }
 
     #[test]

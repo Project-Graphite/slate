@@ -59,26 +59,13 @@ fn ready(name: &str, when: Condition, then: Vec<Step>) -> Rule {
 }
 
 pub fn presets() -> Vec<Rule> {
-    let on_air = || {
-        run(
-            "Set the value onair",
-            json!({"act": "pushed.set", "key": "onair", "value": "{detail}"}),
-        )
-    };
     let told = |text: &str| vec![said("message", text), step("sound")];
     vec![
-        ready("An agent needs me", when("agent"), told("{detail}")),
         ready(
             "Music page while music plays",
             when("music"),
             vec![step("page")],
         ),
-        ready(
-            "On air during calls",
-            group("any", vec![when("mic"), when("camera")]),
-            vec![on_air()],
-        ),
-        ready("In a meeting", when("event"), vec![on_air()]),
         Rule {
             rest: 5,
             ..ready(
@@ -134,52 +121,6 @@ pub fn presets() -> Vec<Rule> {
                     said("notify", "{detail}. Time to charge"),
                     said("message", "{detail}. Time to charge"),
                 ],
-            )
-        },
-        Rule {
-            rest: 60,
-            ..ready(
-                "A plan limit is nearly used up",
-                level("quota", ">", 80.0),
-                told("{detail}"),
-            )
-        },
-        Rule {
-            rest: 30,
-            ..ready(
-                "A review is asked of me",
-                group(
-                    "all",
-                    vec![
-                        when("review"),
-                        during("days", "weekdays"),
-                        during("time", "09:00-18:00"),
-                    ],
-                ),
-                told("A review waits: {detail}"),
-            )
-        },
-        ready("Checks failed", when("checks"), told("{detail}")),
-        ready("A website is down", when("website"), told("{detail}")),
-        ready("A print is finished", when("printer"), told("{detail}")),
-        ready(
-            "Someone is at the door",
-            Condition {
-                name: "doorbell".to_owned(),
-                op: "on".to_owned(),
-                ..when("pushed")
-            },
-            told("Someone is at the door"),
-        ),
-        Rule {
-            rest: 60,
-            ..ready(
-                "It is too warm",
-                Condition {
-                    name: "temperature".to_owned(),
-                    ..level("pushed", ">", 28.0)
-                },
-                told("It is {detail} °C"),
             )
         },
     ]

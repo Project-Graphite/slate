@@ -529,7 +529,7 @@ fn ready() -> Vec<Ready> {
             DEVICE,
             "help",
             "Show what you can say",
-            &["help", "what can i say", "show the commands", "voice commands"],
+            &["help", "what can i say", "what can you do", "show the commands", "voice commands"],
             tool("Voice commands", "voice.list"),
         ),
     ]

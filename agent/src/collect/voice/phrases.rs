@@ -56,9 +56,9 @@ pub type Slots = Map<String, Value>;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Word {
-    said: String,
+    pub said: String,
     pub from: usize,
-    to: usize,
+    pub to: usize,
 }
 
 #[derive(Debug)]
@@ -71,7 +71,7 @@ enum Part {
 pub struct Named {
     pub id: Value,
     pub name: String,
-    words: Vec<String>,
+    pub words: Vec<String>,
     sound: String,
 }
 
@@ -86,7 +86,7 @@ pub struct Heard<'a> {
 
 pub struct Call<'a> {
     pub first: bool,
-    pub sure: bool,
+    pub apart: bool,
     pub rest: &'a str,
 }
 
@@ -286,6 +286,19 @@ fn sounds(word: &str) -> String {
     heard
 }
 
+fn unvoiced(word: &str) -> String {
+    word.chars()
+        .map(|letter| match letter {
+            'b' => 'p',
+            'd' => 't',
+            'g' => 'k',
+            'v' => 'f',
+            'z' => 's',
+            other => other,
+        })
+        .collect()
+}
+
 fn alike(wanted: &str, said: &str) -> Option<u32> {
     if wanted == said {
         return Some(0);
@@ -309,27 +322,37 @@ fn joined_up(words: &[Word]) -> String {
 pub fn calls<'a>(text: &'a str, keyword: &str) -> Vec<Call<'a>> {
     let heard = words(text);
     let wanted = words(keyword);
-    let whole = joined_up(&wanted);
-    let greeted = heard
-        .iter()
-        .take_while(|word| GREETINGS.contains(&word.said.as_str()))
-        .count();
-    let mut calls = (0..heard.len())
+    let whole = unvoiced(&joined_up(&wanted));
+    let begins =
+        |at: usize| at == 0 || text[heard[at - 1].to..heard[at].from].contains(['.', '!', '?']);
+    (0..heard.len())
         .flat_map(|from| (1..=wanted.len() + 1).map(move |count| (from, count)))
         .filter_map(|(from, count)| {
             let said = heard.get(from..from + count)?;
-            let joined = joined_up(said);
-            let sure = joined == whole || sounds(&whole) == sounds(&joined);
-            (sure || distance(&whole, &joined) * 5 <= whole.chars().count()).then(|| Call {
-                first: from <= greeted,
-                sure,
-                rest: text[said[count - 1].to..]
-                    .trim_start_matches(|letter: char| !letter.is_alphanumeric()),
-            })
+            let greeted = heard[..from]
+                .iter()
+                .rev()
+                .take_while(|word| GREETINGS.contains(&word.said.as_str()))
+                .count();
+            let after = &text[said[count - 1].to..];
+            let rest = after.trim_start_matches(|letter: char| !letter.is_alphanumeric());
+            (unvoiced(&joined_up(said)) == whole && (from - greeted..=from).any(begins)).then(
+                || Call {
+                    first: from == greeted,
+                    apart: rest.is_empty()
+                        || after[..after.len() - rest.len()]
+                            .contains([',', '.', '!', '?', ':', ';', '…']),
+                    rest,
+                },
+            )
         })
-        .collect::<Vec<_>>();
-    calls.sort_by_key(|call| (!call.sure, !call.first));
-    calls
+        .collect()
+}
+
+pub fn only_calls(text: &str, keyword: &str) -> bool {
+    calls(text, keyword)
+        .first()
+        .is_some_and(|call| call.first && (call.rest.is_empty() || only_calls(call.rest, keyword)))
 }
 
 fn unit(word: &str) -> Option<f64> {
@@ -441,7 +464,7 @@ fn initials(name: &[String], said: &str) -> bool {
     })
 }
 
-fn named(said: &[String], one: &Named) -> Option<u32> {
+pub fn close(said: &[String], one: &Named) -> Option<u32> {
     let name = one.words.as_slice();
     let whole = said.concat();
     if whole.is_empty() {
@@ -475,7 +498,7 @@ fn called<'a>(names: &'a [Named], said: &[Word]) -> Option<(u32, &'a Named)> {
         .collect::<Vec<_>>();
     names
         .iter()
-        .filter_map(|one| Some((named(&said, one)?, one)))
+        .filter_map(|one| Some((close(&said, one)?, one)))
         .min_by_key(|(cost, one)| (*cost, one.name.len()))
 }
 
@@ -1022,19 +1045,29 @@ mod tests {
         let first = |text| {
             calls(text, "slate")
                 .first()
-                .map(|call| (call.sure && call.first, call.rest.to_owned()))
+                .map(|call| (call.first && call.apart, call.rest.to_owned()))
         };
         for (text, wanted) in [
             ("Slate, open Slack.", Some((true, "open Slack."))),
             ("Hey Slade. Pause.", Some((true, "Pause."))),
             ("Slate.", Some((true, ""))),
-            ("Slave, turn it up.", Some((false, "turn it up."))),
-            ("Now slate, turn it up.", Some((false, "turn it up."))),
+            ("Slate volume 40.", Some((false, "volume 40."))),
+            ("It is late. Okay, slate, pause.", Some((false, "pause."))),
+            ("Slave, turn it up.", None),
+            ("Now slate, turn it up.", None),
+            ("Clean slate, open Chrome.", None),
+            ("Slide.", None),
+            ("Slayed him, nice.", None),
+            ("Late, pause the music.", None),
+            ("So late, take a screenshot.", None),
             ("Open the window.", None),
         ] {
             let wanted = wanted.map(|(first, rest)| (first, rest.to_owned()));
             assert_eq!(first(text), wanted, "{text}");
         }
+        assert!(only_calls("Hey Slate, hey slate. Hey Slate!", "slate"));
+        assert!(!only_calls("Slate him, slate him, slate him.", "slate"));
+        assert!(!only_calls("Slide, slide, slide.", "slate"));
     }
 
     #[test]

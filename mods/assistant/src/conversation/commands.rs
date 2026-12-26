@@ -1,0 +1,45 @@
+use serde_json::{Value, json};
+
+pub fn task(id: &str) -> Option<Value> {
+    let (task, with) = match id {
+        "play" => ("music-play", json!({})),
+        "pause" => ("music-pause", json!({})),
+        "next" => ("music-next", json!({})),
+        "previous" => ("music-previous", json!({})),
+        "like" => ("spotify-like", json!({})),
+        "volume" => ("volume-set", json!({"level": "{number}"})),
+        "louder" => ("volume-change", json!({"by": 10})),
+        "quieter" => ("volume-change", json!({"by": -10})),
+        "silent" => ("sound-off", json!({})),
+        "sound" => ("sound-on", json!({})),
+        "mute" => ("call-mute", json!({})),
+        "unmute" => ("call-unmute", json!({})),
+        "deafen" => ("call-deafen", json!({})),
+        "undeafen" => ("call-undeafen", json!({})),
+        "leave" => ("discord-leave", json!({})),
+        "minimise" => ("window-minimise", json!({})),
+        "maximise" => ("window-maximise", json!({})),
+        "left" => ("window-snap-left", json!({})),
+        "right" => ("window-snap-right", json!({})),
+        "across" => ("window-move-next", json!({})),
+        "desktop" => ("show-desktop", json!({})),
+        "desktop-next" => ("desktop-switch", json!({"to": "next"})),
+        "desktop-previous" => ("desktop-switch", json!({"to": "previous"})),
+        "clip" => ("clip-save", json!({})),
+        "record" => ("screen-record-start", json!({})),
+        "record-stop" => ("screen-record-stop", json!({})),
+        "brightness" => ("brightness-set", json!({"level": "{number}"})),
+        "brighter" => ("brightness-change", json!({"by": 15})),
+        "dimmer" => ("brightness-change", json!({"by": -15})),
+        "dark" => ("displays-off", json!({})),
+        "timer" => ("timer-new", json!({"length": "{time.words}"})),
+        "remind" => (
+            "remind-in",
+            json!({"length": "{time.words}", "what": "{text}"}),
+        ),
+        "alarm" => ("alarm-set", json!({"time": "{clock}"})),
+        "water" => ("water-drink", json!({})),
+        _ => return None,
+    };
+    Some(json!({"task": task, "with": with, "sure": true}))
+}

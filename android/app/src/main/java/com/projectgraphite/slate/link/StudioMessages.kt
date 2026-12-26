@@ -4,11 +4,6 @@ import com.projectgraphite.slate.board.Kind
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.doubleOrNull
 
 @Serializable
 data class ObsSource(val id: Long = 0, val name: String = "", val on: Boolean = false)
@@ -101,43 +96,6 @@ data class Playable(
 @Serializable
 data class Players(val sounds: List<Playable> = emptyList(), val radios: List<Playable> = emptyList(), val ends: Long? = null)
 
-@Serializable
-data class ConsoleChannel(
-    val id: String = "",
-    val name: String = "",
-    val hardware: Boolean = false,
-    val volume: Int = 0,
-    val db: Double = 0.0,
-    val muted: Boolean = false,
-    val solo: Boolean? = null,
-    val routes: Map<String, Boolean> = emptyMap(),
-)
-
-@Serializable
-data class Console(
-    val installed: Boolean = false,
-    val running: Boolean = false,
-    val edition: String = "",
-    val strips: List<ConsoleChannel> = emptyList(),
-    val buses: List<ConsoleChannel> = emptyList(),
-)
-
-@Serializable
-data class Sender(val id: String = "", val name: String = "", val slider: Boolean = false)
-
-@Serializable
-data class Senders(val midi: List<Sender> = emptyList(), val osc: List<Sender> = emptyList())
-
-fun lit(pushed: JsonElement?): Boolean {
-    val value = pushed as? JsonPrimitive ?: return false
-    if (value is JsonNull) return false
-    value.doubleOrNull?.let { return it != 0.0 }
-    return value.contentOrNull?.lowercase() in setOf("true", "on", "yes", "live")
-}
-
-@Serializable
-data class PushedValue(val value: JsonElement = JsonNull)
-
 class StudioTopics : TopicFamily() {
     val obs = Topic("obs", Obs.serializer())
     val obsLevels = Topic("obslevels", MapSerializer(String.serializer(), Int.serializer()))
@@ -145,12 +103,8 @@ class StudioTopics : TopicFamily() {
     val devicePeaks = Topic("devicepeaks", MapSerializer(String.serializer(), Int.serializer()))
     val spectrum = Topic("spectrum", Bands.serializer())
     val players = Topic("players", Players.serializer())
-    val console = Topic("console", Console.serializer())
-    val consoleLevels = Topic("consolelevels", MapSerializer(String.serializer(), Int.serializer()))
-    val senders = Topic("senders", Senders.serializer())
-    val pushed = Topic("pushed", MapSerializer(String.serializer(), PushedValue.serializer()))
 
-    override val all = listOf(obs, obsLevels, devices, devicePeaks, spectrum, players, console, consoleLevels, senders, pushed)
+    override val all = listOf(obs, obsLevels, devices, devicePeaks, spectrum, players)
     override val shownBy = mapOf(
         Kind.OBS to listOf(obs, obsLevels),
         Kind.OUTPUTS to listOf(devices, devicePeaks),
@@ -158,8 +112,7 @@ class StudioTopics : TopicFamily() {
         Kind.SPECTRUM to listOf(spectrum),
         Kind.SOUNDBOARD to listOf(players),
         Kind.RADIO to listOf(players),
-        Kind.CONSOLE to listOf(console, consoleLevels),
-        Kind.ON_AIR to listOf(Topic("privacy", Privacy.serializer()), obs, pushed, Topic("capture", Capture.serializer())),
+        Kind.ON_AIR to listOf(Topic("privacy", Privacy.serializer()), obs, Topic("capture", Capture.serializer())),
     )
-    override val pace = mapOf<Topic<*>, Int>(spectrum to 40, obsLevels to 100, devicePeaks to 100, consoleLevels to 100, obs to 300, console to 300, players to 500, devices to 700)
+    override val pace = mapOf<Topic<*>, Int>(spectrum to 40, obsLevels to 100, devicePeaks to 100, obs to 300, players to 500, devices to 700)
 }

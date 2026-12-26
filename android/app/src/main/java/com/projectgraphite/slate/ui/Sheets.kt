@@ -58,7 +58,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.projectgraphite.slate.link.ActionFailed
 
-abstract class Sheet(val title: String, val wide: Boolean = false, val scrolls: Boolean = true) {
+abstract class Sheet(open val title: String, val wide: Boolean = false, val scrolls: Boolean = true) {
     open val topics: List<String> = emptyList()
     var typed = false
     open val unsaved: Boolean get() = typed

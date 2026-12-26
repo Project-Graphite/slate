@@ -13,6 +13,5 @@ fun StudioWidgets(tile: Tile, preferences: Preferences) = when (tile.kind) {
     Kind.SPECTRUM -> SpectrumWidget()
     Kind.SOUNDBOARD -> SoundboardWidget()
     Kind.RADIO -> RadioWidget()
-    Kind.CONSOLE -> ConsoleWidget(tile)
     else -> OnAirWidget(tile, preferences.quietApps)
 }

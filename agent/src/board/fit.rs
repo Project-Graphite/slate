@@ -334,11 +334,17 @@ impl Page {
 
     pub fn room_for(&self, kind: &str, catalog: &Catalog) -> Option<Tile> {
         let found = catalog.kind(kind)?;
+        self.room_of(kind, (found.width, found.height), catalog)
+    }
+
+    pub fn room_of(&self, kind: &str, size: (i64, i64), catalog: &Catalog) -> Option<Tile> {
+        let found = catalog.kind(kind)?;
         let least = (
             found.min_width.min(self.columns),
             found.min_height.min(self.rows),
         );
-        let (mut w, mut h) = (found.width.min(self.columns), found.height.min(self.rows));
+        let mut w = size.0.max(least.0).min(self.columns);
+        let mut h = size.1.max(least.1).min(self.rows);
         loop {
             let tile = catalog.tile(kind, 0, 0);
             let room = (0..=self.rows - h)

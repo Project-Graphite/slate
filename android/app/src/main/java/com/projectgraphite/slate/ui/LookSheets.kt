@@ -112,7 +112,7 @@ fun StartOnBoot() {
 @Serializable
 data class PcPicture(val name: String, val path: String)
 
-private suspend fun Slate.fetched(action: String, build: JsonObjectBuilder.() -> Unit): String? = try {
+suspend fun Slate.fetched(action: String, build: JsonObjectBuilder.() -> Unit): String? = try {
     val bytes = Base64.decode(link.act(action, build).jsonPrimitive.content, Base64.DEFAULT)
     withContext(Dispatchers.IO) { pictures.add(bytes) }.also { if (it == null) notify("That is not a picture", false) }
 } catch (error: ActionFailed) {

@@ -1,9 +1,7 @@
 package com.projectgraphite.slate.tools
 
 import com.projectgraphite.slate.ui.ComputersSheet
-import com.projectgraphite.slate.ui.FocusSheet
 import com.projectgraphite.slate.board.Kind
-import com.projectgraphite.slate.widgets.speak
 import com.projectgraphite.slate.widgets.listen
 import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.Slate
@@ -104,15 +102,8 @@ private fun Slate.use(what: String) {
         "stopwatch.toggle" -> pad("stopwatch.toggle")
         "water.add" -> pad("water.drink")
         "listen" -> if (tabletSound.listening.value) tabletSound.stopListening() else tabletSound.listen(firstTile(Kind.LISTEN))
-        "microphone" -> when {
-            tabletSound.speaking.value -> tabletSound.stopSpeaking()
-            mayRecord() -> tabletSound.speak(firstTile(Kind.TABLET_MIC))
-            else -> notify("Slate may not use the microphone yet. Start it once from the Device microphone widget", false)
-        }
-        "microphone.mute" -> if (tabletSound.speaking.value) tabletSound.mute(!tabletSound.muted.value) else notify("The device microphone is off", false)
         "voice" -> voice.tap()
         "dark" -> if (!kiosk.darken()) notify("Tap Screen off in the dock once, so Android lets Slate do it", false)
-        "focus" -> sheets.open(FocusSheet())
         "computers" -> sheets.open(ComputersSheet())
         else -> sheets.open(toolSheet(what))
     }

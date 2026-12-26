@@ -1,7 +1,7 @@
 package com.projectgraphite.slate.widgets
 
-import androidx.compose.runtime.key
 import com.projectgraphite.slate.board.get
+import androidx.compose.runtime.key
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -87,18 +87,14 @@ private fun stackSignals(tile: Tile): StackSignals {
     if (tile[STACK_ORDER] != "important") return StackSignals()
     val slate = LocalSlate.current
     val board by slate.store.board.collectAsStateWithLifecycle()
-    val agents by slate.link.topics.agents.value.collectAsStateWithLifecycle()
     val media by slate.link.topics.media.value.collectAsStateWithLifecycle()
-    val github by slate.link.topics.github.value.collectAsStateWithLifecycle()
     val batteries by slate.link.topics.batteries.value.collectAsStateWithLifecycle()
     val events = rememberAgenda()
     val now = rememberNowAt(30_000)
     return StackSignals(
-        waiting = agents?.let { known -> known.requests.isNotEmpty() || known.sessions.any { it.state.startsWith("needs_") } } == true,
         eventSoon = events.any { !it.task && !it.allDay && it.starts < now.plusMinutes(15) && it.ends > now },
         timing = clocks()?.timing == true,
         playing = media?.playing == true,
-        failing = github?.mine?.any { it.checks == "failing" } == true,
         batteryLow = batteries?.any { !it.hidden && !it.away && it.level <= (it.warn ?: board.preferences.lowBattery) && it.charging != true } == true,
     )
 }

@@ -97,10 +97,6 @@ impl Socket {
         self.write(1, text.as_bytes())
     }
 
-    pub fn send_bytes(&mut self, body: &[u8]) -> io::Result<()> {
-        self.write(2, body)
-    }
-
     fn write(&mut self, kind: u8, body: &[u8]) -> io::Result<()> {
         let mut mask = [0; 4];
         SystemRandom::new()

@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import com.projectgraphite.slate.link.ActionFailed
-import com.projectgraphite.slate.link.Link
 import com.projectgraphite.slate.link.wire
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -14,11 +13,9 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.put
 import java.io.IOException
 import java.net.ConnectException
 import java.net.HttpURLConnection
@@ -60,26 +57,12 @@ private data class Shown(val shown: Map<String, Map<String, Int>> = emptyMap())
 @Serializable
 private data class ModuleState(val questions: Map<String, Shown> = emptyMap())
 
-class Understanding(private val context: Context, private val link: Link) {
+class Understanding(private val context: Context) {
     val here get() = try {
         context.packageManager.getPackageInfo(MODULE, 0)
         true
     } catch (_: PackageManager.NameNotFoundException) {
         false
-    }
-
-    suspend fun relay(call: JsonObject) {
-        val text = { key: String -> call[key]?.jsonPrimitive?.contentOrNull.orEmpty() }
-        val (status, body) = try {
-            ask(text("method"), text("path"), JSON, call["body"].toString().toByteArray())
-        } catch (_: IOException) {
-            0 to JsonNull
-        }
-        link.send("meaning.answer") {
-            put("id", call["id"] ?: JsonNull)
-            put("status", status)
-            put("body", body)
-        }
     }
 
     suspend fun look(jpeg: ByteArray): Seen = wire.decodeFromJsonElement(Seen.serializer(), asked("POST", "/look?for=slate", "image/jpeg", jpeg))

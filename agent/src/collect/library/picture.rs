@@ -1,13 +1,12 @@
 use std::path::Path;
 use windows::Win32::Foundation::GENERIC_READ;
-use windows::Win32::Graphics::Gdi::{HBITMAP, HPALETTE};
 use windows::Win32::Graphics::Imaging::{
     CLSID_WICImagingFactory, GUID_ContainerFormatJpeg, GUID_WICPixelFormat24bppBGR,
     IWICBitmapFrameDecode, IWICBitmapSource, IWICImagingFactory, WICBitmapCacheOnLoad,
-    WICBitmapDitherTypeNone, WICBitmapEncoderNoCache, WICBitmapIgnoreAlpha,
-    WICBitmapInterpolationModeFant, WICBitmapPaletteTypeCustom, WICBitmapTransformFlipHorizontal,
-    WICBitmapTransformFlipVertical, WICBitmapTransformRotate0, WICBitmapTransformRotate90,
-    WICBitmapTransformRotate180, WICBitmapTransformRotate270, WICDecodeMetadataCacheOnDemand,
+    WICBitmapDitherTypeNone, WICBitmapEncoderNoCache, WICBitmapInterpolationModeFant,
+    WICBitmapPaletteTypeCustom, WICBitmapTransformFlipHorizontal, WICBitmapTransformFlipVertical,
+    WICBitmapTransformRotate0, WICBitmapTransformRotate90, WICBitmapTransformRotate180,
+    WICBitmapTransformRotate270, WICDecodeMetadataCacheOnDemand,
 };
 use windows::Win32::System::Com::StructuredStorage::PropVariantToUInt16;
 use windows::Win32::System::Com::{
@@ -66,15 +65,6 @@ pub fn from_bytes(bytes: &[u8], frame: Frame) -> Result<Vec<u8>> {
             .CreateDecoderFromStream(&input, std::ptr::null(), WICDecodeMetadataCacheOnDemand)?
             .GetFrame(0)?;
         jpeg(&factory, &page.cast()?, orientation(&page), frame)
-    }
-}
-
-pub fn from_bitmap(bitmap: HBITMAP, frame: Frame) -> Result<Vec<u8>> {
-    let factory = factory()?;
-    unsafe {
-        let source =
-            factory.CreateBitmapFromHBITMAP(bitmap, HPALETTE::default(), WICBitmapIgnoreAlpha)?;
-        jpeg(&factory, &source.cast()?, 1, frame)
     }
 }
 

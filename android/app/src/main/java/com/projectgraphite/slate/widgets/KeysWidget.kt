@@ -1,5 +1,6 @@
 package com.projectgraphite.slate.widgets
 
+import com.projectgraphite.slate.board.get
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.layout.height
@@ -37,7 +38,6 @@ import com.projectgraphite.slate.board.KEY_COLUMNS
 import com.projectgraphite.slate.board.KEY_NAMES
 import com.projectgraphite.slate.board.KeyAction
 import com.projectgraphite.slate.board.Tile
-import com.projectgraphite.slate.board.get
 import com.projectgraphite.slate.board.shows
 import com.projectgraphite.slate.ui.AppIcon
 import com.projectgraphite.slate.ui.Card

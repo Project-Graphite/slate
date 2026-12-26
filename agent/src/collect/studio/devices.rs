@@ -213,8 +213,11 @@ struct Hold {
 pub struct Devices {
     pub store: Arc<Store>,
     obs: Arc<Obs>,
-    silenced: Mutex<BTreeSet<String>>,
     hold: Arc<Mutex<Option<Hold>>>,
+}
+
+fn at(profiles: &[Profile], name: &str) -> Option<usize> {
+    crate::collect::named(profiles.iter().map(|profile| profile.name.as_str()), name)
 }
 
 impl Devices {
@@ -222,25 +225,25 @@ impl Devices {
         Self {
             store,
             obs,
-            silenced: Mutex::default(),
             hold: Arc::default(),
         }
     }
 
     pub fn state(&self) -> Windows<Value> {
-        let (profiles, duck) = self.store.read(|kept| {
+        let (profiles, duck, silenced) = self.store.read(|kept| {
             (
                 kept.profiles
                     .iter()
                     .map(|profile| profile.name.clone())
                     .collect::<Vec<_>>(),
                 kept.duck.clone(),
+                kept.silenced.len(),
             )
         });
         Ok(json!({
             "outputs": described(eRender)?,
             "inputs": described(eCapture)?,
-            "silenced": self.silenced.lock().unwrap().len(),
+            "silenced": silenced,
             "profiles": profiles,
             "duck": duck,
         }))
@@ -308,7 +311,9 @@ impl Devices {
                     None => !device.muted().map_err(failed)?,
                 };
                 device.set_muted(muted)?;
-                self.silenced.lock().unwrap().remove(&device.id);
+                self.store.update(|kept| {
+                    kept.silenced.remove(&device.id);
+                })?;
                 Ok(format!("{} is {}", device.name, if muted { "muted" } else { "on" }).into())
             }
             "device.default" => {
@@ -344,8 +349,16 @@ impl Devices {
             "device.profile-save" => self.save(name()?),
             "device.profile-delete" => {
                 let name = name()?;
-                self.store
-                    .update(|kept| kept.profiles.retain(|profile| profile.name != name))?;
+                let mut found = false;
+                self.store.update(|kept| {
+                    if let Some(at) = at(&kept.profiles, name) {
+                        kept.profiles.remove(at);
+                        found = true;
+                    }
+                })?;
+                if !found {
+                    return Err(format!("There is no profile called {name}"));
+                }
                 Ok(format!("{name} is deleted").into())
             }
             "device.duck" => self.duck(message),
@@ -380,17 +393,18 @@ impl Devices {
             return Err("There is no device to mute".to_owned());
         }
         let mut refused = Vec::new();
-        let mut silenced = self.silenced.lock().unwrap();
+        let mut silenced = Vec::new();
         for device in devices {
             let was = device.muted();
             match device.set_muted(true) {
                 Ok(()) if was.is_ok_and(|was| !was) => {
-                    silenced.insert(device.id.clone());
+                    silenced.push(device.id.clone());
                 }
                 Ok(()) => {}
                 Err(_) => refused.push(device.name.clone()),
             }
         }
+        self.store.update(|kept| kept.silenced.extend(silenced))?;
         if refused.is_empty() {
             Ok(())
         } else {
@@ -411,7 +425,7 @@ impl Devices {
     }
 
     fn restore(&self) -> Result<Value, String> {
-        let wanted = self.silenced.lock().unwrap().clone();
+        let wanted = self.store.read(|kept| kept.silenced.clone());
         if wanted.is_empty() {
             return Err("Slate muted nothing that is still muted".to_owned());
         }
@@ -419,11 +433,13 @@ impl Devices {
         for device in all()? {
             if wanted.contains(&device.id) {
                 device.set_muted(false)?;
-                self.silenced.lock().unwrap().remove(&device.id);
+                self.store.update(|kept| {
+                    kept.silenced.remove(&device.id);
+                })?;
                 opened += 1;
             }
         }
-        self.silenced.lock().unwrap().clear();
+        self.store.update(|kept| kept.silenced.clear())?;
         match opened {
             0 => Err("Those devices are gone".to_owned()),
             1 => Ok("1 device is on again".into()),
@@ -542,11 +558,9 @@ impl Devices {
 
     fn save(&self, name: &str) -> Result<Value, String> {
         let profile = self.capture(name)?;
-        self.store.update(|kept| {
-            match kept.profiles.iter_mut().find(|known| known.name == name) {
-                Some(known) => *known = profile,
-                None => kept.profiles.push(profile),
-            }
+        self.store.update(|kept| match at(&kept.profiles, name) {
+            Some(at) => kept.profiles[at] = profile,
+            None => kept.profiles.push(profile),
         })?;
         Ok(format!("{name} is saved").into())
     }
@@ -554,12 +568,7 @@ impl Devices {
     fn apply(&self, name: &str) -> Result<Value, String> {
         let profile = self
             .store
-            .read(|kept| {
-                kept.profiles
-                    .iter()
-                    .find(|profile| profile.name == name)
-                    .cloned()
-            })
+            .read(|kept| at(&kept.profiles, name).map(|at| kept.profiles[at].clone()))
             .ok_or_else(|| format!("There is no profile called {name}"))?;
         let devices = all()?;
         let mut missed = Vec::new();
@@ -814,6 +823,34 @@ mod tests {
 
     fn session(name: &str, volume: u32) -> (String, String, u32) {
         (format!("id-{name}"), name.to_owned(), volume)
+    }
+
+    #[test]
+    fn a_profile_is_deleted_by_its_name_in_any_case_and_only_if_it_is_there() {
+        let folder = std::env::temp_dir().join(format!("slate-profile-{}", std::process::id()));
+        let config = Arc::new(Config::at(folder.clone()).unwrap());
+        let devices = Devices::new(
+            Arc::new(Store::open(config.folder())),
+            Arc::new(Obs::new(config.clone())),
+        );
+        devices
+            .store
+            .update(|kept| {
+                kept.profiles.push(Profile {
+                    name: "Gaming".to_owned(),
+                    ..Profile::default()
+                });
+                kept.silenced.insert("desk".to_owned());
+            })
+            .unwrap();
+        assert!(Store::open(config.folder()).read(|kept| kept.silenced.contains("desk")));
+        let delete = json!({"act": "device.profile-delete", "name": "gaming"});
+        assert_eq!(devices.act(&delete).unwrap(), "gaming is deleted");
+        assert_eq!(
+            devices.act(&delete).unwrap_err(),
+            "There is no profile called gaming"
+        );
+        std::fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]

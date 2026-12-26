@@ -19,6 +19,7 @@ import com.projectgraphite.slate.board.settings
 import com.projectgraphite.slate.board.templates
 import com.projectgraphite.slate.board.turnTo
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -44,7 +45,7 @@ class LooksTest {
         assertTrue(pages.all { it.sound() })
         val keys = pages.flatMap { it.tiles }.flatMap { it.keys }
         assertTrue(keys.none { it.action is KeyAction.SonarMute || it.action is KeyAction.SonarSwap || it.action == KeyAction.Do("capture.clip") || it.action == KeyAction.App("Spotify") })
-        assertTrue(defaultBoard(setOf("sonar")).pages.any { it.name == "Sonar" })
+        assertNotNull(templates.first { it.id == "sonar" }.page(setOf("sonar")))
     }
 
     @Test

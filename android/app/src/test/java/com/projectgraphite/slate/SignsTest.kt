@@ -20,21 +20,9 @@ class SignsTest {
     }
 
     @Test
-    fun anAgentThatWaitsMattersMoreThanOneThatWorks() {
-        assertNull(topics.signals(Kind.AGENTS).single().sign)
-        assertNull(sign(Kind.AGENTS, "agents", """{"sessions":[{"id":"a","state":"idle"}]}"""))
-        assertEquals(Sign.WORKS, sign(Kind.AGENTS, "agents", """{"sessions":[{"id":"a","state":"working"}]}"""))
-        assertEquals(Sign.CALLS, sign(Kind.AGENTS, "agents", """{"sessions":[{"id":"a","state":"working"},{"id":"b","state":"needs_input"}]}"""))
-        assertEquals(Sign.WORKS, sign(Kind.AGENTS, "agents", """{"sessions":[{"id":"a","state":"working"},{"id":"b","state":"needs_input","snoozedUntil":9}]}"""))
-        assertEquals(Sign.CALLS, maxOf(Sign.ON, Sign.CALLS, Sign.WORKS))
-    }
-
-    @Test
     fun aPageShowsWhatPlaysWorksOrRunsHot() {
         assertEquals(Sign.ON, sign(Kind.MEDIA, "media", """{"playing":true}"""))
         assertNull(sign(Kind.MEDIA, "media", """{"playing":false}"""))
-        assertEquals(Sign.WORKS, sign(Kind.JOBS, "jobs", """{"jobs":[{"id":"a","name":"Build","state":"running"}]}"""))
-        assertNull(sign(Kind.JOBS, "jobs", """{"jobs":[{"id":"a","name":"Site","state":"running","server":true}]}"""))
         assertNull(sign(Kind.GRAPH, "stats", """{"cpu":100.0,"cpuTemp":70,"gpu":{"load":100,"temp":70}}"""))
         assertEquals(Sign.CALLS, sign(Kind.GRAPH, "stats", """{"cpuTemp":95}"""))
     }

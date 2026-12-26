@@ -45,7 +45,6 @@ import com.projectgraphite.slate.ui.RingSheet
 import com.projectgraphite.slate.ui.Root
 import com.projectgraphite.slate.ui.ScanSheet
 import com.projectgraphite.slate.ui.SlateTheme
-import com.projectgraphite.slate.ui.rememberRequests
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -138,9 +137,8 @@ class MainActivity : ComponentActivity() {
             val ringing = slate.sheets.stack.lastOrNull() is RingSheet
             LaunchedEffect(ringing) { if (ringing) wake(SystemClock.uptimeMillis()) }
             val listening by slate.tabletSound.listening.collectAsStateWithLifecycle()
-            val speaking by slate.tabletSound.speaking.collectAsStateWithLifecycle()
             val lapsing = (slate.sheets.stack.lastOrNull() as? ScanSheet)?.lapsing == true
-            val busy = watched || ringing || screening || listening || speaking || lapsing || spokenTo || pc?.inUse == true && !pcResting
+            val busy = watched || ringing || screening || listening || lapsing || spokenTo || pc?.inUse == true && !pcResting
             LaunchedEffect(touched, busy, preferences.offAfter) {
                 if (busy || preferences.offAfter == 0) return@LaunchedEffect
                 repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -167,9 +165,12 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(asleep) {
                 if (asleep) repeatOnLifecycle(Lifecycle.State.RESUMED) { watchHand { wake(SystemClock.uptimeMillis()) } }
             }
-            val asking = rememberRequests(slate).map { it.id }
-            LaunchedEffect(asking) {
-                if (night && asking.isNotEmpty()) wake(SystemClock.uptimeMillis())
+            val asked by slate.link.topics.asking.value.collectAsStateWithLifecycle()
+            val loud = remember(asked) { asked?.notices.orEmpty().filterNot { it.quiet }.map { it.name }.toSet() }
+            var known by remember { mutableStateOf(emptySet<String>()) }
+            LaunchedEffect(loud) {
+                if ((night || dimmed) && !known.containsAll(loud)) wake(SystemClock.uptimeMillis())
+                known = loud
             }
             val brightness = when {
                 asleep && slate.lamp -> 1f

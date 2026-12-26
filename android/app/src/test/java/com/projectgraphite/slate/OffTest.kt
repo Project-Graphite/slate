@@ -2,17 +2,11 @@ package com.projectgraphite.slate
 
 import com.projectgraphite.slate.board.Kind
 import com.projectgraphite.slate.board.offers
-import com.projectgraphite.slate.board.templates
-import com.projectgraphite.slate.link.Agents
-import com.projectgraphite.slate.link.Lattice
 import com.projectgraphite.slate.link.Off
 import com.projectgraphite.slate.link.Topics
-import com.projectgraphite.slate.widgets.agentKeys
-import com.projectgraphite.slate.widgets.appThere
 import com.projectgraphite.slate.widgets.catalogue
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -33,26 +27,6 @@ class OffTest {
         assertEquals(listOf(Kind.LYRICS), missingKinds(Off(topics = setOf("lyrics"), actions = emptySet())))
         assertEquals(emptyList<Kind>(), missingKinds(Off(topics = setOf("spotify"), actions = setOf("spotify"))))
         assertEquals(listOf(Kind.TRACKPAD, Kind.TYPING, Kind.DICTATION, Kind.APP_KEYS), missingKinds(Off(actions = setOf("input", "keys"))))
-    }
-
-    @Test
-    fun agentKeysAreOfferedOnlyWhileTheAppThatRunsThemIsThere() {
-        fun offered(agents: Agents?, lattice: Lattice?) = agentKeys.filter { appThere(it.action, agents, lattice) }.map { it.label }
-        val own = listOf("Approve next request", "Agents waiting")
-        assertEquals(own, offered(null, null))
-        assertEquals(own, offered(Agents(running = false), Lattice(running = false)))
-        assertEquals(own + listOf("Snooze agents", "Clear finished agents"), offered(Agents(running = true), null))
-        assertEquals(own + "Start agent session", offered(null, Lattice(running = true)))
-    }
-
-    @Test
-    fun theAgentPagesAreThereForAnyCodingAgent() {
-        listOf("sessions", "quotas", "deepwork").forEach { id ->
-            val template = templates.first { it.id == id }
-            assertNull(id, template.page(emptySet()))
-            val page = template.page(setOf("agents"))!!
-            assertTrue(id, page.tiles.any { it.kind == Kind.AGENTS || it.kind == Kind.LIMITS })
-        }
     }
 
     @Test

@@ -12,6 +12,8 @@ let adding = null;
 let group = APPS;
 let query = "";
 
+export const megabytes = (bytes) => `${Math.floor(bytes / 1e6)} MB`;
+
 export const button = (key, label, act, kind) => h("button", { type: "button", "data-key": key, class: kind, onclick: act }, label);
 export const select = (key, label, value, options, change) =>
   h("select", { "data-key": key, "aria-label": label, value, onchange: (event) => change(event.target.value) }, options.map(([id, name]) => h("option", { value: id }, name)));
@@ -47,7 +49,6 @@ function everything() {
     one(DEVICES, tr("Play a sound"), { kind: "sound" }),
     one(DEVICES, tr("Dim devices"), { kind: "dim" }),
     one(DEVICES, tr("Listen for a voice command"), run(tr("Listen for a voice command"), { act: "voice.listen" })),
-    one(DEVICES, tr("Set a value for devices to show"), run(tr("Set a value"), { act: "pushed.set", key: "", value: "" })),
   ];
   return [
     ...fixed.filter((known) => known.group !== DEVICES),
@@ -120,7 +121,6 @@ export function steps(list, path, change) {
     if (step.run?.act === "input.text") return lines(key, tr("Text"), step.run, "text", tr("What to type into the app in front"));
     if (["audio.volume", "monitor.brightness"].includes(step.run?.act))
       return input(`${key} value`, tr("Percent"), step.run.value, (typed) => (step.run.value = typed.trim() === "" || Number.isNaN(Number(typed)) ? typed : Number(typed)), voiced ? tr("50, or {number}") : "50");
-    if (step.run?.act === "pushed.set") return [text(key, tr("Name of the value"), step.run, "key"), text(key, tr("Value"), step.run, "value")];
     if (step.run?.act === "callout.send") return text(key, tr("What to send, empty sends the reason"), step.run, "text");
     return null;
   };

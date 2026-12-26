@@ -1,9 +1,7 @@
 use crate::collect::batteries;
 use crate::collect::clipboard::Clipboard;
 use crate::collect::discord::Discord;
-use crate::collect::docker::Docker;
 use crate::collect::games::Games;
-use crate::collect::github::GitHub;
 use crate::collect::library::spotify_web::Web;
 use crate::collect::media::Media;
 use crate::collect::monitors::Monitors;
@@ -11,17 +9,15 @@ use crate::collect::network::Network;
 use crate::collect::openwindows::OpenWindows;
 use crate::collect::power::Power;
 use crate::collect::privacy::Privacy;
-use crate::collect::quotas::Quotas;
 use crate::collect::routines;
 use crate::collect::sensors::abilities::{self, Pc};
 use crate::collect::shadowplay::ShadowPlay;
 use crate::collect::sonar::Sonar;
 use crate::collect::spotify::Spotify;
-use crate::collect::{agents, audio, front, lattice, pad, process, startup, stats, weather};
+use crate::collect::{audio, front, pad, process, startup, stats, weather};
 use crate::config::{Access, Config};
 use crate::hub::Hub;
 use crate::input::{self, Held};
-use crate::local::BEACON;
 use crate::mods::Mods;
 use crate::overlay::{self, Tone};
 use crate::registry::{Family, Registry, Stream};
@@ -53,15 +49,12 @@ pub struct Actions {
     pub shadowplay: Arc<ShadowPlay>,
     power: Arc<Power>,
     pub windows: Arc<OpenWindows>,
-    pub docker: Arc<Docker>,
-    pub github: Arc<GitHub>,
     pub monitors: Arc<Monitors>,
     pub network: Arc<Network>,
     pub privacy: Arc<Privacy>,
     pub clipboard: Arc<Clipboard>,
     pub games: Arc<Games>,
     pub discord: Arc<Discord>,
-    pub quotas: Arc<Quotas>,
     pub services: Services,
     pub mods: Mods,
     families: HashMap<&'static str, Family>,
@@ -85,15 +78,6 @@ impl Actions {
         let power = Arc::new(Power::new(hub.clone()));
         let (calls, plans) = (discord.clone(), power.clone());
         switches.push(("discord", Box::new(move |_| calls.restart())));
-        let live = hub.clone();
-        switches.push((
-            "beacon",
-            Box::new(move |on| {
-                if !on {
-                    live.publish("agents", &json!({"running": false}));
-                }
-            }),
-        ));
         switches.push((
             "power",
             Box::new(move |on| {
@@ -110,14 +94,11 @@ impl Actions {
             discord,
             hub,
             windows: Arc::default(),
-            docker: Arc::default(),
-            github: Arc::default(),
             monitors: Arc::default(),
             network: Arc::new(Network::new(config.clone())),
             privacy: Arc::default(),
             clipboard: Arc::new(Clipboard::new(config.clone())),
             games: Arc::new(Games::new(config.clone())),
-            quotas: Arc::new(Quotas::new(config.clone())),
             config,
             media: Arc::default(),
             batteries: Arc::new(batteries::Store::open(&folder)),
@@ -154,7 +135,7 @@ impl Actions {
     }
 
     fn now(&self, change: impl FnOnce(&mut Pc)) {
-        abilities::publish(&self.hub, &self.config, change);
+        abilities::publish(&self.hub, change);
         routines::wake_rules();
     }
 
@@ -195,8 +176,6 @@ impl Actions {
             "sonar" => then_poke("sonar", self.sonar.act(message)),
             "capture" => then_poke("capture", self.shadowplay.act(message)),
             "window" => then_poke("windows", self.windows.act(message)),
-            "docker" => then_poke("docker", self.docker.act(message)),
-            "github" => then_poke("github", self.github.act(message)),
             "monitor" => then_poke("monitors", self.monitors.act(message)),
             "network" => then_poke("network", self.network.act(message)),
             "privacy" => then_poke("privacy", self.privacy.act(message)),
@@ -224,9 +203,6 @@ impl Actions {
             "link" => apps::open_link(text("url")?).map(Value::from),
             "command" => command(&self.config, text("name")?).map(Value::from),
             "system" => self.system(text("what")?).map(Value::from),
-            "agents" => agents::act(&BEACON, message),
-            "quotas" => then_poke("quotas", self.quotas.act(message)),
-            "lattice" => lattice::act(message).map(Value::from),
             "process" => then_poke("processes", process::act(message)),
             "startup" => then_poke("startup", startup::act(message).map(Value::from)),
             "disk" => open_drive(text("drive")?).map(Value::from),
@@ -411,12 +387,9 @@ fn looks(action: &str) -> bool {
             | "browse.keys"
             | "mods.list"
             | "calendars.range"
-            | "camera.frame"
             | "clip.picture"
             | "commands"
-            | "console.keys"
             | "device.keys"
-            | "docker.logs"
             | "front"
             | "game.cover"
             | "game.list"
@@ -424,26 +397,14 @@ fn looks(action: &str) -> bool {
             | "ha.entities"
             | "ha.history"
             | "icon"
-            | "jellyfin.art"
-            | "jellyfin.browse"
             | "listen"
-            | "mailtext"
-            | "midi.keys"
-            | "mqtt.actions"
             | "news.article"
             | "news.picture"
             | "obs.keys"
-            | "osc.keys"
             | "pad.state"
             | "photos.list"
             | "photos.picture"
-            | "picture.get"
             | "places"
-            | "plex.art"
-            | "plex.browse"
-            | "printer.files"
-            | "printer.list"
-            | "printer.picture"
             | "process.info"
             | "radio.keys"
             | "radio.picture"
@@ -457,14 +418,7 @@ fn looks(action: &str) -> bool {
             | "spotify.playlists"
             | "steammore.games"
             | "steammore.picture"
-            | "stocks.chart"
-            | "tablet.battery"
-            | "trellocard"
             | "voice.state"
-            | "webpage.file"
-            | "webpage.load"
-            | "webpage.widgets"
-            | "workflow.list"
     )
 }
 
@@ -481,11 +435,8 @@ pub fn permit(access: Access, message: &Value) -> Result<(), String> {
                     | "audio"
                     | "sonar"
                     | "device"
-                    | "console"
                     | "sound"
                     | "radio"
-                    | "plex"
-                    | "jellyfin"
             ) =>
         {
             Ok(())

@@ -1,13 +1,10 @@
 package com.projectgraphite.slate
 
-import com.projectgraphite.slate.library.framed
 import com.projectgraphite.slate.board.Chosen
 import com.projectgraphite.slate.board.chosenEntities
 import com.projectgraphite.slate.board.written
 import com.projectgraphite.slate.link.HaEntity
 import com.projectgraphite.slate.link.HomeStates
-import com.projectgraphite.slate.link.MqttAction
-import com.projectgraphite.slate.link.PrinterState
 import com.projectgraphite.slate.link.dashboardUrl
 import com.projectgraphite.slate.link.lit
 import com.projectgraphite.slate.link.risky
@@ -45,22 +42,6 @@ class HouseTest {
     }
 
     @Test
-    fun aPrintCountsDownOnlyWhilePrinting() {
-        val printing = PrinterState("a", link = "ok", status = "printing", left = 100, at = 1_000, progress = 20)
-        assertEquals(90L, printing.secondsLeft(11_000))
-        assertEquals(100L, printing.copy(status = "paused").secondsLeft(11_000))
-        assertNull(printing.copy(status = "finished").secondsLeft(11_000))
-        assertEquals("Printing, 20%", printing.summary())
-    }
-
-    @Test
-    fun aSliderMapsItsRange() {
-        val action = MqttAction("s", kind = "slider", value = 15.0, min = 10.0, max = 30.0)
-        assertEquals(25, action.percent())
-        assertEquals(20.0, action.at(50), 0.0)
-    }
-
-    @Test
     fun aDashboardAddressHidesTheBarsUnlessAsked() {
         assertEquals("http://ha.local:8123/lovelace/0?kiosk", dashboardUrl("ha.local:8123/", "/lovelace/0", false))
         assertEquals("https://ha.example/lovelace", dashboardUrl("https://ha.example", "lovelace", true))
@@ -69,14 +50,7 @@ class HouseTest {
     @Test
     fun keysThatCouldHurtAskToBeHeld() {
         assertTrue(houseReady(does("ha.toggle", "entity" to JsonPrimitive("lock.front"), "held" to JsonPrimitive(true)))!!.careful)
-        assertTrue(houseReady(does("printer.stop", "id" to JsonPrimitive("a"), "held" to JsonPrimitive(true)))!!.careful)
         assertFalse(houseReady(does("ha.toggle", "entity" to JsonPrimitive("light.desk")))!!.careful)
         assertNull(houseReady(does("docker.launch")))
-    }
-
-    @Test
-    fun soundForAssistCarriesItsLength() {
-        assertEquals(listOf<Byte>(3, 0, 1, 2, 3), framed(byteArrayOf(1, 2, 3, 4), 3).toList())
-        assertEquals(listOf<Byte>(0, 0), framed(byteArrayOf(1), 0).toList())
     }
 }

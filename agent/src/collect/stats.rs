@@ -87,7 +87,7 @@ impl Meter {
     }
 
     pub fn read(&mut self) -> Value {
-        if self.at.is_some_and(|at| at.elapsed() > STALE) {
+        if self.at.is_none_or(|at| at.elapsed() > STALE) {
             self.processor();
             self.disks();
             self.network();

@@ -14,12 +14,11 @@ use std::time::{Duration, Instant};
 const USE_CHECK: Duration = Duration::from_secs(5);
 
 pub fn register(registry: &mut Registry) {
-    let config = registry.config.clone();
     registry.topic("pc", move |hub| {
         loop {
             hub.wait_watched("pc");
             let used = in_use();
-            abilities::publish(&hub, &config, |pc| pc.used = used);
+            abilities::publish(&hub, |pc| pc.used = used);
             for _ in 0..12 {
                 let since = Instant::now();
                 hub.rest("pc", USE_CHECK);

@@ -1,10 +1,11 @@
 use serde_json::Value;
-use std::collections::{HashMap, HashSet};
-use std::sync::mpsc::Sender;
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
-pub const TOPICS: [&str; 39] = [
+pub const LAST: &str = "";
+pub const TOPICS: [&str; 33] = [
     "pc",
     "off",
     "stats",
@@ -15,17 +16,11 @@ pub const TOPICS: [&str; 39] = [
     "peaks",
     "sonar",
     "batteries",
-    "agents",
-    "lattice",
-    "quotas",
     "weather",
     "calendar",
     "drives",
     "capture",
     "windows",
-    "docker",
-    "dockerstats",
-    "github",
     "monitors",
     "network",
     "privacy",
@@ -46,6 +41,9 @@ pub const TOPICS: [&str; 39] = [
     "front",
 ];
 
+const RECENT: Duration = Duration::from_millis(500);
+const QUIET: Duration = Duration::from_millis(800);
+
 const TOPIC: &str = "{\"t\":\"topic\",\"k\":\"";
 
 pub struct Client {
@@ -62,6 +60,10 @@ pub struct Client {
 struct State {
     topics: HashMap<&'static str, Arc<str>>,
     poked: HashSet<&'static str>,
+    paced: HashSet<&'static str>,
+    sleepy: HashSet<String>,
+    read: HashMap<&'static str, Instant>,
+    readers: usize,
     known: Vec<&'static str>,
     off: HashSet<&'static str>,
     clients: Vec<Client>,
@@ -69,6 +71,12 @@ struct State {
 }
 
 impl State {
+    fn sleeps(&mut self, topic: &str) {
+        if !self.sleepy.contains(topic) {
+            self.sleepy.insert(topic.to_owned());
+        }
+    }
+
     fn interval(&self, topic: &str) -> Option<u32> {
         if self.off.contains(topic) {
             return None;
@@ -117,6 +125,12 @@ impl Hub {
         self.state.lock().unwrap().known.push(topic);
     }
 
+    #[cfg(test)]
+    pub fn known(&self) -> Vec<&'static str> {
+        let known = self.state.lock().unwrap().known.clone();
+        TOPICS.into_iter().chain(known).collect()
+    }
+
     pub fn join(&self, device: String, name: String, out: Sender<Arc<str>>) -> u64 {
         let mut state = self.state.lock().unwrap();
         state.next += 1;
@@ -162,11 +176,13 @@ impl Hub {
     }
 
     pub fn drop_device(&self, device: &str) {
-        self.state
-            .lock()
-            .unwrap()
-            .clients
-            .retain(|client| client.device != device);
+        self.state.lock().unwrap().clients.retain(|client| {
+            let stays = client.device != device;
+            if !stays {
+                let _ = client.out.send(LAST.into());
+            }
+            stays
+        });
         self.changed.notify_all();
     }
 
@@ -202,15 +218,6 @@ impl Hub {
             .iter()
             .find(|client| client.id == id && !client.device.is_empty())
             .map(|client| client.device.clone())
-    }
-
-    pub fn shown(&self, topic: &str) -> bool {
-        let state = self.state.lock().unwrap();
-        !state.off.contains(topic)
-            && state
-                .clients
-                .iter()
-                .any(|client| !client.device.is_empty() && client.watch.contains_key(topic))
     }
 
     pub fn devices(&self) -> HashSet<String> {
@@ -261,6 +268,19 @@ impl Hub {
             .map(|mut message| message["v"].take())
     }
 
+    pub fn withhold(&self, device: &str, topic: &str, instead: &Value) {
+        let line = topic_line(topic, instead);
+        let mut state = self.state.lock().unwrap();
+        for client in &mut state.clients {
+            if client.device == device {
+                client.watch.remove(topic);
+                let _ = client.out.send(line.clone());
+            }
+        }
+        drop(state);
+        self.changed.notify_all();
+    }
+
     pub fn watch(&self, id: u64, wanted: &Value) {
         let mut state = self.state.lock().unwrap();
         let State {
@@ -299,6 +319,10 @@ impl Hub {
     pub fn publish(&self, topic: &'static str, value: &Value) {
         let line = topic_line(topic, value);
         let mut state = self.state.lock().unwrap();
+        state.read.insert(topic, Instant::now());
+        if state.readers > 0 {
+            self.changed.notify_all();
+        }
         if state.topics.get(topic) == Some(&line) {
             return;
         }
@@ -306,6 +330,83 @@ impl Hub {
             state.tell(topic, &line);
         }
         state.topics.insert(topic, line);
+    }
+
+    pub fn shown(
+        &self,
+        id: u64,
+        topics: &[&'static str],
+        last: &BTreeSet<&'static str>,
+    ) -> Option<BTreeSet<&'static str>> {
+        let mut state = self.state.lock().unwrap();
+        loop {
+            if !state.clients.iter().any(|client| client.id == id) {
+                return None;
+            }
+            let shown = topics
+                .iter()
+                .copied()
+                .filter(|topic| state.interval(topic).is_some())
+                .collect();
+            if shown != *last {
+                return Some(shown);
+            }
+            state = self.changed.wait(state).unwrap();
+        }
+    }
+
+    pub fn read_now(&self, wanted: &BTreeSet<&str>, patience: Duration) {
+        let start = Instant::now();
+        let mut state = self.state.lock().unwrap();
+        let wanted = TOPICS
+            .into_iter()
+            .chain(state.known.iter().copied())
+            .filter(|topic| wanted.contains(topic) && !state.off.contains(topic))
+            .filter(|topic| {
+                !state.topics.contains_key(topic)
+                    || state.sleepy.contains(*topic)
+                        && state.read.get(topic).is_none_or(|at| at.elapsed() > RECENT)
+                        && (state.paced.contains(topic) || state.interval(topic).is_none())
+            })
+            .collect::<HashSet<_>>();
+        if wanted.is_empty() {
+            return;
+        }
+        state.next += 1;
+        let id = state.next;
+        state.clients.push(Client {
+            id,
+            device: String::new(),
+            name: String::new(),
+            by: "",
+            app: None,
+            watch: wanted.iter().map(|topic| (*topic, 1_000)).collect(),
+            out: channel().0,
+        });
+        state.poked.extend(&wanted);
+        state.readers += 1;
+        self.changed.notify_all();
+        loop {
+            let waited = start.elapsed();
+            let waits = |topic: &&'static str| {
+                state.read.get(topic).is_none_or(|at| *at < start)
+                    && (waited < QUIET
+                        || state.paced.contains(topic)
+                        || !state.topics.contains_key(topic))
+            };
+            if waited >= patience || !wanted.iter().any(waits) {
+                break;
+            }
+            let until = if waited < QUIET { QUIET } else { patience };
+            state = self
+                .changed
+                .wait_timeout(state, until.min(patience) - waited)
+                .unwrap()
+                .0;
+        }
+        state.readers -= 1;
+        state.clients.retain(|client| client.id != id);
+        self.changed.notify_all();
     }
 
     pub fn turn_off(&self, topics: HashSet<&'static str>) {
@@ -324,11 +425,14 @@ impl Hub {
     }
 
     pub fn watched(&self, topic: &str) -> bool {
-        self.state.lock().unwrap().interval(topic).is_some()
+        let mut state = self.state.lock().unwrap();
+        state.sleeps(topic);
+        state.interval(topic).is_some()
     }
 
     pub fn wait_watched(&self, topic: &str) -> Duration {
         let mut state = self.state.lock().unwrap();
+        state.sleeps(topic);
         loop {
             if let Some(interval) = state.interval(topic) {
                 state.poked.remove(topic);
@@ -340,6 +444,9 @@ impl Hub {
 
     pub fn first_watched(&self, topics: &[&'static str]) -> usize {
         let mut state = self.state.lock().unwrap();
+        for topic in topics {
+            state.sleeps(topic);
+        }
         loop {
             if let Some(at) = topics
                 .iter()
@@ -352,7 +459,8 @@ impl Hub {
     }
 
     pub fn wait_for(&self, topic: &str, patience: Duration, ready: impl Fn(bool) -> bool) {
-        let state = self.state.lock().unwrap();
+        let mut state = self.state.lock().unwrap();
+        state.sleeps(topic);
         drop(
             self.changed
                 .wait_timeout_while(state, patience, |state| {
@@ -367,21 +475,16 @@ impl Hub {
         self.changed.notify_all();
     }
 
-    pub fn refresh(&self) {
-        let mut state = self.state.lock().unwrap();
-        let watched = state
-            .clients
-            .iter()
-            .flat_map(|client| client.watch.keys().copied())
-            .collect::<HashSet<_>>();
-        state.poked.extend(watched);
-        drop(state);
-        self.changed.notify_all();
-    }
-
-    pub fn rest(&self, topic: &str, time: Duration) {
+    pub fn rest(&self, topic: &'static str, time: Duration) {
         let until = Instant::now() + time;
         let mut state = self.state.lock().unwrap();
+        state.paced.insert(topic);
+        if state.topics.contains_key(topic) {
+            state.read.insert(topic, Instant::now());
+            if state.readers > 0 {
+                self.changed.notify_all();
+            }
+        }
         loop {
             let left = until.saturating_duration_since(Instant::now());
             if state.poked.remove(topic) || left.is_zero() || state.interval(topic).is_none() {
@@ -446,6 +549,23 @@ mod tests {
             newest(&lines).cloned().collect::<Vec<_>>(),
             [&lines[1], &lines[2], &lines[3], &lines[4]].map(Arc::clone)
         );
+    }
+
+    #[test]
+    fn a_fresh_read_ends_as_soon_as_nothing_new_was_found() {
+        let hub = Arc::new(Hub::default());
+        let collecting = hub.clone();
+        std::thread::spawn(move || {
+            let mut news = Some(json!({"text": "One"}));
+            collecting.collect("clipboard", Duration::from_secs(30), move || news.take())
+        });
+        let wanted = BTreeSet::from(["clipboard"]);
+        hub.read_now(&wanted, Duration::from_secs(5));
+        std::thread::sleep(RECENT * 2);
+        let start = Instant::now();
+        hub.read_now(&wanted, Duration::from_secs(5));
+        assert!(start.elapsed() < QUIET);
+        assert_eq!(hub.last("clipboard").unwrap()["text"], "One");
     }
 
     #[test]

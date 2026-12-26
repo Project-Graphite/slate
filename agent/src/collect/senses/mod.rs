@@ -6,7 +6,6 @@ mod record;
 mod signs;
 
 use crate::actions::Actions;
-use crate::collect::people::mime;
 use crate::collect::routines::{self, Condition, Rule, Step};
 use crate::config::Config;
 use crate::hub::Hub;
@@ -377,7 +376,7 @@ fn state(hub: &Hub, config: &Config, allowed: fn(&[Step]) -> bool) -> Value {
                 "on": on,
                 "held": held,
                 "ran": ran,
-                "blocked": on.then(|| routines::trouble(config, &one.rule)),
+                "blocked": on.then(|| routines::trouble(&one.rule)),
             })
         })
         .collect::<Vec<_>>();
@@ -454,8 +453,31 @@ fn look(message: &Value) -> Result<Value, String> {
     Ok(Value::Null)
 }
 
+fn decoded(text: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(text.len() * 3 / 4);
+    let (mut held, mut bits) = (0u32, 0);
+    for byte in text {
+        let value = match byte {
+            b'A'..=b'Z' => byte - b'A',
+            b'a'..=b'z' => byte - b'a' + 26,
+            b'0'..=b'9' => byte - b'0' + 52,
+            b'+' | b'-' => 62,
+            b'/' | b'_' | b',' => 63,
+            b'=' => break,
+            _ => continue,
+        };
+        held = held << 6 | u32::from(value);
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((held >> bits) as u8);
+        }
+    }
+    out
+}
+
 fn bytes(message: &Value, key: &str) -> Result<Vec<u8>, String> {
-    let bytes = mime::base64(message[key].as_str().unwrap_or_default().as_bytes());
+    let bytes = decoded(message[key].as_str().unwrap_or_default().as_bytes());
     if bytes.is_empty() {
         return Err("The device sent nothing".to_owned());
     }

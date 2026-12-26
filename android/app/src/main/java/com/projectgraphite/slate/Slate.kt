@@ -1,5 +1,6 @@
 package com.projectgraphite.slate
 
+import kotlinx.serialization.json.JsonElement
 import android.Manifest
 import android.content.pm.PackageManager
 import android.app.Application
@@ -111,7 +112,7 @@ class Slate(context: Context, val scope: CoroutineScope) {
     val bridge = Bridge(context, this)
     val tabletSound = TabletSound(scope, link, ::notify)
     val extraScreen = ExtraScreen(context, scope, link, ::notify)
-    val understanding = Understanding(context, link)
+    val understanding = Understanding(context)
     val senses = Senses(context, this)
     val voice = Voice(this)
     val appUpdate = AppUpdate(context, this)
@@ -144,7 +145,6 @@ class Slate(context: Context, val scope: CoroutineScope) {
             for (message in link.boardNews) sync.received(message)
         }
         scope.launch {
-            link.calls.collect { if (it["t"]?.jsonPrimitive?.contentOrNull == "module") launch { understanding.relay(it) } }
         }
         scope.launch {
             link.calls.collect {
@@ -176,11 +176,13 @@ class Slate(context: Context, val scope: CoroutineScope) {
             }
         }
         scope.launch {
-            var asked = emptySet<Long>()
-            combine(link.topics.agents.value, link.topics.approvals.value) { agents, approvals -> agents?.requests.orEmpty() + approvals?.requests.orEmpty() }.collect { requests ->
-                val now = requests.map { it.id }.toSet()
-                if ((now - asked).isNotEmpty()) signal(store.board.value.preferences.toneApproval)
-                asked = now
+            var known = emptySet<String>()
+            link.topics.asking.value.filterNotNull().collect { asked ->
+                val notices = asked.notices
+                val names = notices.map { it.name }.toSet()
+                putAside.update { it intersect names }
+                if (notices.any { !it.quiet && it.name !in known }) signal(store.board.value.preferences.toneAsking)
+                known = names
             }
         }
         scope.launch {
@@ -244,7 +246,9 @@ class Slate(context: Context, val scope: CoroutineScope) {
         scope.launch { perform(action, build) }
     }
 
-    suspend fun perform(action: String, build: JsonObjectBuilder.() -> Unit = {}): Boolean {
+    suspend fun perform(action: String, build: JsonObjectBuilder.() -> Unit = {}) = did(action, build) != null
+
+    suspend fun did(action: String, build: JsonObjectBuilder.() -> Unit = {}): JsonElement? {
         val preferences = store.board.value.preferences
         return try {
             val done = link.act(action) {
@@ -252,11 +256,11 @@ class Slate(context: Context, val scope: CoroutineScope) {
                 put("pressed", true)
                 if (preferences.results == Results.PC || preferences.results == Results.BOTH) put("tell", true)
             }
-            (done as? JsonPrimitive)?.contentOrNull?.let { notify(it, true) }
-            true
+            (done as? JsonPrimitive)?.contentOrNull?.ifEmpty { null }?.let { notify(it, true) }
+            done
         } catch (error: ActionFailed) {
             notify(error.message.orEmpty(), false)
-            false
+            null
         }
     }
 
@@ -273,6 +277,8 @@ class Slate(context: Context, val scope: CoroutineScope) {
     private fun keep(notice: Notice) = said.update { known -> (known + notice).takeLast(50) }
 
     fun note(text: String, worked: Boolean) = keep(Notice(text, worked))
+
+    val putAside = MutableStateFlow(emptySet<String>())
 
     fun putAway(banner: Banner) = up.update { it - banner }
 

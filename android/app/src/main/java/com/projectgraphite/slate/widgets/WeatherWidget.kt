@@ -1,7 +1,7 @@
 package com.projectgraphite.slate.widgets
 
-import androidx.compose.foundation.layout.widthIn
 import com.projectgraphite.slate.board.get
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column

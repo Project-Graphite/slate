@@ -82,7 +82,7 @@ class NowPlayingSheet(private val colour: Boolean) : Sheet("Now playing", wide =
                 LikeButton(mine.liked)
                 SavedButton(mine, colour)
             }
-            if (mine?.full == true && mine.uri.isNotEmpty()) GlyphButton("radio", "Start radio from this song") { slate.act("spotify.radio") { put("uri", mine.uri) } }
+            if (mine?.full == true && !mine.own && mine.uri.isNotEmpty()) GlyphButton("radio", "Start radio from this song") { slate.act("spotify.radio") { put("uri", mine.uri) } }
         }
         if (playing.duration > 0) Position(playing)
         Transport(playing)
@@ -158,6 +158,8 @@ private fun Entries(items: List<Entry>, colour: Boolean, modifier: Modifier, con
     val slate = LocalSlate.current
     val sheets = LocalSheets.current
     val scope = rememberCoroutineScope()
+    val spotify by slate.link.topics.spotify.value.collectAsStateWithLifecycle()
+    val own = spotify?.own == true
     val change = { action: String, entry: Entry ->
         scope.launch {
             val done = slate.perform(action) {
@@ -181,9 +183,9 @@ private fun Entries(items: List<Entry>, colour: Boolean, modifier: Modifier, con
             EntryRow(entry, colour, onClick = open) {
                 when (entry.kind) {
                     "track" -> {
-                        if (queue) GlyphButton("close", "Remove ${entry.title} from the queue") { change("spotify.remove", entry) }
-                        else GlyphButton("plus", "Add ${entry.title} to the queue") { change("spotify.add", entry) }
-                        GlyphButton("radio", "Start radio from ${entry.title}") { change("spotify.radio", entry) }
+                        if (!queue) GlyphButton("plus", "Add ${entry.title} to the queue") { change("spotify.add", entry) }
+                        else if (!own) GlyphButton("close", "Remove ${entry.title} from the queue") { change("spotify.remove", entry) }
+                        if (!own) GlyphButton("radio", "Start radio from ${entry.title}") { change("spotify.radio", entry) }
                     }
                     "device" -> Unit
                     else -> GlyphButton("play", "Play ${entry.title}") { change("spotify.play", entry) }

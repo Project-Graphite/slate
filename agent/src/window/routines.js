@@ -3,7 +3,7 @@ import { store, h, redraw, field, arrow, toggle, pc } from "/app.js";
 import { button, input, readOffered, select, steps } from "/steps.js";
 
 const run = async (message) => pc({ do: "routine", message });
-const comparisons = { ">": tr("Above"), "<": tr("Below"), ">=": tr("At least"), "<=": tr("At most"), "=": tr("Equal to"), "!=": tr("Not equal to"), on: tr("On"), stale: tr("Not updated for") };
+const comparisons = { ">": tr("Above"), "<": tr("Below"), ">=": tr("At least"), "<=": tr("At most"), "=": tr("Equal to"), "!=": tr("Not equal to"), on: tr("On") };
 
 export function routines() {
   let kinds = [];
@@ -67,13 +67,13 @@ export function routines() {
         : null,
       kind && kind.value !== null ? input(`${path} value`, kind.unit ? tr("Number, {unit}", { unit: tr(kind.unit) }) : tr("Number"), one.value, (text) => quiet("value", number(text))) : null,
       kind && kind.value === null && kind.ops.length && one.op !== "on"
-        ? input(`${path} compare`, one.op === "stale" ? tr("Seconds") : tr(kind.arg), one.value ?? one.arg, (text) => {
+        ? input(`${path} compare`, tr(kind.arg), one.value ?? one.arg, (text) => {
             quiet("arg", text);
             quiet("value", ["=", "!="].includes(one.op) ? null : number(text));
           })
         : null,
       kind?.arg && !kind.ops.length ? input(`${path} arg`, tr(kind.arg), one.arg, (text) => quiet("arg", text)) : null,
-      kind?.ops.length && !["on", "=", "!=", "stale"].includes(one.op) ? input(`${path} release`, tr("Release at (optional)"), one.release, (text) => quiet("release", number(text))) : null,
+      kind?.ops.length && !["on", "=", "!="].includes(one.op) ? input(`${path} release`, tr("Release at (optional)"), one.release, (text) => quiet("release", number(text))) : null,
       h("label", null, h("input", { type: "checkbox", "data-key": `${path} not`, checked: one.not, onchange: (event) => quiet("not", event.target.checked) }), " ", tr("Not")),
       path === "when"
         ? button(`${path} group`, tr("Add another"), () => change({ kind: "all", of: [one, { kind: "app" }] }))
@@ -110,7 +110,7 @@ export function routines() {
       draft.when ? field(tr("Only after it has been true for, in seconds"), input("hold", tr("Seconds"), draft.hold, (text) => quiet("hold", number(text) ?? 0))) : null,
       draft.when ? field(tr("Then wait before running again, in minutes"), input("rest", tr("Minutes"), draft.rest, (text) => quiet("rest", number(text) ?? 0))) : null,
       draft.when ? field(tr("Stays on after it stops being true, in seconds (optional)"), input("keep", tr("Seconds"), draft.keep, (text) => quiet("keep", number(text)))) : null,
-      h("label", null, h("input", { type: "checkbox", "data-key": "back", checked: draft.back, onchange: (event) => quiet("back", event.target.checked) }), " ", tr("Undo when it ends: the page goes back and set values are removed")),
+      h("label", null, h("input", { type: "checkbox", "data-key": "back", checked: draft.back, onchange: (event) => quiet("back", event.target.checked) }), " ", tr("Undo when it ends: the page goes back")),
       h("div", { class: "actions" }, h("button", { type: "submit", class: "strong", "data-key": "rule save" }, tr("Save")), button("rule cancel", tr("Cancel"), () => ((draft = null), draw()), "quiet")),
     );
   }

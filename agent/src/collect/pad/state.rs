@@ -389,14 +389,6 @@ pub struct Item {
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
-pub struct NoteLink {
-    pub id: String,
-    pub title: String,
-    pub text: String,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
 pub struct Note {
     pub id: String,
     pub name: String,
@@ -405,7 +397,6 @@ pub struct Note {
     pub items: Vec<Item>,
     pub daily: bool,
     pub day: i64,
-    pub strata: Option<NoteLink>,
 }
 
 impl Note {
@@ -417,15 +408,6 @@ impl Note {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-pub struct HabitLink {
-    pub id: String,
-    pub name: String,
-    pub per_week: i64,
-    pub days: BTreeSet<i64>,
-}
-
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Habit {
@@ -433,7 +415,6 @@ pub struct Habit {
     pub name: String,
     pub per_week: i64,
     pub days: BTreeSet<i64>,
-    pub strata: Option<HabitLink>,
 }
 
 impl Default for Habit {
@@ -443,7 +424,6 @@ impl Default for Habit {
             name: String::new(),
             per_week: 7,
             days: BTreeSet::new(),
-            strata: None,
         }
     }
 }
@@ -506,34 +486,6 @@ impl Default for Water {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
-pub struct Count {
-    pub n: i64,
-    pub day: i64,
-    pub daily: bool,
-}
-
-impl Default for Count {
-    fn default() -> Self {
-        Self {
-            n: 0,
-            day: 0,
-            daily: true,
-        }
-    }
-}
-
-impl Count {
-    pub fn on(&self, today: i64) -> i64 {
-        if self.daily && self.day != today {
-            0
-        } else {
-            self.n
-        }
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
 pub struct Praying {
     pub method: String,
     pub asr: String,
@@ -572,6 +524,7 @@ pub struct Ring {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Pad {
+    pub book: String,
     pub timers: Vec<Countdown>,
     pub pomodoro: Pomodoro,
     pub stopwatch: Stopwatch,
@@ -582,9 +535,6 @@ pub struct Pad {
     pub notes: Vec<Note>,
     pub habits: Vec<Habit>,
     pub water: Water,
-    pub focus: BTreeMap<i64, i64>,
-    pub focus_goal: i64,
-    pub counts: BTreeMap<String, Count>,
     pub prayer: Praying,
     pub chosen: BTreeSet<String>,
     pub on: Vec<Value>,
@@ -592,9 +542,6 @@ pub struct Pad {
     pub ringing: Vec<Ring>,
     pub snoozed: Vec<Ring>,
     pub missed: Vec<Ring>,
-    pub strata: bool,
-    pub gone_notes: Vec<String>,
-    pub gone_habits: Vec<String>,
 }
 
 pub fn added(days: &mut BTreeMap<i64, i64>, day: i64, amount: i64) {
@@ -689,21 +636,7 @@ mod tests {
     }
 
     #[test]
-    fn counts_start_again_each_day_only_when_asked() {
-        let daily = Count {
-            n: 4,
-            day: 100,
-            daily: true,
-        };
-        assert_eq!(daily.on(101), 0);
-        assert_eq!(
-            Count {
-                daily: false,
-                ..daily
-            }
-            .on(101),
-            4
-        );
+    fn old_days_of_water_are_dropped() {
         let mut water = BTreeMap::new();
         added(&mut water, 100, 250);
         added(&mut water, 100, -500);

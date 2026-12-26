@@ -1,13 +1,13 @@
-use crate::collect::docker;
 use crate::services::Account;
 use crate::socket::{Line, Socket};
 use crate::tls::{self, Trust};
 use serde_json::Value;
-use std::io::{self, BufReader, Write};
+use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{IpAddr, ToSocketAddrs};
 use std::time::Duration;
 
 pub const PATIENCE: Duration = Duration::from_secs(6);
+const LARGEST_REPLY: usize = 32 * 1024 * 1024;
 const CHANGED: &str =
     "It shows a different certificate than before. If that is expected, remove it and add it again";
 
@@ -166,7 +166,66 @@ pub fn send(
     request.extend_from_slice(body);
     line.write_all(&request)?;
     line.flush()?;
-    docker::reply(&mut BufReader::new(line))
+    reply(&mut BufReader::new(line))
+}
+
+fn reply(pipe: &mut impl BufRead) -> io::Result<(u16, Vec<u8>)> {
+    fn line(pipe: &mut impl BufRead) -> io::Result<String> {
+        let mut line = String::new();
+        if pipe.read_line(&mut line)? == 0 {
+            return Err(io::ErrorKind::UnexpectedEof.into());
+        }
+        Ok(line.trim_end().to_owned())
+    }
+    let status = line(pipe)?
+        .split(' ')
+        .nth(1)
+        .and_then(|code| code.parse().ok())
+        .ok_or(io::ErrorKind::InvalidData)?;
+    let mut length = None;
+    let mut chunked = false;
+    loop {
+        let header = line(pipe)?.to_ascii_lowercase();
+        if header.is_empty() {
+            break;
+        }
+        if let Some(value) = header.strip_prefix("content-length:") {
+            length = value.trim().parse::<usize>().ok();
+        }
+        chunked |= header.starts_with("transfer-encoding:") && header.contains("chunked");
+    }
+    let too_large = || io::Error::new(io::ErrorKind::InvalidData, "The answer is too large");
+    let mut body = Vec::new();
+    if chunked {
+        loop {
+            let size = usize::from_str_radix(&line(pipe)?, 16)
+                .map_err(|_| io::Error::from(io::ErrorKind::InvalidData))?;
+            if size == 0 {
+                break;
+            }
+            let start = body.len();
+            if size > LARGEST_REPLY - start {
+                return Err(too_large());
+            }
+            body.resize(start + size, 0);
+            pipe.read_exact(&mut body[start..])?;
+            line(pipe)?;
+        }
+    } else if let Some(length) = length {
+        if length > LARGEST_REPLY {
+            return Err(too_large());
+        }
+        body.resize(length, 0);
+        pipe.read_exact(&mut body)?;
+    } else if !matches!(status, 204 | 304) {
+        pipe.by_ref()
+            .take(LARGEST_REPLY as u64 + 1)
+            .read_to_end(&mut body)?;
+        if body.len() > LARGEST_REPLY {
+            return Err(too_large());
+        }
+    }
+    Ok((status, body))
 }
 
 pub fn ask(

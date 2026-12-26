@@ -18,12 +18,10 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.Slate
 import com.projectgraphite.slate.board.Chosen
@@ -37,9 +35,6 @@ import com.projectgraphite.slate.board.chosenEntities
 import com.projectgraphite.slate.board.get
 import com.projectgraphite.slate.link.HaEntity
 import com.projectgraphite.slate.link.HaListed
-import com.projectgraphite.slate.link.MqttAction
-import com.projectgraphite.slate.link.PrinterChoice
-import com.projectgraphite.slate.link.domain
 import com.projectgraphite.slate.link.entityIcon
 import com.projectgraphite.slate.link.lit
 import com.projectgraphite.slate.link.risky
@@ -76,69 +71,22 @@ private fun entityKey(label: String, id: String, careful: Boolean) = Ready(
     rememberHome(listOf(id))?.entities?.get(id)?.let { Face(on = it.lit(id), icon = entityIcon(id, it.state), note = it.says(id).ifEmpty { null }) }
 }
 
-private fun printerKey(label: String, printer: String, act: String, icon: String, careful: Boolean) = Ready(
-    "Printers",
-    label,
-    icon,
-    does(act, "id" to JsonPrimitive(printer), *held(careful)),
-    careful = careful,
-    topics = { listOf(house.printers) },
-) {
-    val printers by link.topics.house.printers.value.collectAsStateWithLifecycle()
-    printers?.printers?.firstOrNull { it.id == printer }?.let { Face(on = act == "printer.light" && it.light == true, note = it.summary()) }
-}
-
-private fun mqttKey(label: String, id: String, careful: Boolean) = Ready(
-    "MQTT",
-    label,
-    "wifi",
-    does("mqtt.send", "id" to JsonPrimitive(id), *held(careful)),
-    careful = careful,
-    topics = { listOf(house.mqtt) },
-) {
-    val mqtt by link.topics.house.mqtt.value.collectAsStateWithLifecycle()
-    mqtt?.let { known ->
-        val action = known.actions.firstOrNull { it.id == id }
-        if (known.state == "connected") Face(on = action?.on == true, note = action?.on?.let { if (it) "On" else "Off" }) else Face(note = known.summary())
-    }
-}
-
 fun houseReady(action: KeyAction): Ready? {
     if (action !is KeyAction.Do) return null
     val with = { key: String -> (action.with[key] as? JsonPrimitive)?.contentOrNull.orEmpty() }
     val careful = (action.with["held"] as? JsonPrimitive)?.booleanOrNull == true
     return when (action.act) {
         "ha.toggle" -> entityKey("", with("entity"), careful)
-        "printer.pause" -> printerKey("", with("id"), action.act, "pause", careful)
-        "printer.resume" -> printerKey("", with("id"), action.act, "play", careful)
-        "printer.stop" -> printerKey("", with("id"), action.act, "close", careful)
-        "printer.light" -> printerKey("", with("id"), action.act, "bulb", careful)
-        "mqtt.send" -> mqttKey("", with("id"), careful)
         else -> null
     }
 }
 
 suspend fun Slate.houseChoices(): List<Ready> =
-    offered<HaListed>("ha.entities").filter { switchable(it.id) }.map { entityKey(it.name.ifEmpty { it.id }, it.id, it.guarded) } +
-        offered<PrinterChoice>("printer.list").flatMap {
-            listOf(
-                printerKey("Pause ${it.name}", it.id, "printer.pause", "pause", false),
-                printerKey("Resume ${it.name}", it.id, "printer.resume", "play", true),
-                printerKey("Stop ${it.name}", it.id, "printer.stop", "close", true),
-                printerKey("Light on ${it.name}", it.id, "printer.light", "bulb", false),
-            )
-        } +
-        offered<MqttAction>("mqtt.actions").filter { it.kind != "slider" }.map { mqttKey(it.name, it.id, !it.tap) }
+    offered<HaListed>("ha.entities").filter { switchable(it.id) }.map { entityKey(it.name.ifEmpty { it.id }, it.id, it.guarded) }
 
 @Composable
 fun HouseWidgets(tile: Tile) {
-    when (tile.kind) {
-        Kind.HOME_ASSISTANT -> EntitiesWidget(tile)
-        Kind.HOME_DASHBOARD -> DashboardWidget(tile)
-        Kind.HOME_VOICE -> HomeVoiceWidget(tile)
-        Kind.PRINTERS -> PrintersWidget(tile)
-        else -> MqttWidget(tile)
-    }
+    if (tile.kind == Kind.HOME_ASSISTANT) EntitiesWidget(tile) else DashboardWidget(tile)
 }
 
 @Composable

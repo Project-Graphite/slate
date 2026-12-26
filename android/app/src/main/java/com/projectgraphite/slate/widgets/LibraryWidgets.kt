@@ -1,12 +1,9 @@
 package com.projectgraphite.slate.widgets
 
+import com.projectgraphite.slate.board.get
 import kotlinx.coroutines.launch
 import com.projectgraphite.slate.ui.TextButton
 import com.projectgraphite.slate.ui.onScreen
-import android.Manifest
-import android.content.pm.PackageManager
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -17,7 +14,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -33,18 +29,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
-import com.projectgraphite.slate.board.CAMERA_NAME
-import com.projectgraphite.slate.board.CAMERA_RATE
 import com.projectgraphite.slate.board.Kind
 import com.projectgraphite.slate.board.LISTEN_PC
-import com.projectgraphite.slate.board.MIC_DELAY
-import com.projectgraphite.slate.board.MIC_GAIN
-import com.projectgraphite.slate.board.MIC_MUTED
 import com.projectgraphite.slate.board.KeyAction
 import com.projectgraphite.slate.library.TabletSound
 import com.projectgraphite.slate.ui.SleepSheet
@@ -53,27 +42,14 @@ import com.projectgraphite.slate.board.PHOTO_FIT
 import com.projectgraphite.slate.board.PHOTO_INTERVAL
 import com.projectgraphite.slate.board.PHOTO_ORDER
 import com.projectgraphite.slate.board.Preferences
-import com.projectgraphite.slate.board.SERVER_LISTS
-import com.projectgraphite.slate.board.SERVER_PLAYER
 import com.projectgraphite.slate.board.Tile
-import com.projectgraphite.slate.board.get
-import com.projectgraphite.slate.board.shows
 import com.projectgraphite.slate.link.ActionFailed
-import com.projectgraphite.slate.link.MediaServer
-import com.projectgraphite.slate.link.Topic
-import com.projectgraphite.slate.link.shownPlaying
-import com.projectgraphite.slate.ui.Bar
-import com.projectgraphite.slate.ui.CameraSheet
-import com.projectgraphite.slate.ui.CameraView
 import com.projectgraphite.slate.ui.Card
 import com.projectgraphite.slate.ui.ControlShape
 import com.projectgraphite.slate.ui.GlyphButton
 import com.projectgraphite.slate.ui.Hint
-import com.projectgraphite.slate.ui.ItemRow
 import com.projectgraphite.slate.ui.Line
 import com.projectgraphite.slate.ui.LocalPalette
-import com.projectgraphite.slate.ui.ServerNow
-import com.projectgraphite.slate.ui.MediaServerSheet
 import com.projectgraphite.slate.ui.Slide
 import com.projectgraphite.slate.ui.Type
 import com.projectgraphite.slate.ui.decodeImage
@@ -91,8 +67,6 @@ import java.util.Base64
 
 fun TabletSound.listen(tile: Tile) = listen(tile[LISTEN_PC] == "yes")
 
-fun TabletSound.speak(tile: Tile) = speak(tile[MIC_GAIN].toInt(), tile[MIC_DELAY].toInt(), tile.shows(MIC_MUTED))
-
 val libraryKeys = listOf(
     Ready("Sound", "Sleep timer", "moon", does("sleeptimer.set"), sheet = SleepSheet(), topics = { listOf(library.sleep) }) {
         val timer by link.topics.library.sleep.value.collectAsStateWithLifecycle()
@@ -103,48 +77,11 @@ val libraryKeys = listOf(
         val on by tabletSound.listening.collectAsStateWithLifecycle()
         Face(on = on, icon = if (on) "headphones" else "headphonesOff")
     },
-    Ready("Sound", "Device microphone", "mic", KeyAction.Tool("microphone")) {
-        val on by tabletSound.speaking.collectAsStateWithLifecycle()
-        Face(on = on)
-    },
-    Ready("Sound", "Mute the device microphone", "micOff", KeyAction.Tool("microphone.mute")) {
-        val muted by tabletSound.muted.collectAsStateWithLifecycle()
-        Face(on = muted)
-    },
 )
 
 @Composable
 fun LibraryWidgets(tile: Tile, preferences: Preferences) {
-    val topics = LocalSlate.current.link.topics.library
-    when (tile.kind) {
-        Kind.PLEX -> ServerWidget(tile, preferences.colour, "plex", "Plex", topics.plex)
-        Kind.JELLYFIN -> ServerWidget(tile, preferences.colour, "jellyfin", "Jellyfin", topics.jellyfin)
-        Kind.PHOTOS -> PhotosWidget(tile, preferences.colour)
-        Kind.CAMERA -> CameraWidget(tile, preferences.colour)
-        Kind.LISTEN -> ListenWidget(tile)
-        else -> MicrophoneWidget(tile)
-    }
-}
-
-@Composable
-private fun ServerWidget(tile: Tile, colour: Boolean, server: String, name: String, topic: Topic<MediaServer>) {
-    val state by topic.value.collectAsStateWithLifecycle()
-    Card(detail = MediaServerSheet(server, name, topic, colour)) {
-        val known = state ?: return@Card Hint("Waiting for the PC")
-        if (!known.ready) return@Card Hint(known.why.ifEmpty { "Set up $name in Slate on the PC, under Mods" })
-        val playing = known.shownPlaying(tile[SERVER_PLAYER])
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            val height = maxHeight
-            if (playing != null) ServerNow(server, playing, colour, compact = height < 260.dp)
-            else {
-                val items = if (tile.shows(SERVER_LISTS)) (known.continuing + known.next + known.latest).distinctBy { it.id } else emptyList()
-                if (items.isEmpty()) Hint("Nothing is playing on $name")
-                else Column {
-                    items.take((height / 56.dp).toInt().coerceAtLeast(1)).forEach { ItemRow(server, it, colour, null) }
-                }
-            }
-        }
-    }
+    if (tile.kind == Kind.PHOTOS) PhotosWidget(tile, preferences.colour) else ListenWidget(tile)
 }
 
 private class Shot(val picture: ImageBitmap, val name: String, val id: String)
@@ -236,22 +173,6 @@ suspend fun decoded(answer: JsonObject): ImageBitmap? = answer["image"]?.jsonPri
 }
 
 @Composable
-private fun CameraWidget(tile: Tile, colour: Boolean) {
-    val cameras by LocalSlate.current.link.topics.library.cameras.value.collectAsStateWithLifecycle()
-    val wanted = tile[CAMERA_NAME]
-    val camera = cameras?.let { known -> known.firstOrNull { it.name.equals(wanted, ignoreCase = true) } ?: known.firstOrNull().takeIf { wanted.isEmpty() } }
-    val every = tile[CAMERA_RATE].toLong()
-    Card(padding = 0.dp, detail = camera?.let { CameraSheet(it, colour) }) {
-        when {
-            camera != null -> if (onScreen()) CameraView(camera.id, colour, every, Modifier.fillMaxSize()) else Hint("Camera paused")
-            cameras == null -> Hint("Waiting for the PC")
-            wanted.isEmpty() -> Hint("Add a camera in Slate on the PC, under Mods", Modifier.padding(16.dp))
-            else -> Hint("No camera is called $wanted", Modifier.padding(16.dp))
-        }
-    }
-}
-
-@Composable
 private fun ListenWidget(tile: Tile) {
     val sound = LocalSlate.current.tabletSound
     val on by sound.listening.collectAsStateWithLifecycle()
@@ -265,37 +186,6 @@ private fun ListenWidget(tile: Tile) {
                 }
                 if (tall) Line(if (on) "Hearing the PC" else "Tap to hear the PC", style = Type.small, color = LocalPalette.current.muted)
                 if (tall && on) Slide(volume, false, "Listening volume", onChange = sound::volume)
-            }
-        }
-    }
-}
-
-@Composable
-private fun MicrophoneWidget(tile: Tile) {
-    val slate = LocalSlate.current
-    val sound = slate.tabletSound
-    val context = LocalContext.current
-    val on by sound.speaking.collectAsStateWithLifecycle()
-    val muted by sound.muted.collectAsStateWithLifecycle()
-    val level by sound.level.collectAsStateWithLifecycle()
-    val start = { sound.speak(tile) }
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) start() else slate.notify("Slate may not use the microphone. Allow it in the device's settings for Slate", false)
-    }
-    Card {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            val tall = maxHeight > 130.dp
-            Column(Modifier.fillMaxSize(), Arrangement.Center, Alignment.CenterHorizontally) {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    GlyphButton("mic", if (on) "Stop the microphone" else "Use this device as the PC microphone", size = 64.dp, glyph = 34.dp, active = on) {
-                        if (on) sound.stopSpeaking()
-                        else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) start()
-                        else ask.launch(Manifest.permission.RECORD_AUDIO)
-                    }
-                    if (on) GlyphButton("micOff", if (muted) "Unmute" else "Mute", size = 64.dp, glyph = 30.dp, active = muted) { sound.mute(!muted) }
-                }
-                if (tall) Line(if (!on) "Tap to talk to the PC" else if (muted) "Muted" else "The microphone is on", style = Type.small, color = LocalPalette.current.muted)
-                if (on) Bar(level / 100f, Modifier.padding(top = 8.dp).fillMaxWidth().height(6.dp))
             }
         }
     }

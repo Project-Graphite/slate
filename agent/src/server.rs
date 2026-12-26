@@ -272,7 +272,15 @@ impl Server {
                     }
                 }
             })
-            .map_err(|error| format!("The access was not saved: {error}"))
+            .map_err(|error| format!("The access was not saved: {error}"))?;
+        self.hub.drop_device(id);
+        Ok(())
+    }
+
+    fn keep_questions_back(&self, id: &str) {
+        if self.access(id) != Access::Everything {
+            self.hub.withhold(id, "asking", &json!({"asking": []}));
+        }
     }
 
     fn knows(&self, device: &Device) -> bool {
@@ -341,12 +349,20 @@ impl Server {
             writer.close();
         });
         let mut lanes = HashMap::<String, Sender<Value>>::new();
-        while let Ok(message) = line.read(SILENCE, PAIRED_LINE_LIMIT) {
+        while let Ok(mut message) = line.read(SILENCE, PAIRED_LINE_LIMIT) {
             if !self.knows(&device) {
                 break;
             }
             match message["t"].as_str() {
-                Some("watch") => self.hub.watch(client, &message["topics"]),
+                Some("watch") => {
+                    if self.access(&device.id) != Access::Everything
+                        && let Some(topics) = message["topics"].as_object_mut()
+                    {
+                        topics.remove("asking");
+                    }
+                    self.hub.watch(client, &message["topics"]);
+                    self.keep_questions_back(&device.id);
+                }
                 Some("ping") => {
                     let _ = out.send("{\"t\":\"pong\"}\n".into());
                 }
@@ -358,7 +374,6 @@ impl Server {
                         }
                         continue;
                     }
-                    let mut message = message;
                     message["client"] = client.into();
                     let lane = lanes
                         .entry(lane_of(&message))
@@ -538,7 +553,7 @@ impl Writer {
             for line in hub::newest(&waiting) {
                 batch.extend_from_slice(line.as_bytes());
             }
-            if self.send(&batch).is_err() {
+            if self.send(&batch).is_err() || waiting.iter().any(|line| **line == *hub::LAST) {
                 return;
             }
             waiting.clear();
@@ -755,6 +770,29 @@ mod tests {
             (read, u32::from_ne_bytes(seconds)),
             (0, STREAM_LOST_SECONDS)
         );
+    }
+
+    #[test]
+    fn a_device_with_new_rights_loses_its_old_connection() {
+        let folder = std::env::temp_dir().join(format!("slate-new-rights-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let tls = tls_config(Identity::load(&folder).unwrap()).unwrap();
+        std::fs::remove_dir_all(folder).unwrap();
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut device = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let line = Line::new(listener.accept().unwrap().0, tls.into()).unwrap();
+        let (hub, (out, lines)) = (Hub::default(), channel());
+        hub.join("tablet".into(), "Tablet".into(), out.clone());
+        thread::spawn(move || {
+            line.writer.pump(lines);
+            line.writer.close();
+        });
+        hub.drop_device("tablet");
+        device
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        assert_eq!(device.read(&mut [0]).unwrap(), 0);
+        drop(out);
     }
 
     #[test]

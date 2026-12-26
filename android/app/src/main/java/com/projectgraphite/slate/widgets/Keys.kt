@@ -11,9 +11,7 @@ import com.projectgraphite.slate.Slate
 import com.projectgraphite.slate.board.KeyAction
 import com.projectgraphite.slate.board.offers
 import com.projectgraphite.slate.link.ActionFailed
-import com.projectgraphite.slate.link.Agents
 import com.projectgraphite.slate.link.Capture
-import com.projectgraphite.slate.link.Lattice
 import com.projectgraphite.slate.link.Personal
 import com.projectgraphite.slate.link.PersonalKey
 import com.projectgraphite.slate.link.Topic
@@ -54,7 +52,7 @@ class Ready(
 
 fun does(act: String, vararg with: Pair<String, JsonPrimitive>) = KeyAction.Do(act, JsonObject(with.toMap()))
 
-fun readyFor(action: KeyAction): Ready? = catalogue.firstOrNull { it.action == action } ?: (action as? KeyAction.Do)?.let { soundReady(it) ?: routineReady(it) ?: studioReady(it) } ?: chosenDiscordKey(action) ?: houseReady(action) ?: chosenWorkflowKey(action)
+fun readyFor(action: KeyAction): Ready? = catalogue.firstOrNull { it.action == action } ?: (action as? KeyAction.Do)?.let { soundReady(it) ?: routineReady(it) ?: studioReady(it) } ?: chosenDiscordKey(action) ?: houseReady(action)
 
 private fun musicKey(label: String, icon: String, what: String) = Ready("Music", label, icon, KeyAction.Media(what), topics = { listOf(media) })
 
@@ -79,7 +77,7 @@ private fun windowsMute(label: String, icon: String, side: String) = Ready("Soun
 
 private fun sonarSwap(label: String, icon: String, side: String) = Ready("Sound", label, icon, KeyAction.SonarSwap(side), topics = { listOf(sonar) }) {
     val sonar by link.topics.sonar.value.collectAsStateWithLifecycle()
-    val device = sonar?.routes?.get(if (side == "mic") "mic" else "game")
+    val device = if (side == "output" && sonar?.mode == "stream") sonar?.streams?.get("monitoring") else sonar?.routes?.get(if (side == "mic") "mic" else "game")
     val devices = sonar?.let { if (side == "mic") it.inputs else it.outputs }.orEmpty()
     devices.firstOrNull { it.id == device }?.let { current ->
         Face(note = if (devices.any { !it.excluded && it.id != current.id }) current.name else "No other allowed in Sonar")
@@ -140,12 +138,6 @@ fun PersonalKey.face(label: String) = on?.let { lit ->
     else Face(on = lit, label = titleOn.takeIf { lit && label == title })
 }
 
-fun appThere(action: KeyAction, agents: Agents?, lattice: Lattice?) = when (action.request()?.act) {
-    "agents.snooze", "agents.clear" -> agents?.running == true
-    "agents.new" -> lattice?.running == true
-    else -> true
-}
-
 suspend inline fun <reified T> Slate.offered(action: String): List<T> = try {
     wire.decodeFromJsonElement(link.act(action))
 } catch (_: ActionFailed) {
@@ -167,20 +159,18 @@ fun <T : Any> kept(name: String, every: Long, ask: suspend Slate.() -> List<T>):
 @Composable
 fun offeredKeys(every: Long = 0): List<Ready> {
     val topics = LocalSlate.current.link.topics
-    Watching(3_000) { listOf(personal, agents, lattice) }
+    Watching(3_000) { listOf(personal) }
     val off by topics.off.value.collectAsStateWithLifecycle()
     val personal by topics.personal.value.collectAsStateWithLifecycle()
     val asked = kept("discord", every) { discordChoices() } + kept("house", every) { houseChoices() }
-    val ready = catalogue + personal?.offered().orEmpty() + routineChoices(every) + soundChoices(every) + studioChoices(every) + playlistKeys(every) + workflowKeys(every) + asked
+    val ready = catalogue + personal?.offered().orEmpty() + routineChoices(every) + soundChoices(every) + studioChoices(every) + playlistKeys(every) + asked
     val pc by topics.pc.value.collectAsStateWithLifecycle()
-    val agents by topics.agents.value.collectAsStateWithLifecycle()
-    val lattice by topics.lattice.value.collectAsStateWithLifecycle()
-    return ready.filter { topics.offers(it, off) && appThere(it.action, agents, lattice) && (it.action != KeyAction.System("hibernate") || "hibernate" in pc?.abilities.orEmpty()) }
+    return ready.filter { topics.offers(it, off) && (it.action != KeyAction.System("hibernate") || "hibernate" in pc?.abilities.orEmpty()) }
 }
 
 val catalogue by lazy {
-    captureKeys + musicKeys + playerKeys + soundKeys + mixingKeys + discordKeys + pcKeys + systemKeys + calendarKeys + batteryKeys + agentKeys + handsKeys + windowsKeys + dockerKeys + githubKeys + monitorsKeys + networkKeys + privacyKeys + clipboardKeys + gamesKeys +
-        houseKeys + studioKeys + libraryKeys + webKeys + peopleKeys + assistantsKeys + routinesKeys + bridgeKeys + deskKeys
+    captureKeys + musicKeys + playerKeys + soundKeys + mixingKeys + discordKeys + pcKeys + systemKeys + calendarKeys + batteryKeys + handsKeys + windowsKeys + monitorsKeys + networkKeys + privacyKeys + clipboardKeys + gamesKeys +
+        houseKeys + studioKeys + libraryKeys + webKeys + peopleKeys + routinesKeys + bridgeKeys + deskKeys
 }
 
 fun Slate.run(action: KeyAction, goTo: (String) -> Unit) {

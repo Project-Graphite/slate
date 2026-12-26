@@ -485,8 +485,8 @@ class Link(context: Context, private val scope: CoroutineScope) {
             "topic" -> topics.accept(message["k"]?.jsonPrimitive?.contentOrNull.orEmpty(), message["v"] ?: JsonNull)
             "share" -> asked.value = message["on"]?.jsonPrimitive?.booleanOrNull == true
             "board.hello", "board", "board.kept", "file.need", "file" -> news.trySend(message)
-            "page", "banner", "rest", "sense", "voice", "module", "update" -> called.tryEmit(message)
-            "reminder" -> due.tryEmit(wire.decodeFromJsonElement(ReminderRing.serializer(), message))
+            "page", "banner", "rest", "sense", "voice", "update" -> called.tryEmit(message)
+            "reminder" -> message.understood<ReminderRing>()?.let(due::tryEmit)
             "done" -> {
                 val answer = message["ask"]?.jsonPrimitive?.longOrNull?.let(waiting::get) ?: return
                 if (message["ok"]?.jsonPrimitive?.booleanOrNull == true) answer.complete(message["v"] ?: JsonNull)

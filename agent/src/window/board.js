@@ -34,7 +34,7 @@ const actionTypes = [
   ["page", tr("Go to a page")],
 ];
 
-export function mark(desk, icon) {
+function mark(desk, icon) {
   if (icon?.startsWith("text:")) return h("b", { class: "mark" }, icon.slice(5));
   return glyph(desk.icons[icon?.startsWith("pic:") ? "image" : icon]);
 }
@@ -79,7 +79,9 @@ function fitted(page) {
   return { ...page, ...fit, tiles: tiles.sort((one, other) => one.y - other.y || one.x - other.x) };
 }
 
-const titled = (tile) => (tile.values.name ? tile.title : tr(tile.title));
+const widgetsOf = (desk) => (desk.mods ?? []).flatMap((mod) => mod.widgets.map((one) => ({ ...one, widget: `${mod.id}/${one.id}`, about: one.about || mod.name, icon: one.icon || mod.icon })));
+const ofMod = (tile) => (tile.kind === "MOD" ? widgetsOf(current().desk).find((one) => one.widget === tile.values.widget) : null);
+const titled = (tile) => (tile.values.name ? tile.title : tr(ofMod(tile)?.name ?? tile.title));
 
 export function board() {
   const header = h("header");
@@ -416,7 +418,7 @@ export function board() {
         onkeydown: (event) => keyboard(event, shownPage, tile),
         onpointerdown: (event) => drag(event, element, desk, kind, shownPage, tile),
       },
-      glyph(desk.icons?.[kind?.icon]),
+      glyph(desk.icons?.[ofMod(tile)?.icon ?? kind?.icon]),
       h("span", null, titled(tile)),
       h("span", { class: "handle" }),
     );
@@ -602,7 +604,7 @@ export function board() {
       h(
         "header",
         null,
-        h("div", { class: "words" }, h("h2", null, titled(tile)), h("p", { class: "hint" }, tr(kind?.about))),
+        h("div", { class: "words" }, h("h2", null, titled(tile)), h("p", { class: "hint" }, tr(ofMod(tile)?.about ?? kind?.about))),
         h("button", { class: "quiet icon", "data-key": "close", "aria-label": tr("Back to the widget list"), onclick: () => choose(null) }, glyph(desk.icons.close)),
       ),
       h(
@@ -637,7 +639,8 @@ export function board() {
 
   function kindList(desk, shownPage) {
     const text = wanted.trim().toLowerCase();
-    const found = desk.kinds.filter((kind) => !kind.off && [kind.title, kind.about, kind.group ?? ""].some((words) => tr(words).toLowerCase().includes(text)));
+    const offered = desk.kinds.flatMap((kind) => (kind.kind === "MOD" ? widgetsOf(desk).map((one) => ({ ...kind, ...one, title: one.name })) : [kind]));
+    const found = offered.filter((kind) => !kind.off && [kind.title, kind.about, kind.group ?? ""].some((words) => tr(words).toLowerCase().includes(text)));
     if (!found.length) return h("p", { class: "empty" }, tr("No widget is called that."));
     return [...new Set(found.map((kind) => kind.group ?? ""))].map((group) => [
       group ? h("h3", null, tr(group)) : null,
@@ -650,10 +653,10 @@ export function board() {
             h(
               "button",
               {
-                "data-key": `add ${kind.kind}`,
+                "data-key": `add ${kind.widget ?? kind.kind}`,
                 onclick: () => {
                   awaitWidget();
-                  send({ op: "add", page: shownPage.id, kind: kind.kind }, tr("{title} added", { title: tr(kind.title) }));
+                  send({ op: "add", page: shownPage.id, kind: kind.kind, widget: kind.widget, w: kind.widget && kind.width, h: kind.widget && kind.height }, tr("{title} added", { title: tr(kind.title) }));
                 },
               },
               glyph(desk.icons[kind.icon]),
@@ -680,6 +683,8 @@ export function board() {
     const set = (next) => send({ op: "option", tile: tile.id, key: option.key, value: next });
     const key = `option ${tile.id} ${option.key}`;
     const title = tr(option.title);
+    if (tile.kind === "MOD" && option.key === "widget") return null;
+    if (tile.kind === "MOD" && option.key === "filters") return ofMod(tile)?.filters.map((filter) => filterControl(tile, filter, value ?? "", set));
     if (option.many) return manyControl(option, key, value ?? [], set);
     if (option.text) {
       return field(title, h("textarea", { "data-key": key, value: value ?? "", onchange: (event) => set(event.target.value) }));
@@ -691,6 +696,17 @@ export function board() {
       return field(title, h("input", { type: "text", "data-key": key, maxlength: 40, value: value ?? "", placeholder: titled(tile), onchange: (event) => set(event.target.value) }));
     }
     return field(title, picker(key, title, option.choices, value ?? option.choices[0]?.[0], set));
+  }
+
+  function filterControl(tile, filter, written, set) {
+    const chosen = new Map(written.split("&").filter(Boolean).map((pair) => pair.split("=")));
+    const title = tr(filter.title);
+    const change = (value) => {
+      if (value) chosen.set(filter.key, value);
+      else chosen.delete(filter.key);
+      set([...chosen].map((pair) => pair.join("=")).join("&"));
+    };
+    return field(title, picker(`option ${tile.id} ${filter.key}`, title, [["", filter.all], ...filter.choices], chosen.get(filter.key) ?? "", change));
   }
 
   function manyControl(option, key, chosen, set) {

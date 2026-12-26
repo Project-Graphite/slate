@@ -26,24 +26,12 @@ import java.io.IOException
 import java.io.InputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import kotlin.math.abs
 import kotlin.math.sqrt
 
 private const val RATE = 48_000
-private const val VOICE_SAMPLES = 960
 private const val SPEECH_RATE = 16_000
 private const val SPEECH_SAMPLES = 320
 private const val LOUD = 8f
-
-fun shape(samples: ShortArray, count: Int, gain: Int, muted: Boolean): Int {
-    var peak = 0
-    for (index in 0 until count) {
-        val value = if (muted) 0 else (samples[index] * gain / 100).coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
-        samples[index] = value.toShort()
-        peak = maxOf(peak, abs(value))
-    }
-    return (peak * 100L / Short.MAX_VALUE).toInt().coerceAtMost(100)
-}
 
 fun loudness(samples: ShortArray, count: Int): Float {
     var sum = 0.0
@@ -67,26 +55,14 @@ fun pour(input: InputStream, frame: Int, play: (ByteArray, Int) -> Unit) {
 class TabletSound(private val scope: CoroutineScope, private val link: Link, private val notify: (String, Boolean?) -> Unit) {
     private val heard = MutableStateFlow(false)
     val listening: StateFlow<Boolean> = heard
-    private val spoken = MutableStateFlow(false)
-    val speaking: StateFlow<Boolean> = spoken
     private val loudness = MutableStateFlow(100)
     val volume: StateFlow<Int> = loudness
-    private val silenced = MutableStateFlow(false)
-    val muted: StateFlow<Boolean> = silenced
-    private val peak = MutableStateFlow(0)
-    val level: StateFlow<Int> = peak
-
     private var hearing: Job? = null
-    private var talking: Job? = null
     @Volatile private var track: AudioTrack? = null
 
     fun volume(value: Int) {
         loudness.value = value
         track?.setVolume(value / 100f)
-    }
-
-    fun mute(on: Boolean) {
-        silenced.value = on
     }
 
     fun listen(mutePc: Boolean) {
@@ -99,32 +75,6 @@ class TabletSound(private val scope: CoroutineScope, private val link: Link, pri
         hearing?.cancel()
         hearing = null
         heard.value = false
-    }
-
-    fun speak(gain: Int, delayMillis: Int, muted: Boolean) {
-        talking?.cancel()
-        silenced.value = muted
-        spoken.value = true
-        talking = keep("microphone", { put("delay", delayMillis) }, spoken) { open ->
-            try {
-                record(MediaRecorder.AudioSource.MIC, RATE, VOICE_SAMPLES, open) { samples, count -> peak.value = shape(samples, count, gain, silenced.value) }
-            } finally {
-                peak.value = 0
-            }
-        }
-    }
-
-    fun stopSpeaking() {
-        talking?.cancel()
-        talking = null
-        spoken.value = false
-        silenced.value = false
-        peak.value = 0
-    }
-
-    fun stop() {
-        stopListening()
-        stopSpeaking()
     }
 
     suspend fun forVoice(refused: (String?) -> Unit, loud: (Float) -> Unit) = withContext(Dispatchers.IO) {

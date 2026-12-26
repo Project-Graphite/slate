@@ -1,24 +1,21 @@
-mod console;
 mod devices;
 mod obs;
 mod player;
 mod radio;
-mod senders;
 mod sounds;
 mod spectrum;
 mod store;
 
 use crate::actions::Actions;
-use crate::collect::audio;
+use crate::collect::sensors::abilities;
 use crate::icons;
 use crate::input::Held;
 use crate::mods::{Health, Mod, SOUND};
 use crate::registry::Registry;
 use serde_json::{Value, json};
 use std::sync::Arc;
-use std::time::Duration;
 
-static MODS: [Mod; 6] = [
+static MODS: [Mod; 4] = [
     Mod::new(
         SOUND,
         "obs",
@@ -29,7 +26,8 @@ static MODS: [Mod; 6] = [
         &["obs"],
     )
     .services(&["obs"])
-    .checked(|actions| answers(actions, "obs.check")),
+    .checked(|actions| answers(actions, "obs.check"))
+    .well_known(|| abilities::under("ProgramFiles", r"obs-studio\bin\64bit\obs64.exe")),
     Mod::new(
         SOUND,
         "outputs",
@@ -50,16 +48,6 @@ static MODS: [Mod; 6] = [
     ),
     Mod::new(
         SOUND,
-        "console",
-        "Voicemeeter",
-        "Strips and buses of Voicemeeter",
-        icons::MIXER,
-        &["console", "consolelevels"],
-        &["console"],
-    )
-    .checked(|actions| answers(actions, "console.keys")),
-    Mod::new(
-        SOUND,
         "players",
         "Soundboard and radio",
         "Your own sounds and internet radio, played on the PC",
@@ -68,17 +56,6 @@ static MODS: [Mod; 6] = [
         &["sound", "radio"],
     )
     .services(&["sound", "radio"]),
-    Mod::new(
-        SOUND,
-        "senders",
-        "MIDI and OSC",
-        "Messages to music programs, mixers and lights",
-        icons::MUSIC,
-        &["senders"],
-        &["midi", "osc"],
-    )
-    .services(&["midi", "osc"])
-    .needing(2),
 ];
 
 fn answers(actions: &Actions, act: &str) -> Health {
@@ -100,16 +77,9 @@ pub fn register(registry: &mut Registry) {
     let obs = Arc::new(obs::Obs::new(config.clone()));
     let store = Arc::new(store::Store::open(config.folder()));
     let devices = Arc::new(devices::Devices::new(store, obs.clone()));
-    let console = Arc::new(console::Console::default());
     let sounds = Arc::new(sounds::Sounds::new(config.clone()));
 
-    for service in [
-        &obs::SERVICE,
-        &sounds::SOUND,
-        &sounds::RADIO,
-        &senders::MIDI,
-        &senders::OSC,
-    ] {
+    for service in [&obs::SERVICE, &sounds::SOUND, &sounds::RADIO] {
         registry.service(service);
     }
 
@@ -120,29 +90,14 @@ pub fn register(registry: &mut Registry) {
     registry.topic("devices", move |hub| own.run(&hub));
     registry.topic("devicepeaks", |hub| devices::Devices::run_peaks(&hub));
     registry.topic("spectrum", |hub| spectrum::run(&hub));
-    let own = console.clone();
-    registry.topic("console", move |hub| own.run(&hub));
-    registry.topic("consolelevels", |_| {});
     let own = sounds.clone();
     registry.topic("players", move |hub| own.run(&hub));
-    let own = config.clone();
-    registry.topic("senders", move |hub| {
-        hub.collect("senders", Duration::from_secs(5), || {
-            Some(senders::state(&own))
-        })
-    });
     let own = devices.clone();
     let held = config.clone();
     registry.always("ducking", move |_| own.run_ducking(&held));
 
     let own = obs.clone();
     registry.switched("obs", move |on| {
-        if !on {
-            own.leave();
-        }
-    });
-    let own = console.clone();
-    registry.switched("console", move |on| {
         if !on {
             own.leave();
         }
@@ -162,15 +117,7 @@ pub fn register(registry: &mut Registry) {
     let own = obs.clone();
     registry.family("obs", &[], move |message| own.act(message));
     registry.family("device", &["devices"], move |message| devices.act(message));
-    registry.family("console", &["console"], move |message| console.act(message));
     let own = sounds.clone();
     registry.family("sound", &["players"], move |message| own.act(message));
     registry.family("radio", &["players"], move |message| sounds.act(message));
-    for name in ["midi", "osc"] {
-        let own = config.clone();
-        registry.family(name, &[], move |message| {
-            audio::prepare();
-            senders::act(&own, message)
-        });
-    }
 }

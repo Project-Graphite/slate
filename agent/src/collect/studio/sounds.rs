@@ -210,7 +210,10 @@ impl Sounds {
         json!({
             "sounds": listed(SOUND.id),
             "radios": listed(RADIO.id),
-            "ends": self.player.ends(),
+            "ends": self
+                .player
+                .ends()
+                .filter(|_| playing.values().any(|playing| playing.radio)),
         })
     }
 
@@ -256,7 +259,7 @@ impl Sounds {
     fn start(&self, service: &str, id: &str) -> Result<Value, String> {
         let account = self.account(service, id)?;
         let radio = service == RADIO.id;
-        if radio && self.player.ends().is_none() {
+        if radio && !self.player.playing().values().any(|playing| playing.radio) {
             self.player.end_at(0);
         }
         let source = if radio {
@@ -442,6 +445,33 @@ mod tests {
             .act(&json!({"act": "radio.forget", "id": "station-x"}))
             .unwrap();
         assert!(sounds.state(None)["radios"].as_array().unwrap().is_empty());
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn a_stopped_radios_timer_does_not_stop_the_next_station() {
+        let folder = std::env::temp_dir().join(format!("slate-timer-{}", std::process::id()));
+        let sounds = Sounds::new(Arc::new(Config::at(folder.clone()).unwrap()));
+        sounds
+            .config
+            .update(|settings| {
+                settings.services.insert(
+                    RADIO.id.to_owned(),
+                    vec![Entry {
+                        id: "bad".to_owned(),
+                        values: [("address".to_owned(), "file:///c".to_owned())].into(),
+                    }],
+                );
+            })
+            .unwrap();
+        sounds.player.end_at(now_ms() + 60_000);
+        assert!(sounds.state(None)["ends"].is_null());
+        assert!(
+            sounds
+                .act(&json!({"act": "radio.toggle", "id": "bad"}))
+                .is_err()
+        );
+        assert_eq!(sounds.player.ends(), None);
         std::fs::remove_dir_all(folder).unwrap();
     }
 

@@ -1,5 +1,6 @@
 package com.projectgraphite.slate.widgets
 
+import com.projectgraphite.slate.board.get
 import com.projectgraphite.slate.ui.rememberPress
 import com.projectgraphite.slate.ui.expecting
 import com.projectgraphite.slate.link.LinkState
@@ -43,7 +44,6 @@ import androidx.compose.ui.unit.dp
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.board.TIMER_SHOWS
 import com.projectgraphite.slate.board.Tile
-import com.projectgraphite.slate.board.get
 import com.projectgraphite.slate.tools.Countdown
 import com.projectgraphite.slate.tools.span
 import com.projectgraphite.slate.ui.Bar

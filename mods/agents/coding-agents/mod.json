@@ -1,0 +1,202 @@
+{
+  "name": "Coding agents",
+  "about": "What Claude Code, Codex and others are doing on this PC, and how much of each plan is used",
+  "version": "1.0.0",
+  "icon": "sparkle",
+  "help": "Answering from your devices adds hooks to the settings files of the agents found on this PC, such as Claude Code and Codex. Switching it off removes them. A request waits on a device only while it shows a Coding agents or Plan limits widget; otherwise the agent asks on the PC. Start a new agent session after switching it on. Codex asks you once to trust the new hook: open /hooks in Codex.",
+  "run": "slate-agents.exe",
+  "arguments": [
+    "agents"
+  ],
+  "settings": [
+    {
+      "key": "approvals",
+      "title": "Answer agents from your devices (adds hooks to their settings)",
+      "ask": "switch"
+    },
+    {
+      "key": "reply",
+      "title": "Offer a reply when Claude finishes a turn",
+      "ask": "switch"
+    },
+    {
+      "key": "titles",
+      "title": "Show chat titles and last words",
+      "ask": "switch"
+    },
+    {
+      "key": "claude",
+      "title": "Other Claude Code folders",
+      "ask": "lines",
+      "hint": "C:\\Users\\you\\.claude-work"
+    },
+    {
+      "key": "ollama",
+      "title": "Ollama Cloud API key",
+      "ask": "secret"
+    },
+    {
+      "key": "zai",
+      "title": "Z.ai API key",
+      "ask": "secret"
+    },
+    {
+      "key": "minimax",
+      "title": "MiniMax API key",
+      "ask": "secret"
+    },
+    {
+      "key": "minimax-china",
+      "title": "MiniMax API key, China",
+      "ask": "secret"
+    }
+  ],
+  "widgets": [
+    {
+      "id": "sessions",
+      "name": "Coding agents",
+      "about": "What each agent is doing",
+      "icon": "sparkle",
+      "width": 3,
+      "height": 3,
+      "filters": [
+        {
+          "key": "agent",
+          "title": "Agent",
+          "all": "Every agent",
+          "choices": [
+            [
+              "claude",
+              "Claude Code"
+            ],
+            [
+              "codex",
+              "Codex"
+            ],
+            [
+              "antigravity",
+              "Antigravity"
+            ],
+            [
+              "grok",
+              "Grok"
+            ],
+            [
+              "cursor",
+              "Cursor"
+            ],
+            [
+              "opencode",
+              "OpenCode"
+            ],
+            [
+              "copilot",
+              "Copilot"
+            ],
+            [
+              "pi",
+              "Pi"
+            ],
+            [
+              "gentle",
+              "Gentle Shell"
+            ],
+            [
+              "workbuddy",
+              "WorkBuddy"
+            ],
+            [
+              "vibe",
+              "Vibe"
+            ],
+            [
+              "zcode",
+              "Zcode"
+            ],
+            [
+              "minimax",
+              "MiniMax Code"
+            ],
+            [
+              "commandcode",
+              "Command Code"
+            ],
+            [
+              "hermes",
+              "Hermes"
+            ],
+            [
+              "cline",
+              "Cline"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "limits",
+      "name": "Plan limits",
+      "about": "How much of each plan is used",
+      "icon": "battery",
+      "width": 3,
+      "height": 3,
+      "filters": [
+        {
+          "key": "agent",
+          "title": "Agent",
+          "all": "Every agent",
+          "choices": [
+            [
+              "claude",
+              "Claude"
+            ],
+            [
+              "codex",
+              "Codex"
+            ],
+            [
+              "antigravity",
+              "Antigravity"
+            ],
+            [
+              "grok",
+              "Grok"
+            ],
+            [
+              "cursor",
+              "Cursor"
+            ],
+            [
+              "copilot",
+              "Copilot"
+            ],
+            [
+              "vibe",
+              "Mistral Vibe"
+            ],
+            [
+              "cline",
+              "Cline"
+            ],
+            [
+              "ollama",
+              "Ollama"
+            ],
+            [
+              "zai",
+              "Z.ai"
+            ],
+            [
+              "minimax",
+              "MiniMax"
+            ],
+            [
+              "commandcode",
+              "Command Code"
+            ]
+          ]
+        }
+      ]
+    }
+  ]
+}

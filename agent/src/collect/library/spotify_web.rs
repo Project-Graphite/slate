@@ -524,6 +524,7 @@ impl Web {
         }
         Ok(json!({
             "full": true,
+            "own": true,
             "title": text(&now["item"]["name"]),
             "liked": player.liked.as_ref().is_some_and(|(_, liked)| *liked),
             "uri": uri,

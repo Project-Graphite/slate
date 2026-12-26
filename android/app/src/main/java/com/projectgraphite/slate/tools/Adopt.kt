@@ -22,8 +22,6 @@ private val RULES = setOf("rules", "comeBack")
 private val MOVED = mapOf(
     Kind.WATER to setOf("goal", "glass", "remind", "sound"),
     Kind.PRAYER to setOf("method", "asr", "highLat", "notice", "at", "seen"),
-    Kind.FOCUS to setOf("goal"),
-    Kind.COUNTER to setOf("daily"),
 )
 
 private val Tile.moved get() = MOVED[kind].orEmpty().filter { it in options }
@@ -69,10 +67,6 @@ fun Board.padOffer(now: Long): JsonObject? {
                 options["notice"]?.let { put("notice", it) }
                 options["at"]?.let { put("place", it) }
             }
-        }
-        chosen(Kind.FOCUS)?.get("goal")?.toIntOrNull()?.let { put("focusGoal", it) }
-        putJsonObject("counters") {
-            tiles.filter { it.kind == Kind.COUNTER }.forEach { put(it.id, it.options["daily"] != "no") }
         }
         putJsonObject("meetings") {
             tiles.filter { it.kind == Kind.TIMER && it[TIMER_SHOWS] == "meeting" }.forEach {

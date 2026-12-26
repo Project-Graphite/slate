@@ -9,24 +9,16 @@ import com.projectgraphite.slate.board.Tile
 
 val deskKeys = listOf(
     Ready("Device", "Add a glass of water", "check", KeyAction.Tool("water.add")),
-    Ready("Device", "Focus history", "clock", KeyAction.Tool("focus")),
     Ready("Device", "Computers", "monitor", KeyAction.Tool("computers")),
 )
 
 @Composable
 fun DeskWidgets(tile: Tile, preferences: Preferences, tablet: Power) = when (tile.kind) {
     Kind.DIAL -> DialWidget(tile)
-    Kind.WORDS -> WordsWidget(tile)
-    Kind.PROGRESS -> ProgressWidget(tile)
     Kind.NEXT_UP -> NextUpWidget(tile)
     Kind.PRAYER -> PrayerWidget(tile)
-    Kind.MOON -> MoonWidget(tile)
-    Kind.FOCUS -> FocusWidget()
     Kind.WATER -> WaterWidget(tile)
-    Kind.COUNTER -> CounterWidget(tile)
     Kind.HABITS -> HabitsWidget()
-    Kind.BREATHE -> BreatheWidget(tile)
-    Kind.QUOTE -> QuoteWidget(tile)
     Kind.PET -> PetWidget(tile)
     Kind.TITLE -> TitleWidget(tile)
     Kind.STACK -> StackWidget(tile, preferences, tablet)

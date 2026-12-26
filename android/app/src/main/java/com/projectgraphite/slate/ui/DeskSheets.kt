@@ -1,5 +1,9 @@
 package com.projectgraphite.slate.ui
 
+import com.projectgraphite.slate.widgets.title
+import com.projectgraphite.slate.widgets.modTile
+import com.projectgraphite.slate.widgets.modKind
+import com.projectgraphite.slate.widgets.found
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -19,33 +23,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
-import com.projectgraphite.slate.board.COUNTER_STEP
 import com.projectgraphite.slate.board.Kind
 import com.projectgraphite.slate.board.MINUTES
-import com.projectgraphite.slate.board.MOON_VIEW
 import com.projectgraphite.slate.board.STACK_LIMIT
 import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.board.get
-import com.projectgraphite.slate.link.Count
 import com.projectgraphite.slate.widgets.checkHabit
 import com.projectgraphite.slate.widgets.meeting
 import com.projectgraphite.slate.widgets.of
 import kotlinx.serialization.json.put
 import com.projectgraphite.slate.tools.Stopwatch
-import com.projectgraphite.slate.tools.moonAt
 import com.projectgraphite.slate.tools.moved
 import com.projectgraphite.slate.tools.span
 import com.projectgraphite.slate.widgets.clockTime
-import com.projectgraphite.slate.widgets.MoonDisc
-import com.projectgraphite.slate.widgets.daysUntil
-import com.projectgraphite.slate.widgets.focusMinutes
-import com.projectgraphite.slate.widgets.hoursAndMinutes
-import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneId
-import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 import kotlin.math.roundToInt
 
 @Composable
@@ -149,68 +141,6 @@ class WaterSheet(private val id: String) : Sheet("Water") {
 
 private fun dayLabel(day: LocalDate) = DateTimeFormatter.ofPattern("EEE d MMM").format(day)
 
-class CounterSheet(private val id: String) : Sheet("Counter") {
-    override val topics = listOf("habits")
-
-    @Composable
-    override fun ColumnScope.Content() {
-        val slate = LocalSlate.current
-        val board by slate.store.board.collectAsStateWithLifecycle()
-        val tile = board.tileOf(id) ?: return
-        PcAway()
-        val kept = habitsKept()?.counts?.get(id) ?: Count()
-        val step = tile[COUNTER_STEP].toInt()
-        val add = { by: Int ->
-            slate.pad("count") {
-                put("id", id)
-                put("by", by)
-            }
-        }
-        Figure("${kept.n}", Modifier.fillMaxWidth().height(110.dp))
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-            TextButton("- $step", Modifier.weight(1f)) { add(-step) }
-            TextButton("+ $step", Modifier.weight(1f), strong = true) { add(step) }
-        }
-        HoldButton("Hold to set back to zero", Modifier.fillMaxWidth(), "refresh") { slate.pad("count.reset") { put("id", id) } }
-        Heading("Starts again")
-        Options(listOf(true, false), kept.daily, { if (it) "Every day" else "Only by hand" }) { daily ->
-            slate.pad("count.set") {
-                put("id", id)
-                put("daily", daily)
-            }
-        }
-        MoreSettings(id, Kind.COUNTER)
-    }
-}
-
-class FocusSheet : Sheet("Focus history") {
-    override val topics = listOf("habits")
-
-    @Composable
-    override fun ColumnScope.Content() {
-        val slate = LocalSlate.current
-        val sheets = LocalSheets.current
-        PcAway()
-        val focus = habitsKept()?.focus ?: return Line("Waiting for the PC", color = LocalPalette.current.muted)
-        val session = clocks()?.pomodoro
-        val now = rememberPcNow(60_000)
-        val today = LocalDate.now()
-        val days = (0L..61L).map(today::minusDays).map { it to focusMinutes(focus, session, it.toEpochDay(), today.toEpochDay(), now) }
-        val most = days.maxOf { it.second }.coerceAtLeast(1)
-        Line("${hoursAndMinutes(days.take(7).sumOf { it.second })} in the last seven days", style = Type.strong)
-        days.filterIndexed { index, day -> index < 7 || day.second > 0 }.forEach { (day, minutes) ->
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                Line(dayLabel(day), Modifier.weight(1f), color = LocalPalette.current.muted)
-                Bar(minutes.toFloat() / most, Modifier.weight(2f).height(6.dp))
-                Line(hoursAndMinutes(minutes), style = Type.small)
-            }
-        }
-        Heading("Goal each day")
-        Options(listOf(0, 60, 120, 180, 240), focus.goal, { if (it == 0) "None" else hoursAndMinutes(it) }) { goal -> slate.pad("focus") { put("goal", goal) } }
-        TextButton("Open the Pomodoro timer", Modifier.fillMaxWidth(), "clock") { sheets.open(TimeSheet(TimeTool.POMODORO)) }
-    }
-}
-
 class HabitsSheet : Sheet("Habits") {
     override val topics = listOf("habits")
 
@@ -252,25 +182,6 @@ class HabitsSheet : Sheet("Habits") {
         }
     }
 }
-
-class MoonSheet(private val tile: String) : Sheet("Moon") {
-    @Composable
-    override fun ColumnScope.Content() {
-        val board by LocalSlate.current.store.board.collectAsStateWithLifecycle()
-        val now = ZonedDateTime.now()
-        val moon = moonAt(now.toInstant())
-        MoonDisc(moon.phase, board.tileOf(tile)?.get(MOON_VIEW) == "south", Modifier.fillMaxWidth().height(180.dp))
-        Line(moon.name, style = Type.strong)
-        Line("${(moon.lit * 100).toInt()}% lit", color = LocalPalette.current.muted)
-        listOf("Next full moon" to moon.nextFull, "Next new moon" to moon.nextNew).forEach { (title, at) ->
-            Heading(title)
-            Line("${longDay(at, now.zone)}, ${daysUntil(at, now)}")
-        }
-        MoreSettings(tile, Kind.MOON)
-    }
-}
-
-private fun longDay(at: Instant, zone: ZoneId) = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).format(at.atZone(zone))
 
 class ComputersSheet : Sheet("Computers") {
     @Composable
@@ -342,18 +253,26 @@ fun ColumnScope.StackContent(tile: Tile) {
     if (tile.stack.isEmpty()) Line("Nothing yet", color = LocalPalette.current.muted)
     tile.stack.forEachIndexed { index, child ->
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-            TextButton(child.name.ifEmpty { child.kind.title }, Modifier.weight(1f), child.kind.icon) { sheets.open(TileSheet(child.id, child.kind)) }
-            GlyphButton("arrowUp", "Move ${child.kind.title} up", enabled = index > 0) { set(tile.stack.moved(index, -1)) }
-            GlyphButton("arrowDown", "Move ${child.kind.title} down", enabled = index < tile.stack.lastIndex) { set(tile.stack.moved(index, 1)) }
-            GlyphButton("trash", "Delete ${child.kind.title}") { store.changeUndoably { board -> board.changeTile(tile.id) { it.copy(stack = it.stack - child) } } }
+            val title = child.title()
+            TextButton(child.name.ifEmpty { title }, Modifier.weight(1f), child.modKind()?.icon?.ifEmpty { null } ?: child.kind.icon) { sheets.open(TileSheet(child.id, child.kind)) }
+            GlyphButton("arrowUp", "Move $title up", enabled = index > 0) { set(tile.stack.moved(index, -1)) }
+            GlyphButton("arrowDown", "Move $title down", enabled = index < tile.stack.lastIndex) { set(tile.stack.moved(index, 1)) }
+            GlyphButton("trash", "Delete $title") { store.changeUndoably { board -> board.changeTile(tile.id) { it.copy(stack = it.stack - child) } } }
         }
     }
     TextButton(if (adding) "Stop adding" else "Add a widget", Modifier.fillMaxWidth(), "plus", enabled = tile.stack.size < STACK_LIMIT) { adding = !adding }
     if (adding && tile.stack.size < STACK_LIMIT) Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
         TextBox(query, "Search widgets", draft = false) { query = it }
-        Kind.entries.filter { it != Kind.STACK && matches(query, it.title, it.about) }.forEach { kind ->
+        Kind.entries.filter { it != Kind.STACK && it != Kind.MOD && matches(query, it.title, it.about) }.forEach { kind ->
             Choice(kind.title, null, Modifier.fillMaxWidth(), kind.about) {
                 set(tile.stack + Tile(kind = kind, x = 0, y = 0))
+                adding = false
+            }
+        }
+        val mods by LocalSlate.current.link.topics.mods.value.collectAsStateWithLifecycle()
+        mods.found(query).forEach { (mod, widget) ->
+            Choice(widget.name, null, Modifier.fillMaxWidth(), widget.about, widget.icon.ifEmpty { "sparkle" }) {
+                set(tile.stack + modTile(mod.id, widget))
                 adding = false
             }
         }

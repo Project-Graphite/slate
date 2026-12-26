@@ -1,6 +1,6 @@
 use super::clock::{MINUTE, Zone};
 use super::prayer::{self, Place};
-use super::state::{LATE, Pad, Phase, Ring, added};
+use super::state::{LATE, Pad, Ring};
 
 const MISSED_KEPT: usize = 20;
 const MORNING: i64 = 8 * 60;
@@ -86,10 +86,6 @@ fn counted(pad: &mut Pad, news: &mut Vec<News>, now: i64, zone: Zone) {
     let mut ended = None;
     while pad.pomodoro.running() && pad.pomodoro.ends_at <= now {
         let due = pad.pomodoro.ends_at;
-        if pad.pomodoro.phase == Phase::Work && now - due < LATE {
-            let minutes = pad.pomodoro.length() / MINUTE;
-            added(&mut pad.focus, zone.day(due), minutes);
-        }
         pad.pomodoro.next(due);
         ended = Some(due);
     }
@@ -285,7 +281,7 @@ pub fn next(pad: &Pad, now: i64, when: &When) -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::collect::pad::state::{Alarm, Countdown, Pomodoro, Water, Weekday};
+    use crate::collect::pad::state::{Alarm, Countdown, Phase, Pomodoro, Water, Weekday};
     use crate::collect::people::when::day_of;
 
     const TUESDAY: i64 = 1_797_930_000_000;
@@ -379,7 +375,7 @@ mod tests {
     }
 
     #[test]
-    fn a_finished_focus_is_kept_and_the_break_is_said() {
+    fn a_finished_focus_says_the_break() {
         let mut pad = Pad {
             pomodoro: Pomodoro {
                 sequence: "10, 2".to_owned(),
@@ -390,16 +386,7 @@ mod tests {
         pad.pomodoro.start(TUESDAY);
         let news = due(&mut pad, TUESDAY + 10 * MINUTE, &when());
         assert_eq!(news[0].ring.text, "Short break now");
-        assert_eq!(pad.focus.values().sum::<i64>(), 10);
         assert_eq!(pad.pomodoro.phase, Phase::Break);
-    }
-
-    #[test]
-    fn focus_slept_through_is_not_counted() {
-        let mut pad = Pad::default();
-        pad.pomodoro.start(TUESDAY);
-        due(&mut pad, TUESDAY + 8 * 60 * MINUTE, &when());
-        assert!(pad.focus.is_empty());
     }
 
     #[test]

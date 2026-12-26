@@ -5,14 +5,10 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.Slate
 import com.projectgraphite.slate.board.KeyAction
-import com.projectgraphite.slate.link.ConsoleChannel
 import com.projectgraphite.slate.link.Devices
 import com.projectgraphite.slate.link.Obs
 import com.projectgraphite.slate.link.Playable
 import com.projectgraphite.slate.link.Endpoint
-import com.projectgraphite.slate.link.Topic
-import com.projectgraphite.slate.link.Topics
-import com.projectgraphite.slate.ui.SliderSheet
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -60,7 +56,6 @@ val studioKeys = listOf(
     deviceKey("Studio", "Lower apps while talking", "volumeDown", does("device.duck")) { Face(on = it.duck.on, note = if (it.duck.on) "${it.duck.percent}%" else "Off") },
     deviceKey("Studio", "Mute the chosen microphone", "mic", does("device.mute"), face = microphoneFace),
     deviceKey("Studio", "Hold to talk", "mic", MIC_TALK, face = microphoneFace),
-    Ready("Voicemeeter", "Restart audio engine", "refresh", does("console.restart"), careful = true),
     Ready("Studio", "Stop all sounds", "close", does("sound.stop")),
     playerKey("Radio", "Stop the radio", "close", does("radio.stop")) { _, radios -> radios.firstOrNull { it.playing }?.let { Face(on = true, note = it.name) } },
     playerKey("Radio", "Next station", "next", does("radio.next")) { _, _ -> null },
@@ -73,25 +68,6 @@ private fun playing(label: String, group: String, icon: String, action: KeyActio
         Face(on = true, since = player.since.takeIf { time == null }, note = time?.let(::runningTime) ?: player.title)
     }
 }
-
-private fun consoleKey(label: String, action: KeyAction, id: String, what: String) =
-    Ready("Voicemeeter", label, if (what == "Mute") "volumeMute" else "mixer", action, topics = { listOf(studio.console) }) {
-        val console by link.topics.studio.console.value.collectAsStateWithLifecycle()
-        console?.let { known ->
-            val channel = (known.strips + known.buses).firstOrNull { it.id == id }
-            if (!known.running) Face(note = "Not running")
-            else channel?.let { Face(on = it.switched(what), note = it.name) }
-        }
-    }
-
-fun ConsoleChannel.switched(what: String) = when (what) {
-    "Mute" -> muted
-    "Solo" -> solo == true
-    else -> routes[what] == true
-}
-
-private fun senderKey(group: String, label: String, action: KeyAction.Do, id: String, slider: Boolean) =
-    Ready(group, label, "send", action, sheet = if (slider) SliderSheet(label, action.act.substringBefore('.'), id) else null, topics = { listOf(studio.senders) })
 
 fun studioReady(action: KeyAction.Do): Ready? {
     val word = { key: String -> (action.with[key] as? JsonPrimitive)?.contentOrNull }
@@ -110,8 +86,6 @@ fun studioReady(action: KeyAction.Do): Ready? {
         "device.default" -> name?.let { deviceKey("Devices", "Use $it", "speaker", action) { devices -> (devices.outputs + devices.inputs).firstOrNull { device -> device.id == id }?.let { device -> Face(on = device.default, note = "Default".takeIf { device.default }) } } }
         "sound.toggle" -> playing("$name", "Soundboard", "music", action, id)
         "radio.toggle" -> playing("$name", "Radio", "radio", action, id)
-        "console.toggle" -> word("what")?.let { consoleKey("$name ${if (it == "Mute") "mute" else it}", action, id, it) }
-        "midi.send", "osc.send" -> senderKey(if (action.act == "midi.send") "MIDI" else "OSC", "$name", action, id, word("slider") == "true")
         else -> null
     }
 }
@@ -121,6 +95,6 @@ data class Offered(val act: String, val with: JsonObject = JsonObject(emptyMap()
 
 @Composable
 fun studioChoices(every: Long): List<Ready> {
-    val offered = kept("studio", every) { listOf("obs", "device", "sound", "radio", "console", "midi", "osc").flatMap { offered<Offered>("$it.keys") } }
+    val offered = kept("studio", every) { listOf("obs", "device", "sound", "radio").flatMap { offered<Offered>("$it.keys") } }
     return offered.mapNotNull { studioReady(KeyAction.Do(it.act, it.with)) }
 }

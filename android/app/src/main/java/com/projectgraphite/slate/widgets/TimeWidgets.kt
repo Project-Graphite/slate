@@ -1,7 +1,6 @@
 package com.projectgraphite.slate.widgets
 
 import androidx.compose.ui.graphics.Color
-import kotlin.math.roundToInt
 import java.time.format.FormatStyle
 import com.projectgraphite.slate.ui.LocalUnits
 import com.projectgraphite.slate.ui.Glyph
@@ -84,6 +83,9 @@ private fun clockPattern(full: Boolean) = DateTimeFormatter.ofPattern(if (full) 
 @Composable
 fun clockFormat(): DateTimeFormatter = clockPattern(LocalUnits.current.is24Hour(LocalContext.current))
 
+@Composable
+fun clockTime(millis: Long): String = clockFormat().format(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()))
+
 fun dateFormat(style: String): DateTimeFormatter = when (style) {
     "short" -> DateTimeFormatter.ofPattern("EEE d MMM")
     "full" -> DateTimeFormatter.ofPattern("EEEE d MMMM yyyy")
@@ -131,13 +133,11 @@ private fun ClockStatus(tablet: Power) {
     val link = LocalSlate.current.link
     val state by link.state.collectAsStateWithLifecycle()
     val batteries by link.topics.batteries.value.collectAsStateWithLifecycle()
-    val plans by link.topics.plans.value.collectAsStateWithLifecycle()
     Line(
         listOfNotNull(
             (state as? LinkState.Connected)?.pc ?: "PC not connected",
             "device ${tablet.level}%",
             batteries?.filter { !it.hidden && !it.away }?.minByOrNull { it.level }?.let { "${it.label ?: it.name} ${it.level}%" },
-            plans?.flatMap { it.windows }?.maxOfOrNull { it.used }?.let { "plan ${it.roundToInt()}%" },
         ).joinToString(", "),
         style = Type.small,
         color = LocalPalette.current.muted,
@@ -189,7 +189,7 @@ fun CalendarWidget(tile: Tile) {
     val today = Instant.ofEpochMilli(rememberTick(60_000)).atZone(ZoneId.systemDefault()).toLocalDate()
     val weeks = LocalUnits.current.weeks()
     val first = today.withDayOfMonth(1).with(weeks.dayOfWeek(), 1)
-    val strata by LocalSlate.current.link.topics.calendar.value.collectAsStateWithLifecycle()
+    val source by LocalSlate.current.link.topics.calendar.value.collectAsStateWithLifecycle()
     val events = rememberAgenda()
     val busy = remember(events, first) { (0L..41L).map(first::plusDays).filter { day -> events.any { it.covers(day) } }.toSet() }
     val numbered = tile[weekNumbers] == "on"
@@ -215,8 +215,8 @@ fun CalendarWidget(tile: Tile) {
                         (0L..6L).forEach { day -> week.plusDays(day).let { Day(it, today, it in busy, Modifier.weight(1f).fillMaxHeight().clickable { if (roomy && picked != it) picked = it else sheets.open(MonthSheet(it, numbered)) }) } }
                     }
                 }
-                if (strata.unconnected) Line(CONNECT, style = Type.small, color = palette.muted)
-                else if (roomy && strata == null && events.isEmpty()) Line("Waiting for the PC", style = Type.small, color = palette.muted)
+                if (source.unconnected) Line(CONNECT, style = Type.small, color = palette.muted)
+                else if (roomy && source == null && events.isEmpty()) Line("Waiting for the PC", style = Type.small, color = palette.muted)
                 else if (roomy) {
                     val chosen = events.filter { it.covers(picked) }
                     Line(if (picked == today) "Today" else DateTimeFormatter.ofPattern("EEE d MMM").format(picked), Modifier.padding(top = 6.dp), Type.label, palette.muted)

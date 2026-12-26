@@ -6,16 +6,6 @@ val HOUSE_LAYOUT = Option("layout", "Layout", "tiles" to "Tiles", "list" to "Lis
 val HOME_ADDRESS = typed("address", "Address", "Only if different from the PC")
 val HOME_VIEW = typed("view", "Dashboard and view", "lovelace/0")
 val HOME_BARS = switch("bars", "Header and sidebar", on = false)
-val VOICE_ASSISTANT = typed("assistant", "Assistant", "Its name in Home Assistant. Empty for the preferred one")
-val VOICE_SPOKEN = Option("spoken", "Answer", "yes" to "Spoken and shown", "no" to "Shown only")
-val PRINTER_NAME = typed("printer", "Printer", "Its name. Empty shows all")
-val PRINTER_CAMERA = switch("camera", "Camera", on = false)
-val PRINTER_FILE = switch("file", "File name")
-val PRINTER_HEATS = switch("heats", "Temperatures")
-val MQTT_VALUES = typed("values", "Values shown", "Names with commas. Empty shows all")
-val MQTT_ACTIONS = typed("actions", "Actions shown", "Names with commas. Empty shows all")
-val MQTT_CONNECTION = switch("connection", "Connection line")
-
 data class Chosen(val id: String, val name: String = "")
 
 fun chosenEntities(text: String) = text.split(',', '\n').mapNotNull { entry ->
@@ -26,9 +16,4 @@ fun chosenEntities(text: String) = text.split(',', '\n').mapNotNull { entry ->
 fun written(entities: List<Chosen>) = entities.joinToString(", ") { entity ->
     val name = entity.name.replace(",", " ").trim()
     if (name.isEmpty()) entity.id else "${entity.id}=$name"
-}
-
-fun named(filter: String): (String) -> Boolean {
-    val wanted = filter.split(',').map { it.trim().lowercase() }.filter(String::isNotEmpty)
-    return { name -> wanted.isEmpty() || name.lowercase() in wanted }
 }

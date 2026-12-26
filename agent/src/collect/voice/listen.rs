@@ -1,6 +1,6 @@
 use super::gate::{Gate, RATE};
-use super::phrases::{Understood, calls};
-use super::{ANSWERABLE, Ready, hear, hush, meaning, model, ready, reply, tell};
+use super::phrases::{Understood, calls, only_calls};
+use super::{ANSWERABLE, Ready, hear, hush, mind, model, ready, reply, tell};
 use crate::collect::library::sound::answer;
 use crate::collect::routines;
 use crate::config::Config;
@@ -33,12 +33,14 @@ const PART: Duration = ms(300);
 const BREATH: Duration = ms(160);
 const PAUSE: Duration = ms(300);
 const DOUBT: Duration = ms(600);
+const CERTAIN: Duration = ms(450);
 const OVER: Duration = ms(900);
 const SENTENCE: Duration = ms(700);
 const LAST_WORD: Duration = ms(120);
 const DEAF: Duration = ms(1_500);
 const UNUSED: Duration = ms(6_000);
 const RESTING: Duration = ms(30_000);
+const SPOKEN: Duration = ms(15_000);
 const LONGEST: Duration = ms(30_000);
 const LONG: Duration = ms(14_000);
 const FULL: Duration = ms(28_000);
@@ -52,8 +54,9 @@ pub enum Ask {
 
 struct Near {
     pages: Value,
+    zone: Value,
+    guarded: bool,
     hears: bool,
-    infers: bool,
 }
 
 struct Open {
@@ -85,22 +88,25 @@ pub fn near(device: String, message: &Value) {
         device,
         Near {
             pages: message["pages"].clone(),
+            zone: message["zone"].clone(),
+            guarded: message["guarded"] == true,
             hears: message["hears"] == true,
-            infers: message["infers"] == true,
         },
     );
 }
 
-pub fn infers(hub: &Hub, device: Option<&str>) -> Option<String> {
-    let near = NEAR.lock().unwrap();
-    let able = |id: &str| near.get(id).is_some_and(|near| near.infers);
-    if let Some(device) = device.filter(|id| able(id)) {
-        return Some(device.to_owned());
-    }
-    hub.present()
-        .into_iter()
-        .map(|(id, _)| id)
-        .find(|id| able(id))
+pub fn zone(device: &str) -> Value {
+    NEAR.lock()
+        .unwrap()
+        .get(device)
+        .map_or(Value::Null, |near| near.zone.clone())
+}
+
+pub fn guarded(device: &str) -> bool {
+    NEAR.lock()
+        .unwrap()
+        .get(device)
+        .is_some_and(|near| near.guarded)
 }
 
 fn nearest(hub: &Hub) -> Option<String> {
@@ -137,6 +143,9 @@ pub fn start(
         return Err(
             "Slate may not use the microphone of the device yet. Allow it there".to_owned(),
         );
+    }
+    if !dictates {
+        mind::wake(config, &device);
     }
     if let Some(open) = OPEN.lock().unwrap().get_mut(&device)
         && open.asks.send(Ask::Start { dictates }).is_ok()
@@ -227,6 +236,7 @@ struct Turn {
     let_go: Option<Duration>,
     did: bool,
     asks: bool,
+    began: Duration,
     since: Duration,
     ready: Ready,
     words: String,
@@ -284,6 +294,7 @@ struct Listener<'a> {
     looked: usize,
     unbroken: bool,
     broken: Option<String>,
+    deaf: Option<Instant>,
     turn: Option<Turn>,
 }
 
@@ -305,6 +316,7 @@ impl<'a> Listener<'a> {
             looked: 0,
             unbroken: false,
             broken: None,
+            deaf: None,
             turn: None,
         }
     }
@@ -324,19 +336,12 @@ impl<'a> Listener<'a> {
     }
 
     fn is_called(&self, text: &str) -> bool {
-        let calls = calls(text, &self.keyword);
-        let Some(best) = calls.first() else {
-            return false;
-        };
-        if best.sure && best.first && !self.unbroken {
-            return true;
-        }
-        let ready = self.ready();
-        calls.iter().any(|call| {
-            matches!(
-                ready.understand(&[call.rest.to_owned()]),
-                Understood::Sure(heard) if call.sure || !heard.slots.contains_key("text")
-            )
+        calls(text, &self.keyword).iter().any(|call| {
+            call.first && call.apart && !self.unbroken
+                || matches!(
+                    self.ready().understand(&[call.rest.to_owned()]),
+                    Understood::Sure(heard) if call.apart || !heard.slots.contains_key("text")
+                )
         })
     }
 
@@ -350,6 +355,10 @@ impl<'a> Listener<'a> {
     }
 
     fn step(&mut self, fresh: &[u8]) {
+        if self.deaf.is_some_and(|until| Instant::now() < until) {
+            return;
+        }
+        self.deaf = None;
         self.gate.add(fresh, self.turn.is_some());
         self.clock += super::gate::length(fresh.len() / 2);
         if self.turn.is_some() {
@@ -384,10 +393,7 @@ impl<'a> Listener<'a> {
         if alone {
             let sound = self.gate.alone();
             let text = self.hear(&sound);
-            if calls(&text, &self.keyword)
-                .first()
-                .is_some_and(|call| call.sure && call.first)
-            {
+            if only_calls(&text, &self.keyword) {
                 if first(self.device) {
                     self.begin(false, false, true);
                     if let Some(turn) = self.turn.as_mut() {
@@ -432,6 +438,7 @@ impl<'a> Listener<'a> {
             let_go: None,
             did: false,
             asks: false,
+            began: self.clock,
             since: self.clock,
             ready: self.ready(),
             words: String::new(),
@@ -443,6 +450,9 @@ impl<'a> Listener<'a> {
         });
         *CURRENT.lock().unwrap() = Some(self.device.to_owned());
         DICTATING.store(dictates, Ordering::Relaxed);
+        if called {
+            mind::wake(self.config, self.device);
+        }
         self.tell(json!({"hold": true, "dictates": dictates}));
         hush(self.config, true);
     }
@@ -482,22 +492,15 @@ impl<'a> Listener<'a> {
         if words.is_empty() {
             return Judged::Unknown;
         }
-        if reply(words).is_some() {
+        if reply(Some(self.device), words).is_some() {
             return Judged::Whole;
         }
-        let judged = |words: &str| match turn.ready.understand(&[words.to_owned()]) {
-            Understood::Sure(heard) if heard.slots.contains_key("text") => Some(Judged::Unknown),
-            Understood::Sure(heard) if heard.whole => Some(Judged::Whole),
-            Understood::Sure(_) => Some(Judged::Close),
-            Understood::Unsure(_) => None,
-        };
-        judged(words).unwrap_or_else(|| {
-            let meant = meaning::of(self.hub, &turn.ready, Some(self.device), words);
-            match meant.phrase.and_then(|phrase| judged(&phrase)) {
-                Some(Judged::Whole | Judged::Close) => Judged::Close,
-                _ => Judged::Unknown,
-            }
-        })
+        match turn.ready.understand(&[words.to_owned()]) {
+            Understood::Sure(heard) if heard.slots.contains_key("text") => Judged::Unknown,
+            Understood::Sure(heard) if heard.whole => Judged::Whole,
+            Understood::Sure(_) => Judged::Close,
+            Understood::Unsure(_) => Judged::Unknown,
+        }
     }
 
     fn catch_up(&mut self) -> bool {
@@ -539,6 +542,9 @@ impl<'a> Listener<'a> {
         if let Some(judged) = judged {
             (turn.words, turn.same, turn.judged) = (words, 0, judged);
             let words = turn.words.clone();
+            if !turn.dictates && turn.judged == Judged::Unknown && !words.is_empty() {
+                mind::foresee(self.config, self.device, &words);
+            }
             self.tell(json!({"words": words}));
         } else {
             turn.same += 1;
@@ -557,16 +563,23 @@ impl<'a> Listener<'a> {
             return;
         }
         let lasts = self.clock - turn.since;
-        let patience = match (turn.dictates, turn.asks) {
-            (true, _) => RESTING,
-            (_, true) => ANSWERABLE,
-            _ => UNUSED,
+        let patience = if turn.dictates {
+            RESTING
+        } else if turn.asks {
+            ANSWERABLE
+        } else {
+            UNUSED
         };
         if !turn.held && turn.words.is_empty() && lasts >= patience {
             self.finish();
             return;
         }
-        if !turn.dictates && lasts >= LONGEST {
+        let over = if turn.held {
+            lasts >= LONGEST
+        } else {
+            lasts >= SPOKEN || self.clock - turn.began >= LONGEST
+        };
+        if !turn.dictates && over {
             self.finish();
             return;
         }
@@ -607,7 +620,12 @@ impl<'a> Listener<'a> {
             match turn.judged {
                 Judged::Whole => quiet >= PAUSE || turn.same >= 3,
                 Judged::Close => quiet >= DOUBT || turn.same >= 4,
-                Judged::Unknown => !turn.held && (quiet >= OVER || turn.same >= 6),
+                Judged::Unknown => {
+                    !turn.held
+                        && (quiet >= OVER
+                            || turn.same >= 6
+                            || quiet >= CERTAIN && mind::is_sure(self.device, &turn.words))
+                }
             }
         };
         if done {
@@ -620,15 +638,11 @@ impl<'a> Listener<'a> {
 
     fn next(&mut self) {
         self.forget();
-        let clock = self.clock;
         if let Some(turn) = self.turn.as_mut() {
             turn.called = false;
             turn.words.clear();
             turn.judged = Judged::Unknown;
             (turn.upto, turn.due, turn.same) = (0, PART, 0);
-            if turn.did {
-                turn.since = clock;
-            }
         }
     }
 
@@ -641,7 +655,7 @@ impl<'a> Listener<'a> {
             return false;
         };
         let words = std::mem::take(&mut turn.words);
-        turn.did = true;
+        (turn.did, turn.since) = (true, self.clock);
         if turn.dictates {
             let done = match written(&words, &mut turn.typed) {
                 Written::Text(text) => {
@@ -662,8 +676,22 @@ impl<'a> Listener<'a> {
             self.tell(json!({"words": ""}));
         } else {
             let texts = [words];
-            let done = hear(self.hub, &turn.ready, Some(self.device), &texts, false);
-            turn.asks = done.as_ref().is_ok_and(|done| done["sure"].is_string());
+            let done = hear(
+                self.hub,
+                self.config,
+                &turn.ready,
+                Some(self.device),
+                &texts,
+                false,
+            );
+            turn.asks = done
+                .as_ref()
+                .is_ok_and(|done| done["ask"].is_string() || done["sure"].is_string());
+            self.deaf = done
+                .as_ref()
+                .ok()
+                .and_then(|done| done["speaks"].as_u64())
+                .map(|speaks| Instant::now() + ms(speaks) + LAST_WORD);
             self.tell(match done {
                 Ok(answer) => json!({"answer": answer}),
                 Err(why) => json!({"failed": why}),
@@ -690,7 +718,12 @@ impl<'a> Listener<'a> {
                 return;
             }
             match self.turn.as_mut().filter(|turn| turn.asks) {
-                Some(turn) => (turn.held, turn.let_go) = (false, None),
+                Some(turn) => {
+                    if turn.held || turn.let_go.is_some() {
+                        turn.began = self.clock;
+                    }
+                    (turn.held, turn.let_go) = (false, None);
+                }
                 None => self.end(dictates.then(|| json!({"hold": false}))),
             }
         } else if let Some(why) = self.broken.take() {
@@ -794,7 +827,7 @@ pub fn listen(hub: &Hub, config: &Arc<Config>, hello: &Value, pipe: &mut dyn Pip
     }
 }
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::super::ready::READY;
     use super::*;
     use std::cell::RefCell;
@@ -809,6 +842,37 @@ mod tests {
     }
 
     static ROOMS: Mutex<()> = Mutex::new(());
+
+    pub fn speak(
+        server: (&Hub, &Config, &str),
+        told: &Receiver<Arc<str>>,
+        real: &Config,
+        sound: &[u8],
+    ) -> (Duration, String) {
+        *CALLED.lock().unwrap() = None;
+        let last = sound
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .rposition(|one| i16::from_le_bytes(*one).unsigned_abs() > 600)
+            .unwrap();
+        let mut ear = |sound: &[f32]| model::hear(real, sound);
+        let mut listener = Listener::new(server.0, server.1, server.2, &mut ear);
+        let silence = vec![0; RATE * 2 * 6];
+        let start = Instant::now();
+        for (at, part) in sound.chunks(640).chain(silence.chunks(640)).enumerate() {
+            thread::sleep((ms(20) * at as u32).saturating_sub(start.elapsed()));
+            listener.step(part);
+            let ends = |line: &Arc<str>| line.contains("\"answer\"") || line.contains("\"failed\"");
+            if let Some(line) = told.try_iter().find(ends) {
+                let since = start
+                    .elapsed()
+                    .saturating_sub(super::super::gate::length(last));
+                return (since, line.to_string());
+            }
+        }
+        panic!("nothing was answered")
+    }
 
     struct Room {
         _only: MutexGuard<'static, ()>,
@@ -978,6 +1042,70 @@ mod tests {
     }
 
     #[test]
+    fn a_word_that_only_sounds_like_the_keyword_starts_nothing() {
+        let room = Room::new("alike", "slate");
+        for said in [
+            "Slide.",
+            "Slayed him, nice.",
+            "Slate him, slate him, slate him.",
+            "Late, show agents.",
+            "Clean slate, show agents.",
+            "Slate roof tiles are expensive.",
+        ] {
+            let mut ear = |_: &[f32]| Ok(said.to_owned());
+            let mut listener = Listener::new(&room.hub, &room.config, &room.device, &mut ear);
+            play(&mut listener, &tone(1_000, 0.002));
+            play(&mut listener, &tone(500, 0.05));
+            play(&mut listener, &tone(500, 0.002));
+            play(&mut listener, &tone(2_000, 0.05));
+            play(&mut listener, &tone(1_000, 0.002));
+            assert!(listener.turn.is_none(), "{said}");
+        }
+        assert!(room.told().is_empty());
+    }
+
+    #[test]
+    fn noise_and_talk_in_the_room_never_keep_it_listening() {
+        let room = Room::new("noise", "slate");
+        room.config
+            .update(|settings| {
+                settings.voice.off.remove("shutdown");
+            })
+            .unwrap();
+        let lasted = |listener: &mut Listener, sound: &[u8]| {
+            let from = listener.clock;
+            while listener.turn.is_some() {
+                assert!(listener.clock - from < ms(40_000));
+                play(listener, sound);
+            }
+            listener.clock - from
+        };
+
+        let at = RefCell::new(0);
+        let mut ear = |_: &[f32]| {
+            *at.borrow_mut() += 1;
+            Ok(format!("talk {}", at.borrow()))
+        };
+        let mut listener = Listener::new(&room.hub, &room.config, &room.device, &mut ear);
+        listener.asked(Ask::Start { dictates: false });
+        listener.asked(Ask::Stop { tap: true });
+        assert!(lasted(&mut listener, &tone(200, 0.05)) <= ms(15_200));
+
+        let mut ear = |_: &[f32]| Ok(String::new());
+        let mut listener = Listener::new(&room.hub, &room.config, &room.device, &mut ear);
+        listener.asked(Ask::Start { dictates: false });
+        listener.asked(Ask::Stop { tap: true });
+        let bursts = [tone(400, 0.05), tone(1_000, 0.002)].concat();
+        assert!(lasted(&mut listener, &bursts) <= ms(7_400));
+
+        let mut ear = |_: &[f32]| Ok("Shut down the PC.".to_owned());
+        let mut listener = Listener::new(&room.hub, &room.config, &room.device, &mut ear);
+        listener.asked(Ask::Start { dictates: false });
+        listener.asked(Ask::Stop { tap: true });
+        assert!(lasted(&mut listener, &bursts) <= ms(31_400));
+    }
+
+    #[test]
     fn a_tap_without_a_word_ends_by_itself_and_says_so() {
         let room = Room::new("tap", "");
         let mut ear = |_: &[f32]| panic!("nothing was said");
@@ -1063,7 +1191,7 @@ mod tests {
             all += 1;
             right += usize::from(did == wanted);
             println!(
-                "{} {file} {wanted} -> {did} | {said} | {:?} | runs {} last {} ms, at {:?} of {:?}",
+                "{} {file} {wanted} -> {did} | {said} | {:?} | runs {} last {} ms, at {:?} of {:?}, woke {woke}",
                 if did == wanted { "ok " } else { "BAD" },
                 texts.borrow(),
                 runs.borrow(),

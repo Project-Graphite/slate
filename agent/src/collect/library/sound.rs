@@ -5,24 +5,20 @@ use crate::mods::Health;
 use crate::registry::{Pipe, Registry};
 use crate::services::{Account, Ask, Field, Service};
 use serde_json::{Value, json};
-use std::collections::VecDeque;
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 use std::thread;
 use std::time::{Duration, Instant};
 use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
 use windows::Win32::Media::Audio::{
     AUDCLNT_BUFFERFLAGS_SILENT, AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM,
-    AUDCLNT_STREAMFLAGS_LOOPBACK, AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY, EDataFlow,
-    IAudioCaptureClient, IAudioClient, IAudioRenderClient, IMMDevice, WAVE_FORMAT_PCM,
-    WAVEFORMATEX, eRender,
+    AUDCLNT_STREAMFLAGS_LOOPBACK, AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY, IAudioCaptureClient,
+    IAudioClient, IMMDevice, WAVE_FORMAT_PCM, WAVEFORMATEX, eRender,
 };
 use windows::Win32::System::Com::CLSCTX_ALL;
 use windows::core::HSTRING;
 
 const RATE: u32 = 48_000;
 const CHECK: Duration = Duration::from_secs(1);
-const QUIET_LIMIT: Duration = Duration::from_secs(10);
-const PLAYING_AHEAD: u32 = RATE / 25;
 
 static HUSHED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
@@ -33,9 +29,9 @@ const fn bytes_of(milliseconds: u32, channels: u16) -> usize {
 pub static SERVICE: Service = Service {
     id: "tabletsound",
     name: "Device sound",
-    about: "Hear this PC on a device, or use a device as a microphone",
+    about: "Hear this PC on a device",
     group: "Media",
-    help: "Windows has no virtual microphone of its own. To use a device as a microphone, install a virtual audio cable, choose its input here, then choose its output as the microphone in your apps.",
+    help: "",
     page: "",
     many: false,
     fields: &[
@@ -49,12 +45,6 @@ pub static SERVICE: Service = Service {
             key: "from",
             title: "Sound a device hears",
             ask: Ask::Pick(sources),
-            needed: false,
-        },
-        Field {
-            key: "into",
-            title: "Play a device microphone into",
-            ask: Ask::Pick(targets),
             needed: false,
         },
     ],
@@ -82,33 +72,21 @@ fn sources() -> Vec<(String, String)> {
     choices
 }
 
-fn targets() -> Vec<(String, String)> {
-    let mut choices = vec![(String::new(), "Nothing, the microphone is off".to_owned())];
-    choices.extend(outputs());
-    choices
-}
-
 fn check(account: &Account) -> Result<String, String> {
-    let into = account.text("into");
-    let microphone = match outputs().into_iter().find(|(id, _)| id == into) {
-        Some((_, name)) => format!("the microphone plays into {name}"),
-        None if into.is_empty() => "the microphone is off".to_owned(),
-        None => return Err("The device for the microphone is not connected".to_owned()),
-    };
-    let listening = if account.on("listen") {
+    Ok(if account.on("listen") {
         "Devices may hear this PC"
     } else {
         "Devices may not hear this PC"
-    };
-    Ok(format!("{listening} and {microphone}"))
+    }
+    .to_owned())
 }
 
 pub fn health(actions: &Actions) -> Health {
     let config = actions.config();
-    if may_listen(config) || !chosen(config, "into").is_empty() {
+    if may_listen(config) {
         Health::Ready("Set up".to_owned())
     } else {
-        Health::Setup("Neither direction is switched on".to_owned())
+        Health::Setup("Listening is switched off".to_owned())
     }
 }
 
@@ -134,12 +112,8 @@ pub fn answer(pipe: &mut dyn Pipe, said: Result<&str, &str>) -> bool {
 }
 
 fn device(id: &str) -> windows::core::Result<IMMDevice> {
-    found(id, eRender)
-}
-
-pub fn found(id: &str, flow: EDataFlow) -> windows::core::Result<IMMDevice> {
     if id.is_empty() {
-        audio::default_device(flow)
+        audio::default_device(eRender)
     } else {
         unsafe { audio::enumerator()?.GetDevice(&HSTRING::from(id)) }
     }
@@ -351,167 +325,10 @@ fn send_sound(
     }
 }
 
-struct Waiting {
-    sound: VecDeque<u8>,
-    kept: usize,
-}
-
-impl Waiting {
-    fn keeping(milliseconds: u64) -> Self {
-        Self {
-            sound: VecDeque::new(),
-            kept: bytes_of(milliseconds.clamp(30, 300) as u32, 1),
-        }
-    }
-
-    fn add(&mut self, sound: Vec<u8>) {
-        self.sound.extend(sound);
-        if self.sound.len() > self.kept * 5 / 2 {
-            let excess = (self.sound.len() - self.kept) & !1;
-            self.sound.drain(..excess);
-        }
-    }
-
-    fn take(&mut self, frames: usize) -> Vec<u8> {
-        let length = (frames * 2).min(self.sound.len() & !1);
-        self.sound.drain(..length).collect()
-    }
-}
-
-struct Speaker {
-    client: IAudioClient,
-    render: IAudioRenderClient,
-}
-
-impl Speaker {
-    fn open(id: &str) -> windows::core::Result<Self> {
-        let client = client(&device(id)?, RATE, 1, 0)?;
-        unsafe {
-            let render = client.GetService()?;
-            client.Start()?;
-            Ok(Self { client, render })
-        }
-    }
-
-    fn play(&self, waiting: &mut Waiting) -> windows::core::Result<()> {
-        unsafe {
-            let room = PLAYING_AHEAD.saturating_sub(self.client.GetCurrentPadding()?);
-            let sound = waiting.take(room as usize);
-            if !sound.is_empty() {
-                let frames = (sound.len() / 2) as u32;
-                let data = self.render.GetBuffer(frames)?;
-                std::ptr::copy_nonoverlapping(sound.as_ptr(), data, sound.len());
-                self.render.ReleaseBuffer(frames, 0)?;
-            }
-        }
-        Ok(())
-    }
-}
-
-impl Drop for Speaker {
-    fn drop(&mut self) {
-        if let Err(error) = unsafe { self.client.Stop() } {
-            crate::log::write(&format!("device microphone: {}", error.message()));
-        }
-    }
-}
-
-fn microphone(
-    config: &Config,
-    speaking: &Mutex<(u64, Option<Value>)>,
-    hello: &Value,
-    pipe: &mut dyn Pipe,
-) {
-    let into = chosen(config, "into");
-    if into.is_empty() {
-        answer(
-            pipe,
-            Err("Choose where the microphone plays in Slate's PC window, under Mods"),
-        );
-        return;
-    }
-    let turn = {
-        let mut speaking = speaking.lock().unwrap();
-        let free = speaking
-            .1
-            .as_ref()
-            .is_none_or(|owner| *owner == hello["device"]);
-        free.then(|| {
-            *speaking = (speaking.0 + 1, Some(hello["device"].clone()));
-            speaking.0
-        })
-    };
-    let Some(turn) = turn else {
-        answer(pipe, Err("Another device is already the microphone"));
-        return;
-    };
-    audio::prepare();
-    match Speaker::open(&into) {
-        Ok(speaker) => {
-            if answer(pipe, Ok("This device is the microphone"))
-                && let Err(error) = play_voice(
-                    config,
-                    &into,
-                    &speaker,
-                    Waiting::keeping(hello["delay"].as_u64().unwrap_or(60)),
-                    pipe,
-                    || speaking.lock().unwrap().0 != turn,
-                )
-            {
-                crate::log::write(&format!("device microphone: {}", error.message()));
-            }
-        }
-        Err(_) => {
-            answer(pipe, Err("The device for the microphone is not connected"));
-        }
-    }
-    let mut speaking = speaking.lock().unwrap();
-    if speaking.0 == turn {
-        speaking.1 = None;
-    }
-}
-
-fn play_voice(
-    config: &Config,
-    into: &str,
-    speaker: &Speaker,
-    mut waiting: Waiting,
-    pipe: &mut dyn Pipe,
-    taken_over: impl Fn() -> bool,
-) -> windows::core::Result<()> {
-    let mut heard = Instant::now();
-    let mut checked = Instant::now();
-    loop {
-        let Ok(sound) = pipe.take(Duration::from_millis(5)) else {
-            return Ok(());
-        };
-        if !sound.is_empty() {
-            heard = Instant::now();
-            waiting.add(sound);
-        }
-        speaker.play(&mut waiting)?;
-        if checked.elapsed() > CHECK {
-            if !pipe.alive()
-                || taken_over()
-                || chosen(config, "into") != into
-                || heard.elapsed() > QUIET_LIMIT
-            {
-                return Ok(());
-            }
-            checked = Instant::now();
-        }
-    }
-}
-
 pub fn register(registry: &mut Registry) {
     registry.service(&SERVICE);
     let config = registry.config.clone();
     registry.stream("listen", move |hello, pipe| listen(&config, hello, pipe));
-    let config = registry.config.clone();
-    let speaking = Arc::new(Mutex::default());
-    registry.stream("microphone", move |hello, pipe| {
-        microphone(&config, &speaking, hello, pipe)
-    });
 }
 
 #[cfg(test)]
@@ -542,58 +359,15 @@ mod tests {
     }
 
     #[test]
-    fn nothing_is_captured_or_played_until_the_pc_allows_it() {
+    fn nothing_is_captured_until_the_pc_allows_it() {
         let folder = std::env::temp_dir().join(format!("slate-sound-{}", std::process::id()));
         let config = Config::at(folder.clone()).unwrap();
         let mut listening = Heard::default();
         listen(&config, &json!({"mute": true}), &mut listening);
-        let mut speaking = Heard::default();
-        microphone(&config, &Mutex::default(), &Value::Null, &mut speaking);
-        for heard in [listening, speaking] {
-            let reply: Value = serde_json::from_slice(&heard.0).unwrap();
-            assert_eq!(reply["ok"], false);
-            assert!(reply["say"].as_str().unwrap().contains("PC window"));
-        }
+        let reply: Value = serde_json::from_slice(&listening.0).unwrap();
+        assert_eq!(reply["ok"], false);
+        assert!(reply["say"].as_str().unwrap().contains("PC window"));
         std::fs::remove_dir_all(folder).unwrap();
-    }
-
-    #[test]
-    fn a_device_that_comes_back_takes_its_own_microphone_over() {
-        let folder = std::env::temp_dir().join(format!("slate-sound-mic-{}", std::process::id()));
-        let config = Config::at(folder.clone()).unwrap();
-        config
-            .update(|settings| {
-                settings.services.insert(
-                    SERVICE.id.to_owned(),
-                    vec![crate::services::Entry {
-                        id: "mic-test".to_owned(),
-                        values: [("into".to_owned(), "no such output".to_owned())].into(),
-                    }],
-                );
-            })
-            .unwrap();
-        for (device, told) in [("b", "Another device"), ("a", "not connected")] {
-            let speaking = Mutex::new((1, Some(json!("a"))));
-            let mut heard = Heard::default();
-            microphone(&config, &speaking, &json!({"device": device}), &mut heard);
-            let reply: Value = serde_json::from_slice(&heard.0).unwrap();
-            assert!(reply["say"].as_str().unwrap().contains(told), "{reply}");
-        }
-        std::fs::remove_dir_all(folder).unwrap();
-    }
-
-    #[test]
-    fn a_late_microphone_drops_its_oldest_sound_in_whole_samples() {
-        let mut waiting = Waiting::keeping(60);
-        let most = bytes_of(150, 1);
-        waiting.add(vec![1; most]);
-        assert_eq!(waiting.sound.len(), most);
-        waiting.add(vec![2; 3]);
-        assert_eq!(waiting.sound.len(), bytes_of(60, 1) + 1);
-        assert_eq!(waiting.take(2).len(), 4);
-        let rest = waiting.take(most);
-        assert_eq!(rest.len() % 2, 0);
-        assert_eq!(waiting.sound.len(), 1);
     }
 
     #[test]

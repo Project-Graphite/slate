@@ -1,11 +1,9 @@
 package com.projectgraphite.slate.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -17,8 +15,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.board.DeckKey
-import com.projectgraphite.slate.board.Kind
-import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.board.customised
 import com.projectgraphite.slate.board.defaultKeySet
 import com.projectgraphite.slate.board.keySetOf

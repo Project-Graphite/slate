@@ -1,15 +1,18 @@
 use super::feed::{self, Item};
-use super::{address, fetch, picture, store};
+use super::{address, fetch, picture};
 use crate::apps;
 use crate::config::{self, Config};
 use crate::identity::sha256;
 use crate::registry::Registry;
 use crate::server::hex;
 use crate::services::{Account, Ask, Field, Service};
+use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use std::collections::HashMap;
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use std::{fs, io};
 
 const FRESH: Duration = Duration::from_secs(900);
 const RETRY: Duration = Duration::from_secs(300);
@@ -246,13 +249,28 @@ struct News {
     state: Mutex<State>,
 }
 
+fn kept<T: DeserializeOwned + Default>(path: &Path) -> T {
+    match fs::read(path) {
+        Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|error| {
+            crate::log::write(&format!("{} is unreadable: {error}", path.display()));
+            T::default()
+        }),
+        Err(error) => {
+            if error.kind() != io::ErrorKind::NotFound {
+                crate::log::write(&format!("{} could not be read: {error}", path.display()));
+            }
+            T::default()
+        }
+    }
+}
+
 fn id(source: &str, key: &str) -> String {
     hex(&sha256(format!("{source}\n{key}").as_bytes())[..8])
 }
 
 impl News {
     fn open(config: Arc<Config>) -> Self {
-        let read = store::kept(&config.folder().join("news-read.json"));
+        let read = kept(&config.folder().join("news-read.json"));
         Self {
             config,
             state: Mutex::new(State {

@@ -21,7 +21,7 @@ pub type Tail = Arc<Mutex<VecDeque<String>>>;
 pub struct Running {
     pub child: Child,
     pub tail: Tail,
-    tree: isize,
+    tree: Tree,
     readers: Vec<thread::JoinHandle<()>>,
 }
 
@@ -37,7 +37,7 @@ impl Running {
             .creation_flags(CREATE_NO_WINDOW)
             .spawn()
             .map_err(|error| error.to_string())?;
-        let tree = tree(&child)?;
+        let tree = Tree::of(&child)?;
         let tail = Tail::default();
         let readers = [
             child.stdout.take().map(|out| read(out, tail.clone())),
@@ -62,13 +62,8 @@ impl Running {
         None
     }
 
-    pub fn exited(&mut self) -> Option<ExitStatus> {
-        self.child.try_wait().ok().flatten()
-    }
-
     pub fn kill(&mut self) -> Result<(), String> {
-        unsafe { TerminateJobObject(HANDLE(self.tree as _), 1) }
-            .map_err(|error| error.message())?;
+        self.tree.end()?;
         self.child.wait().map_err(|error| error.to_string())?;
         Ok(())
     }
@@ -82,32 +77,40 @@ impl Running {
     }
 }
 
-impl Drop for Running {
+pub struct Tree(isize);
+
+impl Drop for Tree {
     fn drop(&mut self) {
-        let _ = unsafe { CloseHandle(HANDLE(self.tree as _)) };
+        let _ = unsafe { CloseHandle(HANDLE(self.0 as _)) };
     }
 }
 
-fn tree(child: &Child) -> Result<isize, String> {
-    let limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION {
-        BasicLimitInformation:
-            windows::Win32::System::JobObjects::JOBOBJECT_BASIC_LIMIT_INFORMATION {
-                LimitFlags: JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
-                ..Default::default()
-            },
-        ..Default::default()
-    };
-    unsafe {
-        let job = CreateJobObjectW(None, None).map_err(|error| error.message())?;
-        SetInformationJobObject(
-            job,
-            JobObjectExtendedLimitInformation,
-            (&raw const limits).cast(),
-            size_of_val(&limits) as u32,
-        )
-        .and_then(|()| AssignProcessToJobObject(job, HANDLE(child.as_raw_handle())))
-        .map_err(|error| error.message())?;
-        Ok(job.0 as isize)
+impl Tree {
+    pub fn end(&self) -> Result<(), String> {
+        unsafe { TerminateJobObject(HANDLE(self.0 as _), 1) }.map_err(|error| error.message())
+    }
+
+    pub fn of(child: &Child) -> Result<Self, String> {
+        let limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION {
+            BasicLimitInformation:
+                windows::Win32::System::JobObjects::JOBOBJECT_BASIC_LIMIT_INFORMATION {
+                    LimitFlags: JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+                    ..Default::default()
+                },
+            ..Default::default()
+        };
+        unsafe {
+            let job = CreateJobObjectW(None, None).map_err(|error| error.message())?;
+            SetInformationJobObject(
+                job,
+                JobObjectExtendedLimitInformation,
+                (&raw const limits).cast(),
+                size_of_val(&limits) as u32,
+            )
+            .and_then(|()| AssignProcessToJobObject(job, HANDLE(child.as_raw_handle())))
+            .map_err(|error| error.message())?;
+            Ok(Self(job.0 as isize))
+        }
     }
 }
 

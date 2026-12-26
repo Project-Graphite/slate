@@ -131,17 +131,24 @@ private fun AreaTab(area: Area, on: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Parts(shown: List<Setting>, around: @Composable (Part, @Composable () -> Unit) -> Unit) {
+private fun Parts(shown: List<Setting>, folds: Boolean, around: @Composable (Part, @Composable () -> Unit) -> Unit) {
     val slate = LocalSlate.current
     val store = slate.store
     val context = LocalContext.current
     val board by store.board.collectAsStateWithLifecycle()
     shown.filter(context::offers).groupBy { it.part }.forEach { (part, all) ->
-        around(part) {
-            SettingCard(all, board.preferences) { setting, chosen ->
+        val card = @Composable { rows: List<Setting> ->
+            if (rows.isNotEmpty()) SettingCard(rows, board.preferences) { setting, chosen ->
                 store.change { it.copy(preferences = setting.write(it.preferences, chosen)) }
                 if (setting.key.startsWith("tone")) slate.scope.launch { play(Tone.valueOf(chosen), board.preferences.volume) }
             }
+        }
+        around(part) {
+            val (fine, plain) = all.partition { folds && it.fine }
+            var more by remember(part) { mutableStateOf(false) }
+            card(plain)
+            if (fine.isNotEmpty()) TextButton(if (more) "Less" else "More", Modifier.fillMaxWidth(), if (more) "arrowUp" else "arrowDown") { more = !more }
+            if (more) card(fine)
         }
     }
 }
@@ -150,7 +157,7 @@ private fun Parts(shown: List<Setting>, around: @Composable (Part, @Composable (
 private fun Found(sought: String) {
     val found = settings.filter { setting -> (listOf(setting.title, setting.part.title, setting.part.area) + setting.choices.map { it.second }).any { tr(it).contains(sought, ignoreCase = true) } }
     if (found.isEmpty()) Text("No setting is called that.", color = LocalPalette.current.muted)
-    Parts(found) { part, card ->
+    Parts(found, false) { part, card ->
         Heading(part.title)
         card()
     }
@@ -179,7 +186,7 @@ private fun AreaContent(area: String) {
         Link("Mods", "What Slate uses on the PC, on or off") { ModsSheet() }
         Link("Lock to Slate", if (preferences.kiosk) "On" else "Off") { KioskSheet() }
     }
-    Parts(settings.filter { it.part.area == area && it.matters(preferences) }) { part, card ->
+    Parts(settings.filter { it.part.area == area && it.matters(preferences) }, true) { part, card ->
         if (part == PICTURE) WallpaperChooser(preferences.wallpaper) { chosen -> store.change { it.copy(preferences = it.preferences.copy(wallpaper = chosen)) } }
         else Heading(part.title)
         if (part == CARDS) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
@@ -222,7 +229,7 @@ class PcSheet : Sheet("PC") {
             link.addAnother(true)
         }
         TextButton("Computers", Modifier.fillMaxWidth(), "monitor") { sheets.open(ComputersSheet()) }
-        HoldButton("Hold to forget this PC", Modifier.fillMaxWidth(), "trash", link::forget)
+        HoldButton("Hold to forget this PC", Modifier.fillMaxWidth(), "trash", onHeld = link::forget)
     }
 }
 

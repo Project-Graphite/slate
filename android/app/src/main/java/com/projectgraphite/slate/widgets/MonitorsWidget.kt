@@ -1,5 +1,6 @@
 package com.projectgraphite.slate.widgets
 
+import com.projectgraphite.slate.board.get
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.channels.Channel
 import com.projectgraphite.slate.ui.expecting
@@ -22,7 +23,6 @@ import com.projectgraphite.slate.board.KeyAction
 import com.projectgraphite.slate.board.MONITOR_CONTRAST
 import com.projectgraphite.slate.board.MONITOR_SLIDERS
 import com.projectgraphite.slate.board.Tile
-import com.projectgraphite.slate.board.get
 import com.projectgraphite.slate.board.shows
 import com.projectgraphite.slate.link.Monitor
 import com.projectgraphite.slate.link.shared

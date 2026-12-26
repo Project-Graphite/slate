@@ -231,7 +231,10 @@ fn displays_off() -> Step {
 fn displays_on() -> Vec<Step> {
     vec![
         run("displays on", json!({"act": "senses.displays"})),
-        run("wake the device", json!({"act": "senses.wake"})),
+        run(
+            "wake the device",
+            json!({"act": "senses.wake", "quiet": true}),
+        ),
     ]
 }
 
@@ -417,42 +420,14 @@ pub fn automations(chosen: &Chosen, personal: &[&'static Personal]) -> Vec<Autom
                 {
                     of.push(not(when("kept")));
                 }
-                if set.pick(
-                    "agent",
-                    "While an agent works",
-                    &[("wait", "Stay awake"), ("still", "Sleep anyway")],
-                    "wait",
-                ) == "wait"
-                {
-                    of.push(not(when("busy")));
-                }
                 does(all(of), vec![sleep()])
-            },
-        ),
-        one(
-            PRESENCE,
-            "missed",
-            "Show me what I missed",
-            "Mail, reviews and agents that are new since you left, when you are back.",
-            &|set| {
-                does(
-                    set.away(600),
-                    vec![run(
-                        "remember how things are",
-                        json!({"act": "senses.leave"}),
-                    )],
-                )
-                .after(vec![run(
-                    "show what is new",
-                    json!({"act": "senses.missed"}),
-                )])
             },
         ),
         one(
             PRESENCE,
             "day",
             "Show me my day when I start",
-            "The weather, what is still in your calendar today, and the reviews and agents that wait for you, when you come back after hours away.",
+            "The weather, what is still in your calendar today, when you come back after hours away.",
             &|set| {
                 let long = set.pick(
                     "away",
@@ -469,26 +444,6 @@ pub fn automations(chosen: &Chosen, personal: &[&'static Personal]) -> Vec<Autom
                 does(
                     minutes("back", long as f64 / 60.0),
                     vec![run("show your day", json!({"act": "senses.day"}))],
-                )
-            },
-        ),
-        one(
-            PRESENCE,
-            "agent-away",
-            "Ring when an agent waits and I am away",
-            "A sound from the device, which shows the project that needs you. At the desk it stays quiet.",
-            &|set| {
-                let gone = set.away(60);
-                does(
-                    all(vec![
-                        when("agent"),
-                        if set.full("Stay quiet", "Ring too", "wait") {
-                            gone
-                        } else {
-                            any(vec![gone, not(all(vec![not(when("fullscreen"))]))])
-                        },
-                    ]),
-                    vec![said("message", "{detail}", ""), said("sound", "", "")],
                 )
             },
         ),
@@ -600,12 +555,12 @@ pub fn automations(chosen: &Chosen, personal: &[&'static Personal]) -> Vec<Autom
                     state("looking"),
                     vec![run(
                         "light the device",
-                        json!({"act": "senses.wake", "on": true}),
+                        json!({"act": "senses.wake", "on": true, "quiet": true}),
                     )],
                 )
                 .after(vec![run(
                     "let it dim again",
-                    json!({"act": "senses.wake", "on": false}),
+                    json!({"act": "senses.wake", "on": false, "quiet": true}),
                 )])
                 .keep(stay)
             },
@@ -665,12 +620,12 @@ pub fn automations(chosen: &Chosen, personal: &[&'static Personal]) -> Vec<Autom
                     state("held"),
                     vec![run(
                         "open the trackpad",
-                        json!({"act": "senses.trackpad", "on": true}),
+                        json!({"act": "senses.trackpad", "on": true, "quiet": true}),
                     )],
                 )
                 .after(vec![run(
                     "close the trackpad",
-                    json!({"act": "senses.trackpad", "on": false}),
+                    json!({"act": "senses.trackpad", "on": false, "quiet": true}),
                 )])
                 .keep(0)
             },
@@ -961,54 +916,21 @@ mod tests {
     }
 
     #[test]
-    fn an_agent_can_ring_while_a_game_fills_the_screen() {
-        let world = |full: bool| World {
-            topics: [
-                ("front", json!({"full": full, "title": "Some game"})),
-                (
-                    "sessions",
-                    json!({"sessions": [{"state": "waiting", "project": "slate"}]}),
-                ),
-            ]
-            .into(),
-            ..found(Found {
-                here: Some(true),
-                ..Found::default()
-            })
-        };
-        let told =
-            |value: &str, full: bool| holds(chosen("agent-away", "full", value).rule, &world(full));
-        assert_eq!(told("wait", true), None);
-        assert_eq!(told("still", false), None);
-        assert_eq!(told("still", true).as_deref(), Some("slate needs you"));
-    }
-
-    #[test]
     fn the_pc_sleeps_only_when_nothing_needs_it() {
-        let world = |kept: bool, working: bool| World {
+        let world = |kept: bool| World {
             kept,
-            topics: [(
-                "sessions",
-                json!({"sessions": [{"state": if working { "working" } else { "waiting" }}]}),
-            )]
-            .into(),
             ..found(Found {
                 here: Some(false),
                 gone: 3_600,
                 ..Found::default()
             })
         };
-        let sleeps = |setting: &str, kept: bool, working: bool| {
-            holds(
-                chosen("sleep", setting, "still").rule,
-                &world(kept, working),
-            )
-            .is_some()
+        let sleeps = |setting: &str, kept: bool| {
+            holds(chosen("sleep", setting, "still").rule, &world(kept)).is_some()
         };
-        assert!(sleeps("nothing", false, false));
-        assert!(!sleeps("nothing", true, false) && !sleeps("nothing", false, true));
-        assert!(sleeps("kept", true, false) && !sleeps("kept", true, true));
-        assert!(sleeps("agent", false, true) && !sleeps("agent", true, true));
+        assert!(sleeps("nothing", false));
+        assert!(!sleeps("nothing", true));
+        assert!(sleeps("kept", true));
     }
 
     #[test]

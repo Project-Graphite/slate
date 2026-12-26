@@ -224,8 +224,8 @@ private enum class Scan(val id: String, val title: String) {
     PICTURE("", "Keep the picture"),
 }
 
-class ScanSheet : Sheet("Scan with the camera", wide = true) {
-    private var into by mutableStateOf(Scan.CLIPBOARD)
+class ScanSheet(into: String = "") : Sheet("Scan with the camera", wide = true) {
+    private var into by mutableStateOf(Scan.entries.find { it.id == into && it != Scan.PICTURE } ?: Scan.CLIPBOARD)
     private var language by mutableStateOf("")
     private var every by mutableIntStateOf(0)
     val lapsing get() = every != 0

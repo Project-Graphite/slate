@@ -1,4 +1,4 @@
-use super::audio;
+use super::{audio, routines};
 use crate::hub::Hub;
 use crate::registry::Registry;
 use crate::server::now_ms;
@@ -204,7 +204,11 @@ impl Sound for Speakers {
             }
             Ok(())
         };
-        pause().map_err(|error| error.message())
+        pause()
+            .map_err(|error| error.message())
+            .and(routines::ask(&json!({"act": "radio.stop"})))
+            .and(routines::ask(&json!({"act": "sound.stop"})))
+            .map(drop)
     }
 }
 

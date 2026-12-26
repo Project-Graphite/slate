@@ -3,12 +3,23 @@ package com.projectgraphite.slate.link
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.decodeFromJsonElement
 
 val wire = Json {
     ignoreUnknownKeys = true
     explicitNulls = false
     coerceInputValues = true
 }
+
+inline fun <reified T> JsonElement.understood(): T? = try {
+    wire.decodeFromJsonElement<T>(this)
+} catch (_: IllegalArgumentException) {
+    null
+}
+
+const val UNREADABLE = "Slate could not read what the PC sent"
+
+inline fun <reified T> JsonElement.read(): T = understood<T>() ?: throw ActionFailed(UNREADABLE)
 
 @Serializable
 data class PcState(
@@ -116,50 +127,6 @@ data class Battery(
 )
 
 @Serializable
-data class LimitWindow(val name: String, val used: Double, val resets: JsonElement? = null, val minutes: Long? = null, val note: String? = null)
-
-@Serializable
-data class Plan(
-    val name: String,
-    val windows: List<LimitWindow> = emptyList(),
-    val at: JsonElement? = null,
-    val id: String = "",
-    val plan: String? = null,
-    val extra: String? = null,
-    val error: String? = null,
-    val details: List<String>? = null,
-)
-
-@Serializable
-data class LatticeSession(
-    val id: String,
-    val agent: String? = null,
-    val title: String = "",
-    val folder: String? = null,
-    val branch: String? = null,
-    val model: String? = null,
-    val state: String? = null,
-    val doing: String? = null,
-    val at: Long = 0,
-    val pinned: Boolean = false,
-    val resumable: Boolean = false,
-)
-
-@Serializable
-data class ModelUse(val agent: String, val name: String, val tokens: Long)
-
-@Serializable
-data class Lattice(
-    val running: Boolean = false,
-    val sessions: List<LatticeSession> = emptyList(),
-    val folders: List<String> = emptyList(),
-    val agents: List<String> = emptyList(),
-    val days: List<List<Long>> = emptyList(),
-    val models: List<ModelUse> = emptyList(),
-    val limits: List<Plan> = emptyList(),
-)
-
-@Serializable
 data class WeatherHour(
     val time: String,
     val temp: Double,
@@ -204,7 +171,7 @@ data class Weather(
 )
 
 @Serializable
-data class StrataEntry(
+data class CalendarEntry(
     val title: String,
     val kind: String = "event",
     val allDay: Boolean = false,
@@ -232,9 +199,9 @@ data class FeedEntry(
 )
 
 @Serializable
-data class StrataCalendar(
-    val strata: String = "off",
-    val events: List<StrataEntry> = emptyList(),
+data class PcCalendar(
+    val state: String = "off",
+    val events: List<CalendarEntry> = emptyList(),
     val writable: Boolean = false,
     val from: String? = null,
     val to: String? = null,
@@ -254,7 +221,7 @@ data class CalendarSource(val id: String, val name: String = "", val about: Stri
 data class GoogleTarget(val id: String, val name: String = "", val colour: String? = null, val default: Boolean = false)
 
 @Serializable
-data class ReminderRing(val sound: Boolean = true, val entry: StrataEntry? = null, val feed: FeedEntry? = null, val title: String = "", val text: String? = null)
+data class ReminderRing(val sound: Boolean = true, val entry: CalendarEntry? = null, val feed: FeedEntry? = null, val title: String = "", val text: String? = null)
 
 @Serializable
 data class Guest(val id: String = "", val name: String = "", val response: String = "")
