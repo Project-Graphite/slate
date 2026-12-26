@@ -59,7 +59,7 @@ enum class Kind(
     GRAPH(Group.PC, "dashboard", "Graph", "One reading over the last minutes", 4, 3, 2, 2, listOf(READING, FILL, graphSpan)),
     PROCESSES(Group.PC, "dashboard", "Processes", "What uses the PC, with a way to end it", 5, 6, 3, 3),
     DRIVES(Group.PC, "folder", "Disks", "Space and activity of each disk", 4, 3, 2, 2),
-    MIXER(Group.SOUND, "mixer", "Windows mixer", "A fader for every app", 8, 6, 3, 3, listOf(ONE_APP, APP_ORDER, METERS, MICROPHONE, SYSTEM_SOUNDS, COMPACT)),
+    MIXER(Group.SOUND, "mixer", "Windows mixer", "A fader for every app you hear", 8, 6, 3, 3, listOf(ONE_APP, APP_ORDER, METERS, MICROPHONE, SYSTEM_SOUNDS, COMPACT)),
     SONAR(Group.SOUND, "headphones", "Sonar mixer", "SteelSeries Sonar's six channels", 7, 6, 4, 3, SONAR_CHANNELS.values + listOf(CHANNEL_APPS, PRESET_NAMES, CHAT_MIX, COMPACT)),
     ROUTING(Group.SOUND, "speaker", "Sonar routing", "Output, microphone and voice preset", 5, 6, 3, 3),
     KEYS(Group.CONTROL, "keyboard", "Keys", "Apps, hotkeys, links and actions", 6, 4, 1, 1, listOf(KEY_NAMES, KEY_COLUMNS)),

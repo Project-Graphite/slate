@@ -1,13 +1,14 @@
 use crate::collect::policy::Policy;
 use crate::collect::soundevents::{self, FollowedSession, FollowedVolume, SoundEvents};
+use crate::collect::studio::store::Store;
 use crate::hub::Hub;
 use serde_json::{Value, json};
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::c_void;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::sleep;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use windows::Win32::Devices::Properties::DEVPKEY_Device_FriendlyName;
 use windows::Win32::Foundation::{CloseHandle, PROPERTYKEY};
 use windows::Win32::Media::Audio::Endpoints::{IAudioEndpointVolume, IAudioMeterInformation};
@@ -32,8 +33,12 @@ const POLICY: GUID = GUID::from_u128(0xf8679f50_850a_41cf_9c72_430f290290c8);
 const SYSTEM_SOUNDS: &str = "System sounds";
 const PLUMBING: [&str; 2] = [r"\SteelSeriesSonar.exe", r"\audiodg.exe"];
 const SETTLING: Duration = Duration::from_millis(150);
+const LISTENING: Duration = Duration::from_secs(30);
+const RECENT: Duration = Duration::from_secs(600);
 
 static SOLO: Mutex<Option<Solo>> = Mutex::new(None);
+static HEARD: Mutex<BTreeMap<String, Instant>> = Mutex::new(BTreeMap::new());
+static LOWERED: OnceLock<Arc<Store>> = OnceLock::new();
 
 struct Solo {
     app: String,
@@ -84,11 +89,46 @@ pub fn prepare() {
     }
 }
 
+pub fn lowered_in(store: Arc<Store>) {
+    let _ = LOWERED.set(store);
+}
+
+impl AppSession {
+    pub fn level(&self) -> Result<u32> {
+        let now = percent(unsafe { self.volume.GetMasterVolume() }?);
+        Ok(LOWERED.get().map_or(now, |store| {
+            store.read(|kept| kept.usual(&self.instance, now))
+        }))
+    }
+}
+
+fn recent<'a>(
+    heard: &mut BTreeMap<String, Instant>,
+    playing: impl Iterator<Item = &'a str>,
+    now: Instant,
+) {
+    heard.extend(playing.map(|name| (name.to_owned(), now)));
+    heard.retain(|_, last| now.duration_since(*last) < RECENT);
+}
+
 pub fn run(hub: Arc<Hub>) -> ! {
     prepare();
     soundevents::tell(hub.clone());
     loop {
-        hub.wait_watched("audio");
+        while !hub.watched("audio") {
+            if hub.watched("pc")
+                && !hub.off("audio")
+                && let Ok(sessions) = all_sessions()
+            {
+                let playing = sessions.iter().filter(|session| session.active);
+                recent(
+                    &mut HEARD.lock().unwrap(),
+                    playing.map(|session| session.name.as_str()),
+                    Instant::now(),
+                );
+            }
+            hub.wait_for("audio", LISTENING, |watched| watched);
+        }
         let round = soundevents::round();
         if let Err(error) = follow(&hub, round) {
             crate::log::write(&format!("audio: {}", error.message()));
@@ -347,6 +387,15 @@ impl Mixer {
             }
         }
         sessions.sort_by_key(|(_, active)| !active);
+        let mut heard = HEARD.lock().unwrap();
+        recent(
+            &mut heard,
+            sessions
+                .iter()
+                .filter(|(_, active)| *active)
+                .map(|(session, _)| session.name.as_str()),
+            Instant::now(),
+        );
         let mut apps = BTreeMap::<&str, Value>::new();
         for (session, active) in sessions {
             if apps.contains_key(session.name.as_str()) {
@@ -354,20 +403,15 @@ impl Mixer {
             }
             let moves = !session.path.is_empty();
             let policy = self.policy.as_ref().filter(|_| moves);
-            let (volume, muted) = unsafe {
-                (
-                    percent(session.volume.GetMasterVolume()?),
-                    session.volume.GetMute()?.as_bool(),
-                )
-            };
             apps.insert(
                 &session.name,
                 json!({
                     "name": session.name,
-                    "volume": volume,
-                    "muted": muted,
+                    "volume": session.level()?,
+                    "muted": unsafe { session.volume.GetMute() }?.as_bool(),
                     "icon": moves,
                     "active": active,
+                    "recent": heard.contains_key(&session.name),
                     "moves": policy.is_some(),
                     "output": policy.and_then(|policy| policy.output(session.process)),
                 }),
@@ -512,7 +556,7 @@ fn step(
             Some(app) => all_sessions()?
                 .iter()
                 .find(|session| session.name == app)
-                .map(|session| unsafe { session.volume.GetMasterVolume().map(percent) })
+                .map(AppSession::level)
                 .transpose(),
             None => Ok(Some(percent(unsafe {
                 endpoint(flow)?.GetMasterVolumeLevelScalar()?
@@ -628,7 +672,7 @@ pub fn nudge(app: &str, step: i64) -> std::result::Result<String, String> {
     for session in all_sessions().map_err(failed)? {
         if belongs(&session.name, app) {
             let level = unsafe {
-                let old = percent(session.volume.GetMasterVolume().map_err(failed)?);
+                let old = session.level().map_err(failed)?;
                 session
                     .volume
                     .SetMasterVolume(
@@ -684,6 +728,17 @@ mod tests {
     fn a_player_is_matched_to_its_sound() {
         assert!(belongs("Spotify", "Spotify") && belongs("Google Chrome", "Chrome"));
         assert!(!belongs("Chromecast", "Chrome"));
+    }
+
+    #[test]
+    fn an_app_stays_recent_for_ten_minutes_after_its_last_sound() {
+        let began = Instant::now();
+        let mut heard = BTreeMap::new();
+        recent(&mut heard, ["Player", "Game"].into_iter(), began);
+        recent(&mut heard, ["Game"].into_iter(), began + RECENT / 2);
+        assert_eq!(heard.len(), 2);
+        recent(&mut heard, std::iter::empty(), began + RECENT);
+        assert_eq!(heard.keys().collect::<Vec<_>>(), ["Game"]);
     }
 
     #[test]

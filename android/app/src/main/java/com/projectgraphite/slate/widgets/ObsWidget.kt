@@ -31,6 +31,7 @@ import com.projectgraphite.slate.ui.HoldButton
 import com.projectgraphite.slate.ui.Hint
 import com.projectgraphite.slate.ui.Line
 import com.projectgraphite.slate.ui.LocalPalette
+import com.projectgraphite.slate.ui.MuteButton
 import com.projectgraphite.slate.ui.ObsSheet
 import com.projectgraphite.slate.ui.Slide
 import com.projectgraphite.slate.ui.TextButton
@@ -161,7 +162,7 @@ private fun Inputs(obs: Obs) {
                         put("value", value)
                     }
                 }
-                GlyphButton("volumeMute", if (muted) "Unmute ${input.name}" else "Mute ${input.name}", active = muted) { expect(!muted) { slate.perform("obs.mute") { put("name", input.name) } } }
+                MuteButton(input.name, muted) { expect(!muted) { slate.perform("obs.mute") { put("name", input.name) } } }
             }
             Bar({ (levels.value?.get(input.name) ?: 0) / 100f }, Modifier.fillMaxWidth().height(4.dp))
         }

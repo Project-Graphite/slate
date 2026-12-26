@@ -85,6 +85,7 @@ import com.projectgraphite.slate.ui.GlyphButton
 import com.projectgraphite.slate.ui.Hint
 import com.projectgraphite.slate.ui.Line
 import com.projectgraphite.slate.ui.LocalPalette
+import com.projectgraphite.slate.ui.MuteButton
 import com.projectgraphite.slate.ui.LocalSheets
 import com.projectgraphite.slate.ui.LyricsSheet
 import com.projectgraphite.slate.ui.NowPlayingSheet
@@ -200,7 +201,7 @@ fun PlayerVolume(app: String) {
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         if (own != null) {
             val (muted, expect) = expecting(own.muted, own.name)
-            GlyphButton("volumeMute", if (muted) "Unmute $app" else "Mute $app", active = muted) { expect(!muted) { slate.perform("audio.mute") { put("app", own.name) } } }
+            MuteButton(app, muted) { expect(!muted) { slate.perform("audio.mute") { put("app", own.name) } } }
         }
         Slide(volume, own?.muted == true, "$app volume", Modifier.weight(1f)) {
             if (spotify?.full == true && app == "Spotify") slate.act("spotify.volume") { put("value", it) }

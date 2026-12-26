@@ -67,18 +67,18 @@ fun OutputsWidget(tile: Tile) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
             if (which != "inputs") {
                 Heading("Outputs")
-                known.outputs.forEach { DeviceRow(it) { peaks.value?.get(it.id) ?: 0 } }
+                known.outputs.forEach { DeviceRow(it, false) { peaks.value?.get(it.id) ?: 0 } }
             }
             if (which != "outputs") {
                 Heading("Microphones")
-                known.inputs.forEach { DeviceRow(it) { peaks.value?.get(it.id) ?: 0 } }
+                known.inputs.forEach { DeviceRow(it, true) { peaks.value?.get(it.id) ?: 0 } }
             }
         }
     }
 }
 
 @Composable
-private fun DeviceRow(device: Endpoint, peak: () -> Int) {
+private fun DeviceRow(device: Endpoint, microphone: Boolean, peak: () -> Int) {
     val sheets = LocalSheets.current
     Column(Modifier.fillMaxWidth()) {
         Line(
@@ -86,7 +86,7 @@ private fun DeviceRow(device: Endpoint, peak: () -> Int) {
             Modifier.fillMaxWidth().clip(ControlShape).clickable(onClickLabel = "Open ${device.name}") { sheets.open(SoundDeviceSheet(device.id, device.name)) }.heightIn(min = 48.dp).wrapContentHeight(),
             Type.label,
         )
-        LevelRow(device)
+        LevelRow(device, microphone)
         Bar({ peak() / 100f }, Modifier.fillMaxWidth().height(4.dp))
     }
 }
@@ -113,7 +113,7 @@ fun VoiceWidget(tile: Tile) {
                 Column(Modifier.fillMaxSize(), Arrangement.spacedBy(8.dp)) {
                     Line(microphone.name, style = Type.label)
                     Bar({ if (muted) 0f else (peaks.value?.get(microphone.id) ?: 0) / 100f }, Modifier.fillMaxWidth().height(6.dp))
-                    LevelRow(microphone.copy(muted = muted))
+                    LevelRow(microphone.copy(muted = muted), true)
                     TalkKey(microphone, Modifier.weight(1f).fillMaxWidth())
                 }
             }

@@ -106,7 +106,7 @@ class SoundDeviceSheet(private val id: String, name: String) : Sheet(name) {
         val devices by slate.link.topics.studio.devices.value.collectAsStateWithLifecycle()
         val input = devices?.inputs?.any { it.id == id } == true
         val device = devices?.run { outputs + inputs }?.firstOrNull { it.id == id } ?: return Text("This device is gone.", color = LocalPalette.current.muted)
-        LevelRow(device)
+        LevelRow(device, input)
         device.balance?.let { balance ->
             Heading("Balance, left to right")
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
@@ -135,7 +135,7 @@ class SoundDeviceSheet(private val id: String, name: String) : Sheet(name) {
 }
 
 @Composable
-fun LevelRow(device: Endpoint) {
+fun LevelRow(device: Endpoint, microphone: Boolean) {
     val slate = LocalSlate.current
     val (muted, expect) = expecting(device.muted, device.id)
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
@@ -146,7 +146,7 @@ fun LevelRow(device: Endpoint) {
             }
         }
         Line("${device.volume}", Modifier.width(36.dp), Type.strong)
-        GlyphButton("volumeMute", if (muted) "Unmute ${device.name}" else "Mute ${device.name}", active = muted) { expect(!muted) { slate.perform("device.mute") { put("id", device.id) } } }
+        MuteButton(device.name, muted, microphone) { expect(!muted) { slate.perform("device.mute") { put("id", device.id) } } }
     }
 }
 

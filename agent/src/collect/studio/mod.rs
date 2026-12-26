@@ -4,7 +4,7 @@ mod player;
 mod radio;
 mod sounds;
 mod spectrum;
-mod store;
+pub mod store;
 
 use crate::actions::Actions;
 use crate::collect::sensors::abilities;
@@ -76,6 +76,7 @@ pub fn register(registry: &mut Registry) {
     }
     let obs = Arc::new(obs::Obs::new(config.clone()));
     let store = Arc::new(store::Store::open(config.folder()));
+    crate::collect::audio::lowered_in(store.clone());
     let devices = Arc::new(devices::Devices::new(store, obs.clone()));
     let sounds = Arc::new(sounds::Sounds::new(config.clone()));
 

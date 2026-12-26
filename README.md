@@ -78,7 +78,7 @@ You can also write one. A mod is a folder with a `mod.json` that brings keys for
 | --- | --- |
 | Now playing | Cover, draggable position, controls, the player's own volume and a picker when several apps play. With Spotify signed in, Spotify's own volume, like, a checklist of the playlists a song is in, queue, search, playlists, albums, artists and devices |
 | Lyrics | The words of what is playing, following the song. Tap a line to jump there |
-| Windows mixer | A fader, mute and live meter per app from every output. Tap an app to solo it, move it to another output or hide it; tap a device to change it |
+| Windows mixer | A fader, mute and live meter for every app you heard in the last ten minutes, from every output. A count at the end, such as **+3**, opens the quiet ones. Tap an app to solo it, move it to another output or hide it; tap a device to change it |
 | Sonar mixer, Sonar routing | SteelSeries Sonar's channels with their apps, which drag between channels. Sheets hold chat mix, a draggable equaliser, smart volume, microphone processing, presets with search, outputs, Media and Aux, and streamer mode. Changes are saved into the selected preset |
 | Keys | Apps, hotkeys, web links, media, mutes, recording, lock, displays off, sleep and your own commands. A key lights up while what it controls is on |
 | Discord | Your call with who is speaking, mute, deafen and leave, and your channels to join. Behind it: servers, people's volume, the soundboard, voice settings, notifications and screen sharing |
@@ -121,11 +121,11 @@ You can also write one. A mod is a folder with a `mod.json` that brings keys for
 
 Tap a widget to open what is behind it. Tap the pencil to edit a page, or hold a page's bubble in the dock to rename it and choose its icon. Drag a widget to move it and pull its corner to resize it. The others make room while you drag, an outline shows where it will land, and a red edge means that it does not fit there. On a page that scrolls, hold a widget for a moment before you drag it. **Undo** in the dock takes back the last changes to your pages.
 
-Sideways swipes turn the page. Only a mixer with more faders than fit scrolls first. Faders move up and down from where they are, and ending a process, sleeping, restarting or shutting down the PC and forgetting it all need a hold.
+Sideways swipes turn the page. Only a mixer with more faders than fit scrolls first. Faders move up and down from where they are, and a slanted drag moves one too when it starts on the handle. Ending a process, sleeping, restarting or shutting down the PC and forgetting it all need a hold.
 
 The dock also shows what happens on the other pages. A page that glows green has something on, such as the extra screen, music or a call. Three moving dots mean that something works there, such as a timer. An orange dot means that something needs you: a timer that rings, a processor at 90 °C or a graphics card at 85 °C. A mouse pointer means that the PC's mouse is on the extra screen.
 
-Swipe along the dock to turn the page, also where the page itself takes your swipes. When not all pages fit in the dock, a swipe scrolls it instead. **Dock at**, in the device's settings, chooses the edge. **Floating** gives the page the whole screen, with a small bar over it whose last button brings the full dock for a few seconds. **Hidden** leaves only that button.
+Swipe along the dock to turn the page, also where the page itself takes your swipes. When not all pages fit in the dock, a swipe scrolls it instead. **Dock at**, in the device's settings, chooses the edge. **Floating** gives the page the whole screen, with a small bar over it that the widgets keep their contents clear of, and whose last button brings the full dock for a few seconds. **Hidden** leaves only that button.
 
 Swipe down from the top edge, on any page, for the **control centre**: brightness, volume, the microphone, what is playing, and lock, displays off and sleep for the PC. It is a page like the others, so **Edit this page** there adds, moves and removes widgets. Any page except the home page can take its place: choose **Drop this page from the top** for it, and it leaves the dock.
 

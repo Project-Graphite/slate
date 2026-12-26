@@ -17,8 +17,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -67,8 +66,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -99,13 +100,16 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlin.math.sign
 
 val CardShape @Composable get() = RoundedCornerShape(LocalCorners.current)
 val ControlShape @Composable get() = RoundedCornerShape(LocalCorners.current * 0.75f)
 val LocalRound = compositionLocalOf { 0 }
 val LocalShown = compositionLocalOf { true }
 val LocalInView = compositionLocalOf { false }
+val LocalUnderDock = compositionLocalOf { 0.dp }
 val LocalTile = staticCompositionLocalOf<Tile?> { null }
 private const val HOLD_MILLIS = 650
 private const val ROLL_AFTER = 2_500
@@ -114,6 +118,9 @@ private val ROLL_SPEED = 40.dp
 private const val AT_REST = 60_000L
 private const val MARK_SIDE = 384
 private val GRIP = 26.dp
+private val KNOB = 8.dp
+private const val ECHO = 300L
+private const val ANSWER = 2_000L
 
 @Composable
 fun Glyph(name: String, modifier: Modifier = Modifier, tint: Color = LocalContentColor.current, size: Dp = 22.dp, description: String? = null) {
@@ -185,7 +192,7 @@ fun Card(
         modifier.fillMaxSize()
             .then(if (look == "none") Modifier.clip(CardShape) else Modifier.cardSurface(filled = look != "outline", bordered = look == "outline"))
             .then(if (detail == null) Modifier else Modifier.clickable(onClickLabel = "More", onClick = rememberPress { sheets.open(detail) }))
-            .padding(padding),
+            .padding(padding).padding(bottom = (LocalUnderDock.current - padding).coerceAtLeast(0.dp)),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         val titled = heading?.takeIf { tile?.shows(HEADING) != false }
@@ -219,6 +226,15 @@ fun GlyphButton(icon: String, description: String, modifier: Modifier = Modifier
         Glyph(icon, tint = tint, size = glyph, description = spoken)
     }
 }
+
+@Composable
+fun MuteButton(name: String, muted: Boolean, microphone: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) = GlyphButton(
+    if (microphone) (if (muted) "micOff" else "mic") else if (muted) "volumeMute" else "speaker",
+    if (muted) "Unmute $name" else "Mute $name",
+    enabled = enabled,
+    active = muted && enabled,
+    onClick = onClick,
+)
 
 @Composable
 fun TextButton(text: String, modifier: Modifier = Modifier, icon: String? = null, strong: Boolean = false, enabled: Boolean = true, danger: Boolean = false, onClick: () -> Unit) {
@@ -304,15 +320,54 @@ fun HoldButton(text: String, modifier: Modifier = Modifier, icon: String? = null
 private class Level(value: Int) {
     var now by mutableFloatStateOf(value.toFloat())
     var held by mutableStateOf(false)
-    var moved = false
+    var left: Int? = null
 
     fun drag(by: Float) {
         now = (now + by).coerceIn(0f, 100f)
     }
 
-    fun grab() {
-        held = true
-        moved = true
+    fun leave(): Int {
+        val chosen = now.roundToInt()
+        left = chosen
+        held = false
+        return chosen
+    }
+}
+
+fun follows(along: Float, across: Float, slop: Float, onHandle: Boolean): Boolean? = when {
+    onHandle && maxOf(abs(along), abs(across)) > slop -> abs(along) * 2 >= abs(across)
+    abs(along) > slop -> true
+    else -> null
+}
+
+private fun Modifier.moves(level: Level, upright: Boolean, travel: AwaitPointerEventScope.() -> Float, handle: AwaitPointerEventScope.() -> Offset, send: (Int) -> Unit) = pointerInput(Unit) {
+    awaitEachGesture {
+        val first = awaitFirstDown(requireUnconsumed = false)
+        val apart = first.position - handle()
+        val onHandle = abs(apart.x) <= 36.dp.toPx() && abs(apart.y) <= 24.dp.toPx()
+        val slop = viewConfiguration.touchSlop
+        val along = { moved: Offset -> if (upright) -moved.y else moved.x }
+        while (!level.held) {
+            val change = awaitPointerEvent().changes.firstOrNull { it.id == first.id }
+            if (change == null || change.isConsumed) return@awaitEachGesture
+            if (!change.pressed) {
+                if (onHandle) change.consume()
+                return@awaitEachGesture
+            }
+            val moved = change.position - first.position
+            level.held = follows(along(moved), if (upright) moved.x else moved.y, slop, onHandle) ?: continue
+            if (!level.held) return@awaitEachGesture
+            level.drag((abs(along(moved)) - slop).coerceAtLeast(0f) * along(moved).sign * 100f / travel())
+            change.consume()
+        }
+        try {
+            drag(first.id) {
+                level.drag(along(it.positionChange()) * 100f / travel())
+                it.consume()
+            }
+        } finally {
+            send(level.leave())
+        }
     }
 }
 
@@ -323,8 +378,8 @@ private fun rememberLevel(value: Int, onChange: (Int) -> Unit): Level {
     val level = remember { Level(value) }
     LaunchedEffect(value, level.held) {
         if (level.held) return@LaunchedEffect
-        if (level.moved) delay(700)
-        level.moved = false
+        level.left?.let { delay(if (abs(value - it) <= 3) ECHO else ANSWER) }
+        level.left = null
         animate(level.now, value.toFloat(), animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) { now, _ -> level.now = now }
     }
     LaunchedEffect(Unit) {
@@ -338,35 +393,34 @@ private fun rememberLevel(value: Int, onChange: (Int) -> Unit): Level {
     return level
 }
 
-private fun Modifier.adjusts(value: Int, name: String, onChange: (Int) -> Unit) = semantics {
+private fun Modifier.adjusts(value: Int, name: String, enabled: Boolean, onChange: (Int) -> Unit) = semantics {
     contentDescription = name
+    if (!enabled) disabled()
     progressBarRangeInfo = ProgressBarRangeInfo(value.toFloat(), 0f..100f)
-    setProgress { onChange(it.roundToInt().coerceIn(0, 100)); true }
+    if (enabled) setProgress { onChange(it.roundToInt().coerceIn(0, 100)); true }
 }
 
 @Composable
-fun Fader(value: Int, muted: Boolean, name: String, modifier: Modifier = Modifier, peak: () -> Int = { 0 }, onChange: (Int) -> Unit) {
+fun Fader(value: Int, muted: Boolean, name: String, modifier: Modifier = Modifier, peak: () -> Int = { 0 }, enabled: Boolean = true, onChange: (Int) -> Unit) {
     val palette = LocalPalette.current
     val send by rememberUpdatedState(onChange)
     val loudness by rememberUpdatedState(peak)
     val level = rememberLevel(value, onChange)
     val loud = remember { Animatable(0f) }
     val grip by animateFloatAsState(if (level.held) 1f else 0f, spring(stiffness = Spring.StiffnessMedium))
-    val ink by animateColorAsState(if (muted) palette.faint else palette.accent, tween(150))
+    val ink by animateColorAsState(if (muted || !enabled) palette.faint else palette.accent, tween(150))
     LaunchedEffect(Unit) { snapshotFlow { loudness() }.collectLatest { loud.animateTo(it.toFloat(), tween(80, easing = LinearEasing)) } }
     Column(modifier, Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
         Box(
-            Modifier.weight(1f).fillMaxWidth().adjusts(value, name, onChange)
-                .pointerInput(Unit) {
-                    detectVerticalDragGestures(
-                        onDragStart = { level.grab() },
-                        onDragEnd = { send(level.now.roundToInt()); level.held = false },
-                        onDragCancel = { level.held = false },
-                    ) { change, amount ->
-                        change.consume()
-                        level.drag(-amount * 100f / (size.height - GRIP.toPx()))
-                    }
-                }
+            Modifier.weight(1f).fillMaxWidth().adjusts(value, name, enabled, onChange)
+                .then(
+                    if (enabled) Modifier.moves(
+                        level,
+                        true,
+                        { size.height - GRIP.toPx() },
+                        { Offset(size.width / 2f, GRIP.toPx() / 2 + (size.height - GRIP.toPx()) * (1 - level.now / 100f)) },
+                    ) { send(it) } else Modifier,
+                )
                 .graphicsLayer()
                 .drawBehind {
                     val track = (4 + 4 * grip).dp.toPx()
@@ -385,33 +439,31 @@ fun Fader(value: Int, muted: Boolean, name: String, modifier: Modifier = Modifie
                     drawRoundRect(palette.surface, Offset(x - cap.width * 0.28f, y - 1.dp.toPx()), Size(cap.width * 0.56f, 2.dp.toPx()), CornerRadius(1.dp.toPx()))
                 },
         )
-        Amount({ level.now }, if (muted) palette.muted else palette.ink)
+        Amount({ level.now }, if (muted || !enabled) palette.muted else palette.ink)
     }
 }
 
 @Composable
-fun Slide(value: Int, muted: Boolean, name: String, modifier: Modifier = Modifier, onRelease: ((Int) -> Unit)? = null, onChange: (Int) -> Unit) {
+fun Slide(value: Int, muted: Boolean, name: String, modifier: Modifier = Modifier, onRelease: ((Int) -> Unit)? = null, enabled: Boolean = true, onChange: (Int) -> Unit) {
     val palette = LocalPalette.current
     val send by rememberUpdatedState(onRelease ?: onChange)
     val level = rememberLevel(value, onChange)
     val grip by animateFloatAsState(if (level.held) 1f else 0f, spring(stiffness = Spring.StiffnessMedium))
-    val ink by animateColorAsState(if (muted) palette.faint else palette.accent, tween(150))
+    val ink by animateColorAsState(if (muted || !enabled) palette.faint else palette.accent, tween(150))
     Box(
-        modifier.fillMaxWidth().height(48.dp).adjusts(value, name, onRelease ?: onChange)
-            .pointerInput(Unit) {
-                detectHorizontalDragGestures(
-                    onDragStart = { level.grab() },
-                    onDragEnd = { send(level.now.roundToInt()); level.held = false },
-                    onDragCancel = { level.held = false },
-                ) { change, amount ->
-                    change.consume()
-                    level.drag(amount * 100f / size.width)
-                }
-            }
+        modifier.fillMaxWidth().height(48.dp).adjusts(value, name, enabled, onRelease ?: onChange)
+            .then(
+                if (enabled) Modifier.moves(
+                    level,
+                    false,
+                    { size.width - KNOB.toPx() * 2 },
+                    { Offset(KNOB.toPx() + (size.width - KNOB.toPx() * 2) * level.now / 100f, size.height / 2f) },
+                ) { send(it) } else Modifier,
+            )
             .graphicsLayer()
             .drawBehind {
                 val track = (6 + 10 * grip).dp.toPx()
-                val knob = (8 + 3 * grip).dp.toPx()
+                val knob = (KNOB + 3.dp * grip).toPx()
                 val y = size.height / 2
                 val x = knob + (size.width - 2 * knob) * level.now / 100f
                 drawRoundRect(palette.outline, Offset(0f, y - track / 2), Size(size.width, track), CornerRadius(track / 2))

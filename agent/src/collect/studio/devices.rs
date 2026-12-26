@@ -535,16 +535,12 @@ impl Devices {
             .collect();
         let mut apps = BTreeMap::new();
         for session in audio::all_sessions().map_err(failed)? {
-            let (volume, muted) = unsafe {
-                (
-                    session.volume.GetMasterVolume().map_err(failed)?,
-                    session.volume.GetMute().map_err(failed)?,
-                )
-            };
+            let volume = session.level().map_err(failed)?;
+            let muted = unsafe { session.volume.GetMute() }.map_err(failed)?;
             apps.entry(session.name.clone()).or_insert(Level {
                 id: String::new(),
                 name: session.name,
-                volume: percent(volume),
+                volume,
                 muted: muted.as_bool(),
             });
         }
@@ -706,6 +702,9 @@ impl Devices {
                 .collect();
             (closed, raise(&before, &now))
         };
+        if talking && after != before {
+            self.store.update(|kept| kept.lowered = after.clone())?;
+        }
         for (instance, volume) in changes {
             for session in sessions
                 .iter()
@@ -720,7 +719,7 @@ impl Devices {
             }
         }
         let closed_only = !talking && !after.is_empty();
-        if after != before {
+        if !talking && after != before {
             self.store.update(|kept| kept.lowered = after)?;
         }
         Ok(closed_only)
@@ -872,6 +871,24 @@ mod tests {
         let now = [session("Player", 15), session("Game", 70)];
         assert!(lower(&lowered, &now, &duck, &talkers).1.is_empty());
         assert_eq!(raise(&lowered, &now), [("id-Player".into(), 50)]);
+    }
+
+    #[test]
+    fn a_lowered_app_still_reads_as_loud_as_it_was_until_someone_moves_it() {
+        let kept = Kept {
+            lowered: lower(
+                &[],
+                &[session("Game", 100)],
+                &Duck::default(),
+                &BTreeSet::new(),
+            )
+            .0,
+            ..Kept::default()
+        };
+        assert_eq!(kept.usual("id-Game", 100), 100);
+        assert_eq!(kept.usual("id-Game", 30), 100);
+        assert_eq!(kept.usual("id-Game", 60), 60);
+        assert_eq!(kept.usual("id-Player", 30), 30);
     }
 
     #[test]

@@ -424,6 +424,10 @@ impl Hub {
         self.changed.notify_all();
     }
 
+    pub fn off(&self, topic: &str) -> bool {
+        self.state.lock().unwrap().off.contains(topic)
+    }
+
     pub fn watched(&self, topic: &str) -> bool {
         let mut state = self.state.lock().unwrap();
         state.sleeps(topic);
