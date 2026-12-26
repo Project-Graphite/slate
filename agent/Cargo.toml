@@ -1,6 +1,6 @@
 [package]
 name = "slate-agent"
-version = "1.2.0"
+version = "2.0.0"
 edition = "2024"
 rust-version = "1.100"
 description = "The Windows side of Slate: serves live PC state and controls to a paired phone or tablet"
