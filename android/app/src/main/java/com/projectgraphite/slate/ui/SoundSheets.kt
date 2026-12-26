@@ -38,11 +38,11 @@ private val ON_OFF = listOf(false, true)
 private fun onOff(on: Boolean) = if (on) "On" else "Off"
 
 @Composable
-private fun VolumeRow(volume: Int, muted: Boolean, name: String, onMute: () -> Unit, onVolume: (Int) -> Unit) =
+private fun VolumeRow(volume: Int, muted: Boolean, name: String, onMute: () -> Unit, microphone: Boolean = false, enabled: Boolean = true, onVolume: (Int) -> Unit) =
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        Slide(volume, muted, name, Modifier.weight(1f), onChange = onVolume)
+        Slide(volume, muted, name, Modifier.weight(1f), enabled = enabled, onChange = onVolume)
         Line("$volume", Modifier.widthIn(min = 36.dp), Type.strong)
-        GlyphButton("volumeMute", if (muted) "Unmute $name" else "Mute $name", active = muted, onClick = onMute)
+        MuteButton(name, muted, microphone, enabled, onMute)
     }
 
 @Composable
@@ -121,12 +121,12 @@ class ChannelSheet(private val id: String, name: String) : Sheet(name) {
         val volume = { mix: String?, value: Int -> slate.act("sonar.volume") { put("channel", id); put("value", value); if (mix != null) put("mix", mix) } }
         val mixes = channel.mixes
         if (mixes == null) {
-            VolumeRow(channel.volume.roundToInt(), channel.muted, channel.name, { mute(null) }) { volume(null, it) }
+            VolumeRow(channel.volume.roundToInt(), channel.muted, channel.name, { mute(null) }, id == "mic", !channel.off) { volume(null, it) }
         } else {
             listOf("monitoring" to "You hear", "streaming" to "Your stream hears").forEach { (mix, title) ->
                 val level = mixes[mix] ?: return@forEach
                 Heading(title)
-                VolumeRow(level.volume.roundToInt(), level.muted, "${channel.name}, $title", { mute(mix) }) { volume(mix, it) }
+                VolumeRow(level.volume.roundToInt(), level.muted, "${channel.name}, $title", { mute(mix) }, id == "mic", !channel.off) { volume(mix, it) }
                 if (level.on != null) Options(ON_OFF, level.on, { if (it) "In this mix" else "Left out" }) {
                     slate.act("sonar.stream") { put("channel", id); put("mix", mix); put("on", it) }
                 }
@@ -156,9 +156,7 @@ class ChannelSheet(private val id: String, name: String) : Sheet(name) {
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                     AppIcon("program", app.name, Modifier.size(28.dp), false) { Glyph("volumeUp", size = 28.dp) }
                     TextButton(app.name, Modifier.weight(1f)) { sheets.open(AppSheet(app.name)) }
-                    if (level != null) GlyphButton("volumeMute", if (level.muted) "Unmute ${app.name}" else "Mute ${app.name}", active = level.muted) {
-                        slate.act("audio.mute") { put("app", app.name) }
-                    }
+                    if (level != null) MuteButton(app.name, level.muted) { slate.act("audio.mute") { put("app", app.name); put("on", !level.muted) } }
                 }
             }
         }
@@ -234,7 +232,7 @@ class AppSheet(private val app: String, private val tile: String? = null) : Shee
             Choice("Default", known.output == null, Modifier.fillMaxWidth()) { route("") }
             DeviceChoices(sound?.output?.devices.orEmpty(), known.output, route)
         }
-        if (tile != null) TextButton("Hide from this mixer", Modifier.fillMaxWidth(), "close") {
+        if (tile != null && slate.store.board.value.tileOf(tile) != null) TextButton("Hide from this mixer", Modifier.fillMaxWidth(), "close") {
             slate.store.changeTile(tile) { it.hiding(it.hiddenApps + app) }
             sheets.back()
         }
@@ -279,7 +277,7 @@ class MixerSheet(private val tile: String) : Sheet("Windows sound") {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 TextButton(app.name, Modifier.weight(1f)) { sheets.open(AppSheet(app.name, tile)) }
                 if (app.name in hidden) TextButton("Show") { slate.store.changeTile(tile) { it.hiding(it.hiddenApps - app.name) } }
-                GlyphButton("volumeMute", if (app.muted) "Unmute ${app.name}" else "Mute ${app.name}", active = app.muted) { slate.act("audio.mute") { put("app", app.name) } }
+                MuteButton(app.name, app.muted) { slate.act("audio.mute") { put("app", app.name); put("on", !app.muted) } }
             }
         }
     }

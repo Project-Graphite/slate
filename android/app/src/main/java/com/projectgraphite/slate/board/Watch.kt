@@ -55,7 +55,7 @@ fun Topics.always(): Map<String, Int> =
     mapOf(power.key to 3_000, off.key to 3_000, routines.rules.key to 1_000, senses.sensing.key to 1_000, pad.keys.key to 3_000)
 
 fun Topics.plan(tiles: List<Tile>, slow: Boolean, opened: List<String> = emptyList()): Map<String, Int> {
-    val seen = tiles.map(Tile::visible)
+    val seen = tiles.map(Tile::visible).flatMap(Tile::filled)
     val wanted = tiles.flatMap { tile -> byOptions(tile).map { it.key } } + seen.flatMap { tile -> (reads(tile) + byOptions(tile).takeIf { tile !in tiles }.orEmpty()).map { it.key } + tile.keys.flatMap { key -> (key.action as? KeyAction.Folder)?.keys ?: listOf(key) }.flatMap { key -> readyFor(key.action)?.topics?.invoke(this).orEmpty().map { it.key } } }
     val keys = wanted.toSet() + opened + pc.key + batteries.key - if (slow) setOf(peaks.key) else emptySet()
     return keys.associateWith { key ->

@@ -17,6 +17,7 @@ data class SoundApp(
     val icon: Boolean = false,
     val moves: Boolean = false,
     val output: String? = null,
+    val recent: Boolean = true,
 )
 
 @Serializable
@@ -47,7 +48,9 @@ data class SonarChannel(
     val apps: List<SonarApp> = emptyList(),
     val effects: JsonObject? = null,
     val mixes: Map<String, StreamLevel>? = null,
-)
+) {
+    val off get() = !takesApps && id != "master" && id != "mic"
+}
 
 @Serializable
 data class ChatMix(val balance: Double = 0.0, val enabled: Boolean = false)

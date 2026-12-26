@@ -7,6 +7,9 @@ import com.projectgraphite.slate.board.duplicate
 import com.projectgraphite.slate.board.fitted
 import com.projectgraphite.slate.board.keep
 import com.projectgraphite.slate.board.rowHeight
+import com.projectgraphite.slate.ui.underDock
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -28,6 +31,18 @@ class FitTest {
             assertTrue("$at has narrow cells", width.toFloat() / arrangement.columns >= 52f)
             assertTrue("$at has low cells", page.rowHeight(arrangement, height.toFloat(), 10f) >= 48f)
         }
+    }
+
+    @Test
+    fun onlyAWidgetThatReachesUnderTheDockMakesRoomForIt() {
+        val page = DpSize(1300.dp, 780.dp)
+        val dock = DpSize(400.dp, 44.dp)
+        assertEquals(44.dp, underDock(0.dp, 1300.dp, 780.dp, page, dock))
+        assertEquals(34.dp, underDock(840.dp, 1300.dp, 770.dp, page, dock))
+        assertEquals(0.dp, underDock(0.dp, 450.dp, 780.dp, page, dock))
+        assertEquals(0.dp, underDock(850.dp, 1300.dp, 780.dp, page, dock))
+        assertEquals(0.dp, underDock(0.dp, 1300.dp, 500.dp, page, dock))
+        assertEquals(0.dp, underDock(0.dp, 1300.dp, 780.dp, page, DpSize.Zero))
     }
 
     @Test

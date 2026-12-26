@@ -122,6 +122,7 @@ fn sessions_view(state: &Value, now: u64) -> Value {
         "empty": "No session in the last day",
         "rows": rows,
         "buttons": [{"title": "New session", "icon": "plus", "open": {"new": true}}],
+        "now": list(state, "sessions").any(|session| matches!(standing(session), "Needs you" | "Working")),
     })
 }
 
@@ -400,6 +401,7 @@ mod tests {
         let sessions = sessions_view(&state(), now);
         assert_eq!(sessions["rows"].as_array().unwrap().len(), 2);
         assert_eq!(sessions["rows"][1]["note"], "Claude Code, shop, 1 d ago");
+        assert_eq!(sessions["now"], true);
         assert_eq!(
             session_view(&state(), &json!("b"), now)["buttons"]
                 .as_array()

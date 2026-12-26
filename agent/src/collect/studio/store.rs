@@ -70,6 +70,13 @@ impl Kept {
     pub fn hushes(&self) -> bool {
         self.hushed.is_some_and(|until| Instant::now() < until)
     }
+
+    pub fn usual(&self, instance: &str, volume: u32) -> u32 {
+        self.lowered
+            .iter()
+            .find(|one| one.instance == instance && one.after.abs_diff(volume) <= 1)
+            .map_or(volume, |one| one.before)
+    }
 }
 
 pub struct Store {

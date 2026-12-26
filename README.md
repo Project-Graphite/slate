@@ -78,7 +78,7 @@ You can also write one. A mod is a folder with a `mod.json` that brings keys for
 | --- | --- |
 | Now playing | Cover, draggable position, controls, the player's own volume and a picker when several apps play. With Spotify signed in, Spotify's own volume, like, a checklist of the playlists a song is in, queue, search, playlists, albums, artists and devices |
 | Lyrics | The words of what is playing, following the song. Tap a line to jump there |
-| Windows mixer | A fader, mute and live meter per app from every output. Tap an app to solo it, move it to another output or hide it; tap a device to change it |
+| Windows mixer | A fader, mute and live meter for every app you heard in the last ten minutes, from every output. A count at the end, such as **+3**, opens the quiet ones. Tap an app to solo it, move it to another output or hide it; tap a device to change it |
 | Sonar mixer, Sonar routing | SteelSeries Sonar's channels with their apps, which drag between channels. Sheets hold chat mix, a draggable equaliser, smart volume, microphone processing, presets with search, outputs, Media and Aux, and streamer mode. Changes are saved into the selected preset |
 | Keys | Apps, hotkeys, web links, media, mutes, recording, lock, displays off, sleep and your own commands. A key lights up while what it controls is on |
 | Discord | Your call with who is speaking, mute, deafen and leave, and your channels to join. Behind it: servers, people's volume, the soundboard, voice settings, notifications and screen sharing |
@@ -110,6 +110,7 @@ You can also write one. A mod is a folder with a `mod.json` that brings keys for
 | Listen | The PC's sound on the device, also as a key |
 | Clock, Analog clock, World clock | The time and date as digits or hands, and hours compared across cities |
 | Timer, Note, Prayer times, Water, Habits | Kept and run on the PC, the same on every device. See **Time and notes** |
+| In use | The widgets for what is going on now, such as a Discord call, the recording keys during a game, the song that plays or the keys of the app in front. See the control centre below |
 | Title, Stack, Page buttons, Computers | A heading, several widgets taking turns in one place, buttons that open your pages, and a switch between paired PCs |
 | Home Assistant, Home dashboard | Lights, switches, climate and scenes of your home, or one of your Home Assistant dashboards as it is |
 | OBS Studio | Scenes, sources, sound, recording, streaming, replay and the virtual camera |
@@ -121,13 +122,13 @@ You can also write one. A mod is a folder with a `mod.json` that brings keys for
 
 Tap a widget to open what is behind it. Tap the pencil to edit a page, or hold a page's bubble in the dock to rename it and choose its icon. Drag a widget to move it and pull its corner to resize it. The others make room while you drag, an outline shows where it will land, and a red edge means that it does not fit there. On a page that scrolls, hold a widget for a moment before you drag it. **Undo** in the dock takes back the last changes to your pages.
 
-Sideways swipes turn the page. Only a mixer with more faders than fit scrolls first. Faders move up and down from where they are, and ending a process, sleeping, restarting or shutting down the PC and forgetting it all need a hold.
+Sideways swipes turn the page. Only a mixer with more faders than fit scrolls first. Faders move up and down from where they are, and a slanted drag moves one too when it starts on the handle. Ending a process, sleeping, restarting or shutting down the PC and forgetting it all need a hold.
 
 The dock also shows what happens on the other pages. A page that glows green has something on, such as the extra screen, music or a call. Three moving dots mean that something works there, such as a timer. An orange dot means that something needs you: a timer that rings, a processor at 90 °C or a graphics card at 85 °C. A mouse pointer means that the PC's mouse is on the extra screen.
 
-Swipe along the dock to turn the page, also where the page itself takes your swipes. When not all pages fit in the dock, a swipe scrolls it instead. **Dock at**, in the device's settings, chooses the edge. **Floating** gives the page the whole screen, with a small bar over it whose last button brings the full dock for a few seconds. **Hidden** leaves only that button.
+Swipe along the dock to turn the page, also where the page itself takes your swipes. When not all pages fit in the dock, a swipe scrolls it instead. **Dock at**, in the device's settings, chooses the edge. **Floating** gives the page the whole screen, with a small bar over it that the widgets keep their contents clear of, and whose last button brings the full dock for a few seconds. **Hidden** leaves only that button.
 
-Swipe down from the top edge, on any page, for the **control centre**: brightness, volume, the microphone, what is playing, and lock, displays off and sleep for the PC. It is a page like the others, so **Edit this page** there adds, moves and removes widgets. Any page except the home page can take its place: choose **Drop this page from the top** for it, and it leaves the dock.
+Swipe down from the top edge, on any page, for the **control centre**: lock, displays off, sleep and mute for the PC, brightness and volume, and beside them what is in use right now. What is going on comes first: a running timer, a Discord call, a recording or stream in OBS, recording keys while a game runs, the microphone while an app listens, coding agents at work, music. Then comes what is open: Discord, OBS, a paused song, the keys of the app in front, the mixer. While the control centre is open, the cards keep their places. A Discord or OBS that is not connected takes no room, a widget you already have on a page keeps its settings here (the mixer always has compact faders), and one from a mod appears only if a page has it. It is a page like the others, so **Edit this page** there adds, moves and removes widgets. Any page except the home page can take its place: choose **Drop this page from the top** for it, and it leaves the dock.
 
 Swipe up from the bottom edge for the **app drawer** with the apps on the PC. **Apps**, **Games**, **System tools** and **Extras** (help files, web links and uninstallers) keep the long list apart, and a search looks through all of them. Hold an app to keep it at the top. A swipe that starts on a button of the dock opens it too, once it goes well above the dock; shorter ones and sideways ones stay with the dock.
 
@@ -342,7 +343,7 @@ It covers the profile Slate runs in. **Lock to Slate** also has the button that 
 
 ## Battery and speed
 
-The PC only reads what a device is showing. With no device connected, nothing is read at all. The device connects only while Slate is open, or follows the PC while you have switched that on, keeps to the visible page, and on battery asks less often and turns the live meters off.
+The PC only reads what a device is showing. With no device connected, nothing is read at all. The device connects only while Slate is open, or follows the PC while you have switched that on, keeps to the visible page and to whether Discord and OBS are there, so that the control centre is right when you open it, and on battery asks less often and turns the live meters off.
 
 When nobody touches the device it switches to an always-on display: a large clock with the date, the weather, the next event, what is playing, a running timer and low batteries. It redraws about once a minute, moves a little to spare the screen, and comes sooner when the PC is locked. The moon button shows it right away, and a touch brings the page back. The button next to it turns the screen off completely, until you wake the device the way you always do. **Screen off after**, under **Screen and night** in its settings, does the same by itself when nobody has touched the device for 5 minutes to an hour. The screen stays on while you use the PC, with the mouse, the keyboard, a game or a video, and comes back when you start to use the PC again. Looking at the device counts as a touch while Senses wakes it that way, and the screen stays on while it is in use as an extra screen, plays the PC's sound or takes a time-lapse. A timer or alarm turns it on again. Android asks once to let Slate lock the screen; to uninstall Slate later, switch that off in Android's settings first. Settings has its delay and brightness, or the dimmed page instead.
 

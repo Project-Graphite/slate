@@ -1,5 +1,16 @@
 package com.projectgraphite.slate.widgets
 
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.SideEffect
+import com.projectgraphite.slate.ui.touches
+import com.projectgraphite.slate.ui.LocalGap
+import com.projectgraphite.slate.board.shownInUse
+import com.projectgraphite.slate.board.seat
+import com.projectgraphite.slate.board.inUse
+import com.projectgraphite.slate.board.candidates
+import com.projectgraphite.slate.board.Kind
+import com.projectgraphite.slate.board.InUseRow
 import com.projectgraphite.slate.board.get
 import androidx.compose.runtime.key
 import androidx.compose.foundation.background
@@ -129,6 +140,32 @@ fun StackWidget(tile: Tile, preferences: Preferences, tablet: Power) {
         Box(Modifier.weight(1f).fillMaxWidth()) { key(child.id) { Widget(child.copy(x = tile.x, y = tile.y, w = tile.w, h = tile.h), preferences, tablet) } }
         if (tile.shows(STACK_DOTS) && tile.stack.size > 1) Row(Modifier.padding(top = 4.dp), Arrangement.spacedBy(6.dp)) {
             repeat(tile.stack.size) { Box(Modifier.size(5.dp).background(if (it == index) palette.accent else palette.faint, CircleShape)) }
+        }
+    }
+}
+
+@Composable
+fun InUseWidget(tile: Tile, preferences: Preferences, tablet: Power) {
+    val slate = LocalSlate.current
+    val topics = slate.link.topics
+    val board by slate.store.board.collectAsStateWithLifecycle()
+    val found by remember(board) { topics.inUse(board) }.collectAsStateWithLifecycle(remember(board) { topics.candidates(board) })
+    val touched = remember { mutableStateOf(false) }
+    val kept = LocalShown.current || slate.sheets.stack.isNotEmpty()
+    val row = remember { InUseRow() }
+    val gap = LocalGap.current
+    BoxWithConstraints(Modifier.fillMaxSize().touches(touched)) {
+        val across = (maxWidth / 300.dp).toInt().coerceAtLeast(1)
+        val room = across * (maxHeight / 180.dp).toInt().coerceAtLeast(1)
+        val cards = remember(found, across, room, kept, touched.value) { row.show(found, across, room, kept, touched.value) }
+        SideEffect { shownInUse[tile.id] = cards }
+        if (cards.isEmpty()) return@BoxWithConstraints Card(title = Kind.IN_USE.title) { Hint("Nothing is in use") }
+        val columns = minOf(across, cards.size)
+        val width = (maxWidth + gap) / columns
+        cards.forEachIndexed { at, card ->
+            val (column, place, rows) = seat(at, cards.size, columns)
+            val height = (maxHeight + gap) / rows
+            key(card.id) { Box(Modifier.offset(width * column, height * place).size(width - gap, height - gap)) { Widget(card, preferences, tablet) } }
         }
     }
 }

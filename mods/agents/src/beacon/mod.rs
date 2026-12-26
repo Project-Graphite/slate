@@ -150,6 +150,8 @@ fn view(state: &Value, now: u64) -> Value {
         "empty": "No agent is doing anything",
         "rows": rows,
         "buttons": buttons,
+        "now": list(state, "requests").next().is_some()
+            || list(state, "sessions").any(|session| matches!(standing(session).0, "Needs you" | "Working")),
     })
 }
 
@@ -418,6 +420,7 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["Needs you", "Wants to use Bash", "B", "Finished", "A"]
         );
+        assert_eq!(view["now"], true);
         assert_eq!(view["rows"][1]["note"], "B");
         assert_eq!(
             view["rows"][1]["buttons"][0]["press"]["act"],

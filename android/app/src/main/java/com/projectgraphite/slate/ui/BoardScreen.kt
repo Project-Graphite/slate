@@ -1,6 +1,7 @@
 package com.projectgraphite.slate.ui
 
 import com.projectgraphite.slate.widgets.WebEvents
+import com.projectgraphite.slate.board.decides
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -50,9 +51,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -116,6 +120,9 @@ private const val DOCK_PEEK = 8_000L
 private const val WARM_UP = 1_500L
 private const val SLOW_LINK = 1_000L
 private const val LONG_TEXT_REST = 60_000L
+private val DOCK_ROOM = 4.dp
+private val fullPictures = setOf(Kind.EXTRA_SCREEN, Kind.PHOTOS)
+private val withoutCard = setOf(Kind.KEYS, Kind.APP_KEYS, Kind.STACK, Kind.IN_USE)
 
 private val Board.origin get() = if (preferences.loop && pages.size > 1) CENTRE else 0
 
@@ -168,6 +175,8 @@ private fun BoardScreen(whole: Board, state: LinkState, power: Power, dimmed: Bo
     val current = Math.floorMod(pager.currentPage - board.origin, size)
     var editing by rememberSaveable { mutableStateOf(false) }
     var peek by remember { mutableStateOf(false) }
+    var dockSize by remember(preferences.side) { mutableStateOf(DpSize.Zero) }
+    val density = LocalDensity.current
     val sheets = slate.sheets
     val sharing by slate.link.sharing.collectAsStateWithLifecycle()
     val wide by slate.extraScreen.full.collectAsStateWithLifecycle()
@@ -192,7 +201,7 @@ private fun BoardScreen(whole: Board, state: LinkState, power: Power, dimmed: Bo
                     val shown = (seen + pager.currentPage + pager.targetPage).map(place).toSet().flatMap { pages[it].tiles } + if (!warm || panels.shown == Panel.PAGE) drop.tiles else emptyList()
                     val tint = if (preferences.artTint && preferences.wallpaper.isEmpty()) mapOf(slate.link.topics.art.key to 3_000, slate.link.topics.media.key to 3_000) else emptyMap()
                     val told = slate.store.board.value.tiles.flatMap { slate.link.topics.signals(it.kind) }.mapNotNull { it.topic }.associateWith { if (slow) 15_000 else 5_000 }
-                    tint + told + slate.link.topics.plan(shown, slow, sheets.stack.flatMap(Sheet::topics)) + slate.link.topics.always()
+                    tint + slate.link.topics.decides(whole, shown, drop, slow) + told + slate.link.topics.plan(shown, slow, sheets.stack.flatMap(Sheet::topics)) + slate.link.topics.always()
                 }
             }
         }
@@ -304,7 +313,7 @@ private fun BoardScreen(whole: Board, state: LinkState, power: Power, dimmed: Bo
                             CompositionLocalProvider(LocalRound provides if (shown) round else 0, LocalShown provides shown, LocalInView provides (inView && sheets.stack.isEmpty())) {
                                 Looked(own) {
                                     Box(Modifier.fillMaxSize().turning(preferences.motion) { pager.currentPage - index + pager.currentPageOffsetFraction }.padding(start = own.margin.dp, end = own.margin.dp, top = own.margin.dp)) {
-                                        PageView(page, own, power, state is LinkState.Away, remember { index == pager.settledPage }) { inView || !pager.isScrollInProgress }
+                                        PageView(page, own, power, state is LinkState.Away, remember { index == pager.settledPage }, dockSize) { inView || !pager.isScrollInProgress }
                                     }
                                 }
                             }
@@ -338,9 +347,11 @@ private fun BoardScreen(whole: Board, state: LinkState, power: Power, dimmed: Bo
                         Side.FLOATING -> {
                             pages(Modifier.fillMaxSize().padding(bottom = preferences.margin.dp))
                             AnimatedContent(peek || arranging, Modifier.align(Alignment.BottomCenter).then(placed), contentAlignment = Alignment.BottomCenter) { whole ->
-                                if (whole) dock(false) else bar(false, true) {
-                                    VoiceBubble(small = true)
-                                    Bubble("Show the dock", "more", small = true) { peek = true }
+                                if (whole) dock(false) else Box(Modifier.onSizeChanged { dockSize = with(density) { DpSize(it.width.toDp(), it.height.toDp() - preferences.margin.dp + DOCK_ROOM) } }) {
+                                    bar(false, true) {
+                                        VoiceBubble(small = true)
+                                        Bubble("Show the dock", "more", small = true) { peek = true }
+                                    }
                                 }
                             }
                         }
@@ -358,7 +369,7 @@ private fun BoardScreen(whole: Board, state: LinkState, power: Power, dimmed: Bo
                         Looked(own) {
                             Box(Modifier.weight(1f).then(if (dropping) desk.tracked else Modifier)) {
                                 if (editing && dropping) PageEditor(drop)
-                                else Box(Modifier.fillMaxSize().padding(start = own.margin.dp, end = own.margin.dp, top = own.margin.dp)) { PageView(drop, own, power, state is LinkState.Away, false) { true } }
+                                else Box(Modifier.fillMaxSize().padding(start = own.margin.dp, end = own.margin.dp, top = own.margin.dp)) { PageView(drop, own, power, state is LinkState.Away, false, DpSize.Zero) { true } }
                             }
                         }
                     }
@@ -396,8 +407,12 @@ private fun Modifier.turning(motion: Motion, offset: () -> Float): Modifier =
         }
     }
 
+fun underDock(left: Dp, right: Dp, bottom: Dp, page: DpSize, dock: DpSize): Dp =
+    if (right <= (page.width - dock.width) / 2 || left >= (page.width + dock.width) / 2) 0.dp
+    else (bottom - page.height + dock.height).coerceAtLeast(0.dp)
+
 @Composable
-private fun PageView(page: Page, preferences: Preferences, power: Power, away: Boolean, whole: Boolean, due: () -> Boolean) = BoxWithConstraints(Modifier.fillMaxSize()) {
+private fun PageView(page: Page, preferences: Preferences, power: Power, away: Boolean, whole: Boolean, dock: DpSize, due: () -> Boolean) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val columns = page.columnsFor(maxWidth.value, maxHeight.value)
     val arrangement = remember(page, columns) { page.arrange(columns) }
     var ready by remember { mutableIntStateOf(if (whole) Int.MAX_VALUE else 0) }
@@ -411,11 +426,18 @@ private fun PageView(page: Page, preferences: Preferences, power: Power, away: B
     }
     val cellWidth = (maxWidth + GAP) / arrangement.columns
     val cellHeight = page.rowHeight(arrangement, maxHeight.value, GAP.value).dp
-    Box(Modifier.fillMaxSize().then(if (cellHeight * arrangement.rows > maxHeight + GAP) Modifier.verticalScroll(rememberScrollState()) else Modifier)) {
-        Box(Modifier.fillMaxWidth().height(cellHeight * arrangement.rows - GAP)) {
+    val area = DpSize(maxWidth, maxHeight)
+    val scrolls = cellHeight * arrangement.rows > maxHeight + GAP
+    Box(Modifier.fillMaxSize().then(if (scrolls) Modifier.verticalScroll(rememberScrollState()) else Modifier)) {
+        Box(Modifier.fillMaxWidth().height(cellHeight * arrangement.rows - GAP + if (scrolls) dock.height else 0.dp)) {
             arrangement.tiles.take(ready).forEach { (tile, x, y, w, h) ->
                 key(tile.id) {
-                    Box(Modifier.cell(x, y, w, h, cellWidth, cellHeight).then(if (away && tile.kind !in onTablet) faded else Modifier)) { Widget(tile, preferences, power) }
+                    val covered = if (scrolls || tile.kind in fullPictures) 0.dp
+                    else underDock(cellWidth * x, cellWidth * (x + w) - GAP, cellHeight * (y + h) - GAP, area, dock).coerceAtMost(cellHeight * h / 2)
+                    val shorter = tile.kind in withoutCard
+                    Box(Modifier.cell(x, y, w, h, cellWidth, cellHeight).padding(bottom = if (shorter) covered else 0.dp).then(if (away && tile.kind !in onTablet) faded else Modifier)) {
+                        CompositionLocalProvider(LocalUnderDock provides if (shorter) 0.dp else covered) { Widget(tile, preferences, power) }
+                    }
                 }
             }
         }

@@ -215,7 +215,8 @@ sources of [Strata](../mods/strata) and the [Assistant](../mods/assistant).
 { "title": "Last throw", "rows": [{ "title": "Four", "note": "just now" }], "buttons": [{ "title": "Throw again", "press": { "throw": true } }] }
 ```
 
-`title`, `note` (about all rows, so a widget with a filter hides it), `empty` (shown without rows), `problem` (shown instead of rows), `rows` and `buttons`.
+`title`, `note` (about all rows, so a widget with a filter hides it), `empty` (shown without rows), `problem` (shown instead of rows), `rows`, `buttons` and `now`.
+`now` is `true` while something is going on. The control centre then shows the widget, on a device that has it on a page.
 A sheet can also say `again`: ask for it again after so many milliseconds. A row is one of these:
 
 | Row | Fields |
