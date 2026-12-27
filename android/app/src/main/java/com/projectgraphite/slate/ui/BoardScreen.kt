@@ -1,6 +1,9 @@
 package com.projectgraphite.slate.ui
 
+import androidx.compose.animation.core.animate
+import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.ui.geometry.Offset
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -155,10 +158,12 @@ fun Root(board: Board, power: Power, dimmed: Boolean, night: Boolean, onRest: ()
     val state by LocalSlate.current.link.state.collectAsStateWithLifecycle()
     val adding by LocalSlate.current.link.adding.collectAsStateWithLifecycle()
     val fingers = remember { Fingers() }
-    Box(Modifier.fillMaxSize().then(if (board.preferences.warm) warmed else Modifier).background(LocalPalette.current.background).windowInsetsPadding(if (board.preferences.fullScreen) WindowInsets.displayCutout else WindowInsets.systemBars.union(WindowInsets.displayCutout)).followed(fingers)) {
-        if (state is LinkState.Unpaired || adding) PairScreen() else BoardScreen(board, state, power, dimmed, night, fingers, onRest)
-        NoticeLayer(board.preferences, state is LinkState.Connected && !adding, dimmed, night, fingers)
-        Offers(board.preferences, power.plugged && state is LinkState.Connected && !adding && !dimmed && !night)
+    CompositionLocalProvider(LocalSheets provides LocalSlate.current.sheets) {
+        Box(Modifier.fillMaxSize().then(if (board.preferences.warm) warmed else Modifier).background(LocalPalette.current.background).windowInsetsPadding(if (board.preferences.fullScreen) WindowInsets.displayCutout else WindowInsets.systemBars.union(WindowInsets.displayCutout)).followed(fingers)) {
+            if (state is LinkState.Unpaired || adding) PairScreen() else BoardScreen(board, state, power, dimmed, night, fingers, onRest)
+            NoticeLayer(board.preferences, state is LinkState.Connected && !adding, dimmed, night, fingers)
+            Offers(board.preferences, power.plugged && state is LinkState.Connected && !adding && !dimmed && !night)
+        }
     }
 }
 
@@ -353,7 +358,7 @@ private fun BoardScreen(whole: Board, state: LinkState, power: Power, dimmed: Bo
         }
     }
     val round = if (preferences.theme == Theme.EINK || preferences.longText == LongText.CUT) 0 else rounds
-    CompositionLocalProvider(LocalSheets provides sheets, LocalGoTo provides goTo, LocalPage provides board.pages[current].id) {
+    CompositionLocalProvider(LocalGoTo provides goTo, LocalPage provides board.pages[current].id) {
         RuleDriver(board, board.pages[current].id, editing, goTo)
         SenseDriver(editing, goTo)
         VoiceDriver(goTo, onRest) { editing = true }
@@ -391,7 +396,7 @@ private fun BoardScreen(whole: Board, state: LinkState, power: Power, dimmed: Bo
                         val own = remember(preferences, page.look) { preferences.over(page.look) }
                         val inView by remember(index) { derivedStateOf { index in seen } }
                         val shown = index == pager.settledPage && sheets.stack.isEmpty() && panels.front == null && stage.game == null
-                        CompositionLocalProvider(LocalRound provides if (shown) round else 0, LocalShown provides shown, LocalInView provides (inView && sheets.stack.isEmpty() && stage.game == null)) {
+                        CompositionLocalProvider(LocalRound provides if (shown) round else 0, LocalShown provides shown, LocalInView provides (inView && sheets.stack.isEmpty() && stage.game == null), LocalScrolls provides (if (preferences.swipes) setOf(Orientation.Horizontal) else emptySet()), LocalSettle provides { scope.launch { pager.settleOn(index) } }) {
                             Looked(own) {
                                 Box(Modifier.fillMaxSize().turning(preferences.motion) { pager.currentPage - index + pager.currentPageOffsetFraction }.padding(start = own.margin.dp, end = own.margin.dp, top = own.margin.dp)) {
                                     PageView(page, own, power, state is LinkState.Away, remember { index == pager.settledPage }, if (preferences.side == Side.FLOATING) FLOATING_DOCK else 0.dp) { inView || !pager.isScrollInProgress }
@@ -483,6 +488,11 @@ private fun BoardScreen(whole: Board, state: LinkState, power: Power, dimmed: Bo
     }
 }
 
+private suspend fun PagerState.settleOn(page: Int) = scroll(MutatePriority.PreventUserInput) {
+    var gone = 0f
+    animate(0f, (page - currentPage - currentPageOffsetFraction) * (layoutInfo.pageSize + layoutInfo.pageSpacing), animationSpec = tween(200)) { now, _ -> gone += scrollBy(now - gone) }
+}
+
 private fun Modifier.turning(motion: Motion, offset: () -> Float): Modifier =
     if (motion != Motion.FADE && motion != Motion.ZOOM) this else graphicsLayer {
         val off = offset().coerceIn(-1f, 1f)
@@ -513,9 +523,11 @@ private fun PageView(page: Page, preferences: Preferences, power: Power, away: B
     val scrolls = cellHeight * arrangement.rows > maxHeight + GAP
     Box(Modifier.fillMaxSize().then(if (scrolls) Modifier.verticalScroll(rememberScrollState()) else Modifier)) {
         Box(Modifier.fillMaxWidth().height(cellHeight * arrangement.rows - GAP + if (scrolls) dock else 0.dp)) {
-            arrangement.tiles.take(ready).forEach { (tile, x, y, w, h) ->
-                key(tile.id) {
-                    Box(Modifier.cell(x, y, w, h, cellWidth, cellHeight).then(if (away && tile.kind !in onTablet) faded else Modifier)) { Widget(tile, preferences, power) }
+            CompositionLocalProvider(LocalScrolls provides if (scrolls) LocalScrolls.current + Orientation.Vertical else LocalScrolls.current) {
+                arrangement.tiles.take(ready).forEach { (tile, x, y, w, h) ->
+                    key(tile.id) {
+                        Box(Modifier.cell(x, y, w, h, cellWidth, cellHeight).then(if (away && tile.kind !in onTablet) faded else Modifier)) { Widget(tile, preferences, power) }
+                    }
                 }
             }
         }

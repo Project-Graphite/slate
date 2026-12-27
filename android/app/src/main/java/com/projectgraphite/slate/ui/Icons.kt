@@ -27,6 +27,7 @@ object Icons {
     private val moving = ConcurrentHashMap<String, List<Moving>>()
     private val paths = mapOf(
         "minus" to "M5 12h14",
+        "centre" to "M12 4.5v15M2.5 12h4M21.5 12h-4|+M9.3 12 6 9.2v5.6zM14.7 12 18 9.2v5.6z",
         "eject" to "+M12 5.5l6.5 7.5h-13z|M5.5 17.5h13",
         "guide" to "=M12 6.5C9.8 5 7 4.5 3.5 4.7v13.2c3.5-.2 6.3.3 8.5 1.8z|=M12 6.5c2.2-1.5 5-2 8.5-1.8v13.2c-3.5-.2-6.3.3-8.5 1.8z|M6.3 8.7c1.2 0 2.2.2 3.2.6M6.3 12c1.2 0 2.2.2 3.2.6",
         "eye" to "=M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z|+M12 9.9a2.1 2.1 0 1 0 0 4.2 2.1 2.1 0 0 0 0-4.2z",
