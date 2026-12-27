@@ -1,5 +1,7 @@
 package com.projectgraphite.slate.widgets
 
+import com.projectgraphite.slate.link.Fix
+import com.projectgraphite.slate.ui.Mend
 import androidx.compose.foundation.layout.BoxWithConstraints
 import com.projectgraphite.slate.ui.matches
 import com.projectgraphite.slate.link.Mods
@@ -156,7 +158,9 @@ fun ModWidget(tile: Tile) {
             mod == null -> {
                 val all = kept("mods", 30_000) { offered<ModListed>("mods.list") }
                 val listed = all.firstOrNull { it.id == id }
-                Hint(if (all.isEmpty()) "Waiting for the PC" else if (listed == null) "${modName(id)} is not installed on the PC" else "${listed.name} is off. Switch it on in Slate on the PC, under Mods")
+                if (all.isEmpty()) Hint("Waiting for the PC")
+                else if (listed == null) Mend("${modName(id)} is not on the PC", Fix("Look for it on the PC", "mods.show"))
+                else Mend("${listed.name} is off", Fix("Switch on", "mods.on", id))
             }
             kind == null -> Hint("${mod.name} no longer has this widget")
             shown == null -> Hint("Waiting for the PC")
@@ -284,16 +288,18 @@ private fun LineContent(row: LineRow, hand: Hand, enabled: Boolean) {
     val press = row.press
     val open = row.open
     val tap = if (press != null) ({ hand.press(press, null) {} }) else if (open != null) ({ hand.open(open, row.title.take(LONGEST_LINE)) }) else null
-    Column(
-        Modifier.fillMaxWidth()
-            .then(if (tap == null) Modifier else Modifier.clip(ControlShape).clickable(enabled = enabled, role = Role.Button, onClick = rememberPress(tap)).defaultMinSize(minHeight = 48.dp))
-            .padding(vertical = 2.dp),
-        Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
-    ) {
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val end = maxWidth * 0.45f
-            val wide = maxWidth >= 420.dp
-            val note = @Composable { if (row.note.isNotEmpty()) Line(row.note.take(LONGEST_LINE), style = Type.small, color = if (row.tone.isEmpty()) palette.muted else tint) }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val end = maxWidth * 0.45f
+        val wide = maxWidth >= 420.dp
+        val beside = wide && row.buttons.size == 1 && row.value.isEmpty() && row.note.isEmpty()
+        val note = @Composable { if (row.note.isNotEmpty()) Line(row.note.take(LONGEST_LINE), style = Type.small, color = if (row.tone.isEmpty()) palette.muted else tint) }
+        val buttons = @Composable { room: Modifier -> ModButtons(row.buttons, hand.open, room, enabled) { hand.press(it, null) {} } }
+        Column(
+            Modifier.fillMaxWidth()
+                .then(if (tap == null) Modifier else Modifier.clip(ControlShape).clickable(enabled = enabled, role = Role.Button, onClick = rememberPress(tap)).defaultMinSize(minHeight = 48.dp))
+                .padding(vertical = 2.dp),
+            Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+        ) {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                 if (row.icon.isNotEmpty()) Glyph(row.icon, tint = tint, size = 20.dp)
                 Column(Modifier.weight(1f)) {
@@ -305,17 +311,18 @@ private fun LineContent(row: LineRow, hand: Hand, enabled: Boolean) {
                     if (row.value.isNotEmpty()) Line(row.value.take(LONGEST_LINE), style = Type.strong, color = tint)
                     if (wide) note()
                 }
+                if (beside) buttons(Modifier.widthIn(max = end))
             }
+            if (row.bar != null) Bar(
+                row.bar,
+                Modifier.fillMaxWidth().height(4.dp).semantics { progressBarRangeInfo = ProgressBarRangeInfo(row.bar.coerceIn(0f, 1f), 0f..1f) }.drawWithContent {
+                    drawContent()
+                    row.mark?.let { drawRect(palette.accent, Offset((size.width - 2.dp.toPx()) * it.coerceIn(0f, 1f), -2.dp.toPx()), Size(2.dp.toPx(), size.height + 4.dp.toPx())) }
+                },
+                if (row.tone.isEmpty()) palette.accent else tint,
+            )
+            if (row.buttons.isNotEmpty() && !beside) buttons(Modifier.fillMaxWidth())
         }
-        if (row.bar != null) Bar(
-            row.bar,
-            Modifier.fillMaxWidth().height(4.dp).semantics { progressBarRangeInfo = ProgressBarRangeInfo(row.bar.coerceIn(0f, 1f), 0f..1f) }.drawWithContent {
-                drawContent()
-                row.mark?.let { drawRect(palette.accent, Offset((size.width - 2.dp.toPx()) * it.coerceIn(0f, 1f), -2.dp.toPx()), Size(2.dp.toPx(), size.height + 4.dp.toPx())) }
-            },
-            if (row.tone.isEmpty()) palette.accent else tint,
-        )
-        if (row.buttons.isNotEmpty()) ModButtons(row.buttons, hand.open, Modifier.fillMaxWidth(), enabled) { hand.press(it, null) {} }
     }
 }
 

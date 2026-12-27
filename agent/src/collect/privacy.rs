@@ -1,17 +1,19 @@
 use crate::collect::audio::{self, process_path};
 use crate::collect::listener::{base, listener};
 use crate::collect::openwindows;
+use crate::collect::processes::{self, Running};
 use crate::hub::Hub;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::ffi::c_void;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 use windows::Win32::Foundation::S_OK;
 use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
 use windows::Win32::Media::Audio::{
-    AudioSessionStateActive, DEVICE_STATE_ACTIVE, IAudioSessionControl2, IAudioSessionManager2,
-    IMMDeviceEnumerator, MMDeviceEnumerator, eCapture, eConsole,
+    AudioSessionStateActive, DEVICE_STATE_ACTIVE, EDataFlow, IAudioSessionControl2,
+    IAudioSessionManager2, IMMDeviceEnumerator, MMDeviceEnumerator, eCapture, eConsole,
 };
 use windows::Win32::Media::MediaFoundation::{
     IMFSensorActivitiesReport, IMFSensorActivitiesReportCallback,
@@ -59,16 +61,9 @@ impl Privacy {
             })
             .transpose()?
             .map(|muted| muted.as_bool());
-        let recording = recording(&microphones)?;
-        let streaming = STREAMING
-            .lock()
-            .unwrap()
-            .iter()
-            .filter_map(|id| process_path(*id))
-            .collect::<Vec<_>>();
         Ok(json!({
-            "mic": self.named(recording),
-            "camera": camera.then(|| self.named(streaming)),
+            "mic": self.named(programs(&active(&microphones, eCapture)?)),
+            "camera": camera.then(|| self.named(programs(&streaming_now()))),
             "muted": muted,
         }))
     }
@@ -108,10 +103,10 @@ impl Privacy {
     }
 }
 
-pub fn recording(microphones: &IMMDeviceEnumerator) -> Result<Vec<String>> {
-    let mut paths = Vec::new();
+pub fn active(devices: &IMMDeviceEnumerator, flow: EDataFlow) -> Result<Vec<u32>> {
+    let mut processes = Vec::new();
     unsafe {
-        let devices = microphones.EnumAudioEndpoints(eCapture, DEVICE_STATE_ACTIVE)?;
+        let devices = devices.EnumAudioEndpoints(flow, DEVICE_STATE_ACTIVE)?;
         for device in 0..devices.GetCount()? {
             let manager: IAudioSessionManager2 =
                 devices.Item(device)?.Activate(CLSCTX_ALL, None)?;
@@ -123,15 +118,48 @@ pub fn recording(microphones: &IMMDeviceEnumerator) -> Result<Vec<String>> {
                     && session.IsSystemSoundsSession() != S_OK
                     && process != std::process::id()
                 {
-                    paths.extend(process_path(process));
+                    processes.push(process);
                 }
             }
         }
     }
-    Ok(paths)
+    Ok(processes)
 }
 
+pub fn programs(processes: &[u32]) -> Vec<String> {
+    let embedded = |path: &String| path.to_ascii_lowercase().ends_with(WEB_VIEW);
+    let mut paths = processes
+        .iter()
+        .filter_map(|id| Some((*id, process_path(*id)?)))
+        .collect::<Vec<_>>();
+    if paths.iter().any(|(_, path)| embedded(path)) {
+        let running = processes::snapshot();
+        for (id, path) in paths.iter_mut().filter(|(_, path)| embedded(path)) {
+            if let Some(owner) = host(*id, &running).and_then(process_path) {
+                *path = owner;
+            }
+        }
+    }
+    paths.into_iter().map(|(_, path)| path).collect()
+}
+
+fn host(id: u32, running: &[Running]) -> Option<u32> {
+    let mut at = running.iter().find(|process| process.id == id)?;
+    while at.name.eq_ignore_ascii_case(WEB_VIEW) {
+        at = running
+            .iter()
+            .find(|process| process.id == at.parent && process.born <= at.born)?;
+    }
+    Some(at.id)
+}
+
+pub fn streaming_now() -> Vec<u32> {
+    STREAMING.lock().unwrap().clone()
+}
+
+const WEB_VIEW: &str = "msedgewebview2.exe";
 static STREAMING: Mutex<Vec<u32>> = Mutex::new(Vec::new());
+static WATCHERS: AtomicUsize = AtomicUsize::new(0);
 
 static LISTENER: &IMFSensorActivitiesReportCallback_Vtbl =
     &IMFSensorActivitiesReportCallback_Vtbl {
@@ -164,16 +192,21 @@ fn streaming(report: &IMFSensorActivitiesReport) -> Result<Vec<u32>> {
     Ok(processes)
 }
 
-struct Camera(IMFSensorActivityMonitor);
+pub struct Camera(IMFSensorActivityMonitor);
 
 impl Camera {
-    fn watch() -> Result<Self> {
-        STREAMING.lock().unwrap().clear();
+    pub fn watch() -> Result<Self> {
+        if WATCHERS.load(Ordering::SeqCst) == 0 {
+            STREAMING.lock().unwrap().clear();
+        }
         unsafe {
             MFStartup(MF_VERSION, MFSTARTUP_LITE)?;
             let callback: IMFSensorActivitiesReportCallback = listener(&LISTENER);
             MFCreateSensorActivityMonitor(&callback)
                 .and_then(|monitor| monitor.Start().map(|()| Self(monitor)))
+                .inspect(|_| {
+                    WATCHERS.fetch_add(1, Ordering::SeqCst);
+                })
                 .inspect_err(|_| {
                     let _ = MFShutdown();
                 })
@@ -183,6 +216,7 @@ impl Camera {
 
 impl Drop for Camera {
     fn drop(&mut self) {
+        WATCHERS.fetch_sub(1, Ordering::SeqCst);
         unsafe {
             let _ = self.0.Stop();
             let _ = MFShutdown();
@@ -212,13 +246,37 @@ mod tests {
     }
 
     #[test]
+    fn an_embedded_page_belongs_to_the_app_that_shows_it() {
+        let process = |id, parent, born, name: &str| Running {
+            id,
+            parent,
+            born,
+            name: name.to_owned(),
+            threads: 1,
+            handles: 1,
+        };
+        let running = [
+            process(10, 1, 5, "ms-teams.exe"),
+            process(20, 10, 6, "msedgewebview2.exe"),
+            process(30, 20, 7, "msedgewebview2.exe"),
+            process(40, 90, 7, "msedgewebview2.exe"),
+            process(50, 60, 8, "msedgewebview2.exe"),
+            process(60, 1, 9, "started-later.exe"),
+        ];
+        assert_eq!(host(30, &running), Some(10));
+        assert_eq!(host(10, &running), Some(10));
+        assert_eq!(host(40, &running), None);
+        assert_eq!(host(50, &running), None);
+    }
+
+    #[test]
     #[ignore = "reads this PC's microphones and cameras"]
     fn show_who_listens_and_watches() {
         audio::prepare();
         let camera = Camera::watch().unwrap();
         std::thread::sleep(Duration::from_secs(2));
         println!("{:#}", Privacy::default().state(true).unwrap());
-        println!("{:?}", STREAMING.lock().unwrap());
+        println!("{:?}", streaming_now());
         drop(camera);
     }
 }

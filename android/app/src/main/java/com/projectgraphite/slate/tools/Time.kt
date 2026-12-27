@@ -34,18 +34,34 @@ data class Pomodoro(
     val sequence: String = "",
     val step: Int = 0,
     val endsAt: Long = 0,
+    val since: Long = 0,
     val left: Long = 0,
     val length: Long = 25 * 60_000L,
     val title: String = "Focus",
+    val breaks: Boolean = false,
 ) {
-    val running get() = endsAt > 0
-    val idle get() = endsAt == 0L && left == 0L
+    val running get() = endsAt > 0 || since > 0
+    val idle get() = !running && left == 0L
+    val open get() = length == 0L
 
     fun remaining(now: Long) = if (running) (endsAt - now).coerceAtLeast(0) else if (left > 0) left else length
+
+    fun passed(now: Long) = if (!open) length - remaining(now) else if (running) (now - since).coerceAtLeast(0) else left
+
+    fun quiet(now: Long) = phase == Phase.WORK && (since > 0 || endsAt > now)
+
+    fun reading(now: Long) = span(if (open) passed(now) else remaining(now) + 999)
+
+    fun begun(minutes: Int, now: Long) = (minutes * 60_000L).let { ended().copy(work = minutes, length = it, endsAt = if (it > 0) now + it else 0, since = if (it > 0) 0 else now) }
+
+    fun ended() = copy(phase = Phase.WORK, round = 1, step = 0, endsAt = 0, since = 0, left = 0)
 }
 
 @Serializable
-data class Stopwatch(val since: Long = 0, val before: Long = 0, val laps: List<Long> = emptyList(), val minutes: Int = 25, val name: String = "") {
+data class Quiet(val discord: Boolean = true, val music: String? = null, val deafened: Boolean = false, val started: Boolean = false, val why: Map<String, String> = emptyMap())
+
+@Serializable
+data class Stopwatch(val since: Long = 0, val before: Long = 0, val laps: List<Long> = emptyList()) {
     val running get() = since > 0
 
     fun total(now: Long) = before + if (running) now - since else 0

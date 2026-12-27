@@ -16,12 +16,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,7 +34,6 @@ import com.projectgraphite.slate.board.VOICE_DEVICE
 import com.projectgraphite.slate.board.VOICE_LOOK
 import com.projectgraphite.slate.board.get
 import com.projectgraphite.slate.link.Endpoint
-import com.projectgraphite.slate.ui.Bar
 import com.projectgraphite.slate.ui.Card
 import com.projectgraphite.slate.ui.ControlShape
 import com.projectgraphite.slate.ui.Glyph
@@ -64,30 +63,32 @@ fun OutputsWidget(tile: Tile) {
     ) {
         val known = devices ?: return@Card Hint("Waiting for the PC")
         val which = tile[OUTPUTS_WHICH]
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-            if (which != "inputs") {
-                if (which != "outputs") Heading("Outputs")
-                known.outputs.forEach { DeviceRow(it, false) { peaks.value?.get(it.id) ?: 0 } }
-            }
-            if (which != "outputs") {
-                if (which != "inputs") Heading("Microphones")
-                known.inputs.forEach { DeviceRow(it, true) { peaks.value?.get(it.id) ?: 0 } }
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val low = maxHeight < 110.dp
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+                if (which != "inputs") {
+                    if (which != "outputs" && !low) Heading("Outputs")
+                    known.outputs.forEach { key(it.id) { DeviceRow(it, false, low) { peaks.value?.let { all -> all[it.id] ?: 0 } } } }
+                }
+                if (which != "outputs") {
+                    if (which != "inputs" && !low) Heading("Microphones")
+                    known.inputs.forEach { key(it.id) { DeviceRow(it, true, low) { peaks.value?.let { all -> all[it.id] ?: 0 } } } }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun DeviceRow(device: Endpoint, microphone: Boolean, peak: () -> Int) {
+private fun DeviceRow(device: Endpoint, microphone: Boolean, low: Boolean, peak: () -> Int?) {
     val sheets = LocalSheets.current
     Column(Modifier.fillMaxWidth()) {
         Line(
             if (device.default) "${device.name} (default)" else device.name,
-            Modifier.fillMaxWidth().clip(ControlShape).clickable(onClickLabel = "Open ${device.name}") { sheets.open(SoundDeviceSheet(device.id, device.name)) }.heightIn(min = 48.dp).wrapContentHeight(),
+            Modifier.fillMaxWidth().clip(ControlShape).clickable(onClickLabel = "Open ${device.name}") { sheets.open(SoundDeviceSheet(device.id, device.name)) }.heightIn(min = if (low) 32.dp else 48.dp).wrapContentHeight(),
             Type.label,
         )
-        LevelRow(device, microphone)
-        Bar({ peak() / 100f }, Modifier.fillMaxWidth().height(4.dp))
+        LevelRow(device, microphone, peak)
     }
 }
 
@@ -112,8 +113,7 @@ fun VoiceWidget(tile: Tile) {
             } else {
                 Column(Modifier.fillMaxSize(), Arrangement.spacedBy(8.dp)) {
                     Line(microphone.name, style = Type.label)
-                    Bar({ if (muted) 0f else (peaks.value?.get(microphone.id) ?: 0) / 100f }, Modifier.fillMaxWidth().height(6.dp))
-                    LevelRow(microphone.copy(muted = muted), true)
+                    LevelRow(microphone.copy(muted = muted), true) { peaks.value?.let { it[microphone.id] ?: 0 } }
                     TalkKey(microphone, Modifier.weight(1f).fillMaxWidth())
                 }
             }

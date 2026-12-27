@@ -2,6 +2,7 @@ import { tr } from "/lang.js";
 import { store, h, glyph, redraw, toggle, pc, current } from "/app.js";
 import { serviceForms, calendarPanel, discordPanel, extraScreenPanel, placePanel, sensorsPanel, usbPanel } from "/pc.js";
 import { batteriesPanel, networkPanel, snippetsPanel } from "/lists.js";
+import { soundsPanel } from "/sounds.js";
 import { button, megabytes } from "/steps.js";
 
 const filters = [
@@ -23,6 +24,7 @@ const extras = {
   clipboard: snippetsPanel,
   network: networkPanel,
   batteries: batteriesPanel,
+  players: soundsPanel,
   readings: sensorsPanel,
   extrascreen: extraScreenPanel,
   usb: usbPanel,
@@ -30,12 +32,10 @@ const extras = {
   rules: elsewhere(tr("Routines"), tr("Rules, what starts them and what they do."), "routines"),
   senses: elsewhere(tr("Senses"), tr("Every automation, with a switch and a try button."), "senses"),
   voice: elsewhere(tr("Voice commands"), tr("What you can say, and what it does."), "voice"),
-  profiles: elsewhere(tr("Routines"), tr("Save and apply window layouts and screen profiles."), "routines"),
+  profiles: elsewhere(tr("Layouts"), tr("Pictures of your windows and screens, to keep and to bring back."), "layouts"),
   timers: elsewhere(tr("Time and notes"), tr("Timers, alarms and what is ringing."), "time"),
   notes: elsewhere(tr("Time and notes"), tr("Notes and checklists."), "time"),
-  habits: elsewhere(tr("Time and notes"), tr("Habits and water."), "time"),
   prayer: elsewhere(tr("Time and notes"), tr("How prayer times are worked out."), "time"),
-  screentime: elsewhere(tr("Routines"), tr("Switch computer time on and choose what it leaves out."), "routines"),
 };
 
 const addressed = () => location.hash.split("/")[1] ?? null;
@@ -112,11 +112,37 @@ export function mods() {
     );
   }
 
+  function found(offered) {
+    const accept = async (one) => (await pc({ do: "mod", id: one.id, on: true })).ok && choose(one.id);
+    return offered.length
+      ? h(
+          "section",
+          { class: "group" },
+          h("h3", null, tr("Found by Slate")),
+          h(
+            "div",
+            { class: "list" },
+            offered.map((one) =>
+              h(
+                "div",
+                { class: "row" },
+                glyph(one.icon),
+                h("div", { class: "words" }, h("strong", null, tr(one.name)), h("p", null, tr(one.offered))),
+                button(`later ${one.id}`, tr("Not now"), () => pc({ do: "mods.later", id: one.id }), "quiet"),
+                button(`accept ${one.id}`, tr("Switch on"), () => accept(one), "strong"),
+              ),
+            ),
+          ),
+        )
+      : null;
+  }
+
   function details(one) {
     if (one.on && extras[one.id]) panel ||= extras[one.id](draw);
     return h(
       "div",
       { class: "opened", id: `mod-${one.id}` },
+      one.reads ? h("p", { class: "hint" }, tr(one.reads)) : null,
       one.on
         ? h("div", { class: "actions" }, h("button", { type: "button", "data-key": `check ${one.id}`, disabled: checking === one.id, onclick: () => check(one.id) }, checking === one.id ? tr("Checking") : tr("Check")))
         : h("p", { class: "hint" }, tr("Switched off. Nothing of it runs on the PC or on your devices. What you set here is kept.")),
@@ -163,7 +189,9 @@ export function mods() {
     const text = query.trim().toLowerCase();
     const matches = filters.find(([id]) => id === filter)[2];
     const named = (...words) => words.some((one) => tr(one).toLowerCase().includes(text));
-    const shown = all.filter((one) => one.id === open || (matches(one) && named(one.name, one.about, one.group, one.words)));
+    const asked = (one) => matches(one) && named(one.name, one.about, one.group, one.words);
+    const offered = all.filter((one) => one.offered && one.id !== open && asked(one));
+    const shown = all.filter((one) => one.id === open || (asked(one) && !offered.includes(one)));
     const more = filter === "all" ? shelf((one) => named(one.name, one.about)) : null;
     redraw(
       element,
@@ -178,9 +206,10 @@ export function mods() {
           filters.map(([id, title, test]) => h("button", { type: "button", "data-key": `filter ${id}`, "aria-pressed": String(filter === id), onclick: () => ((filter = id), draw()) }, `${title} ${all.filter(test).length}`)),
         ),
       ),
+      found(offered),
       [...new Set(shown.map((one) => one.group))].map((name) => h("section", { class: "group" }, h("h3", null, tr(name)), h("div", { class: "list" }, shown.filter((one) => one.group === name).map(line)))),
       more,
-      shown.length || more ? null : h("p", { class: "hint" }, tr("No mod matches.")),
+      shown.length || offered.length || more ? null : h("p", { class: "hint" }, tr("No mod matches.")),
     );
     if (jump) element.querySelector(`[data-key="open ${jump}"]`)?.scrollIntoView({ block: "start" });
   }

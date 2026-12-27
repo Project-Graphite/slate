@@ -10,23 +10,27 @@ use crate::hub::Hub;
 use crate::server::now_ms;
 use crate::services::{Ask, Entry, Field, Service};
 use crate::wait::until;
+pub use programs::unix;
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
-use stores::{STEAM, registry_text};
+pub use stores::{STEAM, STEAM_TOOLS, registry_text};
 use ureq::Agent;
 use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
+use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
 use windows::core::{HSTRING, w};
 
 const COVERS: [&str; 3] = ["library_600x900.jpg", "library_capsule.jpg", "header.jpg"];
 const FRESH: Duration = Duration::from_secs(600);
+const LOOK: Duration = Duration::from_millis(500);
+const SETTLES: Duration = Duration::from_secs(8);
 const START: Duration = Duration::from_secs(10);
 const ANSWER: Duration = Duration::from_secs(12);
-const ICON: i32 = 256;
+const NOTHING_FOR: Duration = Duration::from_secs(7 * 24 * 3_600);
 
 pub static SERVICE: Service = Service {
     id: "games",
@@ -106,6 +110,8 @@ impl Games {
     }
 
     pub fn run(&self, hub: &Hub) -> ! {
+        let mut before = moment();
+        let mut moved = Instant::now();
         loop {
             let interval = hub.wait_watched("games");
             if self.stale() {
@@ -113,7 +119,17 @@ impl Games {
                 self.scan();
             }
             hub.publish("games", &self.state(false));
-            hub.rest("games", interval.max(Duration::from_secs(5)));
+            let pause = if moved.elapsed() < SETTLES {
+                2 * LOOK
+            } else {
+                interval.max(Duration::from_secs(5))
+            };
+            hub.rest_while("games", pause, LOOK, || moment() == before);
+            let now = moment();
+            if now != before {
+                before = now;
+                moved = Instant::now();
+            }
         }
     }
 
@@ -133,7 +149,16 @@ impl Games {
                 .iter()
                 .map(|game| json!({"id": game.id, "name": game.name}))
                 .collect()),
-            "game.cover" => self.cover(&self.find(id()?)?),
+            "game.cover" => {
+                let id = id()?;
+                match id.strip_prefix("steam:").and_then(steam_art) {
+                    Some(file) => fs::read(file)
+                        .map(|bytes| base64(&bytes).into())
+                        .map_err(|error| error.to_string()),
+                    None => self.cover(&self.find(id)?),
+                }
+            }
+            "game.guide" => self.guide(&self.find(id()?)?).map(Value::from),
             "game.hide" => self.hide(&self.find(id()?)?.name).map(Value::from),
             "game.refresh" => {
                 let games = self.clone();
@@ -236,9 +261,12 @@ impl Games {
     }
 
     fn find(&self, id: &str) -> Result<Game, String> {
-        self.found()
-            .into_iter()
-            .find(|game| game.id == id)
+        let known = |games: Vec<Game>| games.into_iter().find(|game| game.id == id);
+        known(self.found())
+            .or_else(|| {
+                self.scan();
+                known(self.listed())
+            })
             .ok_or_else(|| "That game is no longer installed".to_owned())
     }
 
@@ -263,8 +291,14 @@ impl Games {
 
     fn state(&self, scanning: bool) -> Value {
         let mut games = self.listed();
-        let running = running(&games, steam_running(), &self.programs());
+        let programs = self.programs();
+        let running = running(&games, steam_running(), &programs);
+        let (mut files, mut sounds) = (BTreeSet::new(), BTreeSet::new());
         if let Some((id, ..)) = &running {
+            for path in belonging(&games, id, &programs) {
+                files.extend(path.rsplit('\\').next());
+                sounds.insert(apps::title(path));
+            }
             self.remember(id);
             if let Some(game) = games.iter_mut().find(|game| game.id == *id) {
                 game.played = now_ms() / 1_000;
@@ -283,6 +317,8 @@ impl Games {
                 "name": name,
                 "pid": pid,
                 "since": since.as_ref().map(|(_, at)| at),
+                "programs": files,
+                "sounds": sounds,
             })),
             "games": games
                 .iter()
@@ -364,30 +400,23 @@ impl Games {
     }
 
     fn cover(&self, game: &Game) -> Result<Value, String> {
-        let local = |app: &str| {
-            let steam = registry_text(HKEY_CURRENT_USER, STEAM, "SteamPath")?;
-            art(&Path::new(&steam).join(r"appcache\librarycache").join(app))
-        };
-        let mut found = match game.id.strip_prefix("steam:").and_then(local) {
-            Some(file) => fs::read(file).map_err(|error| error.to_string())?,
-            None => {
-                let folder = self.config.folder().join("covers");
-                let file = folder.join(format!("{}.jpg", plain(&game.name)));
-                match fs::read(&file) {
-                    Ok(bytes) => bytes,
-                    Err(_) => {
-                        let bytes = self.store_cover(&game.name, local)?;
-                        fs::create_dir_all(&folder)
-                            .and_then(|()| write(&file, &bytes))
-                            .map_err(|error| format!("the cover was not saved: {error}"))?;
-                        bytes
-                    }
-                }
+        let folder = self.config.folder().join("covers");
+        let file = folder.join(format!("{}.jpg", plain(&game.name)));
+        let mut found = match fs::read(&file) {
+            Ok(bytes) if !bytes.is_empty() || lately(&file) => bytes,
+            _ => {
+                let number = game.id.strip_prefix("steam:");
+                let bytes =
+                    self.store_cover(number.and_then(|app| app.parse().ok()), &game.name)?;
+                fs::create_dir_all(&folder)
+                    .and_then(|()| write(&file, &bytes))
+                    .map_err(|error| format!("the cover was not saved: {error}"))?;
+                bytes
             }
         };
         if found.is_empty() {
             prepare();
-            found = apps::png(&game.icon, ICON).unwrap_or_default();
+            found = apps::picture(&game.icon).ok().flatten().unwrap_or_default();
         }
         Ok(if found.is_empty() {
             Value::Null
@@ -396,22 +425,19 @@ impl Games {
         })
     }
 
-    fn store_cover(
-        &self,
-        name: &str,
-        local: impl Fn(&str) -> Option<PathBuf>,
-    ) -> Result<Vec<u8>, String> {
-        let unreachable = |error: ureq::Error| format!("The Steam store did not answer: {error}");
-        let results = self.ask(
-            "https://store.steampowered.com/api/storesearch/",
-            &[("term", name), ("l", "english"), ("cc", "US")],
-        )?;
-        let Some(app) = matching(&results, name) else {
-            return Ok(Vec::new());
+    fn store_cover(&self, number: Option<u64>, name: &str) -> Result<Vec<u8>, String> {
+        let app = match number {
+            Some(app) => app,
+            None => {
+                let Some(app) = self.store_number(name)? else {
+                    return Ok(Vec::new());
+                };
+                if let Some(file) = steam_art(&app.to_string()) {
+                    return fs::read(file).map_err(|error| error.to_string());
+                }
+                app
+            }
         };
-        if let Some(file) = local(&app.to_string()) {
-            return fs::read(file).map_err(|error| error.to_string());
-        }
         let items = self.ask(
             "https://api.steampowered.com/IStoreBrowseService/GetItems/v1/",
             &[(
@@ -436,6 +462,27 @@ impl Games {
             .map_err(unreachable)
     }
 
+    fn store_number(&self, name: &str) -> Result<Option<u64>, String> {
+        let results = self.ask(
+            "https://store.steampowered.com/api/storesearch/",
+            &[("term", name), ("l", "english"), ("cc", "US")],
+        )?;
+        Ok(matching(&results, name))
+    }
+
+    fn guide(&self, game: &Game) -> Result<String, String> {
+        let app = match game.id.strip_prefix("steam:") {
+            Some(app) => app.to_owned(),
+            None => self
+                .store_number(&game.name)?
+                .ok_or_else(|| format!("Steam has no guides for {}", game.name))?
+                .to_string(),
+        };
+        Ok(format!(
+            "https://steamcommunity.com/app/{app}/guides/?browsefilter=toprated"
+        ))
+    }
+
     fn ask(&self, address: &str, query: &[(&str, &str)]) -> Result<Value, String> {
         self.web
             .get(address)
@@ -446,6 +493,12 @@ impl Games {
             .read_json()
             .map_err(unreachable)
     }
+}
+
+fn lately(file: &Path) -> bool {
+    fs::metadata(file)
+        .and_then(|about| about.modified())
+        .is_ok_and(|at| at.elapsed().is_ok_and(|age| age < NOTHING_FOR))
 }
 
 fn within<T: Send + 'static>(
@@ -609,12 +662,30 @@ fn running(
     })
 }
 
-fn pairs(text: &str) -> impl Iterator<Item = (&str, String)> {
+fn belonging<'a>(
+    games: &[Game],
+    id: &str,
+    programs: &'a [(u32, String)],
+) -> impl Iterator<Item = &'a str> {
+    let owner = owners(games);
+    programs
+        .iter()
+        .map(|(_, path)| path.as_str())
+        .filter(move |path| owner(path).is_some_and(|at| games[at].id == id))
+}
+
+pub fn pairs(text: &str) -> impl Iterator<Item = (&str, String)> {
     text.lines().filter_map(|line| {
         let mut quoted = line.trim().split('"');
         let (key, value) = (quoted.nth(1)?, quoted.nth(1)?);
         Some((key, value.replace(r"\\", r"\")))
     })
+}
+
+fn steam_art(app: &str) -> Option<PathBuf> {
+    let app = app.parse::<u32>().ok()?.to_string();
+    let steam = registry_text(HKEY_CURRENT_USER, STEAM, "SteamPath")?;
+    art(&Path::new(&steam).join(r"appcache\librarycache").join(app))
 }
 
 fn art(folder: &Path) -> Option<PathBuf> {
@@ -634,6 +705,10 @@ fn art(folder: &Path) -> Option<PathBuf> {
 
 pub fn steam_found() -> bool {
     registry_text(HKEY_CURRENT_USER, STEAM, "SteamPath").is_some()
+}
+
+fn moment() -> (Option<u32>, usize) {
+    (steam_running(), unsafe { GetForegroundWindow() }.0 as usize)
 }
 
 fn steam_running() -> Option<u32> {
@@ -963,6 +1038,23 @@ mod tests {
     }
 
     #[test]
+    fn the_programs_of_the_running_game_tell_whose_sound_it_is() {
+        let games = [
+            game("steam:620", "Portal 2", r"D:\Steam\Portal 2", 0),
+            game("other:osu", "osu!", r"D:\Games\osu!", 0),
+        ];
+        let programs = [
+            (3, r"c:\windows\explorer.exe".to_owned()),
+            (4, r"d:\steam\portal 2\hl2.exe".to_owned()),
+            (5, r"d:\games\osu!\osu!.exe".to_owned()),
+        ];
+        assert_eq!(
+            belonging(&games, "steam:620", &programs).collect::<Vec<_>>(),
+            [r"d:\steam\portal 2\hl2.exe"]
+        );
+    }
+
+    #[test]
     fn only_a_store_game_with_the_same_name_gives_a_cover() {
         let results = json!({"items": [
             {"name": "DARK SOULS\u{2122} III", "id": 1},
@@ -970,6 +1062,17 @@ mod tests {
         ]});
         assert_eq!(matching(&results, "DARK SOULS: REMASTERED"), Some(2));
         assert_eq!(matching(&results, "DARK SOULS"), None);
+    }
+
+    #[test]
+    fn the_guides_of_a_steam_game_need_no_question_to_the_store() {
+        let folder = std::env::temp_dir().join(format!("slate-guide-{}", std::process::id()));
+        let games = Games::new(Arc::new(Config::at(folder.clone()).unwrap()));
+        assert_eq!(
+            games.guide(&game("steam:620", "Portal 2", "a", 0)).unwrap(),
+            "https://steamcommunity.com/app/620/guides/?browsefilter=toprated"
+        );
+        let _ = fs::remove_dir_all(folder);
     }
 
     #[test]
@@ -1002,6 +1105,45 @@ mod tests {
         }
         for (group, names) in groups {
             println!("{group}: {} | {}", names.len(), names.join(", "));
+        }
+    }
+
+    #[test]
+    #[ignore = "reads this PC's game libraries and covers"]
+    fn count_the_games_without_a_picture() {
+        prepare();
+        let config = Config::load().unwrap();
+        let steam = registry_text(HKEY_CURRENT_USER, STEAM, "SteamPath").unwrap_or_default();
+        let mut counts = BTreeMap::<(String, &str), usize>::new();
+        for game in library() {
+            let (source, number) = game.id.split_once(':').unwrap();
+            let kept = fs::read(
+                config
+                    .folder()
+                    .join("covers")
+                    .join(format!("{}.jpg", plain(&game.name))),
+            );
+            let cover = if source == "steam"
+                && art(&Path::new(&steam)
+                    .join(r"appcache\librarycache")
+                    .join(number))
+                .is_some()
+            {
+                "cover from Steam's folder"
+            } else {
+                match (kept, apps::picture(&game.icon)) {
+                    (Ok(bytes), _) if !bytes.is_empty() => "cover kept from the Steam store",
+                    (Ok(_), Ok(Some(_))) => "not on the Steam store, icon of its program",
+                    (Ok(_), Ok(None)) => "not on the Steam store, its program has no icon",
+                    (Ok(_), Err(_)) => "not on the Steam store, its program was not read",
+                    (Err(_), Ok(Some(_))) => "never asked for, icon of its program",
+                    (Err(_), _) => "never asked for, no icon",
+                }
+            };
+            *counts.entry((source.to_owned(), cover)).or_default() += 1;
+        }
+        for ((source, cover), count) in counts {
+            println!("{source}: {count} with {cover}");
         }
     }
 

@@ -4,7 +4,9 @@ import kotlinx.serialization.json.JsonElement
 import android.Manifest
 import android.content.pm.PackageManager
 import android.app.Application
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
 import android.media.AudioAttributes
 import com.projectgraphite.slate.link.LinkState
 import com.projectgraphite.slate.link.Route
@@ -17,6 +19,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import android.os.SystemClock
+import android.provider.MediaStore
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.projectgraphite.slate.board.Buzz
 import com.projectgraphite.slate.board.KeyAction
@@ -26,8 +29,16 @@ import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.board.Tone
 import com.projectgraphite.slate.link.Region
 import com.projectgraphite.slate.link.wire
+import com.projectgraphite.slate.tools.CardTone
+import com.projectgraphite.slate.tools.Cards
+import com.projectgraphite.slate.tools.Couch
+import com.projectgraphite.slate.tools.Held
+import com.projectgraphite.slate.tools.NoticeCard
 import com.projectgraphite.slate.tools.buzz
+import com.projectgraphite.slate.tools.follow
 import com.projectgraphite.slate.tools.play
+import com.projectgraphite.slate.tools.whileFocused
+import com.projectgraphite.slate.tools.written
 import com.projectgraphite.slate.ui.Pictures
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,11 +60,11 @@ import com.projectgraphite.slate.link.Link
 import com.projectgraphite.slate.link.Stats
 import com.projectgraphite.slate.link.trend
 import com.projectgraphite.slate.ui.AppIcons
-import com.projectgraphite.slate.ui.Banner
 import com.projectgraphite.slate.ui.CoverArt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -68,7 +79,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.distinctUntilChanged
 import com.projectgraphite.slate.ui.Sheets
-import com.projectgraphite.slate.ui.RingSheet
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
@@ -81,7 +91,6 @@ val LocalSlate = staticCompositionLocalOf<Slate> { error("Slate is not provided"
 const val HISTORY_MILLIS = 180_000L
 const val CHANGES_NEED_THE_PC = "Changes need the PC"
 private const val REPEAT = 10_000L
-private const val MOST_BANNERS = 3
 
 class App : Application() {
     val slate by lazy { Slate(this, MainScope()) }
@@ -97,6 +106,8 @@ fun readingTime(text: String, worked: Boolean?, least: Int = 0) =
 
 data class Sample(val at: Long, val stats: Stats)
 
+enum class Wish { REST, DARKEN }
+
 class Slate(context: Context, val scope: CoroutineScope) {
     private val app = context.applicationContext
     val link = Link(context, scope)
@@ -110,7 +121,7 @@ class Slate(context: Context, val scope: CoroutineScope) {
         ding()
     }
     val bridge = Bridge(context, this)
-    val tabletSound = TabletSound(scope, link, ::notify)
+    val tabletSound = TabletSound(link)
     val extraScreen = ExtraScreen(context, scope, link, ::notify)
     val understanding = Understanding(context)
     val senses = Senses(context, this)
@@ -121,13 +132,22 @@ class Slate(context: Context, val scope: CoroutineScope) {
     var touchedAt = SystemClock.uptimeMillis()
     @Volatile var pressedAt = 0L
     var unlockedAt = 0L
+    val wishes = MutableSharedFlow<Wish>(extraBufferCapacity = 1)
+    var lit by mutableStateOf<Int?>(null)
     var lamp by mutableStateOf(false)
     var lampButton = Rect.Zero
+    var dock by mutableStateOf(Rect.Zero)
+    var momentDock by mutableStateOf(Rect.Zero)
+    var playing by mutableStateOf(false)
+    var opened by mutableStateOf(emptySet<String>())
     var copiedTile by mutableStateOf<Tile?>(null)
     var copiedKey by mutableStateOf<DeckKey?>(null)
     private val regionFile = File(context.filesDir, "region.json")
     val region = MutableStateFlow(regionFile.takeIf { it.exists() }?.let { wire.decodeFromString<Region>(it.readText()) })
     private val hushed = MutableStateFlow(emptySet<String>())
+    private val held = Held(File(context.filesDir, "focus-news.json"))
+    val couch = MutableStateFlow(Couch())
+    val couching = combine(couch, link.topics.film.value) { remote, film -> remote.open && film != null }.stateIn(scope, SharingStarted.Eagerly, false)
 
     private val samples = MutableStateFlow<List<Sample>>(emptyList())
     val history: StateFlow<List<Sample>> = samples
@@ -135,12 +155,13 @@ class Slate(context: Context, val scope: CoroutineScope) {
     val cover = link.topics.art.value.map { it?.let(::CoverArt) }.flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Lazily, null)
     private val said = MutableStateFlow<List<Notice>>(emptyList())
     val notices: StateFlow<List<Notice>> = said
-    private val up = MutableStateFlow<List<Banner>>(emptyList())
-    val banners: StateFlow<List<Banner>> = up
+    val cards = Cards()
+    val putAside = MutableStateFlow(emptySet<String>())
+    private val ringing = link.topics.pad.timers.value.map { it?.ringing.orEmpty() }.distinctUntilChanged()
+    val rings = combine(ringing, hushed) { rings, quiet -> rings.filter { it.id !in quiet } }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     init {
         link.topics.keepPad(context.filesDir, scope)
-        val ringing = link.topics.pad.timers.value.map { it?.ringing.orEmpty() }.distinctUntilChanged()
         scope.launch {
             for (message in link.boardNews) sync.received(message)
         }
@@ -158,14 +179,13 @@ class Slate(context: Context, val scope: CoroutineScope) {
                 rings.filter { it.id !in known }.forEach {
                     it.then?.takeIf { then -> then.runs() == null }?.let { then -> attempt(then) {} }
                     app.buzz(store.board.value.preferences.buzz)
-                    sheets.open(RingSheet(it))
                     bridge.light()
                 }
                 known = rings.map { it.id }.toSet()
             }
         }
         scope.launch {
-            combine(ringing, hushed) { rings, quiet -> rings.filter { it.sound && it.id !in quiet } }.distinctUntilChanged().collectLatest { loud ->
+            rings.map { rings -> rings.filter { it.sound } }.distinctUntilChanged().collectLatest { loud ->
                 if (loud.isEmpty()) return@collectLatest
                 val preferences = store.board.value.preferences
                 var times = 0
@@ -188,9 +208,22 @@ class Slate(context: Context, val scope: CoroutineScope) {
         scope.launch {
             var known = emptyList<Battery>()
             link.topics.batteries.value.filterNotNull().collect { batteries ->
-                batteryNews(known, batteries, store.board.value.preferences.lowBattery).takeIf { it.isNotEmpty() }?.let { notify(it.joinToString(". ")) }
+                batteryNews(known, batteries, store.board.value.preferences.lowBattery).takeIf { it.isNotEmpty() }?.let { news(it.joinToString(". ")) }
                 known = batteries
             }
+        }
+        scope.launch {
+            link.topics.pad.timers.value.mapNotNull { it?.pomodoro }.distinctUntilChanged().collectLatest { session ->
+                val now = link.pcNow()
+                if (session.quiet(now)) {
+                    if (session.open) return@collectLatest
+                    delay(session.endsAt - now)
+                }
+                whileFocused(held.take())?.let { pop(it, "${it.title}\n${it.text}") }
+            }
+        }
+        scope.launch {
+            store.board.map { it.preferences.couchOpens }.distinctUntilChanged().collectLatest { if (it) couch.follow(link.topics.film.value) }
         }
         bridge.start()
         voice.start()
@@ -212,6 +245,15 @@ class Slate(context: Context, val scope: CoroutineScope) {
                 val now = SystemClock.elapsedRealtime()
                 samples.update { known -> known.dropWhile { now - it.at > HISTORY_MILLIS } + Sample(now, stats) }
             }
+        }
+    }
+
+    fun openCamera() {
+        if (store.board.value.preferences.kiosk) return notify("This device is locked to Slate, so its camera app stays closed", false)
+        try {
+            app.startActivity(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: ActivityNotFoundException) {
+            notify("This device has no camera app", false)
         }
     }
 
@@ -278,22 +320,33 @@ class Slate(context: Context, val scope: CoroutineScope) {
 
     fun note(text: String, worked: Boolean) = keep(Notice(text, worked))
 
-    val putAside = MutableStateFlow(emptySet<String>())
+    fun notify(text: String, worked: Boolean? = null, sound: Boolean = true, urgent: Boolean = false) {
+        val (title, rest) = written(text)
+        pop(NoticeCard(title, rest, if (worked == null) CardTone.NEWS else if (worked) CardTone.DONE else CardTone.PROBLEM, tag = text, lasts = urgent, urgent = urgent), text, worked, sound)
+    }
 
-    fun putAway(banner: Banner) = up.update { it - banner }
+    fun waits(text: String): Boolean {
+        val focused = link.topics.pad.timers.value.value?.pomodoro?.quiet(link.pcNow()) == true
+        if (focused) held.keep(text)
+        return focused
+    }
 
-    fun notify(text: String, worked: Boolean? = null, sound: Boolean = true) {
+    fun news(text: String, sound: Boolean = true) {
+        if (!waits(text)) notify(text, sound = sound)
+    }
+
+    private fun pop(card: NoticeCard, text: String, worked: Boolean? = null, sound: Boolean = true) {
         val preferences = store.board.value.preferences
-        val notice = Notice(text, worked).let { it.copy(popped = it.pops(preferences.results, said.value, up.value.map(Banner::notice))) }
+        val notice = Notice(text, worked).let { it.copy(popped = it.pops(preferences.results, said.value, cards.stack.value.all.map { up -> Notice(up.card.tag, null) })) }
         keep(notice)
-        if (notice.popped) up.update { (it + Banner(notice, readingTime(text, worked, preferences.resultSeconds))).takeLast(MOST_BANNERS) }
+        if (notice.popped) cards.say(card)
         if (worked == null) { if (sound && notice.popped) signal(preferences.toneMessage) }
         else if (sound && preferences.resultSound) scope.launch { play(if (worked) Tone.RISING else Tone.FALLING, preferences.volume) }
     }
 
     fun announce(text: String, level: String) {
-        if (level != "urgent") return notify(text, sound = level != "quiet")
-        notify(text, worked = false, sound = false)
+        if (level != "urgent") return news(text, sound = level != "quiet")
+        notify(text, worked = false, sound = false, urgent = true)
         app.buzz(Buzz.LONG)
         scope.launch { play(Tone.DINGDONG, store.board.value.preferences.volume) }
     }

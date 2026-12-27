@@ -51,7 +51,7 @@ private val windows = listOf("output" to "PC", "input" to "Microphone").flatMap 
         windowsKey("Sound", "$name volume ${if (by > 0) "up" else "down"}", if (by > 0) "volumeUp" else "volumeDown", does("audio.step", "side" to JsonPrimitive(side), "by" to JsonPrimitive(by))) { sound ->
             level(sound)?.let { Face(note = "${it.volume}%") }
         }
-    } + windowsKey("Sound", if (side == "input") "Swap microphone" else "Swap output", if (side == "input") "refresh" else "speaker", does("audio.swap", "side" to JsonPrimitive(side))) { sound ->
+    } + windowsKey("Sound", if (side == "input") "Swap microphone" else "Swap output", if (side == "input") "swap" else "speaker", does("audio.swap", "side" to JsonPrimitive(side))) { sound ->
         level(sound)?.let { now -> now.devices.firstOrNull { it.id == now.id }?.let { Face(note = it.name) } }
     }
 }
@@ -59,7 +59,7 @@ private val windows = listOf("output" to "PC", "input" to "Microphone").flatMap 
 val mixingKeys = windows + steps + solos + mixes
 
 private fun appMute(app: String) = windowsKey("Apps", "Mute $app", "volumeMute", does("audio.mute", "app" to JsonPrimitive(app))) { sound ->
-    if (sound.apps.any { it.name == app && it.muted }) Face(on = true, note = "Muted") else null
+    muteFace("volumeMute", sound.apps.any { it.name == app && it.muted })
 }
 
 private fun appSolo(app: String) = windowsKey("Apps", "Only $app", "headphones", does("audio.solo", "app" to JsonPrimitive(app))) { sound ->

@@ -4,7 +4,6 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Color
 import android.graphics.ImageFormat
 import android.graphics.Matrix
 import android.graphics.Rect
@@ -21,6 +20,7 @@ import android.media.Image
 import android.media.ImageReader
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.SystemClock
 import android.util.Size
 import android.view.Surface
 import android.view.SurfaceHolder
@@ -41,6 +41,7 @@ import kotlin.math.abs
 private const val LOOK_WIDTH = 320
 private const val PREVIEW_WIDTH = 1_280
 private const val SCAN_WIDTH = 2_000
+private const val EARLY = 30L
 
 private fun Array<Size>.atLeast(wide: Int) =
     filter { it.width >= wide && abs(it.width * 3 - it.height * 4) < it.height }.minByOrNull { it.width * it.height } ?: maxBy { it.width * it.height }
@@ -133,43 +134,65 @@ suspend fun <T> Context.camera(front: Boolean, use: suspend (Lens) -> T): T {
 
 fun upright(sensor: Int, display: Int, front: Boolean) = (if (front) sensor + display * 90 else sensor - display * 90).mod(360)
 
-fun Image.brightness(): Picture {
-    val plane = planes[0]
-    val light = FloatArray(GRID_WIDTH * GRID_HEIGHT)
-    val (cellWidth, cellHeight) = width / GRID_WIDTH to height / GRID_HEIGHT
-    for (row in 0 until GRID_HEIGHT) for (column in 0 until GRID_WIDTH) {
-        var sum = 0
-        for (down in 0 until 6) for (across in 0 until 6) {
-            sum += plane.buffer.get((row * cellHeight + down * cellHeight / 6) * plane.rowStride + (column * cellWidth + across * cellWidth / 6) * plane.pixelStride).toInt() and 0xff
+class Glimpse {
+    private val flat = Picture(GRID_WIDTH, GRID_HEIGHT, FloatArray(GRID_WIDTH * GRID_HEIGHT))
+    private val lying = Picture(GRID_WIDTH, GRID_HEIGHT, FloatArray(GRID_WIDTH * GRID_HEIGHT))
+    private val upright = Picture(GRID_HEIGHT, GRID_WIDTH, FloatArray(GRID_WIDTH * GRID_HEIGHT))
+
+    fun of(image: Image, degrees: Int): Picture {
+        val plane = image.planes[0]
+        val pixels = plane.buffer
+        val cellWidth = image.width / GRID_WIDTH
+        val cellHeight = image.height / GRID_HEIGHT
+        for (row in 0 until GRID_HEIGHT) for (column in 0 until GRID_WIDTH) {
+            var sum = 0
+            for (down in 0 until 6) for (across in 0 until 6) {
+                sum += pixels.get((row * cellHeight + down * cellHeight / 6) * plane.rowStride + (column * cellWidth + across * cellWidth / 6) * plane.pixelStride).toInt() and 0xff
+            }
+            flat.light[row * GRID_WIDTH + column] = sum / 36f
         }
-        light[row * GRID_WIDTH + column] = sum / 36f
+        return flat.turned(degrees, if (degrees % 180 == 0) lying else upright)
     }
-    return Picture(GRID_WIDTH, GRID_HEIGHT, light)
 }
 
-private fun Image.small(degrees: Int): Bitmap {
-    val plane = planes[0]
-    val step = width / LOOK_WIDTH
-    val (across, down) = width / step to height / step
-    val pixels = IntArray(across * down)
-    val line = ByteArray(width)
-    for (row in 0 until down) {
-        plane.buffer.position(row * step * plane.rowStride)
-        plane.buffer.get(line)
-        for (column in 0 until across) {
-            val light = line[column * step].toInt() and 0xff
-            pixels[row * across + column] = Color.rgb(light, light, light)
-        }
-    }
-    val flat = Bitmap.createBitmap(pixels, across, down, Bitmap.Config.RGB_565)
-    return Bitmap.createBitmap(flat, 0, 0, across and 1.inv(), down and 1.inv(), Matrix().apply { postRotate(degrees.toFloat()) }, false).copy(Bitmap.Config.RGB_565, false)
-}
+class Faces {
+    private val found = arrayOfNulls<FaceDetector.Face>(1)
+    private var line = ByteArray(0)
+    private var pixels = IntArray(0)
+    private var picture: Bitmap? = null
+    private var detector: FaceDetector? = null
 
-fun Image.face(degrees: Int): Boolean {
-    val picture = small(degrees)
-    val found = arrayOfNulls<FaceDetector.Face>(1)
-    FaceDetector(picture.width, picture.height, found.size).findFaces(picture, found)
-    return found.single()?.let { it.confidence() > 0.45f } == true
+    fun any(image: Image, degrees: Int): Boolean {
+        val plane = image.planes[0]
+        val step = maxOf(1, image.width / LOOK_WIDTH)
+        val across = image.width / step and 1.inv()
+        val down = image.height / step and 1.inv()
+        val wide = if (degrees % 180 == 0) across else down
+        val high = if (degrees % 180 == 0) down else across
+        var into = picture
+        var finds = detector
+        if (into == null || finds == null || into.width != wide || into.height != high) {
+            line = ByteArray(image.width)
+            pixels = IntArray(wide * high)
+            into = Bitmap.createBitmap(wide, high, Bitmap.Config.RGB_565).also { picture = it }
+            finds = FaceDetector(wide, high, found.size).also { detector = it }
+        }
+        for (row in 0 until down) {
+            plane.buffer.position(row * step * plane.rowStride)
+            plane.buffer.get(line)
+            for (column in 0 until across) {
+                val at = when (degrees) {
+                    90 -> column * wide + down - 1 - row
+                    180 -> (down - 1 - row) * wide + across - 1 - column
+                    270 -> (across - 1 - column) * wide + row
+                    else -> row * wide + column
+                }
+                pixels[at] = -0x1000000 or (line[column * step].toInt() and 0xff) * 0x10101
+            }
+        }
+        into.setPixels(pixels, 0, wide, 0, 0, wide, high)
+        return finds.findFaces(into, found) > 0 && found[0]!!.confidence() > 0.45f
+    }
 }
 
 fun Image.jpeg(degrees: Int): ByteArray {
@@ -194,14 +217,19 @@ fun ByteArray.turned(degrees: Int): ByteArray {
     return out.toByteArray()
 }
 
-suspend fun Context.watch(wide: Int, rotation: () -> Int, see: (Image, Int) -> Unit) = camera(front = true) { lens ->
-    val able = lens.about[CameraCharacteristics.STATISTICS_INFO_AVAILABLE_FACE_DETECT_MODES]?.contains(CameraMetadata.STATISTICS_FACE_DETECT_MODE_SIMPLE) == true
-    val reader = lens.reader(ImageFormat.YUV_420_888, wide) { see(it, upright(lens.sensor, rotation(), front = true)) }
-    val slow = lens.about[CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES]?.filter { it.upper in 10..15 }?.minByOrNull { it.lower }
+suspend fun Context.watch(wide: Int, rotation: () -> Int, every: () -> Long = { 0 }, see: (Image, Int) -> Unit) = camera(front = true) { lens ->
+    var due = 0L
+    val reader = lens.reader(ImageFormat.YUV_420_888, wide) {
+        val now = SystemClock.elapsedRealtime()
+        if (now >= due) {
+            see(it, upright(lens.sensor, rotation(), front = true))
+            due = now + every() - EARLY
+        }
+    }
+    val slow = lens.about[CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES]?.filter { it.upper in 5..15 }?.minWithOrNull(compareBy({ it.upper }, { it.lower }))
     val request = lens.device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
         addTarget(reader.surface)
         slow?.let { set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, it) }
-        if (able) set(CaptureRequest.STATISTICS_FACE_DETECT_MODE, CameraMetadata.STATISTICS_FACE_DETECT_MODE_SIMPLE)
     }
     lens.session(listOf(reader.surface)).setRepeatingRequest(request.build(), null, lens.handler)
     lens.stay()

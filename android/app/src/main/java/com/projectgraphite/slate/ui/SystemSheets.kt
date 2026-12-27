@@ -59,7 +59,7 @@ fun moment(seconds: Long): String = DateTimeFormatter.ofPattern("d MMM yyyy, HH:
 
 private fun size(mb: Long) = if (mb < 1_024) "$mb MB" else "%.1f GB".format(Locale.ROOT, mb / 1_024.0)
 
-private fun bytes(count: Long) = when {
+fun bytes(count: Long) = when {
     count < 1_000_000 -> "${count / 1_000} KB"
     count < 1_000_000_000 -> "${count / 1_000_000} MB"
     else -> "%.1f GB".format(Locale.ROOT, count / 1e9)
@@ -375,33 +375,6 @@ class ProcessSheet(private val name: String) : Sheet(name.removeSuffix(".exe")) 
     }
 }
 
-class StartupSheet : Sheet("Startup apps") {
-    @Composable
-    override fun ColumnScope.Content() {
-        Watching(10_000) { listOf(startup) }
-        val slate = LocalSlate.current
-        val palette = LocalPalette.current
-        val apps by slate.link.topics.startup.value.collectAsStateWithLifecycle()
-        val all = apps ?: return Line("Waiting for the PC", color = palette.muted)
-        all.forEach { app ->
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Line(app.name)
-                    Line(if (app.locked) "For every user. Change it on the PC" else app.command, style = Type.small, color = palette.muted)
-                }
-                if (app.locked) Line(if (app.on) "On" else "Off", style = Type.label, color = palette.muted)
-                else Choice(if (app.on) "On" else "Off", app.on) {
-                    slate.act("startup.set") {
-                        put("id", app.id)
-                        put("on", !app.on)
-                    }
-                }
-            }
-        }
-        Line("Store apps are not listed here", style = Type.small, color = palette.muted)
-    }
-}
-
 class MachineSheet : Sheet("This PC") {
     @Composable
     override fun ColumnScope.Content() = MachineContent()
@@ -410,7 +383,6 @@ class MachineSheet : Sheet("This PC") {
 @Composable
 private fun MachineContent() {
     Watching(60_000) { listOf(machine) }
-    val sheets = LocalSheets.current
     val machine by LocalSlate.current.link.topics.machine.value.collectAsStateWithLifecycle()
     val now = rememberTick(60_000)
     val known = machine ?: return Line("Waiting for the PC", color = LocalPalette.current.muted)
@@ -420,5 +392,4 @@ private fun MachineContent() {
     Fact("Last start", moment(known.booted))
     Fact("Up for", span(now - known.booted * 1_000))
     Fact("Restart", known.restart?.let { "Waiting for $it" } ?: "None waiting", known.restart != null)
-    TextButton("Startup apps", Modifier.fillMaxWidth(), "power") { sheets.open(StartupSheet()) }
 }

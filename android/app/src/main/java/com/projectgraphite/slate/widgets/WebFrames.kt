@@ -94,6 +94,53 @@ private fun WebView.settle(zoom: String, scroll: Int) {
     if (scroll > 0) postDelayed({ scrollTo(0, scroll) }, 300)
 }
 
+class Reader {
+    var view by mutableStateOf<WebView?>(null)
+    var deeper by mutableStateOf(false)
+    var loaded by mutableStateOf(false)
+    var failed by mutableStateOf(false)
+
+    fun again() {
+        failed = false
+        loaded = false
+        view?.reload()
+    }
+}
+
+@Composable
+fun WebReader(url: String, reader: Reader, modifier: Modifier = Modifier) {
+    AndroidView(
+        factory = { context ->
+            WebView(context).apply {
+                plain()
+                webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = request.url.scheme !in listOf("http", "https")
+
+                    override fun onPageCommitVisible(view: WebView, address: String) {
+                        reader.loaded = true
+                    }
+
+                    override fun doUpdateVisitedHistory(view: WebView, address: String, reloads: Boolean) {
+                        reader.deeper = view.canGoBack()
+                    }
+
+                    override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                        if (request.isForMainFrame) reader.failed = true
+                    }
+                }
+                loadUrl(url)
+                reader.view = this
+            }
+        },
+        modifier = modifier.clip(ControlShape),
+        onRelease = {
+            reader.view = null
+            it.destroy()
+        },
+    )
+    Running(reader.view, visible(), 0, remember { Kept() })
+}
+
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 private fun RemotePage(tile: Tile, url: String, visible: Boolean) {

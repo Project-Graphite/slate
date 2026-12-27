@@ -63,8 +63,5 @@ data class Units(
         else -> "${hectopascals.roundToInt()} hPa"
     }
 
-    fun volume(millilitres: Int, country: String = Locale.getDefault().country) =
-        if (inInches(country)) "${(millilitres / 29.5735).roundToInt()} fl oz" else "$millilitres ml"
-
     fun weeks(locale: Locale = Locale.getDefault()): WeekFields = WeekFields.of(locale).let { region -> (week.day ?: locale.weekStart())?.let { WeekFields.of(it, region.minimalDaysInFirstWeek) } ?: region }
 }

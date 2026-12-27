@@ -3,10 +3,15 @@ use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::time::Instant;
-use windows::Wdk::System::SystemInformation::{NtQuerySystemInformation, SystemProcessInformation};
+use windows::Wdk::System::SystemInformation::{
+    NtQuerySystemInformation, SYSTEM_INFORMATION_CLASS, SystemProcessInformation,
+};
 use windows::Win32::Foundation::{STATUS_INFO_LENGTH_MISMATCH, UNICODE_STRING};
+use windows::Win32::Storage::FileSystem::QueryDosDeviceW;
+use windows::core::{HSTRING, PWSTR};
 
 static ROOM: AtomicUsize = AtomicUsize::new(128 * 1024);
+const PROCESS_PATH: SYSTEM_INFORMATION_CLASS = SYSTEM_INFORMATION_CLASS(88);
 
 const SHOWN: usize = 40;
 const BUSY_ON_DISK: usize = 8;
@@ -24,6 +29,12 @@ const PROTECTED: [&str; 12] = [
     "memory compression",
     "slate.exe",
 ];
+
+#[repr(C)]
+struct Asked {
+    id: usize,
+    path: UNICODE_STRING,
+}
 
 #[repr(C)]
 struct Entry {
@@ -194,6 +205,41 @@ fn name(entry: &Entry) -> String {
     }
 }
 
+pub fn guarded_path(id: u32) -> Option<String> {
+    let mut letters = [0; 1024];
+    let mut asked = Asked {
+        id: id as usize,
+        path: UNICODE_STRING {
+            Length: 0,
+            MaximumLength: size_of_val(&letters) as u16,
+            Buffer: PWSTR(letters.as_mut_ptr()),
+        },
+    };
+    unsafe {
+        NtQuerySystemInformation(
+            PROCESS_PATH,
+            (&raw mut asked).cast(),
+            size_of::<Asked>() as u32,
+            std::ptr::null_mut(),
+        )
+    }
+    .ok()
+    .ok()?;
+    let path = String::from_utf16_lossy(&letters[..usize::from(asked.path.Length) / 2]);
+    ('A'..='Z').find_map(|drive| {
+        let drive = format!("{drive}:");
+        let mut device = [0; 512];
+        let length = unsafe { QueryDosDeviceW(&HSTRING::from(&drive), Some(&mut device)) } as usize;
+        let device = String::from_utf16_lossy(&device[..length]);
+        on_drive(&path, &drive, device.split('\0').next()?)
+    })
+}
+
+fn on_drive(path: &str, drive: &str, device: &str) -> Option<String> {
+    let rest = path.strip_prefix(device)?;
+    (!device.is_empty() && rest.starts_with('\\')).then(|| format!("{drive}{rest}"))
+}
+
 pub fn snapshot() -> Vec<Running> {
     let mut buffer = Vec::new();
     if query(&mut buffer).is_none() {
@@ -233,6 +279,25 @@ mod tests {
         let list = list.as_array().unwrap();
         assert!(list.len() > 10);
         assert!(list.iter().any(|entry| entry["mb"].as_i64().unwrap() > 10));
+    }
+
+    #[test]
+    fn a_program_that_guards_itself_is_still_found_on_its_drive() {
+        let device = r"\Device\HarddiskVolume3";
+        assert_eq!(
+            on_drive(r"\Device\HarddiskVolume3\Fan\fan.exe", "C:", device),
+            Some(r"C:\Fan\fan.exe".to_owned())
+        );
+        assert_eq!(
+            on_drive(r"\Device\HarddiskVolume31\fan.exe", "C:", device),
+            None
+        );
+        assert_eq!(on_drive("", "A:", ""), None);
+        let own = std::env::current_exe().unwrap();
+        assert_eq!(
+            guarded_path(std::process::id()).unwrap().to_lowercase(),
+            own.display().to_string().to_lowercase()
+        );
     }
 
     #[test]

@@ -1,7 +1,7 @@
 use super::clock::Zone;
 use super::due;
 use super::prayer::{self, METHODS, Place};
-use super::state::{Habit, Pad, week};
+use super::state::Pad;
 use serde_json::{Value, json};
 
 pub struct Seen<'a> {
@@ -9,19 +9,6 @@ pub struct Seen<'a> {
     pub now: i64,
     pub place: Option<&'a Place>,
     pub wake_problem: Option<&'a str>,
-}
-
-fn habit(habit: &Habit, today: i64) -> Value {
-    json!({
-        "id": habit.id,
-        "name": habit.name,
-        "perWeek": habit.per_week,
-        "done": habit.days.contains(&today),
-        "yesterday": habit.days.contains(&(today - 1)),
-        "thisWeek": habit.in_week(week(today)),
-        "streak": habit.streak(today),
-        "recent": (today - 6..=today).map(|day| habit.days.contains(&day)).collect::<Vec<_>>(),
-    })
 }
 
 fn praying(pad: &Pad, seen: &Seen) -> Value {
@@ -60,12 +47,15 @@ fn praying(pad: &Pad, seen: &Seen) -> Value {
     })
 }
 
-pub fn topics(pad: &Pad, seen: &Seen) -> [(&'static str, Value); 5] {
+pub fn topics(pad: &Pad, seen: &Seen) -> [(&'static str, Value); 4] {
     let today = seen.zone.day(seen.now);
     let session = &pad.pomodoro;
     let mut pomodoro = json!(session);
     pomodoro["length"] = session.length().into();
     pomodoro["title"] = session.phase.title().into();
+    pomodoro["breaks"] = (session.breaks != Some(false)).into();
+    pomodoro["runs"] = i32::from(session.running()).into();
+    let quiet = &pad.quiet;
     let next = pad
         .timers
         .iter()
@@ -77,8 +67,14 @@ pub fn topics(pad: &Pad, seen: &Seen) -> [(&'static str, Value); 5] {
     let timers = json!({
         "timers": pad.timers,
         "pomodoro": pomodoro,
+        "quiet": {
+            "discord": quiet.discord,
+            "music": quiet.music.as_ref().map(|music| &music.title),
+            "deafened": quiet.deafened,
+            "started": quiet.started.is_some(),
+            "why": quiet.why,
+        },
         "stopwatch": pad.stopwatch,
-        "meetings": pad.meetings,
         "alarms": pad.alarms,
         "dates": pad.dates,
         "ringing": pad.ringing,
@@ -96,29 +92,9 @@ pub fn topics(pad: &Pad, seen: &Seen) -> [(&'static str, Value); 5] {
             json!(note)
         })
         .collect::<Vec<_>>();
-    let days = |kept: &std::collections::BTreeMap<i64, i64>| {
-        kept.iter()
-            .map(|(day, amount)| json!([day, amount]))
-            .collect::<Vec<_>>()
-    };
-    let water = &pad.water;
-    let habits = json!({
-        "book": pad.book,
-        "day": today,
-        "water": {
-            "today": water.drunk.get(&today).copied().unwrap_or_default(),
-            "goal": water.goal,
-            "glass": water.glass,
-            "remind": water.remind,
-            "sound": water.sound,
-            "days": days(&water.drunk),
-        },
-        "habits": pad.habits.iter().map(|one| habit(one, today)).collect::<Vec<_>>(),
-    });
     [
         ("timers", timers),
         ("notes", json!({"book": pad.book, "notes": notes})),
-        ("habits", habits),
         ("prayers", praying(pad, seen)),
         ("keyson", json!({"on": pad.on})),
     ]

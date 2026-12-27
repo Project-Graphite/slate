@@ -12,6 +12,9 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import com.projectgraphite.slate.Slate
 import com.projectgraphite.slate.link.ActionFailed
+import com.projectgraphite.slate.tools.CardButton
+import com.projectgraphite.slate.tools.CardEvent
+import com.projectgraphite.slate.tools.NoticeCard
 import com.projectgraphite.slate.ui.UpdateSheet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -52,7 +55,12 @@ class AppUpdate(private val context: Context, private val slate: Slate) {
     fun offer(version: String) {
         if (version == offered) return
         offered = version
-        slate.sheets.open(UpdateSheet(version))
+        val card = NoticeCard("Slate $version is ready for this device", "The PC hands it over. Tap to read more.", tag = "update", opens = true, lasts = true, buttons = listOf(CardButton("Update now")))
+        slate.cards.say(card) { event ->
+            if (event == CardEvent.Opened) slate.sheets.open(UpdateSheet(version))
+            if (event is CardEvent.Pressed) start()
+            true
+        }
     }
 
     fun start() {

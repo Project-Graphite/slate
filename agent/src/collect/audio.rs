@@ -1,4 +1,5 @@
 use crate::collect::policy::Policy;
+use crate::collect::processes::guarded_path;
 use crate::collect::soundevents::{self, FollowedSession, FollowedVolume, SoundEvents};
 use crate::collect::studio::store::Store;
 use crate::hub::Hub;
@@ -38,6 +39,7 @@ const RECENT: Duration = Duration::from_secs(600);
 
 static SOLO: Mutex<Option<Solo>> = Mutex::new(None);
 static HEARD: Mutex<BTreeMap<String, Instant>> = Mutex::new(BTreeMap::new());
+static SHOWN: Mutex<BTreeMap<String, String>> = Mutex::new(BTreeMap::new());
 static LOWERED: OnceLock<Arc<Store>> = OnceLock::new();
 
 struct Solo {
@@ -109,6 +111,10 @@ fn recent<'a>(
 ) {
     heard.extend(playing.map(|name| (name.to_owned(), now)));
     heard.retain(|_, last| now.duration_since(*last) < RECENT);
+}
+
+fn leads(active: bool, instance: &str, shown: Option<&String>) -> (bool, bool) {
+    (!active, shown.is_none_or(|shown| shown != instance))
 }
 
 pub fn run(hub: Arc<Hub>) -> ! {
@@ -221,8 +227,12 @@ pub fn default_device(flow: EDataFlow) -> Result<IMMDevice> {
     unsafe { enumerator()?.GetDefaultAudioEndpoint(flow, eConsole) }
 }
 
-fn endpoint(flow: EDataFlow) -> Result<IAudioEndpointVolume> {
-    unsafe { default_device(flow)?.Activate(CLSCTX_ALL, None) }
+fn endpoint(flow: EDataFlow, id: Option<&str>) -> Result<IAudioEndpointVolume> {
+    let device = match id {
+        Some(id) => unsafe { enumerator()?.GetDevice(&HSTRING::from(id))? },
+        None => default_device(flow)?,
+    };
+    unsafe { device.Activate(CLSCTX_ALL, None) }
 }
 
 pub fn take(text: PWSTR) -> String {
@@ -337,11 +347,16 @@ pub fn all_sessions() -> Result<Vec<AppSession>> {
     for device in endpoints(eRender)? {
         found.extend(sessions(&unsafe { device.Activate(CLSCTX_ALL, None) }?)?);
     }
-    found.sort_by_key(|session| !session.active);
+    let shown = SHOWN.lock().unwrap();
+    found.sort_by_key(|session| leads(session.active, &session.instance, shown.get(&session.name)));
     Ok(found)
 }
 
 pub fn process_path(id: u32) -> Option<String> {
+    open_path(id).or_else(|| guarded_path(id))
+}
+
+fn open_path(id: u32) -> Option<String> {
     unsafe {
         let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, id).ok()?;
         let mut buffer = [0; 1024];
@@ -386,7 +401,10 @@ impl Mixer {
                 sessions.push((session, state == AudioSessionStateActive));
             }
         }
-        sessions.sort_by_key(|(_, active)| !active);
+        let mut shown = SHOWN.lock().unwrap();
+        sessions.sort_by_key(|(session, active)| {
+            leads(*active, &session.instance, shown.get(&session.name))
+        });
         let mut heard = HEARD.lock().unwrap();
         recent(
             &mut heard,
@@ -401,6 +419,7 @@ impl Mixer {
             if apps.contains_key(session.name.as_str()) {
                 continue;
             }
+            shown.insert(session.name.clone(), session.instance.clone());
             let moves = !session.path.is_empty();
             let policy = self.policy.as_ref().filter(|_| moves);
             apps.insert(
@@ -434,19 +453,19 @@ pub fn act(message: &Value) -> std::result::Result<Value, String> {
         (eRender, "Sound")
     };
     let app = message["app"].as_str();
+    let id = message["id"].as_str();
     match message["act"].as_str().unwrap_or_default() {
         "audio.volume" => {
             let level = scalar(message["value"].as_f64().ok_or("volume needs a value")?);
             match app {
-                Some(app) => each_session(app, |volume| unsafe {
-                    volume.SetMasterVolume(level, std::ptr::null())
-                }),
-                None => endpoint(flow).and_then(|endpoint| unsafe {
-                    endpoint.SetMasterVolumeLevelScalar(level, std::ptr::null())
-                }),
+                Some(app) => set_app(app, level),
+                None => endpoint(flow, id)
+                    .and_then(|endpoint| unsafe {
+                        endpoint.SetMasterVolumeLevelScalar(level, std::ptr::null())
+                    })
+                    .map_err(failed),
             }
             .map(|()| Value::Null)
-            .map_err(failed)
         }
         "audio.step" => {
             let by = message["by"].as_f64().ok_or("a step is needed")?;
@@ -466,7 +485,7 @@ pub fn act(message: &Value) -> std::result::Result<Value, String> {
                     muted.set(Some(volume.GetMute()?.as_bool()));
                     Ok(())
                 }),
-                None => endpoint(flow).and_then(|endpoint| unsafe {
+                None => endpoint(flow, id).and_then(|endpoint| unsafe {
                     let next = message["on"]
                         .as_bool()
                         .unwrap_or(!endpoint.GetMute()?.as_bool());
@@ -516,6 +535,16 @@ fn failed(error: windows::core::Error) -> String {
     error.message()
 }
 
+fn set_app(app: &str, level: f32) -> std::result::Result<(), String> {
+    if let Some(store) = LOWERED.get() {
+        store.moved(app)?;
+    }
+    each_session(app, |volume| unsafe {
+        volume.SetMasterVolume(level, std::ptr::null())
+    })
+    .map_err(failed)
+}
+
 pub fn current(flow: EDataFlow) -> Result<String> {
     Ok(take(unsafe { default_device(flow)?.GetId()? }))
 }
@@ -559,7 +588,7 @@ fn step(
                 .map(AppSession::level)
                 .transpose(),
             None => Ok(Some(percent(unsafe {
-                endpoint(flow)?.GetMasterVolumeLevelScalar()?
+                endpoint(flow, None)?.GetMasterVolumeLevelScalar()?
             }))),
         }
     };
@@ -567,14 +596,13 @@ fn step(
     let before = read().map_err(failed)?.ok_or_else(gone)?;
     let level = scalar(f64::from(before) + by);
     match app {
-        Some(app) => each_session(app, |volume| unsafe {
-            volume.SetMasterVolume(level, std::ptr::null())
-        }),
-        None => endpoint(flow).and_then(|endpoint| unsafe {
-            endpoint.SetMasterVolumeLevelScalar(level, std::ptr::null())
-        }),
-    }
-    .map_err(failed)?;
+        Some(app) => set_app(app, level),
+        None => endpoint(flow, None)
+            .and_then(|endpoint| unsafe {
+                endpoint.SetMasterVolumeLevelScalar(level, std::ptr::null())
+            })
+            .map_err(failed),
+    }?;
     let now = read().map_err(failed)?.ok_or_else(gone)?;
     if now.abs_diff(percent(level)) > 1 {
         return Err(format!("Windows left {name} at {now}%"));
@@ -739,6 +767,26 @@ mod tests {
         assert_eq!(heard.len(), 2);
         recent(&mut heard, std::iter::empty(), began + RECENT);
         assert_eq!(heard.keys().collect::<Vec<_>>(), ["Game"]);
+    }
+
+    #[test]
+    fn an_app_with_two_sounds_keeps_showing_the_one_it_showed() {
+        let shown = "second".to_owned();
+        let first = |one: bool, two: bool| {
+            let mut sessions = [("first", one), ("second", two)];
+            sessions.sort_by_key(|(instance, active)| leads(*active, instance, Some(&shown)));
+            sessions[0].0
+        };
+        assert_eq!(first(false, true), "second");
+        assert_eq!(first(false, false), "second");
+        assert_eq!(first(true, true), "second");
+        assert_eq!(first(true, false), "first");
+    }
+
+    #[test]
+    fn a_volume_goes_to_the_device_it_names_and_to_no_other() {
+        prepare();
+        assert!(endpoint(eRender, Some("no such device")).is_err());
     }
 
     #[test]

@@ -1,10 +1,8 @@
 package com.projectgraphite.slate.library
 
 import android.annotation.SuppressLint
-import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioRecord
-import android.media.AudioTrack
 import android.media.MediaRecorder
 import com.projectgraphite.slate.link.ActionFailed
 import com.projectgraphite.slate.link.Link
@@ -16,19 +14,14 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.put
 import java.io.IOException
-import java.io.InputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.sqrt
 
-private const val RATE = 48_000
 private const val SPEECH_RATE = 16_000
 private const val SPEECH_SAMPLES = 320
 private const val LOUD = 8f
@@ -39,48 +32,11 @@ fun loudness(samples: ShortArray, count: Int): Float {
     return (sqrt(sum / count.coerceAtLeast(1)) / Short.MAX_VALUE * LOUD).toFloat().coerceAtMost(1f)
 }
 
-fun pour(input: InputStream, frame: Int, play: (ByteArray, Int) -> Unit) {
-    val buffer = ByteArray(1_920 * frame)
-    var kept = 0
-    while (true) {
-        val read = input.read(buffer, kept, buffer.size - kept)
-        if (read < 0) return
-        val whole = (kept + read) / frame * frame
-        if (whole > 0) play(buffer, whole)
-        buffer.copyInto(buffer, 0, whole, kept + read)
-        kept += read - whole
-    }
-}
-
-class TabletSound(private val scope: CoroutineScope, private val link: Link, private val notify: (String, Boolean?) -> Unit) {
-    private val heard = MutableStateFlow(false)
-    val listening: StateFlow<Boolean> = heard
-    private val loudness = MutableStateFlow(100)
-    val volume: StateFlow<Int> = loudness
-    private var hearing: Job? = null
-    @Volatile private var track: AudioTrack? = null
-
-    fun volume(value: Int) {
-        loudness.value = value
-        track?.setVolume(value / 100f)
-    }
-
-    fun listen(mutePc: Boolean) {
-        hearing?.cancel()
-        heard.value = true
-        hearing = keep("listen", { put("mute", mutePc) }, heard) { play(it.input) }
-    }
-
-    fun stopListening() {
-        hearing?.cancel()
-        hearing = null
-        heard.value = false
-    }
-
+class TabletSound(private val link: Link) {
     suspend fun forVoice(refused: (String?) -> Unit, loud: (Float) -> Unit) = withContext(Dispatchers.IO) {
         while (true) {
             try {
-                held("voice", opened = { refused(null) }) { open ->
+                held({ refused(null) }) { open ->
                     open.waitLong()
                     var recording: Job? = null
                     while (true) {
@@ -117,10 +73,10 @@ class TabletSound(private val scope: CoroutineScope, private val link: Link, pri
         }
     }
 
-    private suspend fun held(of: String, hello: JsonObjectBuilder.() -> Unit = {}, opened: (Streamed) -> Unit = {}, work: suspend CoroutineScope.(Streamed) -> Unit) {
+    private suspend fun held(opened: () -> Unit, work: suspend CoroutineScope.(Streamed) -> Unit) {
         while (true) {
-            link.stream(of, hello).use { open ->
-                opened(open)
+            link.stream("voice").use { open ->
+                opened()
                 coroutineScope {
                     val closer = launch { try { awaitCancellation() } finally { open.close() } }
                     try {
@@ -133,48 +89,6 @@ class TabletSound(private val scope: CoroutineScope, private val link: Link, pri
                 }
             }
             delay(1_000)
-        }
-    }
-
-    private fun keep(
-        of: String,
-        hello: JsonObjectBuilder.() -> Unit,
-        on: MutableStateFlow<Boolean>,
-        work: suspend CoroutineScope.(Streamed) -> Unit,
-    ) = scope.launch(Dispatchers.IO) {
-        try {
-            var said = false
-            held(of, hello, {
-                if (!said) notify(it.say, true)
-                said = true
-            }, work)
-        } catch (error: ActionFailed) {
-            notify(error.message.orEmpty(), false)
-            on.value = false
-        } catch (error: IOException) {
-            ensureActive()
-            notify(link.why(error), false)
-            on.value = false
-        }
-    }
-
-    private fun play(input: InputStream) {
-        val format = AudioFormat.Builder().setSampleRate(RATE).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).build()
-        val smallest = AudioTrack.getMinBufferSize(RATE, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT)
-        val playing = AudioTrack.Builder()
-            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
-            .setAudioFormat(format)
-            .setBufferSizeInBytes(maxOf(smallest * 2, RATE / 5 * 4))
-            .setTransferMode(AudioTrack.MODE_STREAM)
-            .build()
-        try {
-            playing.setVolume(loudness.value / 100f)
-            track = playing
-            playing.play()
-            pour(input, 4) { sound, length -> playing.write(sound, 0, length, AudioTrack.WRITE_NON_BLOCKING) }
-        } finally {
-            track = null
-            playing.release()
         }
     }
 

@@ -34,7 +34,8 @@ data class DiscordNotice(val at: Long = 0, val channel: String = "", val title: 
 data class Discord(
     val state: String = "off",
     val app: Boolean = false,
-    val problem: String? = null,
+    val why: String? = null,
+    val fix: Fix? = null,
     val user: String = "",
     val mute: Boolean = false,
     val deaf: Boolean = false,

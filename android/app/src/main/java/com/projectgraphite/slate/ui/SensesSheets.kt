@@ -58,7 +58,7 @@ private enum class Which(val title: String, val fits: (Automation) -> Boolean) {
 }
 
 @Composable
-fun allowed(permission: String, asking: String): Boolean {
+fun rememberAllowed(permission: String): Pair<Boolean, () -> Unit> {
     val slate = LocalSlate.current
     val context = LocalContext.current
     var granted by remember { mutableStateOf(context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) }
@@ -66,8 +66,29 @@ fun allowed(permission: String, asking: String): Boolean {
         granted = it
         if (it) slate.senses.allowed() else slate.notify("Not allowed. You can still allow it in Android's settings, under Apps, Slate, Permissions", false)
     }
-    if (!granted) TextButton(asking, Modifier.fillMaxWidth()) { ask.launch(permission) }
+    return granted to { ask.launch(permission) }
+}
+
+@Composable
+fun allowed(permission: String, asking: String): Boolean {
+    val (granted, ask) = rememberAllowed(permission)
+    if (!granted) TextButton(asking, Modifier.fillMaxWidth(), onClick = ask)
     return granted
+}
+
+@Composable
+fun sensesOff(): Boolean {
+    val slate = LocalSlate.current
+    val off by slate.link.topics.off.value.collectAsStateWithLifecycle()
+    if (off?.topics?.contains("senses") != true) return false
+    Text("Senses is switched off: no sensor or camera is used.", color = LocalPalette.current.muted)
+    TextButton("Switch Senses on", Modifier.fillMaxWidth(), strong = true) {
+        slate.act("mods.turn") {
+            put("id", "senses")
+            put("on", true)
+        }
+    }
+    return true
 }
 
 class SensesSheet : Sheet("Senses", wide = true) {
@@ -82,18 +103,11 @@ class SensesSheet : Sheet("Senses", wide = true) {
         val context = LocalContext.current
         val palette = LocalPalette.current
         val state by slate.link.topics.senses.state.value.collectAsStateWithLifecycle()
-        val off by slate.link.topics.off.value.collectAsStateWithLifecycle()
-        if (off?.topics?.contains("senses") == true) {
-            Text("Senses is switched off: no sensor or camera is used.", color = palette.muted)
-            return TextButton("Switch Senses on", Modifier.fillMaxWidth(), strong = true) {
-                slate.act("mods.turn") {
-                    put("id", "senses")
-                    put("on", true)
-                }
-            }
-        }
+        if (sensesOff()) return
         val known = state ?: return Text("Waiting for the PC", color = palette.muted)
-        Text("Switch on what you like. The play button does the real thing at once, so trying “Lock the PC” locks it.", color = palette.muted)
+        val automations = known.automations.filter { it.on || !it.covered }
+        Choice("When you leave", null, Modifier.fillMaxWidth(), if (known.leaving.on) known.leaving.words else "Off", "leave") { sheets.open(LeavingSheet()) }
+        Text("Switch on what you like. The play button does the real thing at once.", color = palette.muted)
         Text((listOf(known.now.words) + known.now.states).joinToString(", "))
         allowed(Manifest.permission.CAMERA, "Allow the camera")
         if (context.backCamera() != null) TextButton("Scan text, a receipt or a cover", Modifier.fillMaxWidth(), "camera") { sheets.open(ScanSheet()) }
@@ -111,8 +125,8 @@ class SensesSheet : Sheet("Senses", wide = true) {
             Line("${DateUtils.formatDateTime(context, one.at, DateUtils.FORMAT_SHOW_TIME)}  ${one.title}", color = palette.muted, style = Type.small)
         }
         Heading("Automations")
-        Options(Which.entries, which, { "${it.title} ${known.automations.count(it.fits)}" }) { which = it }
-        known.automations.filter(which.fits).groupBy { it.group }.forEach { (group, all) ->
+        Options(Which.entries, which, { "${it.title} ${automations.count(it.fits)}" }) { which = it }
+        automations.filter(which.fits).groupBy { it.group }.forEach { (group, all) ->
             Heading(group)
             all.forEach { one ->
                 val trouble = one.blocked ?: one.ran?.failed
@@ -128,7 +142,7 @@ class SensesSheet : Sheet("Senses", wide = true) {
                 }
             }
         }
-        if (known.automations.any { it.on }) HoldButton("Hold to switch every automation off", Modifier.fillMaxWidth()) { slate.act("senses.none") }
+        if (known.leaving.on || automations.any { it.on }) HoldButton("Hold to switch every automation off", Modifier.fillMaxWidth()) { slate.act("senses.none") }
         Heading("How easily a sensor reacts, 5 is the most")
         known.sensors.forEach { sensor ->
             Line(sensor.title)

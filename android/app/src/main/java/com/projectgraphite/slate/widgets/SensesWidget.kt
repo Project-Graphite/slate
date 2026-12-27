@@ -27,9 +27,16 @@ fun SensesWidget() {
     Card(title = "Senses", detail = SensesSheet()) {
         val known = state ?: return@Card Hint("Waiting for the PC")
         val on = known.automations.filter { it.on }
-        if (on.isEmpty()) return@Card Hint("Tap to switch on the first automation")
+        val leaving = known.leaving
+        if (on.isEmpty() && !leaving.on) return@Card Hint("Tap to switch on the first automation")
         LazyColumn(Modifier.fillMaxSize()) {
             item { Text((listOf(known.now.words) + known.now.states).joinToString(", "), color = palette.muted, style = Type.small) }
+            if (leaving.on) item {
+                Column(Modifier.fillMaxWidth().heightIn(min = 40.dp)) {
+                    Line("When you leave", style = Type.strong)
+                    Line(leaving.blocked ?: leaving.words, style = Type.small, color = if (leaving.blocked == null) palette.muted else palette.danger)
+                }
+            }
             items(on.sortedByDescending { it.held }, key = { it.id }) { one ->
                 Column(Modifier.fillMaxWidth().heightIn(min = 40.dp)) {
                     Line(if (one.held) "${one.name}, on now" else one.name, style = Type.strong)

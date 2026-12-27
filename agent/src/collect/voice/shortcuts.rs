@@ -86,7 +86,10 @@ pub fn watch(hub: &Arc<Hub>, config: &Config) {
                 && let Some(key) = taken.get(which).copied().flatten()
             {
                 let pressed = Instant::now();
-                if let Err(why) = start(hub, config, None, which == DICTATION) {
+                let how = Ask::Start {
+                    dictates: which == DICTATION,
+                };
+                if let Err(why) = start(hub, config, None, how) {
                     overlay::tell(Tone::Problem, &why);
                     continue;
                 }

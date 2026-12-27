@@ -34,31 +34,41 @@ const FIELDS: [(&str, &str); 6] = [
 
 #[derive(Default)]
 pub struct Spotify {
-    helper: Option<&'static Personal>,
     turned: Mutex<Option<(i64, Instant)>>,
     missed: Mutex<Option<Instant>>,
     web: Option<Arc<Web>>,
 }
 
 impl Spotify {
-    pub fn with(web: Arc<Web>, personal: &[&'static Personal]) -> Self {
+    pub fn with(web: Arc<Web>) -> Self {
         Self {
-            helper: personal.iter().copied().find(|one| one.controls_spotify()),
             web: Some(web),
             ..Self::default()
         }
     }
 
     pub fn run(&self, hub: &Hub) -> ! {
-        hub.collect("spotify", Duration::from_secs(1), || Some(self.state()))
+        hub.collect("spotify", Duration::from_secs(1), || {
+            let state = self.state();
+            Some(if state.is_null() {
+                self.missing()
+            } else {
+                state
+            })
+        })
     }
 
     fn allows(&self, id: &str) -> bool {
         self.web.as_ref().is_none_or(|web| web.allows(id))
     }
 
-    fn helper(&self) -> Option<&'static Personal> {
-        self.helper.filter(|one| self.allows(&one.id))
+    pub fn helper(&self) -> Option<&'static Personal> {
+        self.web
+            .as_ref()?
+            .personal()
+            .into_iter()
+            .find(|one| one.controls_spotify())
+            .filter(|one| self.allows(&one.id))
     }
 
     fn remote(&self) -> Option<Value> {
@@ -96,6 +106,46 @@ impl Spotify {
             }
         }
         state
+    }
+
+    fn missing(&self) -> Value {
+        if !self.allows("spotify") {
+            return Value::Null;
+        }
+        let set_up = json!({"title": "Set up on the PC", "act": "mods.show", "id": "spotify"});
+        if let Some(web) = self.signed_in() {
+            return match web.trouble() {
+                why if why.is_empty() => Value::Null,
+                why => json!({"why": why, "fix": set_up}),
+            };
+        }
+        if let Some(helper) = self.helper() {
+            let closed = self
+                .missed
+                .lock()
+                .unwrap()
+                .is_some_and(|at| at.elapsed() < AWAY);
+            let state = if closed {
+                "is not running on the PC"
+            } else {
+                "does not reach Spotify"
+            };
+            return json!({"why": format!("{} {state}", helper.name())});
+        }
+        let off = self.web.as_ref().and_then(|web| {
+            web.personal()
+                .into_iter()
+                .find(|one| one.controls_spotify())
+        });
+        off.map_or_else(
+            || json!({"why": "Slate is not signed in to Spotify", "fix": set_up}),
+            |one| {
+                json!({
+                    "why": format!("{} is off", one.name()),
+                    "fix": {"title": "Switch on", "act": "mods.on", "id": one.id},
+                })
+            },
+        )
     }
 
     fn signed_in(&self) -> Option<&Arc<Web>> {
@@ -214,17 +264,15 @@ fn reduce(remote: &Value) -> Value {
 mod tests {
     use super::*;
     use crate::collect::personal::tests::{helper, helper_that};
+    use crate::config::Config;
     use std::sync::mpsc::Receiver;
 
     fn spotify_that(replies: &'static [(&str, u16, &str)]) -> (Spotify, Receiver<String>) {
         let (helper, heard) = helper_that(replies);
-        (
-            Spotify {
-                helper: Some(helper),
-                ..Spotify::default()
-            },
-            heard,
-        )
+        let folder = std::env::temp_dir().join(format!("slate-spotify-{:p}", helper));
+        let config = Arc::new(Config::at(folder).unwrap());
+        config.install(vec![helper]);
+        (Spotify::with(Web::new(config)), heard)
     }
 
     #[test]
@@ -321,12 +369,46 @@ mod tests {
     }
 
     #[test]
+    fn it_says_why_spotify_is_out_of_reach() {
+        let (spotify, _) = spotify_that(&[("state", 200, "null")]);
+        assert!(spotify.state().is_null());
+        assert_eq!(
+            spotify.missing(),
+            json!({"why": "Helper does not reach Spotify"})
+        );
+        assert!(spotify.state().is_null());
+        assert_eq!(
+            spotify.missing(),
+            json!({"why": "Helper is not running on the PC"})
+        );
+        let (folder, config) = helper("spotify-why");
+        let switch =
+            |id: &str, on: bool| config.update(|settings| settings.switch(id, on)).unwrap();
+        let spotify = Spotify::with(Web::new(config.clone()));
+        switch("helper", false);
+        assert_eq!(spotify.missing()["why"], "Helper is off");
+        assert_eq!(
+            spotify.missing()["fix"],
+            json!({"title": "Switch on", "act": "mods.on", "id": "helper"})
+        );
+        config.install(Vec::new());
+        assert_eq!(
+            spotify.missing()["why"],
+            "Slate is not signed in to Spotify"
+        );
+        assert_eq!(spotify.missing()["fix"]["act"], "mods.show");
+        switch("spotify", false);
+        assert!(spotify.missing().is_null());
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
     fn with_the_mod_off_spotify_asks_for_its_own_sign_in() {
         let (folder, config) = helper("spotify-ask");
         config
             .update(|settings| settings.switch("helper", false))
             .unwrap();
-        let spotify = Spotify::with(Web::new(config.clone()), config.personal());
+        let spotify = Spotify::with(Web::new(config.clone()));
         for act in [
             "spotify.play",
             "spotify.like",

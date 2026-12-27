@@ -60,14 +60,13 @@ import kotlinx.serialization.json.put
 
 private const val FRESH = 30_000L
 private const val HELD = "held"
-private val WORDED = setOf("on", "=", "!=")
 
 private var dimming by mutableStateOf<Set<String>>(emptySet())
 private var woken by mutableStateOf<Set<String>>(emptySet())
 
 private class Acted(val held: Holding, val rule: PcRule)
 
-private fun Slate.mine(step: PcStep) = step.device.isEmpty() || step.device == link.trust.deviceId
+fun Slate.mine(step: PcStep) = step.device.isEmpty() || step.device == link.trust.deviceId
 
 private fun Slate.perform(steps: List<PcStep>, detail: String, goTo: (String) -> Unit) = steps.filter(::mine).forEach { step ->
     when (step.kind) {
@@ -324,22 +323,10 @@ private fun ConditionEditor(condition: PcCondition, kinds: List<ConditionKind>, 
     }
     if (kind == null) return
     if (kind.name.isNotEmpty()) TextBox(condition.name, kind.name) { onChange(condition.copy(name = it)) }
+    if (kind.ops.isNotEmpty()) Options(kind.ops, condition.op, { if (it == ">") "Above" else "Below" }) { onChange(condition.copy(op = it)) }
+    if (kind.value != null) NumberBox(condition.value, kind.unit) { onChange(condition.copy(value = it)) }
+    if (kind.arg.isNotEmpty()) TextBox(condition.arg, kind.arg) { onChange(condition.copy(arg = it)) }
     if (kind.ops.isNotEmpty()) {
-        Options(kind.ops, condition.op, { mapOf(">" to "Above", "<" to "Below", ">=" to "At least", "<=" to "At most", "=" to "Equal to", "!=" to "Not equal to", "on" to "On", "stale" to "Not updated for")[it] ?: it }) { op ->
-            onChange(condition.copy(op = op, value = if (kind.value != null) condition.value else condition.arg.toDoubleOrNull()?.takeIf { op !in WORDED }))
-        }
-    }
-    if (kind.value != null) {
-        NumberBox(condition.value, kind.unit) { onChange(condition.copy(value = it)) }
-    } else if (kind.ops.isNotEmpty() && condition.op != "on") {
-        TextBox(condition.value?.let(::plain) ?: condition.arg, if (condition.op == "stale") "Seconds" else kind.arg) { typed ->
-            val number = typed.toDoubleOrNull()?.takeIf { condition.op !in WORDED }
-            onChange(condition.copy(value = number, arg = typed))
-        }
-    } else if (kind.arg.isNotEmpty() && kind.ops.isEmpty()) {
-        TextBox(condition.arg, kind.arg) { onChange(condition.copy(arg = it)) }
-    }
-    if (kind.ops.isNotEmpty() && condition.op !in WORDED && condition.op != "stale") {
         Text("Release at, so it does not flicker (optional)", color = palette.muted, style = Type.small)
         NumberBox(condition.release, kind.unit) { onChange(condition.copy(release = it)) }
     }

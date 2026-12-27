@@ -1,9 +1,7 @@
 package com.projectgraphite.slate.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -12,12 +10,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
@@ -26,19 +22,14 @@ import com.projectgraphite.slate.link.Weather
 import com.projectgraphite.slate.link.WeatherDay
 import com.projectgraphite.slate.link.wire
 import com.projectgraphite.slate.widgets.airName
-import com.projectgraphite.slate.widgets.cityName
 import com.projectgraphite.slate.widgets.clockFormat
 import com.projectgraphite.slate.widgets.compass
 import com.projectgraphite.slate.widgets.degrees
-import com.projectgraphite.slate.widgets.offsetText
 import com.projectgraphite.slate.widgets.weatherIcon
 import java.time.Duration
-import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
-import java.time.ZoneId
 import java.time.format.TextStyle
-import java.time.temporal.ChronoUnit
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -126,44 +117,4 @@ private fun daylightLeft(weather: Weather): String? {
 private fun dayName(day: WeatherDay): String {
     val date = LocalDate.parse(day.date)
     return if (date == LocalDate.now()) "Today" else date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()) + " ${date.dayOfMonth}"
-}
-
-class WorldSheet(private val tile: String) : Sheet("Compare hours", wide = true) {
-    private var ahead by mutableIntStateOf(0)
-
-    @Composable
-    override fun ColumnScope.Content() {
-        val slate = LocalSlate.current
-        val palette = LocalPalette.current
-        val board by slate.store.board.collectAsStateWithLifecycle()
-        val zones = board.tileOf(tile)?.zones.orEmpty()
-        val clock = clockFormat()
-        val here = Instant.ofEpochMilli(rememberTick(60_000)).atZone(ZoneId.systemDefault()).truncatedTo(ChronoUnit.MINUTES)
-        val then = if (ahead == 0) here else here.truncatedTo(ChronoUnit.HOURS).plusHours(ahead.toLong())
-        if (zones.isEmpty()) Text("Add cities in the widget's settings.", color = palette.muted)
-        Heading(if (ahead == 0) "Now" else "${clock.format(then)} here, in $ahead hours")
-        Slide(ahead * 100 / 47, false, "Hours from now", Modifier.fillMaxWidth().height(48.dp)) { ahead = (it * 47 + 50) / 100 }
-        (listOf(here.zone.id) + zones).distinct().forEach { zone ->
-            val there = then.withZoneSameInstant(ZoneId.of(zone))
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Line(cityName(zone))
-                    Line(offsetText(then, there), style = Type.small, color = palette.muted)
-                }
-                Line(clock.format(there), style = Type.headline)
-            }
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(2.dp)) {
-                (-4..7).forEach { step ->
-                    val hour = there.plusHours(step.toLong()).hour
-                    val working = hour in 9..17
-                    Box(
-                        Modifier.weight(1f).clip(ControlShape).background(if (step == 0) palette.accent else if (working) palette.raised else palette.surface).height(30.dp),
-                        Alignment.Center,
-                    ) {
-                        Line("$hour", style = Type.small, color = if (step == 0) palette.onInk else if (hour in 7..22) palette.ink else palette.faint)
-                    }
-                }
-            }
-        }
-    }
 }

@@ -19,6 +19,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
+import com.projectgraphite.slate.board.nearest
 import com.projectgraphite.slate.link.ActionFailed
 import com.projectgraphite.slate.link.BatteryHistory
 import com.projectgraphite.slate.link.BatteryPoint
@@ -43,6 +44,8 @@ class BatteriesSheet : Sheet("Batteries") {
         shown.forEach { BatteryRow(it, board.preferences.lowBattery, Modifier.clip(ControlShape).clickable { sheets.open(BatterySheet(it.name)) }) }
         if (hidden.isNotEmpty()) Heading("Hidden")
         hidden.forEach { BatteryRow(it, board.preferences.lowBattery, Modifier.clip(ControlShape).clickable { sheets.open(BatterySheet(it.name)) }) }
+        Heading("A battery is low at")
+        Options(listOf(10, 20, 30), nearest(listOf(10, 20, 30), board.preferences.lowBattery), { "$it%" }) { level -> slate.store.change { it.copy(preferences = it.preferences.copy(lowBattery = level)) } }
     }
 }
 

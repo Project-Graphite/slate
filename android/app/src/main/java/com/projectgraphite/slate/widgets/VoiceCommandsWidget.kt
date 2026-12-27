@@ -1,6 +1,7 @@
 package com.projectgraphite.slate.widgets
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
@@ -29,12 +31,14 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.library.Hearing
 import com.projectgraphite.slate.library.Voice
+import com.projectgraphite.slate.library.commanded
 import com.projectgraphite.slate.library.listening
 import com.projectgraphite.slate.link.LinkState
 import com.projectgraphite.slate.ui.Card
@@ -53,7 +57,7 @@ private const val SUGGESTS = 60_000L
 
 private enum class Touched { TAPPED, PASSED }
 
-private fun Modifier.held(voice: Voice) = pointerInput(voice) {
+internal fun Modifier.held(voice: Voice, dictating: Boolean = false) = pointerInput(voice) {
     awaitEachGesture {
         val down = awaitFirstDown()
         val touched = withTimeoutOrNull(RESTS) {
@@ -66,8 +70,8 @@ private fun Modifier.held(voice: Voice) = pointerInput(voice) {
         }
         when (touched) {
             Touched.PASSED -> return@awaitEachGesture
-            Touched.TAPPED -> return@awaitEachGesture voice.listen()
-            null -> voice.press()
+            Touched.TAPPED -> return@awaitEachGesture if (dictating) voice.tap(true) else voice.listen()
+            null -> voice.press(dictating)
         }
         while (true) {
             val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture voice.close()
@@ -83,12 +87,33 @@ private fun Modifier.held(voice: Voice) = pointerInput(voice) {
 }
 
 @Composable
+internal fun VoiceMark(icon: String, size: Dp, listening: Boolean, possible: Boolean = true, rest: Color = LocalPalette.current.raised) {
+    val palette = LocalPalette.current
+    val loudness by LocalSlate.current.voice.loudness.collectAsStateWithLifecycle()
+    Box(contentAlignment = Alignment.Center) {
+        if (listening) Box(
+            Modifier.size(size).graphicsLayer {
+                val scale = 1f + loudness * 0.35f
+                scaleX = scale
+                scaleY = scale
+            }.clip(CircleShape).background(palette.accent.copy(alpha = 0.3f)),
+        )
+        Box(
+            Modifier.size(size).clip(CircleShape).background(if (listening) palette.accent else if (possible) rest else Color.Transparent)
+                .then(if (possible || listening) Modifier else Modifier.border(1.dp, palette.outline, CircleShape)),
+            Alignment.Center,
+        ) {
+            Glyph(icon, tint = if (listening) palette.onInk else if (possible) palette.ink else palette.faint, size = size * 0.5f)
+        }
+    }
+}
+
+@Composable
 fun VoiceCommandsWidget() {
     val slate = LocalSlate.current
     val palette = LocalPalette.current
     val state by slate.link.topics.voice.state.value.collectAsStateWithLifecycle()
-    val hearing by slate.voice.hearing.collectAsStateWithLifecycle()
-    val loudness by slate.voice.loudness.collectAsStateWithLifecycle()
+    val hearing = slate.voice.hearing.collectAsStateWithLifecycle().value.commanded
     val suggestions by slate.voice.suggestions.collectAsStateWithLifecycle()
     val listening = hearing.listening
     val connected = slate.link.state.collectAsStateWithLifecycle().value is LinkState.Connected
@@ -99,11 +124,11 @@ fun VoiceCommandsWidget() {
         }
     }
     val quoted = { said: String -> if (said.isEmpty()) "" else "“$said”" }
-    val (words, under) = when (val now = hearing) {
-        is Hearing.Listening -> now.words.ifEmpty { "Listening" } to "Let go when you are done"
-        is Hearing.Working -> if (now.words.isEmpty()) "One moment" to "" else now.words to "One moment"
-        is Hearing.Done -> now.did to quoted(now.words)
-        is Hearing.Answered -> if (now.listens) now.words.ifEmpty { "Still listening" } to "" else now.answer.told.ifEmpty { "Hold and speak" } to quoted(now.answer.text)
+    val (words, under) = when (hearing) {
+        is Hearing.Listening -> hearing.words.ifEmpty { "Listening" } to "Let go when you are done"
+        is Hearing.Working -> if (hearing.words.isEmpty()) "One moment" to "" else hearing.words to "One moment"
+        is Hearing.Done -> hearing.did to quoted(hearing.words)
+        is Hearing.Answered -> if (hearing.listens) hearing.words.ifEmpty { "Still listening" } to "" else hearing.answer.told.ifEmpty { "Hold and speak" } to quoted(hearing.answer.text)
         else -> if (state?.model?.ready == false) "Get the speech model" to "Tap to download it to the PC once" else "Hold and speak" to (suggestions.firstOrNull()?.let { "Try “$it”" } ?: state?.keyword?.ifEmpty { null }?.let { "Or say “$it” and a command" } ?: state?.shortcut?.let { "Or hold $it on the PC" } ?: "Or tap, and stop talking when you are done")
     }
     DisposableEffect(Unit) { onDispose { slate.voice.button = Rect.Zero } }
@@ -125,18 +150,7 @@ fun VoiceCommandsWidget() {
             val roomy = tall && maxHeight > 170.dp
             val round = (if (tall) maxHeight * 0.4f else minOf(maxHeight, maxWidth) - 12.dp).coerceIn(28.dp, 96.dp)
             Column(Modifier.padding(8.dp), Arrangement.spacedBy(8.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-                Box(contentAlignment = Alignment.Center) {
-                    if (listening) Box(
-                        Modifier.size(round).graphicsLayer {
-                            val scale = 1f + loudness * 0.35f
-                            scaleX = scale
-                            scaleY = scale
-                        }.clip(CircleShape).background(palette.accent.copy(alpha = 0.3f)),
-                    )
-                    Box(Modifier.size(round).clip(CircleShape).background(if (listening) palette.accent else palette.surface), Alignment.Center) {
-                        Glyph(if (hearing is Hearing.Done) "check" else "mic", tint = if (listening) palette.onInk else palette.ink, size = round * 0.45f)
-                    }
-                }
+                VoiceMark(if (hearing is Hearing.Done) "check" else "mic", round, listening, rest = palette.surface)
                 if (tall) {
                     Text(words, style = Type.title, textAlign = TextAlign.Center, maxLines = 2)
                     if (roomy) Text(under, color = palette.muted, style = Type.small, textAlign = TextAlign.Center, maxLines = 2)

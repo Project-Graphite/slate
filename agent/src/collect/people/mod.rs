@@ -1,45 +1,35 @@
 pub mod feeds;
 mod ics;
+mod local;
+mod public;
 pub mod rest;
 mod steam;
 pub mod when;
 
 use crate::collect::games;
-use crate::hub::Hub;
 use crate::icons;
-use crate::mods::{Mod, WORK};
+use crate::mods::{Known, Mod, WORK};
 use crate::registry::Registry;
 use serde_json::Value;
 use std::sync::Arc;
-use std::time::Duration;
-
-const RARELY: Duration = Duration::from_secs(60);
 
 static STEAM: Mod = Mod::new(
     WORK,
     "steam",
-    steam::SERVICE.name,
-    steam::SERVICE.about,
+    "Steam friends",
+    "Who is online and what they play, from Steam on this PC and Steam's public pages",
     icons::GAME,
     &["steam"],
     &["steam", "steammore"],
 )
 .services(&["steam"])
-.needing(1)
-.well_known(games::steam_found);
-
-fn watched(
-    registry: &mut Registry,
-    topic: &'static str,
-    at_least: Duration,
-    read: impl FnMut() -> Value + Send + 'static,
-) {
-    let mut read = read;
-    let mut last = Value::Null;
-    registry.topic(topic, move |hub: Arc<Hub>| {
-        hub.collect(topic, at_least, move || Some(keeping(&mut last, read())))
-    });
-}
+.checked(steam::health)
+.well_known(&Known {
+    found: games::steam_found,
+    app: "Steam",
+    offer: "Your friends and what they play, from Steam on this PC and Steam's public pages",
+    signs_in: false,
+});
 
 fn keeping(last: &mut Value, found: Value) -> Value {
     if found["state"] == "error" && last.is_object() {
@@ -58,10 +48,21 @@ pub fn register(registry: &mut Registry) {
     }
     registry.integration(&STEAM);
     feeds::start(config.clone());
+    if let Err(why) = steam::bring_told(&config) {
+        crate::log::write(&why);
+    }
 
     let steam = Arc::new(steam::Steam::new(config));
     let read = steam.clone();
-    watched(registry, "steam", RARELY, move || read.state());
+    registry.topic("steam", move |hub| {
+        let mut last = Value::Null;
+        loop {
+            hub.wait_watched("steam");
+            let (found, rest) = read.state();
+            hub.publish("steam", &keeping(&mut last, found));
+            hub.rest("steam", rest);
+        }
+    });
     let read = steam.clone();
     registry.always("steam-friends", move |hub| read.watch(&hub));
     let read = steam.clone();

@@ -1,15 +1,19 @@
 use super::key;
-use crate::collect::processes;
-use crate::config::Config;
+use crate::apps;
+use crate::collect::games::{STEAM, registry_text};
+use crate::collect::{processes, startup};
+use crate::config::{self, Config};
 use crate::hub::Hub;
 use crate::services::{Account, Ask, Field, Service};
-use crate::socket::{Line, Socket};
-use crate::tls;
+use crate::socket::{self, Socket};
 use crate::wait::until;
 use ring::digest::{SHA256, digest};
 use serde_json::{Map, Value, json};
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
 
 const HERE: &str = "127.0.0.1:4455";
 const PATIENCE: Duration = Duration::from_secs(4);
@@ -17,21 +21,22 @@ const EVERYTHING: u64 = 0x7ff;
 const METERS: u64 = 1 << 16;
 const NOT_THERE: &str =
     "OBS does not answer. Open it and turn on its WebSocket server, under Tools";
+const ON_STEAM: &str = "1905180";
 
 pub static SERVICE: Service = Service {
     id: "obs",
-    name: "OBS Studio",
-    about: "Scenes, sound, recording and streaming",
+    name: "OBS on another PC",
+    about: "Not needed for OBS on this PC. Slate finds that by itself",
     group: "Studio",
-    help: "In OBS, open Tools, then WebSocket Server Settings, and turn the server on. Leave the address empty when OBS runs on this PC.",
-    page: "https://obsproject.com",
+    help: "On the other PC, open Tools in OBS, then WebSocket Server Settings, and turn the server on. Its address and password are shown there.",
+    page: "",
     many: false,
     fields: &[
         Field {
             key: "address",
             title: "the address",
-            ask: Ask::Text(HERE),
-            needed: false,
+            ask: Ask::Text("192.168.1.5:4455"),
+            needed: true,
         },
         Field {
             key: "password",
@@ -99,6 +104,88 @@ fn loopback(place: &str) -> bool {
     place.starts_with("127.") || place.starts_with("localhost:")
 }
 
+struct Kept {
+    serves: bool,
+    port: u16,
+    password: Option<String>,
+}
+
+fn own_settings() -> PathBuf {
+    PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default())
+        .join(r"obs-studio\plugin_config\obs-websocket\config.json")
+}
+
+fn kept(file: &Path) -> Option<Kept> {
+    let kept = serde_json::from_slice::<Value>(&fs::read(file).ok()?).ok()?;
+    Some(Kept {
+        serves: kept["server_enabled"] == true,
+        port: kept["server_port"]
+            .as_u64()
+            .and_then(|port| port.try_into().ok())
+            .unwrap_or(4455),
+        password: kept["server_password"]
+            .as_str()
+            .filter(|_| kept["auth_required"] != false)
+            .map(str::to_owned),
+    })
+}
+
+fn serve(file: &Path) -> Result<(), String> {
+    let failed = |error: std::io::Error| format!("OBS's settings were not changed: {error}");
+    let mut kept = match fs::read(file) {
+        Ok(bytes) => serde_json::from_slice::<Value>(&bytes)
+            .ok()
+            .filter(Value::is_object)
+            .ok_or("OBS's settings could not be read, so they were left alone")?,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => json!({}),
+        Err(error) => return Err(failed(error)),
+    };
+    kept["server_enabled"] = true.into();
+    fs::create_dir_all(file.parent().unwrap_or(file))
+        .and_then(|()| config::write(file, kept.to_string().as_bytes()))
+        .map_err(failed)
+}
+
+fn program() -> Option<(String, String)> {
+    let folder = PathBuf::from(std::env::var_os("ProgramFiles")?).join(r"obs-studio\bin\64bit");
+    let installed = folder.join("obs64.exe");
+    if installed.is_file() {
+        return Some((installed.to_str()?.to_owned(), folder.to_str()?.to_owned()));
+    }
+    let app = format!(r"{STEAM}\Apps\{ON_STEAM}");
+    let there = startup::registry(HKEY_CURRENT_USER, &app, "Installed", RRF_RT_REG_DWORD)
+        .is_some_and(|bytes| startup::number(&bytes) == 1);
+    (there && registry_text(HKEY_CURRENT_USER, STEAM, "SteamPath").is_some())
+        .then(|| (format!("steam://rungameid/{ON_STEAM}"), String::new()))
+}
+
+pub fn found() -> bool {
+    program().is_some()
+}
+
+fn running() -> bool {
+    processes::names()
+        .values()
+        .any(|name| name.eq_ignore_ascii_case("obs64.exe"))
+}
+
+fn missing(running: bool, serves: bool, found: bool) -> Option<(&'static str, Value)> {
+    let open = |title: &str| json!({"title": title, "act": "obs.open"});
+    Some(match (running, serves) {
+        (true, true) => return None,
+        (true, false) => (
+            "The WebSocket server of OBS is off. Turn it on in OBS, under Tools, or close OBS and Slate can do it",
+            Value::Null,
+        ),
+        _ if !found => ("OBS is not installed on this PC", Value::Null),
+        (false, true) => ("OBS is closed", open("Open OBS")),
+        (false, false) => (
+            "OBS is closed, and the WebSocket server that Slate talks to is off",
+            open("Turn it on and open OBS"),
+        ),
+    })
+}
+
 fn answer(password: &str, salt: &str, challenge: &str) -> String {
     let hashed = |text: String| crate::apps::base64(digest(&SHA256, text.as_bytes()).as_ref());
     hashed(hashed(format!("{password}{salt}")) + challenge)
@@ -116,12 +203,12 @@ impl Link {
         } else {
             PATIENCE
         };
-        let stream = tls::dial(host, port, dialled).map_err(lost)?;
+        let stream = socket::dial(host, port, dialled).map_err(lost)?;
         stream
             .set_read_timeout(Some(PATIENCE))
             .and_then(|()| stream.set_write_timeout(Some(PATIENCE)))
             .map_err(lost)?;
-        let socket = Socket::greet(Line::Plain(stream), &place, "", &[]).map_err(lost)?;
+        let socket = Socket::greet(stream, &place, "").map_err(lost)?;
         let mut link = Self {
             socket,
             sent: 0,
@@ -135,7 +222,8 @@ impl Link {
         if wanted.is_object() {
             let password = password.ok_or_else(|| {
                 Failure::Refused(
-                    "OBS asks for a password. Add it in Slate on the PC, under Mods".to_owned(),
+                    "OBS asks for a password. Give it in Slate on the PC, under Mods, OBS"
+                        .to_owned(),
                 )
             })?;
             identify["authentication"] = answer(
@@ -402,31 +490,66 @@ pub struct Obs {
 
 impl Obs {
     pub fn new(config: Arc<Config>) -> Self {
+        let on_this_pc = |account: Account| account.text("address").is_empty();
+        if config.account(SERVICE.id).is_some_and(on_this_pc) && own_settings().exists() {
+            config.forget(SERVICE.id);
+        }
         Self {
             config,
             link: Mutex::default(),
         }
     }
 
+    fn elsewhere(&self) -> Option<Account> {
+        self.config.account(SERVICE.id)
+    }
+
     fn settings(&self) -> (String, Option<String>) {
-        let account = self.config.account(SERVICE.id);
-        (
-            account
-                .as_ref()
-                .map(|account| account.text("address").to_owned())
-                .unwrap_or_default(),
-            account
-                .as_ref()
-                .and_then(|account: &Account| account.secret("password")),
+        match self.elsewhere() {
+            Some(account) => (
+                account.text("address").to_owned(),
+                account.secret("password"),
+            ),
+            None => kept(&own_settings()).map_or_else(Default::default, |kept| {
+                (kept.port.to_string(), kept.password)
+            }),
+        }
+    }
+
+    fn missing(&self) -> Option<(&'static str, Value)> {
+        if self.elsewhere().is_some() {
+            return None;
+        }
+        missing(
+            running(),
+            kept(&own_settings()).is_some_and(|kept| kept.serves),
+            found(),
         )
+    }
+
+    fn open(&self) -> Result<String, String> {
+        if running() {
+            return Ok("OBS is open".to_owned());
+        }
+        let (program, folder) = program().ok_or("OBS is not installed on this PC")?;
+        let file = own_settings();
+        if !kept(&file).is_some_and(|kept| kept.serves) {
+            serve(&file)?;
+        }
+        apps::start(&program, "", &folder)?;
+        Ok("OBS is opening".to_owned())
     }
 
     pub fn run(&self, hub: &Hub) -> ! {
         loop {
             hub.wait_watched("obs");
             let (address, password) = self.settings();
-            if let Err(why) = self.follow(hub, &address, password.as_deref()) {
-                hub.publish("obs", &json!({"connected": false, "why": why.said()}));
+            if let Err(failure) = self.follow(hub, &address, password.as_deref()) {
+                let (why, fix) = self.missing().map_or_else(
+                    || (failure.said(), Value::Null),
+                    |(why, fix)| (why.to_owned(), fix),
+                );
+                hub.publish("obs", &json!({"connected": false, "why": why, "fix": fix}));
                 hub.rest("obs", Duration::from_secs(5));
             }
         }
@@ -507,11 +630,7 @@ impl Obs {
         if !self.config.allows("obs") {
             return Ok("OBS is switched off, so the camera was left alone".to_owned());
         }
-        if loopback(&place(&self.settings().0))
-            && !processes::names()
-                .values()
-                .any(|name| name.eq_ignore_ascii_case("obs64.exe"))
-        {
+        if loopback(&place(&self.settings().0)) && !running() {
             return Ok("OBS is not open, so its camera is off".to_owned());
         }
         self.with(|link| {
@@ -528,7 +647,11 @@ impl Obs {
         if message["act"] == "obs.check" {
             return self
                 .with(|link| link.request("GetVersion", json!({})))
-                .map(|_| Value::Null);
+                .map(|_| Value::Null)
+                .map_err(|why| self.missing().map_or(why, |(why, _)| why.to_owned()));
+        }
+        if message["act"] == "obs.open" {
+            return self.open().map(Value::from);
         }
         if message["act"] == "obs.keys" {
             return match self.with(|link| read(link, &mut Sent::default())) {
@@ -849,6 +972,44 @@ mod tests {
         assert_eq!(place("4460"), "127.0.0.1:4460");
         assert_eq!(place("studio-pc"), "studio-pc:4455");
         assert_eq!(place("ws://10.0.0.2:4444/"), "10.0.0.2:4444");
+    }
+
+    #[test]
+    fn obs_on_this_pc_is_found_through_its_own_settings() {
+        let folder = std::env::temp_dir().join(format!("slate-obs-own-{}", std::process::id()));
+        let file = folder.join("obs-websocket").join("config.json");
+        assert!(kept(&file).is_none());
+        serve(&file).unwrap();
+        assert!(kept(&file).unwrap().serves);
+        fs::write(
+            &file,
+            r#"{"alerts_enabled":true,"auth_required":true,"server_enabled":false,"server_password":"p","server_port":4460}"#,
+        )
+        .unwrap();
+        assert!(!kept(&file).unwrap().serves);
+        serve(&file).unwrap();
+        let own = kept(&file).unwrap();
+        assert!(own.serves);
+        assert_eq!((own.port, own.password.as_deref()), (4460, Some("p")));
+        let written = serde_json::from_slice::<Value>(&fs::read(&file).unwrap()).unwrap();
+        assert_eq!(written["alerts_enabled"], true);
+        fs::write(&file, r#"{"auth_required":false,"server_password":"p"}"#).unwrap();
+        assert!(kept(&file).unwrap().password.is_none());
+        fs::write(&file, "not json").unwrap();
+        assert!(serve(&file).is_err());
+        assert_eq!(fs::read_to_string(&file).unwrap(), "not json");
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn only_a_closed_obs_gets_its_server_turned_on() {
+        let fix =
+            |running, serves| missing(running, serves, true).map(|(_, fix)| fix["title"].clone());
+        assert_eq!(fix(true, true), None);
+        assert_eq!(fix(true, false), Some(Value::Null));
+        assert_eq!(fix(false, true), Some(json!("Open OBS")));
+        assert_eq!(fix(false, false), Some(json!("Turn it on and open OBS")));
+        assert_eq!(missing(false, false, false).unwrap().1, Value::Null);
     }
 
     #[test]

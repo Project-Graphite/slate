@@ -59,31 +59,17 @@ pub fn server(replies: Vec<(u16, &str, String)>) -> (String, Heard) {
 pub struct Held {
     pub book: Option<&'static str>,
     pub notes: Vec<Value>,
-    pub habits: Vec<Value>,
-    pub today: i64,
     pub off: bool,
     pub done: Vec<Value>,
     watched: Vec<Value>,
 }
 
 impl Held {
-    fn read(&self, topic: &str) -> Value {
-        match topic {
-            "notes" => json!({"book": self.book, "notes": self.notes}),
-            _ => json!({"book": self.book, "day": self.today, "habits": self.habits}),
-        }
-    }
-
     fn act(&mut self, message: &Value) -> Result<(), String> {
         self.done.push(message.clone());
         let act = message["act"].as_str().unwrap().to_owned();
         let id = message["id"].clone();
-        let today = self.today;
-        let list = if act.starts_with("pad.note") {
-            &mut self.notes
-        } else {
-            &mut self.habits
-        };
+        let list = &mut self.notes;
         let at = list.iter().position(|one| one["id"] == id);
         let long = |key: &str, most: usize| {
             message[key]
@@ -106,27 +92,8 @@ impl Held {
                     }
                 }
             }
-            "pad.note.remove" | "pad.habit.remove" => {
+            "pad.note.remove" => {
                 list.remove(at.ok_or("gone")?);
-            }
-            "pad.habit.save" => {
-                let at = at.unwrap_or_else(|| {
-                    list.push(json!({"id": id, "name": "", "perWeek": 7,
-                        "recent": [false, false, false, false, false, false, false]}));
-                    list.len() - 1
-                });
-                for key in ["name", "perWeek"] {
-                    if !message[key].is_null() {
-                        list[at][key] = message[key].clone();
-                    }
-                }
-            }
-            "pad.habit.check" => {
-                let back = today - message["day"].as_i64().unwrap();
-                if !(0..=1).contains(&back) {
-                    return Err("only today and yesterday".to_owned());
-                }
-                list[at.ok_or("gone")?]["recent"][6 - back as usize] = message["done"].clone();
             }
             _ => {
                 let items = list[at.ok_or("gone")?]["items"].as_array_mut().unwrap();
@@ -170,11 +137,10 @@ impl Write for Wire {
         let mut held = self.held.lock().unwrap();
         let answer = match message["t"].as_str().unwrap() {
             "read" => {
-                let topic = message["topics"][0].as_str().unwrap();
                 json!({"value": if held.off {
-                    json!({"values": {}, "off": {topic: "off"}})
+                    json!({"values": {}, "off": {"notes": "off"}})
                 } else {
-                    json!({"values": {topic: held.read(topic)}, "off": {}})
+                    json!({"values": {"notes": {"book": held.book, "notes": held.notes}}, "off": {}})
                 }})
             }
             "do" => match held.act(&message["do"]) {

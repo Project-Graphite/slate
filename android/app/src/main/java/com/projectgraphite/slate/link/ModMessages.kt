@@ -32,6 +32,7 @@ data class ModButton(
     val danger: Boolean = false,
     val hold: Boolean = false,
     val confirm: String? = null,
+    val replies: Boolean = false,
 )
 
 sealed interface ModRow {
@@ -126,6 +127,8 @@ data class ModNotice(
     val until: Long? = null,
     val open: JsonElement? = null,
     val buttons: List<ModButton> = emptyList(),
+    val away: JsonElement? = null,
+    val choices: List<String> = emptyList(),
     val quiet: Boolean = false,
 ) {
     val name get() = "$mod/${id.content}"

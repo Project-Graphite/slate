@@ -7,6 +7,7 @@ pub mod model;
 mod phrases;
 mod ready;
 mod shortcuts;
+mod words;
 
 use crate::actions::Actions;
 use crate::apps;
@@ -69,6 +70,7 @@ pub struct Kept {
     keys: String,
     dictation: String,
     keyword: String,
+    words: Vec<words::Entry>,
 }
 
 impl Default for Kept {
@@ -81,7 +83,14 @@ impl Default for Kept {
             keys: "win+`".to_owned(),
             dictation: "win+shift+`".to_owned(),
             keyword: String::new(),
+            words: Vec::new(),
         }
+    }
+}
+
+impl Kept {
+    pub fn forget_removed(&mut self) {
+        self.own.retain_mut(|one| routines::staying(&mut one.then));
     }
 }
 
@@ -115,7 +124,7 @@ static MOD: Mod = Mod::new(
     "Voice commands",
     "Hold a key or a widget and say what the PC should do",
     icons::MIC,
-    &["voice", "dictation"],
+    &["voice", "dictation", words::TOPIC],
     &["voice", "dictation"],
 )
 .checked(health);
@@ -167,13 +176,15 @@ fn commands(kept: &Kept, personal: &[&'static Personal]) -> Vec<Command> {
 }
 
 fn usable(config: &Config) -> Vec<Command> {
-    let mut all = config.read(|settings| commands(&settings.voice, config.personal()));
+    let mut all = config.read(|settings| commands(&settings.voice, &config.personal()));
     all.retain(|command| command.own || routines::allowed(&command.then));
     all
 }
 
 pub fn offered(config: &Config) -> impl Iterator<Item = (&'static str, String, Step)> {
-    let switches = switches(config.personal()).map(|one| (PC, one.name, one.then));
+    let switches = switches(&config.personal())
+        .map(|one| (PC, one.name, one.then))
+        .collect::<Vec<_>>();
     let ready = READY.iter().filter_map(|one| {
         let [step] = one.then.as_slice() else {
             return None;
@@ -362,25 +373,42 @@ struct Ready {
     commands: Vec<Command>,
     says: Vec<Vec<String>>,
     lists: Lists,
+    spelling: words::Spelling,
 }
 
 impl Ready {
     fn understand<'a>(&self, texts: &'a [String]) -> Understood<'a> {
-        understand(texts, &self.says, &self.lists)
+        let mut understood = understand(texts, &self.says, &self.lists);
+        if let Understood::Sure(heard) = &mut understood
+            && let Some(Value::String(text)) = heard.slots.get_mut("text")
+        {
+            *text = self.spelling.taught(text);
+        }
+        understood
+    }
+
+    fn readings(&self, said: String) -> Vec<String> {
+        let spelled = words::joined(&self.spelling.spelled(&said));
+        let mut texts = vec![said];
+        if spelled != texts[0] && matches!(self.understand(&texts), Understood::Unsure(_)) {
+            texts.push(spelled);
+        }
+        texts
     }
 }
 
 fn switched_on(config: &Config) -> Vec<Command> {
-    let mut commands = config.read(|settings| commands(&settings.voice, config.personal()));
+    let mut commands = config.read(|settings| commands(&settings.voice, &config.personal()));
     commands.retain(|command| command.on);
     commands
 }
 
-fn ready(config: &Config, pages: &Value) -> Ready {
+fn ready(hub: &Hub, config: &Config, pages: &Value) -> Ready {
     let commands = switched_on(config);
     Ready {
         says: commands.iter().map(|command| command.say.clone()).collect(),
         lists: lists(config, &commands, pages),
+        spelling: words::Spelling::new(hub, config),
         commands,
     }
 }
@@ -430,6 +458,12 @@ fn reply(device: Option<&str>, text: &str) -> Option<bool> {
 }
 
 fn noted(said: &str, answer: Result<Value, String>) -> Result<Value, String> {
+    if let Ok(answer) = &answer
+        && answer["unknown"] == true
+    {
+        remember(said, None, answer["answer"].as_str());
+        return Ok(answer.clone());
+    }
     let did = answer.as_ref().ok().and_then(|answer| {
         [
             &answer["did"],
@@ -538,7 +572,7 @@ fn hush(config: &Config, on: bool) {
 
 fn known(config: &Config, id: &str) -> Result<Command, String> {
     config
-        .read(|settings| commands(&settings.voice, config.personal()))
+        .read(|settings| commands(&settings.voice, &config.personal()))
         .into_iter()
         .find(|command| command.id == id)
         .ok_or_else(|| "That command is gone".to_owned())
@@ -637,7 +671,7 @@ fn act(hub: &Arc<Hub>, config: &Config, message: &Value) -> Result<Value, String
             Ok(Value::Null)
         }
         "voice.listen" => {
-            listen::start(hub, config, None, false)?;
+            listen::start(hub, config, None, Ask::Start { dictates: false })?;
             listen::stop(hub, None, Ask::Stop { tap: true });
             Ok(Value::Null)
         }
@@ -650,7 +684,14 @@ fn act(hub: &Arc<Hub>, config: &Config, message: &Value) -> Result<Value, String
         "voice.hold" => {
             let device = device();
             if message["on"] == true {
-                listen::start(hub, config, device, message["dictates"] == true)?;
+                let how = if message["learns"] == true {
+                    Ask::Learn
+                } else {
+                    Ask::Start {
+                        dictates: message["dictates"] == true,
+                    }
+                };
+                listen::start(hub, config, device, how)?;
             } else if message["drop"] == true {
                 *ASKED.lock().unwrap() = None;
                 mind::drops(config, device.as_deref());
@@ -679,9 +720,27 @@ fn act(hub: &Arc<Hub>, config: &Config, message: &Value) -> Result<Value, String
             };
             listen::dictate(hub, config, device(), on).map(Value::from)
         }
+        "dictation.words" => Ok(words::state(config)),
+        "dictation.learn" => {
+            if message["on"] == false {
+                listen::stop(hub, device(), Ask::Drop);
+            } else {
+                listen::start(hub, config, device(), Ask::Learn)?;
+                listen::stop(hub, None, Ask::Stop { tap: true });
+            }
+            Ok(Value::Null)
+        }
+        "dictation.word" => words::save(hub, config, message),
+        "dictation.remove" => {
+            words::remove(hub, config, message["write"].as_str().unwrap_or_default())
+        }
+        "dictation.clear" => {
+            words::clear(hub);
+            Ok(Value::Null)
+        }
         "voice.heard" => {
             listen::stop(hub, device(), Ask::Drop);
-            let ready = ready(config, &message["pages"]);
+            let ready = ready(hub, config, &message["pages"]);
             hear(
                 hub,
                 config,
@@ -756,6 +815,8 @@ pub fn register(registry: &mut Registry) {
     }
     let config = registry.config.clone();
     registry.always("voice-keys", move |hub| shortcuts::watch(&hub, &config));
+    let config = registry.config.clone();
+    registry.always("voice-words", move |hub| words::forget(&hub, &config));
     registry.switched("voice", |_| shortcuts::renew());
     let (hub, config) = (registry.hub.clone(), registry.config.clone());
     registry.stream("voice", move |hello, pipe| {
@@ -764,6 +825,12 @@ pub fn register(registry: &mut Registry) {
     registry.topic("dictation", |hub| {
         hub.collect("dictation", Duration::from_secs(1), || {
             Some(json!({"running": listen::dictating()}))
+        })
+    });
+    let config = registry.config.clone();
+    registry.topic(words::TOPIC, move |hub| {
+        hub.collect(words::TOPIC, Duration::from_secs(1), move || {
+            Some(words::state(&config))
         })
     });
     let config = registry.config.clone();
@@ -826,6 +893,42 @@ mod tests {
         let done = carry_out(&hub, &command(true, vec![step("page", "")]), slots, None).unwrap();
         assert_eq!(done["did"], "Tea time");
         assert!(lines.try_recv().is_ok());
+    }
+
+    #[test]
+    fn the_dictionary_only_helps_a_command() {
+        let named = |names: &[&str]| {
+            listed(
+                &names
+                    .iter()
+                    .map(|name| json!({"id": name, "name": name}))
+                    .collect(),
+            )
+        };
+        let ready = Ready {
+            commands: Vec::new(),
+            says: ["open {app}", "show {page}", "remind me to {text}"]
+                .map(|say| vec![say.to_owned()])
+                .to_vec(),
+            lists: Lists::from([("app", named(&["Katerina"])), ("page", named(&["Siobhan"]))]),
+            spelling: words::tests::spelling(&[
+                ("Katarina", &["Katerina"]),
+                ("Siobhan", &["wobble"]),
+            ]),
+        };
+        let slots = |said: &str| {
+            let texts = ready.readings(said.to_owned());
+            match ready.understand(&texts) {
+                Understood::Sure(heard) => (texts.len(), heard.slots),
+                Understood::Unsure(_) => panic!("{said}"),
+            }
+        };
+        let (readings, app) = slots("Open Katerina.");
+        assert_eq!((readings, &app["app"]), (1, &json!("Katerina")));
+        let (readings, page) = slots("Show wobble.");
+        assert_eq!((readings, &page["page"]), (2, &json!("Siobhan")));
+        let (readings, text) = slots("Remind me to call Katerina");
+        assert_eq!((readings, &text["text"]), (1, &json!("call Katarina")));
     }
 
     #[test]

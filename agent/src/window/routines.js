@@ -3,32 +3,21 @@ import { store, h, redraw, field, arrow, toggle, pc } from "/app.js";
 import { button, input, readOffered, select, steps } from "/steps.js";
 
 const run = async (message) => pc({ do: "routine", message });
-const comparisons = { ">": tr("Above"), "<": tr("Below"), ">=": tr("At least"), "<=": tr("At most"), "=": tr("Equal to"), "!=": tr("Not equal to"), on: tr("On") };
+const comparisons = { ">": tr("Above"), "<": tr("Below") };
 
 export function routines() {
   let kinds = [];
   let presets = [];
-  let state = null;
   let draft = null;
-  let trial;
-  const names = { layout: "", screens: "", ignore: null };
   const element = h("div", { class: "sheet" });
 
   const group = (title, ...rows) => (rows.flat().some(Boolean) ? h("section", { class: "group" }, h("h3", null, title), h("div", { class: "list" }, rows)) : null);
   const row = (title, detail, ...controls) => h("div", { class: "row" }, h("div", { class: "words" }, h("strong", null, title), detail ? h("p", null, detail) : null), controls);
   const number = (text) => (text.trim() === "" || Number.isNaN(Number(text)) ? null : Number(text));
 
-  async function refresh() {
-    const asked = await run({ act: "routine.state" });
-    if (asked.ok) state = asked.v;
-    draw();
-    clearTimeout(trial);
-    if (state?.profiles.trial) trial = setTimeout(refresh, 15500);
-  }
-
   async function send(message) {
     const reply = await run(message);
-    await refresh();
+    draw();
     return reply;
   }
 
@@ -61,19 +50,11 @@ export function routines() {
       select(`${path} kind`, tr("What happens"), one.kind, kinds.map((known) => [known.id, tr(known.title)]), pickKind),
       kind?.name ? input(`${path} name`, tr(kind.name), one.name, (text) => quiet("name", text)) : null,
       kind?.ops.length
-        ? select(`${path} op`, tr("Compare"), one.op, kind.ops.map((op) => [op, comparisons[op]]), (op) =>
-            change({ ...one, op, value: kind.value !== null ? one.value : ["=", "!=", "on"].includes(op) ? null : number(String(one.arg ?? "")) }),
-          )
+        ? select(`${path} op`, tr("Compare"), one.op, kind.ops.map((op) => [op, comparisons[op]]), (op) => change({ ...one, op }))
         : null,
       kind && kind.value !== null ? input(`${path} value`, kind.unit ? tr("Number, {unit}", { unit: tr(kind.unit) }) : tr("Number"), one.value, (text) => quiet("value", number(text))) : null,
-      kind && kind.value === null && kind.ops.length && one.op !== "on"
-        ? input(`${path} compare`, tr(kind.arg), one.value ?? one.arg, (text) => {
-            quiet("arg", text);
-            quiet("value", ["=", "!="].includes(one.op) ? null : number(text));
-          })
-        : null,
-      kind?.arg && !kind.ops.length ? input(`${path} arg`, tr(kind.arg), one.arg, (text) => quiet("arg", text)) : null,
-      kind?.ops.length && !["on", "=", "!="].includes(one.op) ? input(`${path} release`, tr("Release at (optional)"), one.release, (text) => quiet("release", number(text))) : null,
+      kind?.arg ? input(`${path} arg`, tr(kind.arg), one.arg, (text) => quiet("arg", text)) : null,
+      kind?.ops.length ? input(`${path} release`, tr("Release at (optional)"), one.release, (text) => quiet("release", number(text))) : null,
       h("label", null, h("input", { type: "checkbox", "data-key": `${path} not`, checked: one.not, onchange: (event) => quiet("not", event.target.checked) }), " ", tr("Not")),
       path === "when"
         ? button(`${path} group`, tr("Add another"), () => change({ kind: "all", of: [one, { kind: "app" }] }))
@@ -152,52 +133,8 @@ export function routines() {
     ];
   }
 
-  function saved(title, key, family, list, about) {
-    return group(
-      title,
-      list.map((one) =>
-        row(one.name, about(one), button(`apply ${family} ${one.name}`, tr("Apply"), () => send({ act: `${family}.apply`, name: one.name })), button(`drop ${family} ${one.name}`, tr("Remove"), () => confirm(tr('Remove "{name}"?', { name: one.name })) && send({ act: `${family}.remove`, name: one.name }), "danger")),
-      ),
-      h(
-        "form",
-        {
-          class: "entry",
-          onsubmit: async (event) => {
-            event.preventDefault();
-            if ((await send({ act: `${family}.save`, name: names[key] })).ok) names[key] = "";
-            draw();
-          },
-        },
-        input(`new ${family}`, tr("Name"), names[key], (text) => (names[key] = text)),
-        h("button", { type: "submit", "data-key": `save ${family}` }, tr("Save the present one")),
-      ),
-    );
-  }
-
-  function profiles() {
-    if (!state) return null;
-    const { profiles, time } = state;
-    const ignore = names.ignore ?? time.ignore.join("\n");
-    return [
-      saved(tr("Window layouts"), "layout", "layout", profiles.layouts, (one) => tr("{count} windows", { count: one.windows })),
-      saved(tr("Screen profiles"), "screens", "display", profiles.displays, (one) => one.screens.map((screen) => `${screen.name} ${screen.width} x ${screen.height}, ${screen.hertz} Hz`).join("; ")),
-      profiles.trial
-        ? group(tr("The screens changed"), row(tr("Keep them?"), tr("They go back by themselves after 15 seconds."), button("keep", tr("Keep"), () => send({ act: "display.keep" }), "strong"), button("back", tr("Go back"), () => send({ act: "display.back" }))))
-        : null,
-      group(
-        tr("Computer time"),
-        row(tr("Record how long each app is used"), tr("Kept only on this PC. Time without the keyboard or mouse is left out."), toggle("time on", tr("Computer time"), time.on, (on) => send({ act: "screentime.settings", on }))),
-        row(tr("Idle after"), null, select("idle", tr("Idle after"), String(time.idle), [1, 2, 5, 10, 15, 30, 60].map((minutes) => [String(minutes), tr("{minutes} min", { minutes })]), (idle) => send({ act: "screentime.settings", idle: Number(idle) }))),
-        h("div", { class: "editor" }, field(tr("Apps to leave out, one on each line"), h("textarea", { "data-key": "ignore", value: ignore, oninput: (event) => (names.ignore = event.target.value) })), h("div", { class: "actions" }, button("ignore save", tr("Save the list"), async () => {
-          await send({ act: "screentime.settings", ignore: ignore.split("\n") });
-          names.ignore = null;
-        }), button("time clear", tr("Clear what was recorded"), () => confirm(tr("Clear all the recorded computer time?")) && send({ act: "screentime.clear" }), "danger"))),
-      ),
-    ];
-  }
-
   function draw() {
-    redraw(element, h("header", null, h("h1", null, tr("Routines"))), rules(), profiles());
+    redraw(element, h("header", null, h("h1", null, tr("Routines"))), rules());
   }
 
   Promise.all([run({ act: "rules.kinds" }), run({ act: "rules.presets" })]).then(([known, ready]) => {
@@ -205,5 +142,5 @@ export function routines() {
     if (ready.ok) presets = ready.v;
     draw();
   });
-  return { element, draw, enter: refresh };
+  return { element, draw };
 }

@@ -17,7 +17,7 @@ class Reminders(scope: CoroutineScope, rings: Flow<ReminderRing>, say: (String, 
         scope.launch {
             rings.collect { ring ->
                 ring.text?.let {
-                    say("${ring.title}: $it", ring.sound)
+                    say("${ring.title}\n$it", ring.sound)
                     return@collect
                 }
                 val zone = ZoneId.systemDefault()
@@ -28,7 +28,5 @@ class Reminders(scope: CoroutineScope, rings: Flow<ReminderRing>, say: (String, 
         }
     }
 
-    fun dismiss() {
-        current.update { it.drop(1) }
-    }
+    fun dismiss(event: Event) = current.update { it - event }
 }

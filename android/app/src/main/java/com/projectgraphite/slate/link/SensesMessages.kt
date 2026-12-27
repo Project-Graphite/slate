@@ -6,11 +6,36 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class Sensing(
     val wants: Set<String> = emptySet(),
+    val signs: Set<String> = emptySet(),
+    val glance: Boolean = false,
+    val leaving: Boolean = false,
+    val open: Boolean = false,
+    val used: Long = 0,
     val tuned: Map<String, Int> = emptyMap(),
     val record: Boolean = false,
     val holding: List<Holding> = emptyList(),
     val rules: List<PcRule> = emptyList(),
 )
+
+@Serializable
+data class LeavingNow(val ends: Long? = null, val trial: Boolean = false, val does: String = "", val blocked: String? = null)
+
+@Serializable
+data class LeavingTime(val value: Int, val title: String)
+
+@Serializable
+data class LeavingPart(val id: String, val title: String, val icon: String = "", val on: Boolean = false)
+
+@Serializable
+data class Leaving(
+    val on: Boolean = false,
+    val after: Int = 0,
+    val times: List<LeavingTime> = emptyList(),
+    val parts: List<LeavingPart> = emptyList(),
+    val blocked: String? = null,
+) {
+    val words get() = "After ${times.firstOrNull { it.value == after }?.title.orEmpty()}: ${parts.filter { it.on }.joinToString(" · ") { it.title }.ifEmpty { "nothing is chosen" }}"
+}
 
 @Serializable
 data class SenseChoice(val value: String, val title: String)
@@ -26,6 +51,7 @@ data class Automation(
     val about: String = "",
     val needs: List<String> = emptyList(),
     val on: Boolean = false,
+    val covered: Boolean = false,
     val held: Boolean = false,
     val ran: RuleRan? = null,
     val blocked: String? = null,
@@ -54,6 +80,7 @@ data class SenseNow(
 
 @Serializable
 data class SensesState(
+    val leaving: Leaving = Leaving(),
     val automations: List<Automation> = emptyList(),
     val sensors: List<SenseSensor> = emptyList(),
     val heard: List<SenseHeard> = emptyList(),
@@ -65,8 +92,9 @@ data class SensesState(
 class SensesTopics : TopicFamily() {
     val state = Topic("senses", SensesState.serializer())
     val sensing = Topic("sensing", Sensing.serializer())
+    val leaving = Topic("leaving", LeavingNow.serializer())
 
-    override val all = listOf(state, sensing)
+    override val all = listOf(state, sensing, leaving)
     override val shownBy = mapOf(Kind.SENSES to listOf(state))
-    override val pace = mapOf<Topic<*>, Int>(state to 2_000, sensing to 1_000)
+    override val pace = mapOf<Topic<*>, Int>(state to 2_000, sensing to 1_000, leaving to 250)
 }

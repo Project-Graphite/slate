@@ -1,6 +1,6 @@
 package com.projectgraphite.slate.widgets
 
-import com.projectgraphite.slate.board.get
+import com.projectgraphite.slate.ui.Mend
 import kotlinx.serialization.json.put
 import com.projectgraphite.slate.ui.expecting
 import androidx.compose.runtime.setValue
@@ -38,6 +38,7 @@ import com.projectgraphite.slate.board.DISCORD_TALK
 import com.projectgraphite.slate.board.DISCORD_WORDS
 import com.projectgraphite.slate.board.KeyAction
 import com.projectgraphite.slate.board.Tile
+import com.projectgraphite.slate.board.get
 import com.projectgraphite.slate.board.shows
 import com.projectgraphite.slate.link.Discord
 import com.projectgraphite.slate.link.DiscordKeys
@@ -114,8 +115,7 @@ private fun discordKey(label: String, icon: String, action: KeyAction, sheet: Sh
 val discordKeys = listOf(
     discordKey("Mute in Discord", "mic", does("discord.mute")) { if (it.mute) Face(on = true, icon = "micOff", note = "Muted") else null },
     discordKey("Deafen in Discord", "headphones", does("discord.deafen")) { if (it.deaf) Face(on = true, icon = "headphonesOff", note = "Deafened") else null },
-    discordKey("Push to talk", "mic", TALK) { if (it.talking) Face(on = true, note = "Talking") else Face(note = "Hold") },
-    discordKey("Leave the call", "callEnd", does("discord.leave")) { state -> state.call?.let { Face(note = it.name) } },
+    discordKey("Push to talk", "mic", TALK) { if (it.talking) Face(on = true, note = "Talking", live = true) else Face(note = "Hold") },
     discordKey("Share a screen", "screen", does("discord.share"), ShareSheet()) {
         if (it.sharing) Face(on = true, label = "Stop sharing", note = "Sharing", tap = does("discord.share", "value" to JsonPrimitive(false))) else null
     },
@@ -148,7 +148,7 @@ fun DiscordKeys.choices(): List<Ready> =
         sounds.map { soundKey("Play ${it.name}", it.id, it.server) }
 
 @Composable
-private fun Controls(state: Discord, talk: Boolean) {
+fun CallControls(state: Discord, talk: Boolean) {
     val slate = LocalSlate.current
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val room = (maxWidth / 48.dp).toInt()
@@ -158,7 +158,7 @@ private fun Controls(state: Discord, talk: Boolean) {
             val (inCall, leaving) = expecting(state.call != null)
             GlyphButton(if (mute) "micOff" else "mic", if (mute) "Unmute" else "Mute", active = mute) { muting(!mute) { slate.perform("discord.mute") } }
             GlyphButton(if (deaf) "headphonesOff" else "headphones", if (deaf) "Undeafen" else "Deafen", active = deaf) { deafening(!deaf) { slate.perform("discord.deafen") } }
-            if (inCall) GlyphButton("callEnd", "Leave the call") { leaving(false) { slate.perform("discord.leave") } }
+            GlyphButton("callEnd", "Leave the call", enabled = inCall, active = inCall) { leaving(false) { slate.perform("discord.leave") } }
             if (state.call != null && state.canShare && room > 3) {
                 GlyphButton("screen", if (state.sharing) "Stop sharing" else "Share a screen", active = state.sharing) { slate.shareScreen(state) }
             }
@@ -226,15 +226,7 @@ fun DiscordWidget(tile: Tile, colour: Boolean) {
     Card(title = "Discord", detail = DiscordSheet(pictured, colour)) {
         when {
             state == null -> Hint("Waiting for the PC")
-            !state.ready -> Hint(
-                when {
-                    !state.app -> "Tap to set up Discord"
-                    state.state == "login" -> "Tap to sign in to Discord"
-                    state.state == "refused" -> "Discord refused the sign-in. Tap for help"
-                    state.state == "off" -> "Open Discord on the PC"
-                    else -> "Connecting to Discord"
-                },
-            )
+            !state.ready -> Mend(state.why ?: "Connecting to Discord", state.fix)
             else -> BoxWithConstraints(Modifier.fillMaxSize()) {
                 val body = maxHeight - if (tile.shows(DISCORD_TALK)) 56.dp else 0.dp
                 Column(Modifier.fillMaxSize(), Arrangement.spacedBy(8.dp, androidx.compose.ui.Alignment.Bottom)) {
@@ -242,7 +234,7 @@ fun DiscordWidget(tile: Tile, colour: Boolean) {
                         if (state.call != null) InCall(state, body >= 180.dp, body >= 140.dp, pictured, colour)
                         else Idle(state, tile[DISCORD_IDLE], tile.shows(DISCORD_WORDS))
                     }
-                    Controls(state, tile.shows(DISCORD_TALK))
+                    CallControls(state, tile.shows(DISCORD_TALK))
                 }
             }
         }

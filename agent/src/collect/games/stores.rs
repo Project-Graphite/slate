@@ -12,7 +12,7 @@ use windows::Win32::System::Registry::{
 use windows::core::HSTRING;
 
 pub const STEAM: &str = r"Software\Valve\Steam";
-const STEAM_TOOLS: [&str; 10] = [
+pub const STEAM_TOOLS: [&str; 10] = [
     "228980", "1007", "1070560", "1391110", "1628350", "1493710", "2180100", "2348590", "250820",
     "1826330",
 ];

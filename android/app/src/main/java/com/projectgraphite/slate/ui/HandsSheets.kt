@@ -3,6 +3,7 @@ package com.projectgraphite.slate.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -27,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
+import com.projectgraphite.slate.board.KeyAction
 import com.projectgraphite.slate.board.Kind
 import com.projectgraphite.slate.tools.typed
 import com.projectgraphite.slate.widgets.MediaKeys
@@ -39,12 +41,19 @@ import com.projectgraphite.slate.widgets.left
 import com.projectgraphite.slate.widgets.padSetup
 import com.projectgraphite.slate.widgets.plan
 import com.projectgraphite.slate.widgets.rememberPlan
+import com.projectgraphite.slate.widgets.run
 import com.projectgraphite.slate.widgets.words
 import kotlinx.serialization.json.put
 
 private const val GUARD = "  "
 
 class TrackpadSheet(private val tile: String? = null) : Sheet("Trackpad", wide = true, scrolls = false) {
+    @Composable
+    override fun RowScope.Actions() {
+        val slate = LocalSlate.current
+        GlyphButton("couch", "Couch remote") { slate.run(KeyAction.Tool("couch")) {} }
+    }
+
     @Composable
     override fun ColumnScope.Content() {
         val board by LocalSlate.current.store.board.collectAsStateWithLifecycle()

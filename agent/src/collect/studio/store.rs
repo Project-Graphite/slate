@@ -1,9 +1,12 @@
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Condvar, Mutex};
 use std::time::Instant;
+
+const MOVED: u32 = u32::MAX;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Level {
@@ -77,24 +80,35 @@ impl Kept {
             .find(|one| one.instance == instance && one.after.abs_diff(volume) <= 1)
             .map_or(volume, |one| one.before)
     }
+
+    fn lowers(&self, app: &str) -> bool {
+        self.lowered
+            .iter()
+            .any(|one| one.name == app && one.after != MOVED)
+    }
+
+    pub fn moved(&mut self, app: &str) {
+        for one in self.lowered.iter_mut().filter(|one| one.name == app) {
+            one.after = MOVED;
+        }
+    }
 }
 
-pub struct Store {
+pub struct Store<T = Kept> {
     file: PathBuf,
-    kept: Mutex<Kept>,
+    kept: Mutex<T>,
     changed: Condvar,
 }
 
-impl Store {
-    pub fn open(folder: &std::path::Path) -> Self {
-        let file = folder.join("studio.json");
+impl<T: Default + Serialize + DeserializeOwned> Store<T> {
+    pub fn at(file: PathBuf) -> Self {
         let kept = match fs::read(&file) {
             Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|error| {
-                crate::log::write(&format!("studio.json was not understood: {error}"));
+                crate::log::write(&format!("{} was not understood: {error}", file.display()));
                 let _ = fs::rename(&file, file.with_extension("bad.json"));
-                Kept::default()
+                T::default()
             }),
-            Err(_) => Kept::default(),
+            Err(_) => T::default(),
         };
         Self {
             file,
@@ -103,13 +117,22 @@ impl Store {
         }
     }
 
-    pub fn read<T>(&self, read: impl FnOnce(&Kept) -> T) -> T {
+    pub fn read<R>(&self, read: impl FnOnce(&T) -> R) -> R {
         read(&self.kept.lock().unwrap())
     }
 
-    pub fn update(&self, change: impl FnOnce(&mut Kept)) -> Result<(), String> {
+    pub fn update(&self, change: impl FnOnce(&mut T)) -> Result<(), String> {
+        self.settle(|kept| {
+            change(kept);
+            true
+        })
+    }
+
+    pub fn settle(&self, change: impl FnOnce(&mut T) -> bool) -> Result<(), String> {
         let mut kept = self.kept.lock().unwrap();
-        change(&mut kept);
+        if !change(&mut kept) {
+            return Ok(());
+        }
         let fresh = self.file.with_extension("new");
         serde_json::to_vec_pretty(&*kept)
             .map_err(std::io::Error::from)
@@ -117,6 +140,19 @@ impl Store {
             .and_then(|()| fs::rename(&fresh, &self.file))
             .map_err(|error| format!("It was not saved: {error}"))?;
         self.changed.notify_all();
+        Ok(())
+    }
+}
+
+impl Store {
+    pub fn open(folder: &Path) -> Self {
+        Self::at(folder.join("studio.json"))
+    }
+
+    pub fn moved(&self, app: &str) -> Result<(), String> {
+        if self.read(|kept| kept.lowers(app)) {
+            self.update(|kept| kept.moved(app))?;
+        }
         Ok(())
     }
 

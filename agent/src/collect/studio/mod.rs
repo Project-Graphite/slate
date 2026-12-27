@@ -1,16 +1,19 @@
+mod call;
 mod devices;
+mod folder;
+mod loudness;
 mod obs;
 mod player;
-mod radio;
+mod recycle;
 mod sounds;
 mod spectrum;
+mod starters;
 pub mod store;
 
 use crate::actions::Actions;
-use crate::collect::sensors::abilities;
 use crate::icons;
 use crate::input::Held;
-use crate::mods::{Health, Mod, SOUND};
+use crate::mods::{Health, Known, Mod, SOUND};
 use crate::registry::Registry;
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -19,15 +22,20 @@ static MODS: [Mod; 4] = [
     Mod::new(
         SOUND,
         "obs",
-        obs::SERVICE.name,
-        obs::SERVICE.about,
+        "OBS Studio",
+        "Scenes, sound, recording and streaming",
         icons::RECORD,
         &["obs", "obslevels"],
         &["obs"],
     )
     .services(&["obs"])
     .checked(|actions| answers(actions, "obs.check"))
-    .well_known(|| abilities::under("ProgramFiles", r"obs-studio\bin\64bit\obs64.exe")),
+    .well_known(&Known {
+        found: obs::found,
+        app: "OBS",
+        offer: "Scenes, sound and recording. Slate reads the password of OBS from its settings on this PC",
+        signs_in: false,
+    }),
     Mod::new(
         SOUND,
         "outputs",
@@ -40,8 +48,8 @@ static MODS: [Mod; 4] = [
     Mod::new(
         SOUND,
         "spectrum",
-        "Spectrum",
-        "The sound the PC plays, as moving bars",
+        "Sound bars",
+        "The sound the PC plays, as moving bars in the player and on the always-on display",
         icons::SLIDERS,
         &["spectrum"],
         &[],
@@ -49,19 +57,18 @@ static MODS: [Mod; 4] = [
     Mod::new(
         SOUND,
         "players",
-        "Soundboard and radio",
-        "Your own sounds and internet radio, played on the PC",
-        icons::RADIO,
+        "Soundboard",
+        "Your own sounds, played on the PC",
+        icons::MUSIC,
         &["players"],
-        &["sound", "radio"],
-    )
-    .services(&["sound", "radio"]),
+        &["sound"],
+    ),
 ];
 
 fn answers(actions: &Actions, act: &str) -> Health {
     match actions.run(&json!({"act": act}), &mut Held::default()) {
         Ok(_) => Health::Ready("Connected".to_owned()),
-        Err(why) => Health::Setup(why),
+        Err(why) => Health::Absent(why),
     }
 }
 
@@ -80,9 +87,7 @@ pub fn register(registry: &mut Registry) {
     let devices = Arc::new(devices::Devices::new(store, obs.clone()));
     let sounds = Arc::new(sounds::Sounds::new(config.clone()));
 
-    for service in [&obs::SERVICE, &sounds::SOUND, &sounds::RADIO] {
-        registry.service(service);
-    }
+    registry.service(&obs::SERVICE);
 
     let own = obs.clone();
     registry.topic("obs", move |hub| own.run(&hub));
@@ -118,7 +123,5 @@ pub fn register(registry: &mut Registry) {
     let own = obs.clone();
     registry.family("obs", &[], move |message| own.act(message));
     registry.family("device", &["devices"], move |message| devices.act(message));
-    let own = sounds.clone();
-    registry.family("sound", &["players"], move |message| own.act(message));
-    registry.family("radio", &["players"], move |message| sounds.act(message));
+    registry.family("sound", &["players"], move |message| sounds.act(message));
 }

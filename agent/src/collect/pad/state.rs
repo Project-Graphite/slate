@@ -3,7 +3,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
-pub const DAYS_KEPT: i64 = 62;
 pub const LATE: i64 = 10 * MINUTE;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -164,7 +163,9 @@ pub struct Pomodoro {
     pub sequence: String,
     pub step: usize,
     pub ends_at: i64,
+    pub since: i64,
     pub left: i64,
+    pub breaks: Option<bool>,
 }
 
 impl Default for Pomodoro {
@@ -179,19 +180,40 @@ impl Default for Pomodoro {
             sequence: String::new(),
             step: 0,
             ends_at: 0,
+            since: 0,
             left: 0,
+            breaks: None,
         }
     }
 }
 
 impl Pomodoro {
     pub fn running(&self) -> bool {
-        self.ends_at > 0
+        self.ends_at > 0 || self.since > 0
+    }
+
+    pub fn idle(&self) -> bool {
+        !self.running() && self.left == 0
+    }
+
+    pub fn quiet(&self) -> bool {
+        self.running() && self.phase == Phase::Work
+    }
+
+    pub fn open(&self) -> bool {
+        self.length() == 0
+    }
+
+    fn plan(&self) -> Vec<(Phase, i64)> {
+        if self.breaks == Some(false) {
+            return Vec::new();
+        }
+        steps(&self.sequence)
     }
 
     pub fn length(&self) -> i64 {
         MINUTE
-            * steps(&self.sequence).get(self.step).map_or(
+            * self.plan().get(self.step).map_or(
                 match self.phase {
                     Phase::Work => self.work,
                     Phase::Break => self.pause,
@@ -211,36 +233,56 @@ impl Pomodoro {
         }
     }
 
+    pub fn passed(&self, now: i64) -> i64 {
+        if !self.open() {
+            self.length() - self.remaining(now)
+        } else if self.running() {
+            now - self.since
+        } else {
+            self.left
+        }
+    }
+
     pub fn start(&mut self, now: i64) {
-        self.ends_at = now + self.remaining(now);
+        if self.open() {
+            self.since = now - self.left;
+        } else {
+            self.ends_at = now + self.remaining(now);
+        }
         self.left = 0;
     }
 
     pub fn halt(&mut self, now: i64) {
         if self.running() {
-            self.left = self.remaining(now);
+            self.left = if self.open() {
+                self.passed(now).max(1)
+            } else {
+                self.remaining(now)
+            };
             self.ends_at = 0;
+            self.since = 0;
         }
     }
 
     pub fn reset(&mut self) {
-        self.phase = steps(&self.sequence)
-            .first()
-            .map_or(Phase::Work, |step| step.0);
+        self.phase = self.plan().first().map_or(Phase::Work, |step| step.0);
         self.round = 1;
         self.step = 0;
         self.ends_at = 0;
+        self.since = 0;
         self.left = 0;
     }
 
     fn enter(&mut self, phase: Phase, from: i64) {
         self.phase = phase;
-        self.ends_at = from + self.length();
+        self.ends_at = 0;
+        self.since = 0;
         self.left = 0;
+        self.start(from);
     }
 
     pub fn next(&mut self, from: i64) {
-        let plan = steps(&self.sequence);
+        let plan = self.plan();
         if !plan.is_empty() {
             let Some(&(phase, _)) = plan.get(self.step + 1) else {
                 return self.reset();
@@ -250,6 +292,7 @@ impl Pomodoro {
             return self.enter(phase, from);
         }
         match self.phase {
+            Phase::Work if self.breaks == Some(false) => self.reset(),
             Phase::Work => self.enter(
                 if self.round >= self.rounds {
                     Phase::Rest
@@ -291,25 +334,6 @@ impl Stopwatch {
         } else {
             self.since = now;
         }
-    }
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Meeting {
-    pub since: i64,
-    pub before: i64,
-    pub minutes: i64,
-    pub name: String,
-}
-
-impl Meeting {
-    pub fn total(&self, now: i64) -> i64 {
-        self.before + if self.since > 0 { now - self.since } else { 0 }
-    }
-
-    pub fn ends(&self) -> Option<i64> {
-        (self.since > 0).then(|| self.since + self.minutes * MINUTE - self.before)
     }
 }
 
@@ -409,82 +433,6 @@ impl Note {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-pub struct Habit {
-    pub id: String,
-    pub name: String,
-    pub per_week: i64,
-    pub days: BTreeSet<i64>,
-}
-
-impl Default for Habit {
-    fn default() -> Self {
-        Self {
-            id: String::new(),
-            name: String::new(),
-            per_week: 7,
-            days: BTreeSet::new(),
-        }
-    }
-}
-
-impl Habit {
-    pub fn streak(&self, today: i64) -> i64 {
-        if self.per_week >= 7 {
-            let from = if self.days.contains(&today) {
-                today
-            } else {
-                today - 1
-            };
-            return (0..)
-                .take_while(|back| self.days.contains(&(from - back)))
-                .count() as i64;
-        }
-        let this = week(today);
-        let first = if self.in_week(this) >= self.per_week {
-            this
-        } else {
-            this - 7
-        };
-        (0..)
-            .take_while(|back| self.in_week(first - back * 7) >= self.per_week)
-            .count() as i64
-    }
-
-    pub fn in_week(&self, monday: i64) -> i64 {
-        self.days.range(monday..monday + 7).count() as i64
-    }
-}
-
-pub fn week(day: i64) -> i64 {
-    day - i64::from(monday_first(day))
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Water {
-    pub drunk: BTreeMap<i64, i64>,
-    pub goal: i64,
-    pub glass: i64,
-    pub remind: i64,
-    pub sound: bool,
-    pub drank: i64,
-}
-
-impl Default for Water {
-    fn default() -> Self {
-        Self {
-            drunk: BTreeMap::new(),
-            goal: 2_000,
-            glass: 250,
-            remind: 0,
-            sound: false,
-            drank: 0,
-        }
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Praying {
     pub method: String,
@@ -521,20 +469,52 @@ pub struct Ring {
     pub run: Vec<Run>,
 }
 
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Music {
+    pub title: String,
+    pub act: String,
+    #[serde(default)]
+    pub with: serde_json::Map<String, Value>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Quiet {
+    pub discord: bool,
+    pub music: Option<Music>,
+    pub on: bool,
+    pub deafened: bool,
+    pub started: Option<String>,
+    pub waited: Vec<String>,
+    pub why: BTreeMap<String, String>,
+}
+
+impl Default for Quiet {
+    fn default() -> Self {
+        Self {
+            discord: true,
+            music: None,
+            on: false,
+            deafened: false,
+            started: None,
+            waited: Vec::new(),
+            why: BTreeMap::new(),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Pad {
     pub book: String,
     pub timers: Vec<Countdown>,
     pub pomodoro: Pomodoro,
+    pub quiet: Quiet,
     pub stopwatch: Stopwatch,
-    pub meetings: BTreeMap<String, Meeting>,
     pub alarms: Vec<Alarm>,
     pub wake: bool,
     pub dates: Vec<Until>,
     pub notes: Vec<Note>,
-    pub habits: Vec<Habit>,
-    pub water: Water,
     pub prayer: Praying,
     pub chosen: BTreeSet<String>,
     pub on: Vec<Value>,
@@ -542,12 +522,6 @@ pub struct Pad {
     pub ringing: Vec<Ring>,
     pub snoozed: Vec<Ring>,
     pub missed: Vec<Ring>,
-}
-
-pub fn added(days: &mut BTreeMap<i64, i64>, day: i64, amount: i64) {
-    let total = days.get(&day).copied().unwrap_or_default() + amount;
-    days.insert(day, total.max(0));
-    days.retain(|&known, _| known > day - DAYS_KEPT);
 }
 
 #[cfg(test)]
@@ -619,6 +593,32 @@ mod tests {
     }
 
     #[test]
+    fn a_focus_without_breaks_ends_after_its_time_and_one_with_an_open_end_counts_up() {
+        let mut session = Pomodoro {
+            work: 50,
+            sequence: "10, 2".to_owned(),
+            breaks: Some(false),
+            ..Pomodoro::default()
+        };
+        session.start(1_000);
+        assert!(session.quiet());
+        assert_eq!(session.ends_at, 1_000 + 50 * MINUTE);
+        assert_eq!(session.passed(1_000 + 20 * MINUTE), 20 * MINUTE);
+        session.next(session.ends_at);
+        assert!(session.idle());
+        session.work = 0;
+        session.start(5_000);
+        assert!(session.quiet() && session.ends_at == 0);
+        session.halt(65_000);
+        assert!(!session.quiet() && !session.idle());
+        assert_eq!(session.passed(900_000), MINUTE);
+        session.start(900_000);
+        assert_eq!(session.passed(960_000), 2 * MINUTE);
+        session.reset();
+        assert!(session.idle());
+    }
+
+    #[test]
     fn own_sequences_are_read_or_refused_whole() {
         assert_eq!(
             steps("25 focus, 5 break, 25, 15 long"),
@@ -633,15 +633,6 @@ mod tests {
         assert!(steps("25, soon").is_empty());
         assert!(steps("25 cats").is_empty());
         assert!(steps("900").is_empty());
-    }
-
-    #[test]
-    fn old_days_of_water_are_dropped() {
-        let mut water = BTreeMap::new();
-        added(&mut water, 100, 250);
-        added(&mut water, 100, -500);
-        added(&mut water, 170, 250);
-        assert_eq!(water, BTreeMap::from([(170, 250)]));
     }
 
     #[test]
@@ -668,19 +659,5 @@ mod tests {
         assert!(note.items[0].done);
         note.turn(6);
         assert!(!note.items[0].done);
-    }
-
-    #[test]
-    fn a_streak_counts_days_or_whole_weeks() {
-        let today = day_of("2026-12-22").unwrap();
-        let mut habit = Habit {
-            days: [today - 2, today - 1].into(),
-            ..Habit::default()
-        };
-        assert_eq!(habit.streak(today), 2);
-        habit.per_week = 2;
-        let monday = week(today);
-        habit.days = [monday - 7, monday - 6, monday - 14, monday - 13].into();
-        assert_eq!(habit.streak(today), 2);
     }
 }

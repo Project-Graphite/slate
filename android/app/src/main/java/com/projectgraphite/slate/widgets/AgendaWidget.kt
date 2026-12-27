@@ -1,5 +1,8 @@
 package com.projectgraphite.slate.widgets
 
+import com.projectgraphite.slate.ui.onThePc
+import com.projectgraphite.slate.ui.Mend
+import com.projectgraphite.slate.ui.Mending
 import com.projectgraphite.slate.board.get
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.background
@@ -30,6 +33,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.board.agendaDays
+import com.projectgraphite.slate.board.agendaShows
 import com.projectgraphite.slate.board.agendaTasks
 import com.projectgraphite.slate.ui.ControlShape
 import com.projectgraphite.slate.ui.EventSheet
@@ -58,7 +62,7 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 
-const val CONNECT = "Add the link of your calendar in Slate on the PC, under Mods, Calendar"
+const val CONNECT = "No calendar is connected"
 
 val PcCalendar?.unconnected get() = this != null && state == "off" && calendars.isEmpty()
 
@@ -70,6 +74,7 @@ fun rememberAgenda(): List<Event> {
 
 @Composable
 fun AgendaWidget(tile: Tile) {
+    if (tile[agendaShows] == "next" || tile.h < 2 || tile.w < 3) return NextUpWidget(tile)
     val palette = LocalPalette.current
     val source by LocalSlate.current.link.topics.calendar.value.collectAsStateWithLifecycle()
     val events = rememberAgenda()
@@ -90,7 +95,7 @@ fun AgendaWidget(tile: Tile) {
                     items(planned) { Planned(it, day, now) }
                 }
             }
-            source.unconnected -> Hint(CONNECT)
+            source.unconnected -> Mend(CONNECT, onThePc("calendar"))
             source == null -> Hint("Waiting for the PC")
             else -> Hint(problem ?: "Nothing is planned")
         }
@@ -186,7 +191,7 @@ fun CalendarSources() {
         known.goesTo.forEach { target -> Choice(target.name, target.default, Modifier.fillMaxWidth()) { slate.act("agenda.default") { put("id", target.id) } } }
     }
     if (known.state == "on" && !known.writable) Text(READ_ONLY, color = palette.muted)
-    if (known.state == "off") Text("To show your calendar, add it in Slate on the PC, under Mods.", color = palette.muted)
+    if (known.state == "off") Mending(CONNECT, onThePc("calendar"))
     Text("For Outlook, iCloud or any other calendar, add its private ICS link in Slate on the PC, under Mods.", color = palette.muted)
     known.problems.forEach { Text(it, color = palette.danger) }
 }

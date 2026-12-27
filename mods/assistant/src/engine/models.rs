@@ -1,8 +1,8 @@
-use super::skills::{APART, Mind, SYSTEM, Told, View, Views, small};
+use super::skills::{APART, Exchange, Mind, SYSTEM, Talks, Told, View, Views, small};
 use serde_json::{Value, json};
-use std::fs;
+use std::fs::{self, File};
 use std::hash::{BuildHasher, RandomState};
-use std::io;
+use std::io::{self, Read, Write};
 use std::net::TcpListener;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -11,6 +11,8 @@ use std::sync::Mutex;
 use std::thread;
 use std::time::{Duration, Instant};
 use ureq::Agent;
+use windows::Security::Cryptography::Core::{HashAlgorithmNames, HashAlgorithmProvider};
+use windows::Security::Cryptography::CryptographicBuffer;
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const MOST_PIECES: usize = 96;
@@ -19,6 +21,12 @@ const PATIENCE: Duration = Duration::from_secs(15);
 const AT_ONCE: usize = 64;
 const SIZE: usize = 384;
 const PARTS: [&str; 3] = ["llama-server.exe", "words.gguf", "language.gguf"];
+const TALK: &str = "talk.gguf";
+const TALK_FROM: &str = "https://huggingface.co/LiquidAI/LFM2.5-1.2B-Instruct-GGUF/resolve/8ed288026e23958ad9dfa92d53ed773a8eee7125/LFM2.5-1.2B-Instruct-Q4_0.gguf";
+const TALK_SHA256: &str = "2ea801949d760cdf1a2cc04a54262c22c3c0c54f0769d57760c9adeb0e59233f";
+const TALK_SIZE: u64 = 695_751_488;
+const LONGEST_ANSWER: usize = 130;
+const PIECE: usize = 1 << 20;
 
 struct Server {
     child: Child,
@@ -32,17 +40,45 @@ impl Drop for Server {
     }
 }
 
-struct Running {
-    words: Server,
-    language: Server,
+struct Group {
+    folder: PathBuf,
+    models: &'static [(&'static str, &'static [&'static str])],
+    running: Mutex<Vec<Server>>,
+    used: Mutex<Instant>,
+}
+
+impl Group {
+    fn new(folder: &Path, models: &'static [(&'static str, &'static [&'static str])]) -> Self {
+        Self {
+            folder: folder.to_owned(),
+            models,
+            running: Mutex::default(),
+            used: Mutex::new(Instant::now()),
+        }
+    }
+
+    fn rest(&self, after: Duration) {
+        if self.used.lock().unwrap().elapsed() >= after {
+            self.running.lock().unwrap().clear();
+        }
+    }
+}
+
+#[derive(Default)]
+enum Fetching {
+    #[default]
+    No,
+    Now(u64),
+    Failed(String),
 }
 
 pub struct Models {
     folder: PathBuf,
     agent: Agent,
     key: String,
-    running: Mutex<Option<Running>>,
-    used: Mutex<Instant>,
+    understands: Group,
+    talks: Group,
+    fetching: Mutex<Fetching>,
 }
 
 fn free_port() -> io::Result<u16> {
@@ -67,7 +103,7 @@ fn chosen(pieces: &Value) -> f64 {
 }
 
 impl Models {
-    pub fn new(folder: &Path) -> Self {
+    pub fn new(folder: &Path, own: &Path) -> Self {
         Self {
             folder: folder.to_owned(),
             agent: Agent::config_builder()
@@ -81,16 +117,34 @@ impl Models {
                 RandomState::new().hash_one(folder),
                 RandomState::new().hash_one(folder)
             ),
-            running: Mutex::default(),
-            used: Mutex::new(Instant::now()),
+            understands: Group::new(
+                folder,
+                &[
+                    (
+                        "words.gguf",
+                        &[
+                            "--embedding",
+                            "--pooling",
+                            "mean",
+                            "--ctx-size",
+                            "512",
+                            "--ubatch-size",
+                            "512",
+                        ],
+                    ),
+                    ("language.gguf", &["--ctx-size", "2048"]),
+                ],
+            ),
+            talks: Group::new(own, &[(TALK, &["--ctx-size", "2048"])]),
+            fetching: Mutex::default(),
         }
     }
 
-    fn start(&self, model: &str, more: &[&str]) -> Result<Server, String> {
+    fn start(&self, model: &Path, more: &[&str]) -> Result<Server, String> {
         let port = free_port().map_err(|error| error.to_string())?.to_string();
         let child = Command::new(self.folder.join("llama-server.exe"))
             .arg("--model")
-            .arg(self.folder.join(model))
+            .arg(model)
             .args(["--host", "127.0.0.1", "--port", &port, "--parallel", "1"])
             .args(["--no-webui", "--log-disable"])
             .args(["--threads", &threads().to_string()])
@@ -123,37 +177,31 @@ impl Models {
         Err("The language model did not start in time".to_owned())
     }
 
-    fn with<T>(&self, ask: impl Fn(&Running) -> Result<T, String>) -> Result<T, String> {
-        *self.used.lock().unwrap() = Instant::now();
-        let mut running = self.running.lock().unwrap();
+    fn with<T>(
+        &self,
+        group: &Group,
+        ask: impl Fn(&[Server]) -> Result<T, String>,
+    ) -> Result<T, String> {
+        *group.used.lock().unwrap() = Instant::now();
+        let mut running = group.running.lock().unwrap();
         for _ in 0..2 {
-            if running.is_none() {
-                let size = SIZE + SIZE / 3;
-                let size = size.to_string();
-                let mut words = self.start(
-                    "words.gguf",
-                    &[
-                        "--embedding",
-                        "--pooling",
-                        "mean",
-                        "--ctx-size",
-                        &size,
-                        "--ubatch-size",
-                        &size,
-                    ],
-                )?;
-                let mut language = self.start("language.gguf", &["--ctx-size", "2048"])?;
-                self.wait(&mut words)?;
-                self.wait(&mut language)?;
-                *running = Some(Running { words, language });
-            }
-            match running.as_ref().map(&ask) {
-                Some(Err(why)) if running.as_mut().is_some_and(Running::broke) => {
-                    eprintln!("{why}");
-                    *running = None;
+            if running.is_empty() {
+                let started = group
+                    .models
+                    .iter()
+                    .map(|(model, more)| self.start(&group.folder.join(model), more));
+                let mut servers = started.collect::<Result<Vec<_>, _>>()?;
+                for server in &mut servers {
+                    self.wait(server)?;
                 }
-                Some(done) => return done,
-                None => {}
+                *running = servers;
+            }
+            match ask(&running) {
+                Err(why) if running.iter_mut().any(Server::stopped) => {
+                    eprintln!("{why}");
+                    running.clear();
+                }
+                done => return done,
             }
         }
         Err("The language model stopped".to_owned())
@@ -178,12 +226,47 @@ impl Models {
     }
 }
 
-impl Running {
-    fn broke(&mut self) -> bool {
-        [&mut self.words, &mut self.language]
-            .into_iter()
-            .any(|one| !matches!(one.child.try_wait(), Ok(None)))
+impl Server {
+    fn stopped(&mut self) -> bool {
+        !matches!(self.child.try_wait(), Ok(None))
     }
+}
+
+fn fetch(place: &Path, mut came: impl FnMut(u64)) -> Result<(), String> {
+    let lost =
+        |error: &dyn std::fmt::Display| format!("The language model did not arrive: {error}");
+    let hash = HashAlgorithmNames::Sha256()
+        .and_then(|name| HashAlgorithmProvider::OpenAlgorithm(&name)?.CreateHash())
+        .map_err(|error| lost(&error))?;
+    let mut reply = ureq::get(TALK_FROM).call().map_err(|error| lost(&error))?;
+    let part = place.with_extension("part");
+    let mut file = File::create(&part).map_err(|error| lost(&error))?;
+    let mut from = reply.body_mut().with_config().limit(TALK_SIZE + 1).reader();
+    let mut piece = vec![0; PIECE];
+    let mut all = 0;
+    loop {
+        let read = from.read(&mut piece).map_err(|error| lost(&error))?;
+        if read == 0 {
+            break;
+        }
+        file.write_all(&piece[..read])
+            .map_err(|error| lost(&error))?;
+        CryptographicBuffer::CreateFromByteArray(&piece[..read])
+            .and_then(|piece| hash.Append(&piece))
+            .map_err(|error| lost(&error))?;
+        all += read as u64;
+        came(all);
+    }
+    drop(file);
+    let found = hash
+        .GetValueAndReset()
+        .and_then(|sum| CryptographicBuffer::EncodeToHexString(&sum))
+        .map_err(|error| lost(&error))?;
+    if found != TALK_SHA256 {
+        let _ = fs::remove_file(part);
+        return Err(lost(&"it is not whole. Try again"));
+    }
+    fs::rename(part, place).map_err(|error| lost(&error))
 }
 
 fn packed<'a>(views: impl Iterator<Item = (&'a String, &'a View)>) -> Vec<u8> {
@@ -212,7 +295,64 @@ fn unpacked(mut bytes: &[u8]) -> Option<Views> {
 
 impl Mind for Models {
     fn wake(&self) -> Result<(), String> {
-        self.with(|_| Ok(()))
+        self.with(&self.understands, |_| Ok(()))
+    }
+
+    fn talks(&self) -> Talks {
+        if self.talks.folder.join(TALK).is_file() {
+            return Talks::Ready;
+        }
+        match &*self.fetching.lock().unwrap() {
+            Fetching::No => Talks::Missing,
+            Fetching::Now(came) => Talks::Coming((came * 100 / TALK_SIZE) as u8),
+            Fetching::Failed(why) => Talks::Failed(why.clone()),
+        }
+    }
+
+    fn fetch_talk(&self) {
+        let mut fetching = self.fetching.lock().unwrap();
+        if matches!(*fetching, Fetching::Now(_)) {
+            return;
+        }
+        *fetching = Fetching::Now(0);
+        drop(fetching);
+        let done = fetch(&self.talks.folder.join(TALK), |came| {
+            *self.fetching.lock().unwrap() = Fetching::Now(came);
+        });
+        *self.fetching.lock().unwrap() = done.map_or_else(Fetching::Failed, |()| Fetching::No);
+    }
+
+    fn drop_talk(&self) -> Result<(), String> {
+        self.talks.running.lock().unwrap().clear();
+        fs::remove_file(self.talks.folder.join(TALK))
+            .map_err(|error| format!("The language model is still there: {error}"))
+    }
+
+    fn wake_talk(&self) -> Result<(), String> {
+        self.with(&self.talks, |_| Ok(()))
+    }
+
+    fn talk(&self, system: &str, before: &[Exchange], said: &str) -> Result<String, String> {
+        let before = before.iter().map(|(said, answer)| {
+            format!(
+                "<|im_start|>user\n{said}<|im_end|>\n<|im_start|>assistant\n{answer}<|im_end|>\n"
+            )
+        });
+        let body = json!({
+            "prompt": format!(
+                "<|startoftext|><|im_start|>system\n{system}<|im_end|>\n{}<|im_start|>user\n{said}<|im_end|>\n<|im_start|>assistant\n",
+                before.collect::<String>()
+            ),
+            "n_predict": LONGEST_ANSWER,
+            "temperature": 0.3,
+            "top_k": 50,
+            "repeat_penalty": 1.05,
+            "cache_prompt": true,
+        });
+        self.with(&self.talks, |running| {
+            let reply = self.post(&running[0].address, "completion", &body)?;
+            Ok(reply["content"].as_str().unwrap_or_default().to_owned())
+        })
     }
 
     fn check(&self) -> Result<(), String> {
@@ -225,9 +365,8 @@ impl Mind for Models {
     }
 
     fn rest(&self, after: Duration) {
-        if self.used.lock().unwrap().elapsed() >= after {
-            *self.running.lock().unwrap() = None;
-        }
+        self.understands.rest(after);
+        self.talks.rest(after / 5);
     }
 
     fn views(&self, sentences: &[String]) -> Result<Views, String> {
@@ -256,9 +395,9 @@ impl Mind for Models {
     }
 
     fn read(&self, sentences: &[&str]) -> Result<Vec<Vec<f32>>, String> {
-        self.with(|running| {
+        self.with(&self.understands, |running| {
             let body = json!({"input": sentences});
-            let reply = self.post(&running.words.address, "v1/embeddings", &body)?;
+            let reply = self.post(&running[0].address, "v1/embeddings", &body)?;
             let views = reply["data"]
                 .as_array()
                 .into_iter()
@@ -272,7 +411,7 @@ impl Mind for Models {
     }
 
     fn answer(&self, prompt: &str, grammar: &str) -> Result<Told, String> {
-        self.with(|running| {
+        self.with(&self.understands, |running| {
             let body = json!({
                 "prompt": format!("<|startoftext|><|im_start|>system\n{SYSTEM}<|im_end|>\n<|im_start|>user\n{prompt}<|im_end|>\n<|im_start|>assistant\n"),
                 "grammar": grammar,
@@ -281,7 +420,7 @@ impl Mind for Models {
                 "temperature": 0,
                 "cache_prompt": true,
             });
-            let reply = self.post(&running.language.address, "completion", &body)?;
+            let reply = self.post(&running[1].address, "completion", &body)?;
             Ok(Told {
                 text: reply["content"].as_str().unwrap_or_default().trim().to_owned(),
                 sure: chosen(&reply["completion_probabilities"]) as f32,
@@ -325,7 +464,7 @@ mod tests {
         let read = |name: &str| fs::read_to_string(given(name)).unwrap();
         let mut lesson = serde_json::from_str::<Value>(&read("SLATE_LESSON")).unwrap();
         let skills = serde_json::from_value::<Vec<Skill>>(lesson["skills"].take()).unwrap();
-        let models = Models::new(Path::new(&given("SLATE_MODELS")));
+        let models = Models::new(Path::new(&given("SLATE_MODELS")), Path::new(""));
         let start = Instant::now();
         models.wake().unwrap();
         println!("started in {} ms", start.elapsed().as_millis());

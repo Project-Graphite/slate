@@ -10,6 +10,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
+import com.projectgraphite.slate.board.Kind
+import com.projectgraphite.slate.board.offers
 import com.projectgraphite.slate.widgets.WindowRow
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.put
@@ -23,6 +25,7 @@ class WindowsSheet : Sheet("Open windows") {
         val open by LocalSlate.current.link.topics.openWindows.value.collectAsStateWithLifecycle()
         val state = open ?: return Text("Waiting for the PC", color = LocalPalette.current.muted)
         if (state.windows.isEmpty()) Text("No windows are open", color = LocalPalette.current.muted)
+        TextButton("Layouts", Modifier.fillMaxWidth(), "windows") { sheets.open(ProfilesSheet()) }
         state.byApp.forEach { (app, windows) ->
             Heading(if (windows.size > 1) "$app (${windows.size})" else app)
             windows.forEach { window ->
@@ -40,6 +43,7 @@ class WindowSheet(private val window: Long, app: String) : Sheet(app) {
         val slate = LocalSlate.current
         val palette = LocalPalette.current
         val open by slate.link.topics.openWindows.value.collectAsStateWithLifecycle()
+        val off by slate.link.topics.off.value.collectAsStateWithLifecycle()
         val state = open ?: return Text("Waiting for the PC", color = palette.muted)
         val found = state.windows.firstOrNull { it.id == window } ?: return Text("This window is closed", color = palette.muted)
         val send = { action: String, build: JsonObjectBuilder.() -> Unit ->
@@ -63,6 +67,11 @@ class WindowSheet(private val window: Long, app: String) : Sheet(app) {
         }
         (1..state.monitors).filter { it != found.monitor }.forEach { screen ->
             TextButton("Move to screen $screen", Modifier.fillMaxWidth(), "monitor") { send("window.move") { put("monitor", screen) } }
+        }
+        if (!found.minimised && slate.link.topics.offers(Kind.WINDOW_PART, off)) {
+            val page = LocalPage.current
+            val sheets = LocalSheets.current
+            TextButton("Keep a part of it on this page", Modifier.fillMaxWidth(), "windowPart") { sheets.open(FrameSheet(found, state.alone(found), PartPlace.New(page))) }
         }
         Choice("Keep on top", found.top, Modifier.fillMaxWidth()) { send("window.top") { put("value", !found.top) } }
         HoldButton("Hold to close", Modifier.fillMaxWidth(), "close") { send("window.close") {} }

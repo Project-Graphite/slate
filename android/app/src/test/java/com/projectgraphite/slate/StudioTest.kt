@@ -2,34 +2,26 @@ package com.projectgraphite.slate
 
 import com.projectgraphite.slate.board.KeyAction
 import com.projectgraphite.slate.link.Devices
-import com.projectgraphite.slate.link.Obs
 import com.projectgraphite.slate.link.ObsRun
 import com.projectgraphite.slate.link.Playable
-import com.projectgraphite.slate.link.Privacy
 import com.projectgraphite.slate.link.Endpoint
 import com.projectgraphite.slate.link.wire
-import com.projectgraphite.slate.widgets.Bars
 import com.projectgraphite.slate.widgets.does
-import com.projectgraphite.slate.widgets.fallen
+import com.projectgraphite.slate.widgets.follow
 import com.projectgraphite.slate.widgets.gathered
 import com.projectgraphite.slate.widgets.health
-import com.projectgraphite.slate.widgets.lights
+import com.projectgraphite.slate.widgets.softened
 import com.projectgraphite.slate.widgets.studioReady
 import com.projectgraphite.slate.widgets.time
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class StudioTest {
-    @Test
-    fun `on air shows what is heard, seen, recorded or live`() {
-        val on = lights(Privacy(mic = listOf("Call", "Quiet"), camera = emptyList()), listOf("Quiet"), null, Obs(stream = ObsRun(on = true))).filter { it.on }
-        assertEquals(listOf("Mic", "Live"), on.map { it.name })
-        assertEquals(listOf("Mic", "Camera", "Recording", "Live"), lights(null, emptyList(), null, null).map { it.name })
-    }
-
     @Test
     fun `the chosen microphone is found by part of its name`() {
         val devices = wire.decodeFromString(Devices.serializer(), """{"inputs":[{"id":"a","name":"Headset","default":true},{"id":"b","name":"Desk microphone"}]}""")
@@ -43,9 +35,23 @@ class StudioTest {
     fun `bars gather bands and fall slowly`() {
         assertArrayEquals(floatArrayOf(0.5f, 1f), gathered(listOf(10, 50, 100, 0), 2), 0.001f)
         assertArrayEquals(floatArrayOf(0.5f, 0.5f), gathered(listOf(50), 2), 0.001f)
-        val next = fallen(Bars(floatArrayOf(1f), floatArrayOf(1f)), floatArrayOf(0.2f), 0.1f)
-        assertEquals(0.6f, next.heights[0], 0.001f)
-        assertEquals(0.9f, next.peaks[0], 0.001f)
+        assertArrayEquals(floatArrayOf(0.25f, 0.5f, 0.25f), softened(floatArrayOf(0f, 1f, 0f)), 0.001f)
+        val rising = floatArrayOf(0f)
+        val falling = floatArrayOf(1f)
+        assertTrue(follow(rising, floatArrayOf(1f), 60f))
+        assertTrue(follow(falling, floatArrayOf(0f), 60f))
+        assertEquals(0.632f, rising[0], 0.001f)
+        assertEquals(0.829f, falling[0], 0.001f)
+    }
+
+    @Test
+    fun `bars come to rest when the sound is over`() {
+        val shown = floatArrayOf(1f, 0.5f)
+        var frames = 0
+        while (follow(shown, floatArrayOf(0f, 0f), 16f)) frames++
+        assertArrayEquals(floatArrayOf(0f, 0f), shown, 0f)
+        assertTrue(frames in 60..200)
+        assertFalse(follow(shown, floatArrayOf(0f, 0f), 16f))
     }
 
     @Test

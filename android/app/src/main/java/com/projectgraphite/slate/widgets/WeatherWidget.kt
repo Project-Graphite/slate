@@ -1,6 +1,5 @@
 package com.projectgraphite.slate.widgets
 
-import com.projectgraphite.slate.board.get
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -19,9 +18,11 @@ import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.board.WEATHER_DETAILS
 import com.projectgraphite.slate.board.WEATHER_VIEW
+import com.projectgraphite.slate.board.get
 import com.projectgraphite.slate.board.shows
 import com.projectgraphite.slate.ui.LocalUnits
 import com.projectgraphite.slate.link.Weather
+import com.projectgraphite.slate.link.WeatherHour
 import com.projectgraphite.slate.ui.Card
 import com.projectgraphite.slate.ui.Figure
 import com.projectgraphite.slate.ui.Glyph
@@ -97,15 +98,7 @@ private fun Forecast(weather: Weather, view: String, details: Boolean) = BoxWith
                 Line("Feels ${degrees(weather.feels)}", style = Type.small, color = palette.muted)
             }
         }
-        if (roomForHours) Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-            weather.hours.drop(1).take(hours).forEach {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Line(clock.format(LocalDateTime.parse(it.time)), style = Type.small, color = palette.muted)
-                    Glyph(weatherIcon(it.code, it.day == 1), size = 20.dp)
-                    Line(degrees(it.temp), style = Type.label)
-                }
-            }
-        }
+        if (roomForHours) Hourly(weather.hours.drop(1).take(hours))
         val today = weather.days.firstOrNull()
         if (roomForSun && today?.sunrise != null && today.sunset != null) Line(
             "Sun ${clock.format(LocalDateTime.parse(today.sunrise))} to ${clock.format(LocalDateTime.parse(today.sunset))}, rain ${today.chance ?: 0}%",
@@ -129,6 +122,18 @@ private fun Forecast(weather: Weather, view: String, details: Boolean) = BoxWith
                 Line(degrees(it.low), Modifier.widthIn(min = 36.dp), Type.small, palette.muted)
                 Line(degrees(it.high), Modifier.widthIn(min = 36.dp), Type.label)
             }
+        }
+    }
+}
+
+@Composable
+fun Hourly(hours: List<WeatherHour>) = Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+    val clock = clockFormat()
+    hours.forEach {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Line(clock.format(LocalDateTime.parse(it.time)), style = Type.small, color = LocalPalette.current.muted)
+            Glyph(weatherIcon(it.code, it.day == 1), size = 20.dp)
+            Line(degrees(it.temp), style = Type.label)
         }
     }
 }

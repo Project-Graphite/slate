@@ -2,15 +2,18 @@ pub mod audio;
 pub mod batteries;
 pub mod bridge;
 pub mod calendar;
+pub mod calls;
 pub mod clipboard;
+pub mod consent;
 pub mod detail;
 pub mod discord;
+mod downloads;
 pub mod extrascreen;
+mod film;
 pub mod front;
 mod gamebar;
 pub mod games;
 pub mod graphics;
-pub mod house;
 pub mod library;
 mod listener;
 pub mod looks;
@@ -18,17 +21,20 @@ pub mod lyrics;
 pub mod media;
 pub mod monitors;
 pub mod network;
+pub mod offers;
 pub mod openwindows;
 pub mod pad;
 pub mod pdh;
 pub mod people;
 pub mod personal;
+mod plugged;
 pub mod policy;
 pub mod power;
 pub mod privacy;
 pub mod process;
 pub mod processes;
 pub mod program;
+pub mod recent;
 pub mod routines;
 pub mod senses;
 pub mod sensors;
@@ -43,16 +49,15 @@ pub mod studio;
 pub mod voice;
 pub mod weather;
 pub mod web;
+mod windowpart;
 
 use crate::actions::Actions;
 use crate::config::Config;
 use crate::hub::Hub;
-use crate::registry::Registry;
+use crate::registry::{Registry, Run};
 use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
-
-type Run = Box<dyn FnOnce(Arc<Hub>) + Send>;
 
 pub fn named<'a>(names: impl Iterator<Item = &'a str> + Clone, wanted: &str) -> Option<usize> {
     names.clone().position(|name| name == wanted).or_else(|| {
@@ -65,7 +70,6 @@ pub fn named<'a>(names: impl Iterator<Item = &'a str> + Clone, wanted: &str) -> 
 pub fn register(registry: &mut Registry) {
     calendar::register(registry);
     sensors::register(registry);
-    house::register(registry);
     studio::register(registry);
     library::register(registry);
     web::register(registry);
@@ -79,10 +83,16 @@ pub fn register(registry: &mut Registry) {
     extrascreen::register(registry);
     looks::register(registry);
     personal::register(registry);
+    personal::watch(registry);
+    recent::register(registry);
+    downloads::register(registry);
+    plugged::register(registry);
+    film::register(registry);
+    windowpart::register(registry);
     registry.service(&games::SERVICE);
 }
 
-fn begin(hub: &Arc<Hub>, name: &str, run: Run) {
+pub fn begin(hub: &Arc<Hub>, name: &str, run: Run) {
     let hub = hub.clone();
     thread::Builder::new()
         .name(name.to_owned())
@@ -104,6 +114,8 @@ pub fn start(
     }
     let ringer = actions.clone();
     spawn("alarms", Box::new(move |hub| pad::run(&hub, &ringer)));
+    let offering = actions.clone();
+    spawn("offers", Box::new(move |_| offers::run(&offering)));
     let (rules, ruled) = (actions.clone(), config.clone());
     spawn(
         "rules",
@@ -161,10 +173,6 @@ pub fn start(
         Box::new(|hub| hub.collect("health", Duration::from_secs(60), || Some(detail::health()))),
     );
     lazy(
-        "startup",
-        Box::new(|hub| hub.collect("startup", Duration::from_secs(10), || Some(startup::list()))),
-    );
-    lazy(
         "machine",
         Box::new(|hub| {
             hub.collect("machine", Duration::from_secs(60), || {
@@ -188,9 +196,7 @@ pub fn start(
     let sonar = actions.sonar.clone();
     lazy(
         "sonar",
-        Box::new(move |hub| {
-            hub.collect("sonar", Duration::from_secs(1), move || Some(sonar.state()))
-        }),
+        Box::new(move |hub| hub.collect("sonar", Duration::from_secs(1), move || sonar.state())),
     );
     let shadowplay = actions.shadowplay.clone();
     spawn("capture", Box::new(move |hub| shadowplay.run(&hub)));
@@ -202,6 +208,8 @@ pub fn start(
     lazy("network", Box::new(move |hub| network.run(&hub)));
     let privacy = actions.privacy.clone();
     spawn("privacy", Box::new(move |hub| privacy.run(&hub)));
+    let calls = actions.calls.clone();
+    spawn("call", Box::new(move |hub| calls.run(&hub)));
     let clipboard = actions.clipboard.clone();
     spawn("clipboard", Box::new(move |hub| clipboard.run(&hub)));
     let games = actions.games.clone();

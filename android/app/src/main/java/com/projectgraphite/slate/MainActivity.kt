@@ -41,7 +41,6 @@ import com.projectgraphite.slate.board.Awake
 import com.projectgraphite.slate.library.Hearing
 import com.projectgraphite.slate.link.LinkState
 import com.projectgraphite.slate.ui.EDGE
-import com.projectgraphite.slate.ui.RingSheet
 import com.projectgraphite.slate.ui.Root
 import com.projectgraphite.slate.ui.ScanSheet
 import com.projectgraphite.slate.ui.SlateTheme
@@ -91,9 +90,10 @@ class MainActivity : ComponentActivity() {
             val pc by slate.link.topics.pc.value.collectAsStateWithLifecycle()
             val preferences = board.preferences
             val pcResting = pc?.resting == true || state is LinkState.Away
-            val chargerOff by slate.bridge.chargerOff.collectAsStateWithLifecycle()
             val picturing by slate.extraScreen.inSight.collectAsStateWithLifecycle()
             val screening = picturing && !pcResting
+            val couching by slate.couching.collectAsStateWithLifecycle()
+            LaunchedEffect(couching) { if (couching) wake(SystemClock.uptimeMillis()) }
             LaunchedEffect(Unit) {
                 slate.link.calls.collect {
                     val kind = it["t"]?.jsonPrimitive?.contentOrNull
@@ -104,6 +104,10 @@ class MainActivity : ComponentActivity() {
                         if (on == null) wake(SystemClock.uptimeMillis()) else watched = on
                     }
                 }
+            }
+            val darkening = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { slate.kiosk.darken() }
+            LaunchedEffect(Unit) {
+                slate.wishes.collect { if (it == Wish.REST) rest() else darkening.launch(slate.kiosk.asking()) }
             }
             LaunchedEffect(Unit) {
                 for (question in slate.appUpdate.asking) {
@@ -121,24 +125,26 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            LaunchedEffect(night || dimmed) { slate.senses.unlit.value = night || dimmed }
             val away = state is LinkState.Away
             LaunchedEffect(state is LinkState.Connected) { watched = false }
             val hearing by slate.voice.hearing.collectAsStateWithLifecycle()
             val spokenTo = hearing != Hearing.Quiet
             LaunchedEffect(spokenTo) { if (spokenTo) wake(SystemClock.uptimeMillis()) }
-            LaunchedEffect(touched, preferences.dimAfter, pcResting, resting, screening, spokenTo) {
+            val playing = slate.playing && !pcResting
+            LaunchedEffect(touched, preferences.dimAfter, pcResting, resting, screening, playing, spokenTo, couching) {
                 if (resting || !pcResting) dimmed = resting
-                if (!resting && !screening && !spokenTo && preferences.dimAfter != 0) {
-                    delay(if (pcResting) minOf(20_000L, preferences.dimMillis) else preferences.dimMillis)
-                    slate.banners.first { it.isEmpty() }
+                if (!resting && !screening && !playing && !spokenTo && preferences.dimAfter != 0) {
+                    delay(if (pcResting || couching) minOf(20_000L, preferences.dimMillis) else preferences.dimMillis)
+                    slate.cards.stack.first { stack -> stack.shown.all { it.card.lasts } }
                     dimmed = true
                 }
             }
-            val ringing = slate.sheets.stack.lastOrNull() is RingSheet
+            val rings by slate.rings.collectAsStateWithLifecycle()
+            val ringing = rings.isNotEmpty()
             LaunchedEffect(ringing) { if (ringing) wake(SystemClock.uptimeMillis()) }
-            val listening by slate.tabletSound.listening.collectAsStateWithLifecycle()
             val lapsing = (slate.sheets.stack.lastOrNull() as? ScanSheet)?.lapsing == true
-            val busy = watched || ringing || screening || listening || lapsing || spokenTo || pc?.inUse == true && !pcResting
+            val busy = watched || ringing || screening || couching || playing || lapsing || spokenTo || pc?.inUse == true && !pcResting
             LaunchedEffect(touched, busy, preferences.offAfter) {
                 if (busy || preferences.offAfter == 0) return@LaunchedEffect
                 repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -147,14 +153,14 @@ class MainActivity : ComponentActivity() {
                 }
             }
             val awaySince = remember(away) { if (away) SystemClock.elapsedRealtime() else null }
-            LaunchedEffect(preferences, lux, awaySince, woke, ringing, screening) {
+            LaunchedEffect(preferences, lux, awaySince, woke, ringing, screening, couching) {
                 val wanted = { preferences.nightNow(LocalTime.now().let { it.hour * 60 + it.minute }, lux, awaySince?.let { SystemClock.elapsedRealtime() - it } ?: 0) }
                 if (!preferences.nightAt && !preferences.nightDark && preferences.nightAway == 0) {
                     night = false
                     return@LaunchedEffect
                 }
                 while (true) {
-                    night = !ringing && !screening && SystemClock.uptimeMillis() - woke > WOKEN_FOR && wanted()
+                    night = !ringing && !screening && !couching && SystemClock.uptimeMillis() - woke > WOKEN_FOR && wanted()
                     delay(5_000)
                 }
             }
@@ -165,8 +171,8 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(asleep) {
                 if (asleep) repeatOnLifecycle(Lifecycle.State.RESUMED) { watchHand { wake(SystemClock.uptimeMillis()) } }
             }
-            val asked by slate.link.topics.asking.value.collectAsStateWithLifecycle()
-            val loud = remember(asked) { asked?.notices.orEmpty().filterNot { it.quiet }.map { it.name }.toSet() }
+            val cards by slate.cards.stack.collectAsStateWithLifecycle()
+            val loud = remember(cards) { cards.all.filter { it.card.wakes }.map { it.card.tag }.toSet() }
             var known by remember { mutableStateOf(emptySet<String>()) }
             LaunchedEffect(loud) {
                 if ((night || dimmed) && !known.containsAll(loud)) wake(SystemClock.uptimeMillis())
@@ -176,7 +182,9 @@ class MainActivity : ComponentActivity() {
                 asleep && slate.lamp -> 1f
                 asleep -> preferences.nightBrightness / 100f
                 dark -> preferences.dimTo / 100f
+                slate.lit != null -> slate.lit?.let { it / 100f }
                 preferences.autoBrightness -> lux?.let { (roomBrightness(it) * 50).roundToInt() / 50f }
+                preferences.brightness > 0 -> preferences.brightness / 100f
                 else -> null
             }
             LaunchedEffect(brightness) {
@@ -192,13 +200,13 @@ class MainActivity : ComponentActivity() {
                     Hold.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
                 }
             }
-            LaunchedEffect(preferences, power, resting, chargerOff, screening) {
+            LaunchedEffect(preferences, power, resting, screening, couching) {
                 val wanted = when {
-                    screening -> true
+                    screening || couching -> true
                     resting -> power.plugged || power.level > preferences.lowBattery
                     else -> when (preferences.awake) {
                         Awake.ALWAYS -> true
-                        Awake.CHARGING -> power.plugged || chargerOff
+                        Awake.CHARGING -> power.plugged
                         Awake.NEVER -> false
                     }
                 }
@@ -229,10 +237,7 @@ class MainActivity : ComponentActivity() {
                 Spoken(slate.region.collectAsStateWithLifecycle().value) {
                     SlateTheme(preferences) {
                         LocalView.current.isHapticFeedbackEnabled = preferences.vibrate
-                        Root(board, power, dark, asleep) {
-                            resting = true
-                            watched = false
-                        }
+                        Root(board, power, dark, asleep, ::rest)
                     }
                 }
             }
@@ -266,8 +271,8 @@ class MainActivity : ComponentActivity() {
         keepBarsAway(event)
         if (asleep && (slate.lamp || slate.lampButton.contains(Offset(event.x, event.y)))) return super.dispatchTouchEvent(event)
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-            val speaks = !asleep && slate.sheets.stack.isEmpty() && slate.voice.button.contains(Offset(event.x, event.y))
-            swallowing = (dark || asleep) && !speaks && slate.sheets.stack.lastOrNull() !is RingSheet
+            val speaks = !asleep && slate.sheets.stack.isEmpty() && listOf(slate.voice.button, slate.voice.typingButton).any { it.contains(Offset(event.x, event.y)) }
+            swallowing = (dark || asleep) && !speaks && !slate.couching.value && slate.rings.value.isEmpty()
             wake(event.eventTime)
         }
         slate.touchedAt = event.eventTime
@@ -292,6 +297,11 @@ class MainActivity : ComponentActivity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         slate.pressedAt = event.eventTime
         return super.dispatchKeyEvent(event)
+    }
+
+    private fun rest() {
+        resting = true
+        watched = false
     }
 
     private fun wake(at: Long) {

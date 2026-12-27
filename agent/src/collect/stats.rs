@@ -208,11 +208,15 @@ fn traffic() -> Option<Traffic> {
     }
 }
 
-pub fn fixed_drives() -> impl Iterator<Item = String> {
+pub fn present_drives() -> impl Iterator<Item = String> {
     let present = unsafe { GetLogicalDrives() };
     (0..26u8)
         .filter(move |index| present & (1 << index) != 0)
         .map(|index| format!("{}:", char::from(b'A' + index)))
+}
+
+pub fn fixed_drives() -> impl Iterator<Item = String> {
+    present_drives()
         .filter(|name| unsafe { GetDriveTypeW(&HSTRING::from(format!("{name}\\"))) == DRIVE_FIXED })
 }
 

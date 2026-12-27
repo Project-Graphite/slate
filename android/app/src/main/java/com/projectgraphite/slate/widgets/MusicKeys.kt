@@ -20,7 +20,7 @@ private fun volumeKey(label: String, icon: String, step: Int) = Ready("Music", l
 val playerKeys = listOf(
     Ready("Music", "Like this song", "heart", does("spotify.like"), topics = { listOf(spotify) }) {
         val spotify by link.topics.spotify.value.collectAsStateWithLifecycle()
-        spotify?.let { if (it.liked) Face(on = true, label = "Liked", note = it.title) else Face(note = it.title) }
+        spotify?.let { if (it.liked) Face(on = true, label = "Liked", icon = "heartOn", note = it.title) else Face(note = it.why ?: it.title) }
     },
     Ready("Music", "Shuffle", "shuffle", does("media.shuffle"), topics = { listOf(media) }) {
         val media by link.topics.media.value.collectAsStateWithLifecycle()

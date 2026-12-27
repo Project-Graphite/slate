@@ -1,11 +1,10 @@
 use super::clock::{MINUTE, Zone};
 use super::prayer::{self, METHODS};
 use super::state::{
-    Alarm, Countdown, Habit, Item, LATE, Meeting, Note, Pad, Ring, Run, Until, Weekday, added,
-    steps,
+    Alarm, Countdown, Item, LATE, Note, Pad, Phase, Pomodoro, Ring, Run, Until, Weekday, steps,
 };
 use serde::de::DeserializeOwned;
-use serde_json::{Map, Value};
+use serde_json::Value;
 use std::collections::BTreeSet;
 
 const NAME: usize = 80;
@@ -171,16 +170,57 @@ fn timer(pad: &mut Pad, message: &Value, now: i64) -> Said {
     }
 }
 
+fn begin(session: &mut Pomodoro, now: i64) -> String {
+    session.start(now);
+    if session.open() {
+        "Focus runs with an open end".to_owned()
+    } else {
+        format!(
+            "{} runs, {} left",
+            session.phase.title(),
+            length(session.remaining(now))
+        )
+    }
+}
+
+fn end(session: &mut Pomodoro, now: i64) -> String {
+    let passed = session.passed(now);
+    let focused = session.phase == Phase::Work && passed > 0;
+    session.reset();
+    if focused {
+        format!("Focus ended after {}", length(passed))
+    } else {
+        "Focus ended".to_owned()
+    }
+}
+
 fn pomodoro(pad: &mut Pad, message: &Value, now: i64) -> Said {
     let session = &mut pad.pomodoro;
     match message["act"].as_str().unwrap_or_default() {
+        "pad.pomodoro.start" => {
+            if let Some(work) = maybe(message, "work", 0..=600)? {
+                session.work = work;
+                if !session.sequence.trim().is_empty() {
+                    session.breaks = Some(false);
+                }
+            }
+            session.reset();
+            Ok(begin(session, now))
+        }
+        "pad.pomodoro.switch" => Ok(if session.idle() {
+            begin(session, now)
+        } else {
+            end(session, now)
+        }),
         "pad.pomodoro.toggle" => {
-            if session.running() {
+            let on = message["on"].as_bool().unwrap_or(!session.running());
+            if !on {
                 session.halt(now);
-                Ok("The Pomodoro timer is paused".to_owned())
+                Ok("Focus is paused".to_owned())
+            } else if session.running() {
+                Ok("Focus already runs".to_owned())
             } else {
-                session.start(now);
-                Ok(format!("{} runs", session.phase.title()))
+                Ok(begin(session, now))
             }
         }
         "pad.pomodoro.skip" => {
@@ -191,11 +231,20 @@ fn pomodoro(pad: &mut Pad, message: &Value, now: i64) -> Said {
             }
             Ok(format!("{} is next", session.phase.title()))
         }
-        "pad.pomodoro.reset" => {
-            session.reset();
-            Ok("The Pomodoro timer is reset".to_owned())
-        }
+        "pad.pomodoro.reset" => Ok(end(session, now)),
         "pad.pomodoro.set" => {
+            if let Some(on) = message["discord"].as_bool() {
+                pad.quiet.discord = on;
+            }
+            if let Some(music) = message.get("music") {
+                pad.quiet.music = read(music)?;
+            }
+            if let Some(breaks) = message["breaks"].as_bool() {
+                session.breaks = Some(breaks);
+                if session.idle() {
+                    session.reset();
+                }
+            }
             if let Some(work) = maybe(message, "work", 1..=600)? {
                 session.work = work;
             }
@@ -250,43 +299,6 @@ fn stopwatch(pad: &mut Pad, message: &Value, now: i64) -> Said {
         "pad.stopwatch.reset" => {
             *watch = Default::default();
             Ok("The stopwatch is reset".to_owned())
-        }
-        _ => Err("Update Slate on the PC to do this".to_owned()),
-    }
-}
-
-fn meeting(pad: &mut Pad, message: &Value, now: i64) -> Said {
-    let id = id(message)?;
-    if !pad.meetings.contains_key(&id) && pad.meetings.len() >= MANY {
-        return Err(format!("There are already {MANY} meeting timers"));
-    }
-    let minutes = maybe(message, "minutes", 1..=1_440)?;
-    let meeting = pad.meetings.entry(id).or_insert_with(|| Meeting {
-        minutes: minutes.unwrap_or(25),
-        ..Meeting::default()
-    });
-    if let Some(name) = words(message, "name", NAME)? {
-        meeting.name = name;
-    }
-    match message["act"].as_str().unwrap_or_default() {
-        "pad.meeting.toggle" => {
-            if meeting.since > 0 {
-                meeting.before = meeting.total(now);
-                meeting.since = 0;
-                Ok("The meeting timer is paused".to_owned())
-            } else {
-                meeting.since = now;
-                Ok("The meeting timer runs".to_owned())
-            }
-        }
-        "pad.meeting.reset" => {
-            meeting.since = 0;
-            meeting.before = 0;
-            Ok("The meeting timer is reset".to_owned())
-        }
-        "pad.meeting.set" => {
-            meeting.minutes = minutes.ok_or("Choose a length")?;
-            Ok(format!("The meeting is {} min", meeting.minutes))
         }
         _ => Err("Update Slate on the PC to do this".to_owned()),
     }
@@ -518,80 +530,6 @@ fn note(pad: &mut Pad, message: &Value, today: i64) -> Said {
     }
 }
 
-fn water(pad: &mut Pad, message: &Value, now: i64, today: i64) -> Said {
-    let water = &mut pad.water;
-    match message["act"].as_str().unwrap_or_default() {
-        "pad.water.drink" => {
-            let amount = match maybe(message, "amount", -5_000..=5_000)? {
-                Some(amount) => amount,
-                None => water.glass,
-            };
-            added(&mut water.drunk, today, amount);
-            water.drank = now;
-            Ok(format!(
-                "{} of {} ml today",
-                water.drunk.get(&today).copied().unwrap_or_default(),
-                water.goal
-            ))
-        }
-        "pad.water.set" => {
-            water.goal = maybe(message, "goal", 100..=20_000)?.unwrap_or(water.goal);
-            water.glass = maybe(message, "glass", 10..=5_000)?.unwrap_or(water.glass);
-            water.remind = maybe(message, "remind", 0..=720)?.unwrap_or(water.remind);
-            water.sound = message["sound"].as_bool().unwrap_or(water.sound);
-            pad.chosen.insert("water".to_owned());
-            Ok("Saved on the PC".to_owned())
-        }
-        _ => Err("Update Slate on the PC to do this".to_owned()),
-    }
-}
-
-fn habit(pad: &mut Pad, message: &Value, today: i64) -> Said {
-    let id = id(message)?;
-    let found = pad.habits.iter().position(|habit| habit.id == id);
-    match message["act"].as_str().unwrap_or_default() {
-        "pad.habit.save" => {
-            let name = words(message, "name", NAME)?.map(|name| name.trim().to_owned());
-            if name.as_deref() == Some("") || found.is_none() && name.is_none() {
-                return Err("Give the habit a name".to_owned());
-            }
-            let per_week = maybe(message, "perWeek", 1..=7)?;
-            let habit = slot(&mut pad.habits, found, || Habit {
-                id: id.clone(),
-                ..Habit::default()
-            })?;
-            if let Some(name) = name {
-                habit.name = name;
-            }
-            habit.per_week = per_week.unwrap_or(habit.per_week);
-            Ok(format!("“{}” is saved", habit.name))
-        }
-        "pad.habit.check" => {
-            let habit = &mut pad.habits[found.ok_or("That habit is gone")?];
-            let day = maybe(message, "day", today - 1..=today)?.unwrap_or(today);
-            let done = message["done"]
-                .as_bool()
-                .unwrap_or_else(|| !habit.days.contains(&day));
-            if done {
-                habit.days.insert(day);
-            } else {
-                habit.days.remove(&day);
-            }
-            habit.days.retain(|&known| known > today - 400);
-            Ok(format!(
-                "“{}” is {}",
-                habit.name,
-                if done { "done" } else { "not done" }
-            ))
-        }
-        "pad.habit.remove" => {
-            let gone = pad.habits.remove(found.ok_or("That habit is gone")?);
-            Ok(format!("“{}” is deleted", gone.name))
-        }
-        _ => Err("Update Slate on the PC to do this".to_owned()),
-    }
-}
-
 fn prayer(pad: &mut Pad, message: &Value) -> Said {
     let pick = |key: &str, allowed: &[&str]| -> Result<Option<String>, String> {
         match message[key].as_str() {
@@ -665,7 +603,6 @@ pub fn adopt(pad: &mut Pad, message: &Value, now: i64, zone: Zone) -> Said {
     let tools = &message["tools"];
     let shift = now - message["now"].as_i64().ok_or("pad.adopt needs now")?;
     let moved = |at: i64| if at > 0 { at + shift } else { 0 };
-    let today = zone.day(now);
     let mut timers = Vec::<Countdown>::new();
     merge(&mut timers, &tools["timers"], |timer| &timer.id)?;
     for mut timer in timers {
@@ -694,8 +631,15 @@ pub fn adopt(pad: &mut Pad, message: &Value, now: i64, zone: Zone) -> Said {
     }
     merge::<Until>(&mut pad.dates, &tools["dates"], |date| &date.id)?;
     merge::<Note>(&mut pad.notes, &tools["notes"], |note| &note.id)?;
-    if !tools["pomodoro"].is_null() && pad.pomodoro == Default::default() {
-        pad.pomodoro = read(&tools["pomodoro"])?;
+    let untouched = Pomodoro {
+        breaks: pad.pomodoro.breaks,
+        ..Pomodoro::default()
+    };
+    if !tools["pomodoro"].is_null() && pad.pomodoro == untouched {
+        pad.pomodoro = Pomodoro {
+            breaks: Some(true),
+            ..read(&tools["pomodoro"])?
+        };
         pad.pomodoro.ends_at = moved(pad.pomodoro.ends_at);
         if pad.pomodoro.running() && pad.pomodoro.ends_at <= now - LATE {
             pad.pomodoro.reset();
@@ -705,44 +649,12 @@ pub fn adopt(pad: &mut Pad, message: &Value, now: i64, zone: Zone) -> Said {
         pad.stopwatch = read(&tools["stopwatch"])?;
         pad.stopwatch.since = moved(pad.stopwatch.since);
     }
-    let desk = &tools["desk"];
-    if !desk["water"].is_null() {
-        for (day, amount) in read::<std::collections::BTreeMap<i64, i64>>(&desk["water"])? {
-            let kept = pad.water.drunk.entry(day).or_default();
-            *kept = amount.max(*kept);
-        }
-    }
-    if let Some(watches) = desk["meetings"].as_object() {
-        for (id, watch) in watches {
-            if pad.meetings.contains_key(id) {
-                continue;
-            }
-            let mut meeting: Meeting = read(watch)?;
-            meeting.since = moved(meeting.since);
-            meeting.minutes = 25;
-            pad.meetings.insert(id.clone(), meeting);
-        }
-    }
-    if let Some(meetings) = message["meetings"].as_object() {
-        for (id, chosen) in meetings {
-            let meeting = pad.meetings.entry(id.clone()).or_default();
-            meeting.minutes = number(chosen, "minutes", 1..=1_440)?;
-            meeting.name = words(chosen, "name", NAME)?.unwrap_or_default();
-        }
-    }
     if let Some(on) = tools["on"].as_array() {
         for action in on {
             if !pad.on.contains(action) {
                 pad.on.push(action.clone());
             }
         }
-    }
-    if let Some(water) = message["water"].as_object()
-        && !pad.chosen.contains("water")
-    {
-        let mut settings = Map::from_iter(water.clone());
-        settings.insert("act".to_owned(), "pad.water.set".into());
-        self::water(pad, &Value::Object(settings), now, today)?;
     }
     if let Some(prayer) = message["prayer"].as_object()
         && !pad.chosen.contains("prayer")
@@ -761,19 +673,15 @@ pub fn adopt(pad: &mut Pad, message: &Value, now: i64, zone: Zone) -> Said {
 }
 
 pub fn apply(pad: &mut Pad, message: &Value, now: i64, zone: Zone) -> Said {
-    let today = zone.day(now);
     let act = message["act"].as_str().unwrap_or_default();
     match act.split('.').nth(1).unwrap_or_default() {
         "timer" => timer(pad, message, now),
         "pomodoro" => pomodoro(pad, message, now),
         "stopwatch" => stopwatch(pad, message, now),
-        "meeting" => meeting(pad, message, now),
         "alarm" => alarm(pad, message, now, zone),
         "ring" => ring(pad, message, now),
         "date" => date(pad, message),
-        "note" => note(pad, message, today),
-        "water" => water(pad, message, now, today),
-        "habit" => habit(pad, message, today),
+        "note" => note(pad, message, zone.day(now)),
         "prayer" => prayer(pad, message),
         "key" => key(pad, message),
         "adopt" => adopt(pad, message, now, zone),
@@ -911,18 +819,67 @@ mod tests {
         assert!(pad.notes[0].items[0].done);
         assert_eq!((pad.pomodoro.work, pad.pomodoro.round), (50, 2));
         assert_eq!(pad.stopwatch.laps, [500]);
-        assert_eq!((pad.water.goal, pad.water.glass), (3000, 330));
-        assert_eq!(pad.water.drunk.values().sum::<i64>(), 500);
         assert_eq!(pad.prayer.method, "egypt");
-        assert_eq!(
-            (pad.meetings["m"].minutes, pad.meetings["m"].before),
-            (45, 9)
-        );
         assert_eq!(pad.on.len(), 1);
-        pad.water.goal = 1500;
+        pad.prayer.method = "mwl".to_owned();
         let before = pad.clone();
         act(&mut pad, message).unwrap();
         assert_eq!(pad, before);
+    }
+
+    #[test]
+    fn one_key_starts_a_focus_and_ends_it() {
+        let mut pad = Pad::default();
+        pad.pomodoro.breaks = Some(false);
+        let said = act(&mut pad, json!({"act": "pad.pomodoro.start", "work": 50}));
+        assert_eq!(said, Ok("Focus runs, 50 min left".to_owned()));
+        let later = |pad: &mut Pad, message: Value| {
+            apply(pad, &message, TUESDAY + 20 * 60_000, Zone::Fixed(0))
+        };
+        assert_eq!(
+            later(&mut pad, json!({"act": "pad.pomodoro.switch"})),
+            Ok("Focus ended after 20 min".to_owned())
+        );
+        assert!(pad.pomodoro.idle());
+        act(&mut pad, json!({"act": "pad.pomodoro.start", "work": 0})).unwrap();
+        assert!(pad.pomodoro.quiet() && pad.pomodoro.ends_at == 0);
+        assert_eq!(
+            later(&mut pad, json!({"act": "pad.pomodoro.reset"})),
+            Ok("Focus ended after 20 min".to_owned())
+        );
+        assert!(act(&mut pad, json!({"act": "pad.pomodoro.start", "work": 700})).is_err());
+    }
+
+    #[test]
+    fn a_length_picked_by_hand_wins_over_an_own_sequence_and_keeps_it() {
+        let mut pad = Pad::default();
+        act(
+            &mut pad,
+            json!({"act": "pad.pomodoro.set", "sequence": "10, 2", "breaks": true}),
+        )
+        .unwrap();
+        act(&mut pad, json!({"act": "pad.pomodoro.start"})).unwrap();
+        assert_eq!(pad.pomodoro.remaining(TUESDAY), 10 * 60_000);
+        act(&mut pad, json!({"act": "pad.pomodoro.start", "work": 25})).unwrap();
+        assert_eq!(pad.pomodoro.remaining(TUESDAY), 25 * 60_000);
+        assert_eq!(pad.pomodoro.sequence, "10, 2");
+    }
+
+    #[test]
+    fn what_a_focus_does_is_chosen_once() {
+        let mut pad = Pad::default();
+        let music = json!({"title": "Deep work", "act": "spotify.play", "with": {"uri": "spotify:playlist:x"}});
+        act(
+            &mut pad,
+            json!({"act": "pad.pomodoro.set", "discord": false, "music": music}),
+        )
+        .unwrap();
+        assert!(!pad.quiet.discord);
+        assert_eq!(pad.quiet.music.as_ref().unwrap().title, "Deep work");
+        act(&mut pad, json!({"act": "pad.pomodoro.set", "work": 30})).unwrap();
+        assert!(pad.quiet.music.is_some());
+        act(&mut pad, json!({"act": "pad.pomodoro.set", "music": null})).unwrap();
+        assert!(pad.quiet.music.is_none());
     }
 
     #[test]
@@ -988,14 +945,12 @@ mod tests {
     fn settings_that_make_no_sense_are_refused() {
         let mut pad = Pad::default();
         for message in [
-            json!({"act": "pad.water.set", "goal": 5}),
             json!({"act": "pad.prayer.set", "method": "mine"}),
             json!({"act": "pad.prayer.set", "place": "Cairo"}),
             json!({"act": "pad.alarm.save", "hour": 24}),
-            json!({"act": "pad.habit.save", "name": "  "}),
         ] {
             assert!(act(&mut pad, message.clone()).is_err(), "{message}");
         }
-        assert_eq!(pad.water.goal, 2000);
+        assert_eq!(pad, Pad::default());
     }
 }

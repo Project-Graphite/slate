@@ -1,6 +1,5 @@
 package com.projectgraphite.slate.widgets
 
-import com.projectgraphite.slate.board.get
 import androidx.compose.runtime.remember
 import com.projectgraphite.slate.ui.expecting
 import androidx.compose.foundation.clickable
@@ -26,12 +25,12 @@ import com.projectgraphite.slate.board.MINIMISED_WINDOWS
 import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.board.WINDOW_SCREEN
 import com.projectgraphite.slate.board.WINDOW_TAP
+import com.projectgraphite.slate.board.get
 import com.projectgraphite.slate.board.shows
 import com.projectgraphite.slate.link.OpenWindow
 import com.projectgraphite.slate.ui.AppIcon
 import com.projectgraphite.slate.ui.Card
 import com.projectgraphite.slate.ui.ControlShape
-import com.projectgraphite.slate.ui.Glyph
 import com.projectgraphite.slate.ui.GlyphButton
 import com.projectgraphite.slate.ui.Hint
 import com.projectgraphite.slate.ui.Line
@@ -107,7 +106,7 @@ fun WindowRow(window: OpenWindow, about: String, onClick: () -> Unit, trailing: 
         Arrangement.spacedBy(10.dp),
         Alignment.CenterVertically,
     ) {
-        AppIcon("program", window.app, Modifier.size(24.dp), LocalSlate.current.store.board.collectAsStateWithLifecycle().value.preferences.colour) { Glyph("windows", size = 24.dp) }
+        AppIcon("program", window.app, Modifier.size(24.dp), LocalSlate.current.store.board.collectAsStateWithLifecycle().value.preferences.colour)
         Column(Modifier.weight(1f)) {
             Line(window.title, color = if (window.minimised) palette.muted else palette.ink)
             if (about.isNotEmpty()) Line(about, style = Type.small, color = palette.muted)

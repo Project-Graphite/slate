@@ -2,11 +2,11 @@ use std::path::Path;
 use windows::Win32::Foundation::GENERIC_READ;
 use windows::Win32::Graphics::Imaging::{
     CLSID_WICImagingFactory, GUID_ContainerFormatJpeg, GUID_WICPixelFormat24bppBGR,
-    IWICBitmapFrameDecode, IWICBitmapSource, IWICImagingFactory, WICBitmapCacheOnLoad,
-    WICBitmapDitherTypeNone, WICBitmapEncoderNoCache, WICBitmapInterpolationModeFant,
-    WICBitmapPaletteTypeCustom, WICBitmapTransformFlipHorizontal, WICBitmapTransformFlipVertical,
-    WICBitmapTransformRotate0, WICBitmapTransformRotate90, WICBitmapTransformRotate180,
-    WICBitmapTransformRotate270, WICDecodeMetadataCacheOnDemand,
+    GUID_WICPixelFormat32bppBGR, IWICBitmapFrameDecode, IWICBitmapSource, IWICImagingFactory,
+    WICBitmapCacheOnLoad, WICBitmapDitherTypeNone, WICBitmapEncoderNoCache,
+    WICBitmapInterpolationModeFant, WICBitmapPaletteTypeCustom, WICBitmapTransformFlipHorizontal,
+    WICBitmapTransformFlipVertical, WICBitmapTransformRotate0, WICBitmapTransformRotate90,
+    WICBitmapTransformRotate180, WICBitmapTransformRotate270, WICDecodeMetadataCacheOnDemand,
 };
 use windows::Win32::System::Com::StructuredStorage::PropVariantToUInt16;
 use windows::Win32::System::Com::{
@@ -65,6 +65,20 @@ pub fn from_bytes(bytes: &[u8], frame: Frame) -> Result<Vec<u8>> {
             .CreateDecoderFromStream(&input, std::ptr::null(), WICDecodeMetadataCacheOnDemand)?
             .GetFrame(0)?;
         jpeg(&factory, &page.cast()?, orientation(&page), frame)
+    }
+}
+
+pub fn from_pixels(bytes: &[u8], width: u32, height: u32, frame: Frame) -> Result<Vec<u8>> {
+    let factory = factory()?;
+    unsafe {
+        let whole = factory.CreateBitmapFromMemory(
+            width,
+            height,
+            &GUID_WICPixelFormat32bppBGR,
+            width * 4,
+            bytes,
+        )?;
+        jpeg(&factory, &whole.cast()?, 1, frame)
     }
 }
 
@@ -165,6 +179,19 @@ mod tests {
         assert_eq!(frame(false).size(4000, 2000), (400, 200));
         assert_eq!(frame(true).size(4000, 2000), (800, 400));
         assert_eq!(frame(true).size(100, 50), (100, 50));
+    }
+
+    #[test]
+    fn pixels_become_a_jpeg_that_fits() {
+        let frame = Frame {
+            width: 20,
+            height: 100,
+            fill: false,
+        };
+        let jpeg = from_pixels(&[90; 40 * 30 * 4], 40, 30, frame).unwrap();
+        assert!(jpeg.starts_with(&[0xff, 0xd8]) && jpeg.ends_with(&[0xff, 0xd9]));
+        let start = jpeg.windows(2).position(|two| two == [0xff, 0xc0]).unwrap();
+        assert_eq!(jpeg[start + 5..start + 9], [0, 15, 0, 20]);
     }
 
     #[test]

@@ -11,7 +11,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -32,26 +31,18 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
-import com.projectgraphite.slate.board.Kind
-import com.projectgraphite.slate.board.LISTEN_PC
-import com.projectgraphite.slate.board.KeyAction
-import com.projectgraphite.slate.library.TabletSound
 import com.projectgraphite.slate.ui.SleepSheet
 import com.projectgraphite.slate.ui.rememberTick
 import com.projectgraphite.slate.board.PHOTO_FIT
 import com.projectgraphite.slate.board.PHOTO_INTERVAL
 import com.projectgraphite.slate.board.PHOTO_ORDER
-import com.projectgraphite.slate.board.Preferences
 import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.link.ActionFailed
 import com.projectgraphite.slate.ui.Card
 import com.projectgraphite.slate.ui.ControlShape
 import com.projectgraphite.slate.ui.GlyphButton
 import com.projectgraphite.slate.ui.Hint
-import com.projectgraphite.slate.ui.Line
 import com.projectgraphite.slate.ui.LocalPalette
-import com.projectgraphite.slate.ui.Slide
-import com.projectgraphite.slate.ui.Type
 import com.projectgraphite.slate.ui.decodeImage
 import com.projectgraphite.slate.ui.pictureFilter
 import kotlinx.coroutines.Dispatchers
@@ -65,29 +56,18 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.util.Base64
 
-fun TabletSound.listen(tile: Tile) = listen(tile[LISTEN_PC] == "yes")
-
 val libraryKeys = listOf(
     Ready("Sound", "Sleep timer", "moon", does("sleeptimer.set"), sheet = SleepSheet(), topics = { listOf(library.sleep) }) {
         val timer by link.topics.library.sleep.value.collectAsStateWithLifecycle()
         val left = timer?.ends?.minus(rememberTick(30_000))?.takeIf { it > 0 }
         Face(on = left != null, note = left?.let(::span))
     },
-    Ready("Sound", "Listen to the PC", "headphones", KeyAction.Tool("listen")) {
-        val on by tabletSound.listening.collectAsStateWithLifecycle()
-        Face(on = on, icon = if (on) "headphones" else "headphonesOff")
-    },
 )
-
-@Composable
-fun LibraryWidgets(tile: Tile, preferences: Preferences) {
-    if (tile.kind == Kind.PHOTOS) PhotosWidget(tile, preferences.colour) else ListenWidget(tile)
-}
 
 private class Shot(val picture: ImageBitmap, val name: String, val id: String)
 
 @Composable
-private fun PhotosWidget(tile: Tile, colour: Boolean) {
+fun PhotosWidget(tile: Tile, colour: Boolean) {
     val slate = LocalSlate.current
     val shuffled = tile[PHOTO_ORDER] == "shuffle"
     val fill = tile[PHOTO_FIT] == "fill"
@@ -170,23 +150,4 @@ private fun PhotosWidget(tile: Tile, colour: Boolean) {
 
 suspend fun decoded(answer: JsonObject): ImageBitmap? = answer["image"]?.jsonPrimitive?.contentOrNull?.let {
     withContext(Dispatchers.Default) { decodeImage(Base64.getDecoder().decode(it)) }
-}
-
-@Composable
-private fun ListenWidget(tile: Tile) {
-    val sound = LocalSlate.current.tabletSound
-    val on by sound.listening.collectAsStateWithLifecycle()
-    val volume by sound.volume.collectAsStateWithLifecycle()
-    Card {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            val tall = maxHeight > 130.dp
-            Column(Modifier.fillMaxSize(), Arrangement.Center, Alignment.CenterHorizontally) {
-                GlyphButton(if (on) "headphones" else "headphonesOff", if (on) "Stop listening" else "Listen to the PC", size = 64.dp, glyph = 34.dp, active = on) {
-                    if (on) sound.stopListening() else sound.listen(tile)
-                }
-                if (tall) Line(if (on) "Hearing the PC" else "Tap to hear the PC", style = Type.small, color = LocalPalette.current.muted)
-                if (tall && on) Slide(volume, false, "Listening volume", onChange = sound::volume)
-            }
-        }
-    }
 }

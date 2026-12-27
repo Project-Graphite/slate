@@ -18,10 +18,10 @@ mod log;
 mod mods;
 mod overlay;
 mod registry;
+mod removed;
 mod server;
 mod services;
 mod socket;
-mod tls;
 mod tray;
 mod uninstall;
 mod wait;
@@ -89,6 +89,11 @@ fn run() -> Result<(), Box<dyn Error>> {
         told: Box::new(move |device| telling.boards.told(device)),
         change: Box::new(move |device, op| changing.boards.window(&changing, device, op)),
         hides: Box::new(move |topic| hiding.actions.mods.hides(topic)),
+    });
+    let (showing, telling) = (server.clone(), server.clone());
+    let _ = server.actions.window.set(actions::Window {
+        show: Box::new(move |id| window::show(&showing, id)),
+        news: Box::new(move || telling.window.tablets_changed()),
     });
     let moving = server.clone();
     overlay::start(&config, move || moving.window.tablets_changed());

@@ -205,7 +205,7 @@ fn late() -> String {
 }
 
 fn say(hub: &Hub, text: &str) {
-    overlay::tell(Tone::News, text);
+    overlay::tell_later(Tone::News, text);
     tell_devices(hub, "say", json!({"text": text}));
 }
 

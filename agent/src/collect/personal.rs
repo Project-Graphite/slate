@@ -1,4 +1,5 @@
 use super::program::{self, Program};
+use crate::actions::Actions;
 use crate::config::Config;
 use crate::icons;
 use crate::mods::{BUILT_IN, EXTRA, Health, Mod, PERSONAL};
@@ -8,9 +9,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::HashSet;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 use ureq::Agent;
 
 const TOPIC: &str = "personal";
@@ -77,6 +78,20 @@ pub struct Key {
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct Offered {
+    id: String,
+    title: String,
+    #[serde(default)]
+    icon: String,
+    #[serde(default)]
+    group: String,
+    on: Option<bool>,
+    #[serde(default)]
+    choice: bool,
+}
+
+#[derive(Debug, Deserialize)]
 #[serde(rename_all = "lowercase")]
 enum Kind {
     Text,
@@ -130,11 +145,27 @@ struct Player {
     ask: String,
 }
 
+type Stamp = Option<(SystemTime, usize)>;
+
+fn stamp(folder: &Path, works: bool) -> Stamp {
+    let changed = fs::metadata(folder.join("mod.json"))
+        .ok()?
+        .modified()
+        .ok()?;
+    let files = if works {
+        0
+    } else {
+        fs::read_dir(folder).ok()?.count()
+    };
+    Some((changed, files))
+}
+
 pub struct Personal {
     pub id: String,
     manifest: &'static Manifest,
     program: Option<Program>,
     problem: Option<String>,
+    stamp: Stamp,
     agent: Agent,
     switched_off: Mutex<HashSet<String>>,
 }
@@ -287,6 +318,7 @@ impl Personal {
             id,
             manifest,
             program,
+            stamp: stamp(folder, problem.is_none()),
             problem,
             agent: Agent::config_builder()
                 .timeout_global(Some(Duration::from_secs(15)))
@@ -304,6 +336,10 @@ impl Personal {
 
     pub fn version(&self) -> &str {
         &self.manifest.version
+    }
+
+    pub fn works(&self) -> bool {
+        self.problem.is_none()
     }
 
     pub fn is_program(&self) -> bool {
@@ -360,6 +396,7 @@ impl Personal {
         match error {
             ureq::Error::StatusCode(404) => format!("Update {} on the PC to do this", self.name()),
             ureq::Error::StatusCode(code) => format!("{} answered {code}", self.name()),
+            ureq::Error::Timeout(_) => format!("{} takes longer than usual to answer", self.name()),
             _ => format!("{} is not running on the PC", self.name()),
         }
     }
@@ -418,17 +455,43 @@ impl Personal {
         self.ask(player.map_or("", |one| &one.ask), request.to_string())
     }
 
-    fn changes(&self, key: &Key, on: bool, back: bool) -> Result<bool, String> {
-        let lit = self.state()?[&key.on]
-            .as_bool()
-            .ok_or_else(|| format!("{} does not say whether {} is on", self.name(), key.title))?;
+    fn offered(&self, state: &Value) -> Vec<Offered> {
+        let own = self.manifest.keys.iter().map(|key| key.id.clone());
+        let mut ids = own.collect::<HashSet<_>>();
+        state["Keys"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|key| Offered::deserialize(key).ok())
+            .filter(|key| plain(&key.id) && !key.title.is_empty() && ids.insert(key.id.clone()))
+            .collect()
+    }
+
+    fn lit(&self, id: &str) -> Result<bool, String> {
+        let state = self.state()?;
+        let own = self.manifest.keys.iter().find(|key| key.id == id);
+        let (title, lit) = match own {
+            Some(key) => (key.title.clone(), state[&key.on].as_bool()),
+            None => {
+                let mut offered = self.offered(&state).into_iter();
+                let key = offered
+                    .find(|key| key.id == id)
+                    .ok_or_else(|| format!("{} has no key {id}", self.name()))?;
+                (key.title, key.on)
+            }
+        };
+        lit.ok_or_else(|| format!("{} does not say whether {title} is on", self.name()))
+    }
+
+    fn changes(&self, id: &str, on: bool, back: bool) -> Result<bool, String> {
+        let lit = self.lit(id)?;
         let mut switched_off = self.switched_off.lock().unwrap();
         Ok(match (back, on) {
             (false, _) => lit != on,
-            (true, true) => switched_off.remove(&key.id) && !lit,
+            (true, true) => switched_off.remove(id) && !lit,
             (true, false) => {
                 if lit {
-                    switched_off.insert(key.id.clone());
+                    switched_off.insert(id.to_owned());
                 }
                 lit
             }
@@ -442,20 +505,31 @@ impl Personal {
         {
             return program.ask(what, message);
         }
-        let key = self
-            .manifest
-            .keys
-            .iter()
-            .find(|key| key.act == act)
-            .ok_or_else(|| format!("{} has no key {act}", self.name()))?;
+        let id = act.rsplit_once('.').map_or(act, |(_, id)| id);
+        if !self.manifest.keys.iter().any(|key| key.id == id) {
+            let state = self.state().unwrap_or_default();
+            let mut offered = self.offered(&state).into_iter();
+            let key = offered.find(|key| key.id == id).ok_or_else(|| {
+                format!(
+                    "{} has no key {act} now. It may be closed, or the key is gone",
+                    self.name()
+                )
+            })?;
+            if key.choice && message["on"] == false {
+                return Err(format!(
+                    "{} cannot be switched off. Choose another one",
+                    key.title
+                ));
+            }
+        }
         if let Some(on) = message["on"].as_bool()
-            && !self.changes(key, on, message["back"] == true)?
+            && !self.changes(id, on, message["back"] == true)?
         {
             return Ok(Value::Null);
         }
         match &self.program {
-            Some(program) => program.ask("key", &json!({"key": key.id})),
-            None => Ok(self.ask(&self.manifest.press, key.id.clone())?["Say"].take()),
+            Some(program) => program.ask("key", &json!({"key": id})),
+            None => Ok(self.ask(&self.manifest.press, id.to_owned())?["Say"].take()),
         }
     }
 }
@@ -484,6 +558,16 @@ fn shown(config: &Config) -> Value {
                 "on": state[&key.on].as_bool(),
             })
         }));
+        keys.extend(one.offered(&state).into_iter().map(|key| {
+            json!({
+                "act": format!("{}.{}", one.id, key.id),
+                "mod": one.name(),
+                "title": key.title,
+                "icon": key.icon,
+                "group": key.group,
+                "on": key.on,
+            })
+        }));
     }
     json!({"keys": keys, "dark": dark})
 }
@@ -495,22 +579,44 @@ pub fn register(registry: &mut Registry) {
         .flat_map(|one| one.actions.iter().copied().chain([one.id]))
         .chain(registry.families.keys().copied())
         .collect::<HashSet<_>>();
-    let found = fs::read_dir(registry.config.folder().join("mods"))
+    let found = opened(folders(&registry.config), &taken);
+    add(registry, &found);
+    registry.config.install(found);
+}
+
+pub fn watch(registry: &mut Registry) {
+    let config = registry.config.clone();
+    registry.topic(TOPIC, move |hub| {
+        hub.collect(TOPIC, Duration::from_secs(1), move || Some(shown(&config)))
+    });
+}
+
+fn folders(config: &Config) -> Vec<(String, PathBuf)> {
+    fs::read_dir(config.folder().join("mods"))
         .into_iter()
         .flatten()
         .flatten()
         .filter(|entry| entry.path().join("mod.json").is_file())
         .map(|entry| {
-            let id = entry.file_name().to_string_lossy().into_owned();
-            &*Box::leak(Box::new(Personal::open(&entry.path(), id, &taken)))
+            (
+                entry.file_name().to_string_lossy().into_owned(),
+                entry.path(),
+            )
         })
-        .collect::<Vec<_>>();
-    if found.is_empty() {
-        return;
-    }
-    for &one in &found {
+        .collect()
+}
+
+fn opened(folders: Vec<(String, PathBuf)>, taken: &HashSet<&str>) -> Vec<&'static Personal> {
+    folders
+        .into_iter()
+        .map(|(id, place)| &*Box::leak(Box::new(Personal::open(&place, id, taken))))
+        .collect()
+}
+
+fn add(registry: &mut Registry, found: &[&'static Personal]) {
+    for &one in found {
         registry.integration(Box::leak(Box::new(one.listed())));
-        if one.problem.is_none() {
+        if one.works() {
             registry.family(&one.id, &[TOPIC], move |message| one.act(message));
         }
     }
@@ -518,15 +624,71 @@ pub fn register(registry: &mut Registry) {
         registry,
         found
             .iter()
-            .filter(|one| one.problem.is_none())
+            .filter(|one| one.works())
             .filter_map(|one| one.program.as_ref())
             .collect(),
     );
-    registry.config.install(found);
-    let config = registry.config.clone();
-    registry.topic(TOPIC, move |hub| {
-        hub.collect(TOPIC, Duration::from_secs(1), move || Some(shown(&config)))
+}
+
+static SETTLING: Mutex<()> = Mutex::new(());
+
+pub fn refresh(actions: &Actions) {
+    let _settling = SETTLING.lock().unwrap();
+    settle(actions);
+}
+
+pub fn swap<T>(actions: &Actions, id: &str, work: impl FnOnce() -> T) -> T {
+    let _settling = SETTLING.lock().unwrap();
+    let (gone, stay) = actions
+        .config()
+        .personal()
+        .into_iter()
+        .partition::<Vec<_>, _>(|one| one.id == id);
+    actions.config().install(stay);
+    for one in gone {
+        actions.abandon(&one.id);
+    }
+    let done = work();
+    settle(actions);
+    done
+}
+
+fn settle(actions: &Actions) {
+    let config = actions.config();
+    let mut folders = folders(config);
+    let (mut stay, gone) = config.personal().into_iter().partition::<Vec<_>, _>(|one| {
+        folders
+            .iter()
+            .any(|(id, place)| *id == one.id && stamp(place, one.works()) == one.stamp)
     });
+    folders.retain(|(id, _)| stay.iter().all(|one| one.id != *id));
+    if gone.is_empty() && folders.is_empty() {
+        return;
+    }
+    let left = gone
+        .iter()
+        .map(|one| one.id.as_str())
+        .filter(|gone| folders.iter().all(|(id, _)| id != *gone))
+        .collect::<Vec<_>>();
+    if !left.is_empty()
+        && let Err(error) = config.update(|settings| {
+            for id in &left {
+                settings.introduced.remove(*id);
+                settings.offered.get_or_insert_default().remove(*id);
+            }
+        })
+    {
+        crate::log::write(&format!("The settings were not saved: {error}"));
+    }
+    for one in &gone {
+        actions.abandon(&one.id);
+    }
+    let mut registry = Registry::new(actions.hub().clone(), config.clone());
+    let found = opened(folders, &actions.names());
+    add(&mut registry, &found);
+    stay.extend(found);
+    config.install(stay);
+    actions.adopt(registry);
 }
 
 #[cfg(test)]
@@ -697,6 +859,65 @@ pub mod tests {
     }
 
     #[test]
+    fn an_app_adds_keys_while_it_runs() {
+        let state = r#"{"Lights":true,"Keys":[
+            {"Id":"blue","Title":"Blue lights","Icon":"droplet","Group":"Look","On":true,"Choice":true},
+            {"Id":"red","Title":"Red lights","On":false,"Choice":true},
+            {"Id":"music","Title":"Follow the music","On":false},
+            {"Id":"lights","Title":"Something else","On":false},
+            {"Id":"Not plain","Title":"No"},
+            {"Title":"No id"}
+        ]}"#;
+        let done = ("press", 200, r#"{"Say":"Done"}"#);
+        static SEEN: std::sync::OnceLock<Vec<(&str, u16, &str)>> = std::sync::OnceLock::new();
+        let state = ("state", 200, &*state.to_owned().leak());
+        let replies = SEEN.get_or_init(|| {
+            vec![
+                state, state, done, state, state, state, state, state, done, state,
+            ]
+        });
+        let (helper, heard) = helper_that(replies);
+        let (folder, config) = self::helper("added");
+        drop(config);
+        let config = Config::at(folder.clone()).unwrap();
+        config.install(vec![helper]);
+        let told = shown(&config)["keys"].take();
+        let titles = told.as_array().unwrap().iter().map(|key| &key["title"]);
+        assert_eq!(
+            titles.collect::<Vec<_>>(),
+            [
+                "Lights",
+                "Everything off",
+                "Wave",
+                "Blue lights",
+                "Red lights",
+                "Follow the music"
+            ]
+        );
+        assert_eq!(
+            told[3],
+            json!({"act": "helper.blue", "mod": "Helper", "title": "Blue lights", "icon": "droplet", "group": "Look", "on": true})
+        );
+        let press =
+            |key: &str, on: Value| helper.act(&json!({"act": format!("helper.{key}"), "on": on}));
+        assert_eq!(press("red", Value::Null), Ok(json!("Done")));
+        assert!(
+            press("blue", json!(false))
+                .unwrap_err()
+                .contains("another one")
+        );
+        assert_eq!(press("blue", json!(true)), Ok(Value::Null));
+        assert_eq!(press("music", json!(true)), Ok(json!("Done")));
+        assert!(press("doors", Value::Null).unwrap_err().contains("no key"));
+        let sent = heard
+            .try_iter()
+            .filter(|line| line.starts_with("POST"))
+            .collect::<Vec<_>>();
+        assert_eq!(sent, ["POST /shortcut red", "POST /shortcut music"]);
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
     fn a_mod_that_cannot_work_is_listed_with_the_reason_and_does_nothing() {
         let good = manifest("http://localhost:47820");
         let changed = |field: &str, value: Value| {
@@ -762,9 +983,85 @@ pub mod tests {
             );
             assert_eq!(registry.mods[0].id, id);
             assert!(registry.families.is_empty(), "{name}");
-            assert_eq!(keys(config.personal()).count(), 0, "{name}");
+            assert_eq!(keys(&config.personal()).count(), 0, "{name}");
             fs::remove_dir_all(folder).unwrap();
         }
+    }
+
+    #[test]
+    fn a_mod_comes_changes_and_leaves_while_slate_runs() {
+        let folder = std::env::temp_dir().join(format!("slate-live-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&folder);
+        let config = Arc::new(Config::at(folder.clone()).unwrap());
+        let actions = Actions::new(Registry::new(Arc::default(), config.clone()));
+        let place = folder.join("mods").join("candles");
+        let write = |name: &str| {
+            let manifest = json!({
+                "name": name,
+                "about": "Candles in the room",
+                "run": "candles.exe",
+                "arguments": ["--exact", "collect::program::tests::a_mod_that_only_answers", "--ignored", "--nocapture"],
+            });
+            fs::write(place.join("mod.json"), manifest.to_string()).unwrap();
+        };
+        let named = || actions.mods.find("candles").map(|one| one.name);
+        let ask = || {
+            actions.run(
+                &json!({"act": "candles.open"}),
+                &mut crate::input::Held::default(),
+            )
+        };
+        let offered = || actions.mods.offers().iter().any(|one| one.id == "candles");
+        refresh(&actions);
+        assert!(named().is_err());
+
+        fs::create_dir_all(&place).unwrap();
+        write("Candles");
+        refresh(&actions);
+        assert!(!offered() && !config.allows("candles"));
+        fs::copy(std::env::current_exe().unwrap(), place.join("candles.exe")).unwrap();
+        refresh(&actions);
+        assert_eq!(named(), Ok("Candles"));
+        assert!(offered() && !config.allows("candles"));
+        assert_eq!(
+            ask(),
+            Err("Candles is switched off in Slate on the PC".to_owned())
+        );
+        actions.turn("candles", true).unwrap();
+        assert!(!offered());
+        assert_eq!(ask(), Ok(json!("open")));
+
+        std::thread::sleep(Duration::from_millis(20));
+        write("Tall candles");
+        refresh(&actions);
+        assert_eq!(named(), Ok("Tall candles"));
+        assert_eq!(ask(), Ok(json!("open")));
+
+        swap(&actions, "candles", || {
+            fs::rename(&place, folder.join("gone"))
+        })
+        .unwrap();
+        assert!(named().is_err() && ask().is_err());
+        assert!(config.personal().is_empty());
+
+        fs::rename(folder.join("gone"), &place).unwrap();
+        refresh(&actions);
+        assert_eq!(ask(), Ok(json!("open")));
+        actions.turn("candles", false).unwrap();
+        let stopped = std::time::Instant::now();
+        while fs::remove_dir_all(&place).is_err() {
+            assert!(stopped.elapsed() < Duration::from_secs(15));
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        refresh(&actions);
+        assert!(named().is_err());
+        fs::create_dir_all(&place).unwrap();
+        fs::write(place.join("candles.exe"), "").unwrap();
+        write("Other candles");
+        refresh(&actions);
+        assert!(offered() && !config.allows("candles"));
+        drop(actions);
+        fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]

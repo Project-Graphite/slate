@@ -2,7 +2,6 @@ package com.projectgraphite.slate.link
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
-import com.projectgraphite.slate.board.STYLES
 import com.projectgraphite.slate.board.COMMON
 import com.projectgraphite.slate.board.Kind
 import com.projectgraphite.slate.board.Option
@@ -25,7 +24,6 @@ import com.projectgraphite.slate.ui.Icons
 import com.projectgraphite.slate.ui.paletteFor
 import com.projectgraphite.slate.widgets.Ready
 import com.projectgraphite.slate.widgets.catalogue
-import com.projectgraphite.slate.widgets.cityName
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -38,11 +36,9 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import java.util.Locale
-import java.util.TimeZone
 
 private val whole = Json { encodeDefaults = true }
 
-fun zoneIds(): List<String> = TimeZone.getAvailableIDs().filter { '/' in it && !it.startsWith("Etc/") && !it.startsWith("SystemV/") }
 
 private fun pairs(choices: List<Pair<String, String>>) = JsonArray(choices.map { (value, label) -> JsonArray(listOf(JsonPrimitive(value), JsonPrimitive(label))) })
 
@@ -62,12 +58,10 @@ private fun chosen(option: Option): JsonElement = buildJsonObject {
 
 private fun stored(reading: Reading) = (wire.encodeToJsonElement(reading) as JsonPrimitive).content
 
-private fun fields(kind: Kind, zones: List<Pair<String, String>>) = JsonArray(
+private fun fields(kind: Kind) = JsonArray(
     buildList {
         if (kind == Kind.NOTE) add(field("note", "Note", "text"))
-        if (kind == Kind.DIAL) add(field("zones", "Another city (the last one counts)", "many", zones))
         if (kind == Kind.STACK) add(field("stack", "Widgets in this stack", "many", Kind.entries.filter { it != Kind.STACK && it != Kind.MOD }.map { it.name to it.title }))
-        if (kind == Kind.WORLD_CLOCK) add(field("zones", "Cities", "many", zones))
         (kind.options + COMMON).forEach { add(chosen(it)) }
         add(field("name", "Name", "line"))
     },
@@ -94,8 +88,7 @@ fun readyKeys(keys: List<Ready>, topics: Topics = Topics()) = JsonArray(keys.map
 
 private val Color.css get() = toArgb().let { "#%06x%02x".format(Locale.ROOT, it and 0xFFFFFF, it ushr 24) }
 
-fun catalogue(zoneIds: List<String>): JsonObject = buildJsonObject {
-    val zones = zoneIds.map { it to cityName(it) }
+fun catalogue(): JsonObject = buildJsonObject {
     val topics = Topics()
     putJsonArray("kinds") {
         Kind.entries.forEach { kind ->
@@ -115,7 +108,7 @@ fun catalogue(zoneIds: List<String>): JsonObject = buildJsonObject {
                 topics.shows(kind).firstOrNull()?.let { put("topic", it.key) }
                 neededActions[kind]?.let { put("action", it) }
                 put("wants", JsonArray(needs(kind).map(::JsonPrimitive)))
-                put("options", fields(kind, zones))
+                put("options", fields(kind))
             }
         }
     }
@@ -130,8 +123,7 @@ fun catalogue(zoneIds: List<String>): JsonObject = buildJsonObject {
                 setting.typed?.let { put("typed", it) }
                 put("way", setting.way.name.lowercase())
                 if (setting.only.isNotEmpty()) put("only", JsonArray(setting.only.map(::JsonPrimitive)))
-                setting.together?.let { put("together", it) }
-                if (setting.fine) put("fine", true)
+                if (setting.sets.isNotEmpty()) put("sets", JsonObject(setting.sets.mapValues { (_, sets) -> JsonObject(sets.mapValues { JsonPrimitive(it.value) }) }))
                 if (setting.way == Way.THEME || setting.way == Way.ACCENT) putJsonObject("colours") {
                     setting.choices.forEach { (id) ->
                         val look = paletteFor(setting.write(Preferences(), id))
@@ -143,14 +135,6 @@ fun catalogue(zoneIds: List<String>): JsonObject = buildJsonObject {
     }
     put("preferences", whole.encodeToJsonElement(Preferences()))
     put("looks", JsonArray(PAGE_LOOKS.map { JsonPrimitive(it.key) }))
-    putJsonArray("styles") {
-        STYLES.forEach { (title, look) ->
-            addJsonObject {
-                put("title", title)
-                put("set", JsonObject(look.mapValues { JsonPrimitive(it.value) }))
-            }
-        }
-    }
     putJsonArray("templates") {
         templates.forEach { template ->
             addJsonObject {

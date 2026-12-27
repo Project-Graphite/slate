@@ -4,7 +4,7 @@ use super::model::{Board, DROP_PAGE, Layout, Page, ROWS, Tile, new_id};
 use crate::apps::web_links;
 use crate::keys;
 use serde_json::{Map, Value, json};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 pub const STACK_LIMIT: usize = 12;
 const GONE: &str = "That is no longer on the board";
@@ -218,7 +218,51 @@ pub fn default_pages(context: &Context, apps: Option<&[App]>) -> Vec<Page> {
         .collect()
 }
 
+fn nearest(choices: &[(String, String)], value: String) -> String {
+    let Ok(wanted) = value.parse::<i64>() else {
+        return value;
+    };
+    choices
+        .iter()
+        .filter_map(|(id, _)| id.parse::<i64>().ok())
+        .filter(|step| (*step == 0) == (wanted == 0))
+        .min_by_key(|step| (step - wanted).abs())
+        .map_or(value, |step| step.to_string())
+}
+
 pub fn read_setting(catalog: &Catalog, preferences: &Map<String, Value>, key: &str) -> String {
+    let Some(setting) = catalog.setting(key) else {
+        return stored(catalog, preferences, key);
+    };
+    if setting.sets.is_empty() {
+        return nearest(&setting.choices, stored(catalog, preferences, key));
+    }
+    setting
+        .choices
+        .iter()
+        .find(|(id, _)| {
+            setting.sets.get(id).is_some_and(|sets| {
+                sets.iter()
+                    .all(|(piece, value)| stored(catalog, preferences, piece) == *value)
+            })
+        })
+        .map_or_else(String::new, |(id, _)| id.clone())
+}
+
+pub fn read_pieces(
+    catalog: &Catalog,
+    preferences: &Map<String, Value>,
+) -> BTreeMap<String, String> {
+    catalog
+        .settings
+        .iter()
+        .flat_map(|setting| setting.sets.values())
+        .flat_map(BTreeMap::keys)
+        .map(|piece| (piece.clone(), stored(catalog, preferences, piece)))
+        .collect()
+}
+
+fn stored(catalog: &Catalog, preferences: &Map<String, Value>, key: &str) -> String {
     if key == "black" {
         let theme = preferences
             .get("theme")
@@ -294,11 +338,22 @@ fn set(
     key: &str,
     value: &str,
 ) -> Result<(), String> {
-    if !catalog
-        .settings
-        .iter()
-        .any(|setting| setting.key == key && accepts(setting, value))
-    {
+    let known = catalog
+        .setting(key)
+        .filter(|setting| accepts(setting, value));
+    if let Some(sets) = known.and_then(|setting| setting.sets.get(value)) {
+        return sets
+            .iter()
+            .try_for_each(|(piece, value)| write_setting(catalog, preferences, piece, value));
+    }
+    let piece = || {
+        catalog
+            .settings
+            .iter()
+            .flat_map(|setting| setting.sets.values())
+            .any(|sets| sets.get(key).is_some_and(|one| one == value))
+    };
+    if known.is_none() && !piece() {
         return Err("That setting does not exist on this device".to_owned());
     }
     write_setting(catalog, preferences, key, value)
@@ -332,18 +387,6 @@ fn restacked(known: &[Tile], value: &Value, catalog: &Catalog) -> Result<Vec<Til
 fn change(tile: &mut Tile, key: &str, value: &Value, catalog: &Catalog) -> Result<(), String> {
     if key == "stack" && tile.kind == "STACK" {
         tile.stack = restacked(&tile.stack, value, catalog)?;
-        return Ok(());
-    }
-    if key == "zones" && (tile.kind == "WORLD_CLOCK" || tile.kind == "DIAL") {
-        let mut seen = HashSet::new();
-        tile.zones = value
-            .as_array()
-            .ok_or("Choose cities from the list")?
-            .iter()
-            .filter_map(Value::as_str)
-            .filter(|zone| seen.insert(*zone))
-            .map(str::to_owned)
-            .collect();
         return Ok(());
     }
     let chosen = content(value).ok_or(NO_CHOICE)?;
@@ -558,12 +601,15 @@ pub fn apply(board: &Board, op: &Value, context: &Context) -> Result<Board, Stri
             let mut page = board.page(&text(op, "page")?)?.clone();
             let key = text(op, "key")?;
             let value = text(op, "value")?;
-            let known = catalog.looks.contains(&key)
-                && catalog.settings.iter().any(|setting| {
-                    setting.key == key && (value.is_empty() || accepts(setting, &value))
-                });
-            if !known && key != "wallpaper" {
+            let known = catalog
+                .setting(&key)
+                .filter(|_| catalog.looks.contains(&key))
+                .filter(|setting| value.is_empty() || accepts(setting, &value));
+            if known.is_none() && key != "wallpaper" {
                 return Err(NO_CHOICE.to_owned());
+            }
+            for sets in known.iter().flat_map(|setting| setting.sets.values()) {
+                page.look.retain(|piece, _| !sets.contains_key(piece));
             }
             if value.is_empty() {
                 page.look.remove(&key);
@@ -590,9 +636,9 @@ pub fn apply(board: &Board, op: &Value, context: &Context) -> Result<Board, Stri
             let id = if op["on"] == true { &page.id } else { "" };
             next.preferences.insert(DROP_PAGE.to_owned(), id.into());
         }
-        "wallpaper" => {
+        "wallpaper" | "aodOwn" => {
             next.preferences
-                .insert("wallpaper".to_owned(), text(op, "value")?.into());
+                .insert(text(op, "op")?, text(op, "value")?.into());
         }
         "tile.copy" => {
             let id = text(op, "tile")?;

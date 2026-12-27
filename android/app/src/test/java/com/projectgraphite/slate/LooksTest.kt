@@ -86,15 +86,13 @@ class LooksTest {
     }
 
     @Test
-    fun pagesTurnAfterAPauseAndGoHome() {
-        val turning = board.copy(preferences = Preferences(turnEvery = 10, turnPause = 30))
-        assertNull(turning.turnTo(0, idleMillis = 5_000, sinceTurnMillis = 60_000))
-        assertEquals(1, turning.turnTo(0, idleMillis = 31_000, sinceTurnMillis = 11_000))
+    fun aPageGoesHomeAfterAPauseUnlessItStays() {
         val home = board.copy(preferences = Preferences(homeAfter = 30, homePage = "b"))
-        assertEquals(1, home.turnTo(0, idleMillis = 31_000, sinceTurnMillis = 0))
-        assertNull(home.turnTo(1, idleMillis = 31_000, sinceTurnMillis = 0))
+        assertEquals(1, home.turnTo(0, idleMillis = 31_000))
+        assertNull(home.turnTo(0, idleMillis = 5_000))
+        assertNull(home.turnTo(1, idleMillis = 31_000))
         val staying = home.copy(pages = home.pages.map { it.copy(look = mapOf("homeAfter" to "0")) })
-        assertNull(staying.turnTo(0, idleMillis = 31_000, sinceTurnMillis = 0))
+        assertNull(staying.turnTo(0, idleMillis = 31_000))
     }
 
     @Test

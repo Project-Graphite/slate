@@ -73,10 +73,12 @@ fun ExtraScreenWidget() {
 }
 
 @Composable
-private fun Invitation(text: String, button: String, onClick: () -> Unit) = Column(Modifier.fillMaxSize(), Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-    Glyph("monitor", tint = LocalPalette.current.muted, size = 56.dp)
-    Text(text, Modifier.widthIn(max = 420.dp), color = LocalPalette.current.muted, style = Type.body, textAlign = TextAlign.Center)
-    TextButton(button, strong = true, onClick = onClick)
+fun Invitation(text: String, button: String, onClick: () -> Unit, icon: String = "monitor") = BoxWithConstraints(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize(), Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+        if (this@BoxWithConstraints.maxHeight >= 220.dp) Glyph(icon, tint = LocalPalette.current.muted, size = 56.dp)
+        if (this@BoxWithConstraints.maxHeight >= 140.dp) Text(text, Modifier.widthIn(max = 420.dp), color = LocalPalette.current.muted, style = Type.body, textAlign = TextAlign.Center)
+        TextButton(button, strong = true, onClick = onClick)
+    }
 }
 
 @SuppressLint("ClickableViewAccessibility")

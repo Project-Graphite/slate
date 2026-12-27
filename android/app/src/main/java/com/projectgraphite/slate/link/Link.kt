@@ -203,6 +203,7 @@ class Link(context: Context, private val scope: CoroutineScope) {
         val topics = held.values.fold(if (unseen) emptyMap() else shown) { all, more -> all + more.mapValues { (key, every) -> minOf(every, all[key] ?: every) } }
         if (topics == watched) return
         watched = topics
+        this.topics.live.filter { it.key !in topics }.forEach { it.clear() }
         session?.watch(topics)
     }
 
@@ -482,7 +483,7 @@ class Link(context: Context, private val scope: CoroutineScope) {
 
     private fun receive(message: JsonObject) {
         when (message["t"]?.jsonPrimitive?.contentOrNull) {
-            "topic" -> topics.accept(message["k"]?.jsonPrimitive?.contentOrNull.orEmpty(), message["v"] ?: JsonNull)
+            "topic" -> message["k"]?.jsonPrimitive?.contentOrNull.orEmpty().let { if (it in watched || topics.live.none { one -> one.key == it }) topics.accept(it, message["v"] ?: JsonNull) }
             "share" -> asked.value = message["on"]?.jsonPrimitive?.booleanOrNull == true
             "board.hello", "board", "board.kept", "file.need", "file" -> news.trySend(message)
             "page", "banner", "rest", "sense", "voice", "update" -> called.tryEmit(message)

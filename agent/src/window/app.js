@@ -1,5 +1,6 @@
 import { tr } from "/lang.js";
 import { board } from "/board.js";
+import { layouts } from "/layouts.js";
 import { routines } from "/routines.js";
 import { senses } from "/senses.js";
 import { voice } from "/voice.js";
@@ -26,15 +27,23 @@ export function h(tag, props, ...children) {
   return element;
 }
 
+const drawn = (tag, values, ...inside) => {
+  const element = document.createElementNS(SVG, tag);
+  for (const [key, value] of Object.entries(values)) element.setAttribute(key, value);
+  element.append(...inside);
+  return element;
+};
+
+function layer(text) {
+  const [, mark, d] = text.match(/^[*@^]?([+=~]?)(.*)$/);
+  return drawn("path", { d, ...(mark && { fill: "currentColor", "fill-rule": "evenodd", "fill-opacity": mark === "+" ? 1 : 0.28 }), ...(mark === "~" && { stroke: "none" }) });
+}
+
 export function glyph(path) {
-  const svg = document.createElementNS(SVG, "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("class", "glyph");
-  svg.setAttribute("aria-hidden", "true");
-  const line = document.createElementNS(SVG, "path");
-  line.setAttribute("d", path ?? "M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10z");
-  svg.append(line);
-  return svg;
+  const icon = path ?? "M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10z";
+  const struck = icon.startsWith("/");
+  const parts = icon.slice(struck ? 1 : 0).split("|").map(layer);
+  return drawn("svg", { viewBox: "0 0 24 24", class: "glyph", "aria-hidden": "true" }, ...(struck ? [drawn("g", { "clip-path": "url(#beside-the-stroke)" }, ...parts), layer("M4 4l16 16")] : parts));
 }
 
 export function redraw(container, ...children) {
@@ -154,7 +163,7 @@ const sections = [
   [tr("Board"), "M5 4h4a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM15 4h4a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM15 12h4a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1zM5 16h4a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-2a1 1 0 0 1 1-1z", [["board", tr("Board"), board]]],
   [tr("Devices"), "M5 3h14a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2", [["tablet", tr("Settings"), tabletSettings], ["tablets", tr("Pairing and cable"), tablets]]],
   [tr("Mods"), "M8 6h8a4 4 0 0 1 0 8H8a4 4 0 0 1 0-8zM8 8.5v3M10 18h4", [["mods", tr("Mods"), mods]]],
-  [tr("Automations"), "M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z", [["senses", tr("Senses"), senses], ["voice", tr("Voice"), voice], ["routines", tr("Routines"), routines], ["commands", tr("Commands"), commands]]],
+  [tr("Automations"), "M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z", [["senses", tr("Senses"), senses], ["voice", tr("Voice"), voice], ["routines", tr("Routines"), routines], ["layouts", tr("Layouts"), layouts], ["commands", tr("Commands"), commands]]],
   [tr("Time and notes"), "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4l3 2", [["time", tr("Time and notes"), pad]]],
   [tr("This PC"), "M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM9 21h6M12 17v4", [["pc", "Slate", thisPc], ["actions", tr("Notifications"), actions]]],
 ];
@@ -246,9 +255,11 @@ events.onerror = () => {
   lost ??= setTimeout(() => (curtain.hidden = false), 3000);
 };
 events.addEventListener("pc", (event) => {
-  const first = !store.pc;
+  const before = store.pc;
   store.pc = JSON.parse(event.data);
-  if (first && !location.hash && !store.pc.tablets.length) location.hash = "tablets";
+  const { wanted, tablets } = store.pc;
+  if (wanted && (before ? before.wanted?.at !== wanted.at : !location.hash)) location.hash = `mods/${wanted.id}`;
+  else if (!before && !location.hash && !tablets.length) location.hash = "tablets";
   render();
 });
 events.addEventListener("catalogue", (event) => {

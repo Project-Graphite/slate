@@ -87,7 +87,7 @@ impl Registry {
     }
 
     pub fn service(&mut self, service: &'static Service) {
-        self.services.all.push(service);
+        self.services.add([service]);
     }
 
     pub fn integration(&mut self, one: &'static Mod) {

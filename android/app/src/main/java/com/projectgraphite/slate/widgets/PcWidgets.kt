@@ -175,12 +175,12 @@ fun StatWidget(tile: Tile) {
     }
 }
 
-private val Shown.share get() = top?.let { (level / it).toFloat().coerceIn(0f, 1f) } ?: 0f
+val Shown.share get() = top?.let { (level / it).toFloat().coerceIn(0f, 1f) } ?: 0f
 
 private fun Shown.over(limit: Int) = limit > 0 && top != null && share * 100 >= limit
 
 @Composable
-private fun Sparkline(reading: Reading, color: Color, modifier: Modifier) {
+fun Sparkline(reading: Reading, color: Color, modifier: Modifier) {
     val history by LocalSlate.current.history.collectAsStateWithLifecycle()
     val network = LocalUnits.current.network
     Canvas(modifier) {

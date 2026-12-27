@@ -3,13 +3,10 @@ use super::prayer::{self, Place};
 use super::state::{LATE, Pad, Ring};
 
 const MISSED_KEPT: usize = 20;
-const MORNING: i64 = 8 * 60;
-const NIGHT: i64 = 22 * 60;
 
 #[derive(Clone, Copy)]
 pub struct Allowed {
     pub timers: bool,
-    pub habits: bool,
     pub prayer: bool,
 }
 
@@ -84,7 +81,8 @@ fn counted(pad: &mut Pad, news: &mut Vec<News>, now: i64, zone: Zone) {
         start(pad, news, made, due, now, zone);
     }
     let mut ended = None;
-    while pad.pomodoro.running() && pad.pomodoro.ends_at <= now {
+    let minutes = pad.pomodoro.length() / MINUTE;
+    while pad.pomodoro.ends_at > 0 && pad.pomodoro.ends_at <= now {
         let due = pad.pomodoro.ends_at;
         pad.pomodoro.next(due);
         ended = Some(due);
@@ -92,10 +90,12 @@ fn counted(pad: &mut Pad, news: &mut Vec<News>, now: i64, zone: Zone) {
     if let Some(due) = ended {
         let text = if pad.pomodoro.running() {
             format!("{} now", pad.pomodoro.phase.title())
+        } else if pad.pomodoro.breaks == Some(false) {
+            format!("Your {minutes} minutes are over")
         } else {
             "All rounds are done".to_owned()
         };
-        let mut made = ring("pomodoro", "", now, "Pomodoro", text);
+        let mut made = ring("pomodoro", "", now, "Focus", text);
         made.sound = true;
         start(pad, news, made, due, now, zone);
     }
@@ -141,7 +141,8 @@ fn counted(pad: &mut Pad, news: &mut Vec<News>, now: i64, zone: Zone) {
     }
 }
 
-fn prayers(after: i64, pad: &Pad, when: &When) -> Option<(i64, Ring)> {
+fn prayers(now: i64, pad: &Pad, when: &When) -> Option<(i64, Ring)> {
+    let after = pad.rang.max(now - LATE);
     let settings = &pad.prayer;
     let place = when
         .place
@@ -174,58 +175,6 @@ fn prayers(after: i64, pad: &Pad, when: &When) -> Option<(i64, Ring)> {
         })
 }
 
-fn meetings(after: i64, pad: &Pad, when: &When) -> Option<(i64, Ring)> {
-    pad.meetings
-        .iter()
-        .filter(|_| when.allowed.timers)
-        .filter_map(|(id, meeting)| meeting.ends().map(|at| (at, id, meeting)))
-        .filter(|&(at, ..)| at > after)
-        .min_by_key(|&(at, ..)| at)
-        .map(|(at, id, meeting)| {
-            let title = if meeting.name.is_empty() {
-                "Meeting"
-            } else {
-                &meeting.name
-            };
-            let mut made = ring("meeting", id, at, title, "The meeting time is up");
-            made.sound = true;
-            (at, made)
-        })
-}
-
-fn water(after: i64, pad: &Pad, when: &When) -> Option<(i64, Ring)> {
-    let water = &pad.water;
-    if !when.allowed.habits || water.remind == 0 {
-        return None;
-    }
-    let zone = when.zone;
-    let every = water.remind * MINUTE;
-    let morning = |day| zone.instant(day, MORNING);
-    let wanted = (water.drank.max(morning(zone.day(after))) + every).max(after + 1);
-    let day = zone.day(wanted);
-    let enough = water.drunk.get(&day).copied().unwrap_or_default() >= water.goal;
-    let at = if enough || zone.minute(wanted) >= NIGHT {
-        morning(day + 1) + every
-    } else {
-        wanted
-    };
-    let mut made = ring("water", "", at, "Water", "Time to drink water");
-    made.sound = water.sound;
-    Some((at, made))
-}
-
-fn reminder(pad: &Pad, now: i64, when: &When) -> Option<(i64, Ring)> {
-    let after = pad.rang.max(now - LATE);
-    [
-        prayers(after, pad, when),
-        meetings(after, pad, when),
-        water(after, pad, when),
-    ]
-    .into_iter()
-    .flatten()
-    .min_by_key(|(at, _)| *at)
-}
-
 pub fn due(pad: &mut Pad, now: i64, when: &When) -> Vec<News> {
     let mut news = Vec::new();
     if when.allowed.timers {
@@ -234,11 +183,8 @@ pub fn due(pad: &mut Pad, now: i64, when: &When) -> Vec<News> {
     if pad.rang > now + LATE {
         pad.rang = now;
     }
-    while let Some((at, ring)) = reminder(pad, now, when).filter(|(at, _)| *at <= now) {
+    while let Some((at, ring)) = prayers(now, pad, when).filter(|(at, _)| *at <= now) {
         pad.rang = at;
-        if ring.from == "water" {
-            pad.water.drank = now;
-        }
         news.push(News {
             kind: Kind::Notice,
             ring,
@@ -272,7 +218,7 @@ pub fn next(pad: &Pad, now: i64, when: &When) -> i64 {
         .chain(pad.ringing.iter().map(|ring| ring.at + LATE))
         .filter(|&at| at > 0 && when.allowed.timers);
     counted
-        .chain(reminder(pad, now, when).map(|(at, _)| at))
+        .chain(prayers(now, pad, when).map(|(at, _)| at))
         .chain([when.zone.instant(when.zone.day(now) + 1, 0)])
         .min()
         .unwrap_or(now + LATE)
@@ -281,8 +227,7 @@ pub fn next(pad: &Pad, now: i64, when: &When) -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::collect::pad::state::{Alarm, Countdown, Phase, Pomodoro, Water, Weekday};
-    use crate::collect::people::when::day_of;
+    use crate::collect::pad::state::{Alarm, Countdown, Phase, Pomodoro, Praying, Weekday};
 
     const TUESDAY: i64 = 1_797_930_000_000;
 
@@ -292,9 +237,19 @@ mod tests {
             place: None,
             allowed: Allowed {
                 timers: true,
-                habits: true,
                 prayer: true,
             },
+        }
+    }
+
+    fn cairo() -> Place {
+        prayer::place_of("30.04, 31.24, Cairo").unwrap()
+    }
+
+    fn told() -> Praying {
+        Praying {
+            notice: "quiet".to_owned(),
+            ..Praying::default()
         }
     }
 
@@ -390,19 +345,37 @@ mod tests {
     }
 
     #[test]
+    fn a_focus_without_breaks_says_how_long_it_was_and_an_open_one_never_rings() {
+        let mut pad = Pad::default();
+        pad.pomodoro.breaks = Some(false);
+        pad.pomodoro.work = 90;
+        pad.pomodoro.start(TUESDAY);
+        let news = due(&mut pad, TUESDAY + 90 * MINUTE, &when());
+        assert_eq!(news[0].ring.text, "Your 90 minutes are over");
+        assert!(pad.pomodoro.idle());
+        pad.ringing.clear();
+        pad.pomodoro.work = 0;
+        pad.pomodoro.start(TUESDAY);
+        assert!(due(&mut pad, TUESDAY + 600 * MINUTE, &when()).is_empty());
+        assert!(pad.pomodoro.running());
+    }
+
+    #[test]
     fn a_notice_from_a_clock_that_was_far_ahead_does_not_silence_the_next_ones() {
         let mut pad = Pad {
-            water: Water {
-                remind: 60,
-                ..Water::default()
-            },
+            prayer: told(),
             rang: TUESDAY + 400 * 24 * 60 * MINUTE,
             ..Pad::default()
         };
-        let news = due(&mut pad, TUESDAY + 60 * MINUTE, &when());
+        let cairo = cairo();
+        let there = When {
+            place: Some(&cairo),
+            ..when()
+        };
+        let news = due(&mut pad, TUESDAY, &there);
         assert!(news.is_empty());
-        let news = due(&mut pad, TUESDAY + 61 * MINUTE, &when());
-        assert_eq!(titles(&news), [("Water", Kind::Notice)]);
+        let news = due(&mut pad, TUESDAY + 60 * MINUTE, &there);
+        assert_eq!(titles(&news), [("Dhuhr", Kind::Notice)]);
     }
 
     #[test]
@@ -423,41 +396,24 @@ mod tests {
     }
 
     #[test]
-    fn water_reminds_during_the_day_and_stops_at_the_goal() {
-        let mut pad = Pad {
-            water: Water {
-                remind: 60,
-                ..Water::default()
-            },
-            ..Pad::default()
-        };
-        let ten = TUESDAY + 60 * MINUTE;
-        let news = due(&mut pad, ten, &when());
-        assert_eq!(titles(&news), [("Water", Kind::Notice)]);
-        assert_eq!(pad.water.drank, ten);
-        pad.water.drunk.insert(day_of("2026-12-22").unwrap(), 9_000);
-        assert!(due(&mut pad, ten + 120 * MINUTE, &when()).is_empty());
-    }
-
-    #[test]
     fn a_switched_off_feature_rings_nothing() {
         let mut pad = Pad {
             timers: vec![Countdown {
                 ends_at: TUESDAY,
                 ..Countdown::default()
             }],
-            water: Water {
-                remind: 60,
-                ..Water::default()
-            },
+            prayer: told(),
             ..Pad::default()
         };
-        let mut off = when();
-        off.allowed = Allowed {
-            timers: false,
-            habits: false,
-            prayer: false,
+        let cairo = cairo();
+        let off = When {
+            place: Some(&cairo),
+            allowed: Allowed {
+                timers: false,
+                prayer: false,
+            },
+            ..when()
         };
-        assert!(due(&mut pad, TUESDAY + 90 * MINUTE, &off).is_empty());
+        assert!(due(&mut pad, TUESDAY + 60 * MINUTE, &off).is_empty());
     }
 }

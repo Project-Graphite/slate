@@ -40,7 +40,7 @@ private val muteMicrophone = does("audio.mute", "side" to JsonPrimitive("input")
 private val nothing = KeyAction.Page("")
 
 val privacyKeys = listOf(
-    Ready("Privacy", "Microphone in use", "mic", muteMicrophone, topics = { listOf(privacy) }) {
+    Ready(CALLS_AND_CAMERA, "Microphone in use", "mic", muteMicrophone, topics = { listOf(privacy) }) {
         val privacy by link.topics.privacy.value.collectAsStateWithLifecycle()
         val board by store.board.collectAsStateWithLifecycle()
         privacy?.let { known ->
@@ -50,10 +50,11 @@ val privacyKeys = listOf(
                 label = apps.firstOrNull(),
                 icon = if (known.muted == true) "micOff" else "mic",
                 note = if (known.muted == true) "Muted" else if (apps.isEmpty()) "Not in use" else "Listening",
+                live = known.heard(board.preferences.quietApps),
             )
         }
     },
-    Ready("Privacy", "Camera in use", "camera", does("privacy.show"), held = muteMicrophone, topics = { listOf(privacy) }) {
+    Ready(CALLS_AND_CAMERA, "Camera in use", "camera", does("privacy.show"), held = muteMicrophone, topics = { listOf(privacy) }) {
         val privacy by link.topics.privacy.value.collectAsStateWithLifecycle()
         val apps = privacy?.camera
         val app = apps?.firstOrNull()
@@ -84,6 +85,7 @@ fun PrivacyWidget(tile: Tile) {
                 Row(Modifier.fillMaxSize(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) { mic(wide && tile.shows(PRIVACY_NAMES)) }
                     Box(Modifier.weight(1f)) { camera(wide && tile.shows(PRIVACY_NAMES)) }
+                    if (roomy) LeaveCallButton()
                 }
             } else {
                 Column(Modifier.fillMaxSize(), Arrangement.spacedBy(10.dp, Alignment.CenterVertically)) {
@@ -97,7 +99,10 @@ fun PrivacyWidget(tile: Tile) {
                             ) { expect(!muted) { slate.perform("audio.mute") { put("side", "input") } } }
                         }
                     }
-                    camera(tile.shows(PRIVACY_NAMES))
+                    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) { camera(tile.shows(PRIVACY_NAMES)) }
+                        if (roomy) LeaveCallButton()
+                    }
                 }
             }
         }

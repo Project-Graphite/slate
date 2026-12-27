@@ -4,7 +4,7 @@ use super::rules::{self, Condition, Engine, Event, Rule, Step};
 use super::world::{self, Device, Power, World};
 use crate::actions::{Actions, family};
 use crate::collect::monitors::capital;
-use crate::collect::{house, pad, senses, voice};
+use crate::collect::{pad, senses, voice};
 use crate::config::{self, Config};
 use crate::hub::Hub;
 use crate::input::Held;
@@ -85,7 +85,7 @@ pub fn perform(steps: &[Step], detail: &str, undoing: bool) -> Result<(), String
     for step in steps {
         let done = match step.kind.as_str() {
             "notify" => {
-                overlay::tell(Tone::News, &step.text.replace("{detail}", detail));
+                overlay::tell_later(Tone::News, &step.text.replace("{detail}", detail));
                 Ok(())
             }
             "sound" if step.device == "pc" => chime(),
@@ -202,7 +202,7 @@ fn pace(topic: &str) -> u64 {
         "front" => 1_000,
         "discord" | "devices" | "capture" => 5_000,
         "network" => 10_000,
-        "batteries" | "screentime" | "monitors" => 60_000,
+        "batteries" | "monitors" => 60_000,
         "calendar" => 300_000,
         "weather" => 900_000,
         _ => 3_000,
@@ -212,26 +212,8 @@ fn pace(topic: &str) -> u64 {
 fn wanted(leaves: &[&Condition]) -> Map<String, Value> {
     kinds_of(leaves)
         .flat_map(|kind| kind.topics)
-        .filter(|topic| !["home", "senses"].contains(topic))
+        .filter(|topic| **topic != "senses")
         .map(|topic| ((*topic).to_owned(), pace(topic).into()))
-        .collect()
-}
-
-fn followed(leaves: &[&Condition], config: &Config) -> Vec<String> {
-    let mut names = leaves
-        .iter()
-        .filter(|one| one.kind == "home" && config.allows("home"))
-        .map(|one| one.name.clone())
-        .collect::<Vec<_>>();
-    names.sort();
-    names.dedup();
-    names
-}
-
-fn read_back(names: &[String], read: fn(&str) -> Option<String>) -> HashMap<String, String> {
-    names
-        .iter()
-        .filter_map(|name| Some((name.clone(), read(name)?)))
         .collect()
 }
 
@@ -282,7 +264,6 @@ fn gather(hub: &Hub, config: &Config, leaves: &[&Condition], probes: &mut Probes
         kept: has("kept") && world::kept_awake(),
         running: probes.running.clone(),
         new_day: now < probes.fresh,
-        home: read_back(&followed(leaves, config), house::home_state),
         devices: hub
             .present()
             .into_iter()
@@ -297,18 +278,14 @@ fn gather(hub: &Hub, config: &Config, leaves: &[&Condition], probes: &mut Probes
 
 fn unready(topics: &HashMap<&'static str, Value>, topic: &str) -> Option<String> {
     let state = topics.get(topic)?;
-    let why = || state["why"].as_str().filter(|why| !why.is_empty());
     match topic {
         "weather" if state["place"].is_null() && state["days"].is_null() => {
             Some("Choose a place for the weather in Slate on the PC".to_owned())
         }
-        "screentime" if state["on"] == false => {
-            Some("Switch on computer time in Slate on the PC, under Routines".to_owned())
-        }
-        "home" if state["state"] != "ok" && state["state"] != "connected" => {
-            why().map(str::to_owned)
-        }
-        "obs" if state["connected"] == false => why().map(str::to_owned),
+        "obs" if state["connected"] == false => state["why"]
+            .as_str()
+            .filter(|why| !why.is_empty())
+            .map(str::to_owned),
         _ => None,
     }
 }
@@ -393,13 +370,10 @@ fn sensing(config: &Config, engine: &Engine, known: &[Rule], leaves: &[&Conditio
         .iter()
         .filter(|rule| senses::owns(&rule.id) && engine.held(&rule.id).is_some())
         .collect::<Vec<_>>();
-    json!({
-        "wants": senses::wants(config, leaves, now_ms()),
-        "tuned": senses::tuned(config),
-        "record": senses::recording(config),
-        "holding": holding(engine, held.iter().copied()),
-        "rules": held,
-    })
+    let mut sensing = senses::wanted(config, leaves, now_ms());
+    sensing["holding"] = holding(engine, held.iter().copied()).into();
+    sensing["rules"] = json!(held);
+    sensing
 }
 
 fn state(
@@ -456,7 +430,6 @@ pub fn run(hub: &Arc<Hub>, config: &Arc<Config>, actions: Arc<Actions>) -> ! {
     recall(config);
     let listener = hub.join(String::new(), String::new(), channel().0);
     let mut watching = Map::new();
-    let mut told = Vec::new();
     let mut probes = Probes::default();
     loop {
         let saved = known(config);
@@ -468,11 +441,6 @@ pub fn run(hub: &Arc<Hub>, config: &Arc<Config>, actions: Arc<Actions>) -> ! {
         if wanted != watching {
             watching = wanted;
             hub.watch(listener, &Value::Object(watching.clone()));
-        }
-        let names = followed(&leaves, config);
-        if names != told {
-            told = names;
-            house::follow(told.clone());
         }
         let world = gather(hub, config, &leaves, &mut probes);
         let events = {
@@ -513,10 +481,9 @@ fn report_power(message: &Value) -> Result<Value, String> {
 }
 
 const YOURS: &str = "Your own";
-const JOINED: [(&str, &str); 4] = [
+const JOINED: [(&str, &str); 3] = [
     ("obs", "OBS Studio"),
     ("sound", "Soundboard"),
-    ("radio", "Radio"),
     ("device", "Speakers and microphones"),
 ];
 
@@ -772,14 +739,13 @@ mod tests {
             ..Rule::default()
         };
         let rules = [
-            rule("screentime", true),
+            rule("battery", true),
             rule("cpu", false),
             rule("sense", true),
-            rule("home", true),
         ];
         let wanted = wanted(&leaves(&rules));
-        assert_eq!(wanted["screentime"], 60_000);
-        for quiet in ["stats", "senses", "home"] {
+        assert_eq!(wanted["batteries"], 60_000);
+        for quiet in ["stats", "senses"] {
             assert!(!wanted.contains_key(quiet), "{quiet}");
         }
     }

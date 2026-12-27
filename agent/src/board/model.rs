@@ -1,7 +1,8 @@
+use crate::removed;
 use crate::server::{hex, random};
 use serde::de::Error;
 use serde::{Deserialize, Deserializer, Serialize};
-use serde_json::{Map, Value, json};
+use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub const COLUMNS: i64 = 12;
@@ -48,8 +49,6 @@ pub struct Tile {
     pub keys: Vec<Value>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub text: String,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub zones: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub minutes: Option<i64>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -123,26 +122,9 @@ pub struct Page {
     pub rest: Map<String, Value>,
 }
 
-fn stays(value: &mut Value) -> bool {
-    if value["kind"] == "TABLET_APPS" || *value == json!({"type": "tool", "what": "apps"}) {
-        return false;
-    }
-    let mut whole = true;
-    match value {
-        Value::Array(list) => list.retain_mut(stays),
-        Value::Object(map) => map.retain(|name, inside| {
-            let kept = stays(inside);
-            whole &= kept || name == "held";
-            kept
-        }),
-        _ => {}
-    }
-    whole
-}
-
 fn remaining<'de, D: Deserializer<'de>>(source: D) -> Result<Vec<Page>, D::Error> {
     let mut pages = Value::deserialize(source)?;
-    stays(&mut pages);
+    removed::from_pages(&mut pages);
     Vec::deserialize(pages).map_err(D::Error::custom)
 }
 
@@ -236,7 +218,7 @@ impl Board {
                 tile.keys.iter().for_each(|key| marks(key, &mut found));
             }
         }
-        found.insert(self.preference("wallpaper").to_owned());
+        found.extend(["wallpaper", "aodOwn"].map(|key| self.preference(key).to_owned()));
         found.remove("");
         if self.preference(FONT) == "OWN"
             || self

@@ -4,4 +4,4 @@ val OBS_SHOWS = Option("shows", "Shows", "all" to "Everything", "scenes" to "Sce
 val OUTPUTS_WHICH = Option("which", "Devices", "both" to "Both", "outputs" to "Outputs", "inputs" to "Microphones")
 val VOICE_DEVICE = typed("device", "Microphone", "Part of its name, empty for the default")
 val VOICE_LOOK = Option("voice", "Shows", "full" to "Level and hold to talk", "mute" to "Mute only")
-val AIR_LOOK = Option("air", "Look", "sign" to "One sign", "lights" to "Meeting, separate lights")
+val SOUND_PRESS = Option("press", "Press a playing sound", "stop" to "Stop it", "again" to "Start it again")

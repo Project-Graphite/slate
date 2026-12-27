@@ -24,6 +24,7 @@ pub const TOPICS: [&str; 33] = [
     "monitors",
     "network",
     "privacy",
+    "call",
     "clipboard",
     "games",
     "discord",
@@ -33,7 +34,6 @@ pub const TOPICS: [&str; 33] = [
     "memory",
     "adapters",
     "health",
-    "startup",
     "machine",
     "spotify",
     "lyrics",
@@ -53,6 +53,7 @@ pub struct Client {
     by: &'static str,
     app: Option<u64>,
     watch: HashMap<&'static str, u32>,
+    wanted: Value,
     out: Sender<Arc<str>>,
 }
 
@@ -96,6 +97,10 @@ impl State {
     }
 }
 
+fn interval(wanted: &Value, topic: &str) -> Option<u32> {
+    Some(wanted.get(topic)?.as_u64()?.clamp(50, 3_600_000) as u32)
+}
+
 fn topic_line(topic: &str, value: &Value) -> Arc<str> {
     format!("{TOPIC}{topic}\",\"v\":{value}}}\n").into()
 }
@@ -122,7 +127,18 @@ pub struct Hub {
 
 impl Hub {
     pub fn know(&self, topic: &'static str) {
-        self.state.lock().unwrap().known.push(topic);
+        let mut state = self.state.lock().unwrap();
+        if state.known.contains(&topic) {
+            return;
+        }
+        state.known.push(topic);
+        for client in &mut state.clients {
+            if let Some(interval) = interval(&client.wanted, topic) {
+                client.watch.insert(topic, interval);
+            }
+        }
+        drop(state);
+        self.changed.notify_all();
     }
 
     #[cfg(test)]
@@ -142,6 +158,7 @@ impl Hub {
             by: "",
             app: None,
             watch: HashMap::new(),
+            wanted: Value::Null,
             out,
         });
         id
@@ -296,10 +313,7 @@ impl Hub {
         let next = TOPICS
             .into_iter()
             .chain(known.iter().copied())
-            .filter_map(|topic| {
-                let interval = wanted.get(topic)?.as_u64()?;
-                Some((topic, interval.clamp(50, 3_600_000) as u32))
-            })
+            .filter_map(|topic| Some((topic, interval(wanted, topic)?)))
             .collect::<HashMap<_, _>>();
         for topic in next.keys() {
             if client.watch.contains_key(topic) {
@@ -312,6 +326,7 @@ impl Hub {
             }
         }
         client.watch = next;
+        client.wanted = wanted.clone();
         drop(state);
         self.changed.notify_all();
     }
@@ -380,6 +395,7 @@ impl Hub {
             name: String::new(),
             by: "",
             app: None,
+            wanted: Value::Null,
             watch: wanted.iter().map(|topic| (*topic, 1_000)).collect(),
             out: channel().0,
         });
@@ -480,6 +496,16 @@ impl Hub {
     }
 
     pub fn rest(&self, topic: &'static str, time: Duration) {
+        self.rest_while(topic, time, time, || true);
+    }
+
+    pub fn rest_while(
+        &self,
+        topic: &'static str,
+        time: Duration,
+        look: Duration,
+        still: impl Fn() -> bool,
+    ) {
         let until = Instant::now() + time;
         let mut state = self.state.lock().unwrap();
         state.paced.insert(topic);
@@ -494,7 +520,10 @@ impl Hub {
             if state.poked.remove(topic) || left.is_zero() || state.interval(topic).is_none() {
                 return;
             }
-            state = self.changed.wait_timeout(state, left).unwrap().0;
+            state = self.changed.wait_timeout(state, left.min(look)).unwrap().0;
+            if !still() {
+                return;
+            }
         }
     }
 
@@ -519,6 +548,21 @@ mod tests {
     use super::*;
     use serde_json::json;
     use std::sync::mpsc::channel;
+
+    #[test]
+    fn a_topic_that_comes_later_reaches_who_asked_for_it_before() {
+        let hub = Hub::default();
+        let (out, lines) = channel();
+        let tablet = hub.join("t".to_owned(), "Tablet".to_owned(), out);
+        hub.watch(tablet, &serde_json::json!({"mod.lamps.room": 1000}));
+        hub.publish("mod.lamps.room", &serde_json::json!(1));
+        assert!(lines.try_recv().is_err());
+        hub.know("mod.lamps.room");
+        hub.know("mod.lamps.room");
+        hub.publish("mod.lamps.room", &serde_json::json!(2));
+        assert_eq!(topic_of(&lines.try_recv().unwrap()), Some("mod.lamps.room"));
+        assert!(lines.try_recv().is_err());
+    }
 
     #[test]
     fn a_client_gets_only_what_it_watches_and_only_when_it_changes() {
@@ -585,6 +629,22 @@ mod tests {
         assert!(started.elapsed() < Duration::from_secs(1));
         hub.rest("sonar", Duration::from_millis(60));
         assert!(started.elapsed() >= Duration::from_millis(60));
+    }
+
+    #[test]
+    fn a_rest_ends_soon_after_something_changed() {
+        let hub = Hub::default();
+        let (out, _lines) = channel();
+        let id = hub.join("a".into(), "Tablet".into(), out);
+        hub.watch(id, &json!({"games": 500}));
+        let started = Instant::now();
+        let (long, look) = (Duration::from_secs(5), Duration::from_millis(20));
+        hub.rest_while("games", long, look, || {
+            started.elapsed() < Duration::from_millis(60)
+        });
+        assert!(started.elapsed() < Duration::from_secs(2));
+        hub.rest_while("games", look * 3, look, || true);
+        assert!(started.elapsed() >= Duration::from_millis(120));
     }
 
     #[test]

@@ -8,7 +8,7 @@ use crate::overlay::{self, Tone};
 use crate::server::now_ms;
 use serde_json::{Value, json};
 use std::sync::Arc;
-use std::thread;
+use std::thread::{self, Thread};
 use std::time::Duration;
 use windows::Win32::Foundation::{HANDLE, HLOCAL, LocalFree};
 use windows::Win32::Media::Audio::{PlaySoundW, SND_ALIAS, SND_ASYNC, SND_FLAGS, SND_LOOP};
@@ -147,7 +147,7 @@ fn announce(hub: &Arc<Hub>, actions: &Arc<Actions>, news: Vec<News>, loops: bool
     }
 }
 
-pub fn run(book: &Book, hub: &Arc<Hub>, actions: &Arc<Actions>) {
+pub fn run(book: &Book, hub: &Arc<Hub>, actions: &Arc<Actions>, focus: &Thread) {
     let timers = unsafe {
         CreateWaitableTimerW(None, false, None)
             .and_then(|next| Ok([next, CreateWaitableTimerW(None, false, None)?]))
@@ -160,6 +160,7 @@ pub fn run(book: &Book, hub: &Arc<Hub>, actions: &Arc<Actions>) {
     loop {
         let now = now_ms() as i64;
         let (news, ringing, wake, after) = book.tick(now, Zone::Local);
+        focus.unpark();
         let wanted = looping(&ringing);
         announce(hub, actions, news, wanted.is_some());
         if wanted.map(|name| name.0) != playing.map(|name: PCWSTR| name.0) {

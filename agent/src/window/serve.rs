@@ -17,7 +17,12 @@ use windows::core::{HSTRING, w};
 
 const STARTING: Duration = Duration::from_secs(30);
 const PATIENCE: Duration = Duration::from_secs(10);
-const PAGES: [(&str, &str, &str); 14] = [
+const PAGES: [(&str, &str, &str); 16] = [
+    (
+        "/layouts.js",
+        "text/javascript; charset=utf-8",
+        include_str!("layouts.js"),
+    ),
     (
         "/lang.js",
         "text/javascript; charset=utf-8",
@@ -84,6 +89,11 @@ const PAGES: [(&str, &str, &str); 14] = [
         "text/javascript; charset=utf-8",
         include_str!("mods.js"),
     ),
+    (
+        "/sounds.js",
+        "text/javascript; charset=utf-8",
+        include_str!("sounds.js"),
+    ),
 ];
 
 pub struct Session {
@@ -127,7 +137,20 @@ fn admit(request: &http::Request, host: &str, secret: &str, ticket: Option<&str>
     }
 }
 
+pub fn show(server: &Arc<Server>, id: &str) {
+    server.window.change(|state| {
+        state.pc += 1;
+        state.wanted = Some((id.to_owned(), state.pc));
+    });
+    raised(server);
+}
+
 pub fn open(server: &Arc<Server>) {
+    server.window.change(|state| state.wanted = None);
+    raised(server);
+}
+
+fn raised(server: &Arc<Server>) {
     match start(server) {
         Ok((url, shown)) => {
             if !(shown && raise()) {

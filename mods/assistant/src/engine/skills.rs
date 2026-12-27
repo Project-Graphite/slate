@@ -32,6 +32,7 @@ pub struct Value {
     pub about: String,
     pub kind: String,
     pub needed: bool,
+    pub sought: bool,
     pub choices: Vec<String>,
 }
 
@@ -52,6 +53,7 @@ pub struct Skill {
     pub means: String,
     pub values: Vec<Value>,
     pub say: Vec<String>,
+    pub yields: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -84,11 +86,22 @@ pub struct Understood {
     pub undo: bool,
     pub near: Vec<String>,
     pub sure: f32,
+    pub like: f32,
 }
 
 pub struct Told {
     pub text: String,
     pub sure: f32,
+}
+
+pub type Exchange = (String, String);
+
+#[derive(Debug, PartialEq)]
+pub enum Talks {
+    Ready,
+    Missing,
+    Coming(u8),
+    Failed(String),
 }
 
 pub trait Mind: Send + Sync {
@@ -110,6 +123,24 @@ pub trait Mind: Send + Sync {
     }
 
     fn rest(&self, _after: Duration) {}
+
+    fn talks(&self) -> Talks {
+        Talks::Missing
+    }
+
+    fn fetch_talk(&self) {}
+
+    fn drop_talk(&self) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn wake_talk(&self) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn talk(&self, _system: &str, _before: &[Exchange], _said: &str) -> Result<String, String> {
+        Err("There is no language model to talk with".to_owned())
+    }
 }
 
 pub fn sentences(asked: &Request) -> Vec<&str> {
@@ -151,6 +182,10 @@ fn parts(text: &str) -> Vec<&str> {
     }
     found.push(&text[from..]);
     found
+}
+
+fn short(text: &str) -> bool {
+    text.trim().matches(' ').count() < WHOLE - 1
 }
 
 fn find(text: &str, words: &str) -> Option<usize> {
@@ -254,22 +289,33 @@ impl Skill {
         Some(value.kind.as_str()).filter(|kind| !kind.is_empty())
     }
 
+    fn seeks(&self, key: &str) -> bool {
+        self.values
+            .iter()
+            .any(|value| value.key == key && value.sought)
+    }
+
     pub fn examples(&self) -> Vec<String> {
         let mut seen = HashSet::new();
         std::iter::once(self.means.clone())
-            .chain(self.say.iter().map(|example| self.unmarked(example)))
+            .chain(
+                self.say
+                    .iter()
+                    .flat_map(|example| [false, true].map(|sought| self.unmarked(example, sought))),
+            )
             .filter(|example| seen.insert(example.clone()))
             .collect()
     }
 
-    fn unmarked(&self, example: &str) -> String {
+    fn unmarked(&self, example: &str, sought: bool) -> String {
         let mut made = String::new();
         let mut left = example;
         while let Some((before, rest)) = left.split_once('[') {
             made += before;
             match rest.split_once(']').and_then(|(inside, after)| {
                 let (key, said) = inside.split_once(':')?;
-                Some((self.kind_of(key).unwrap_or(said), after))
+                let named = self.kind_of(key).filter(|_| !(sought && self.seeks(key)));
+                Some((named.unwrap_or(said), after))
             }) {
                 Some((said, after)) => {
                     made += said;
@@ -318,23 +364,47 @@ impl Skills {
         let have = asked.known.values().flatten().collect::<HashSet<_>>();
         let mut known = asked.known.iter().collect::<Vec<_>>();
         known.sort_by_key(|(words, _)| std::cmp::Reverse(words.chars().count()));
-        let hidden = known.iter().fold(text.to_owned(), |text, (words, kinds)| {
-            masked(&text, words, kinds.first().map_or("", String::as_str))
+        let kinds = have.iter().copied().collect::<Vec<_>>();
+        let here = known
+            .iter()
+            .filter(|(words, _)| find(text, words).is_some());
+        let here = here.map(|(_, of)| *of).collect::<Vec<_>>();
+        let hidden = kinds.iter().map(|kind| {
+            known.iter().fold(text.to_owned(), |text, (words, of)| {
+                let one = of.iter().find(|one| one == kind).or(of.first());
+                masked(&text, words, one.map_or("", String::as_str))
+            })
         });
-        let mut wanted = vec![text, hidden.as_str()];
-        wanted.dedup();
-        let wanted = mind.read(&wanted)?;
+        let wanted = std::iter::once(text.to_owned())
+            .chain(hidden)
+            .collect::<Vec<_>>();
+        let wanted = mind.read(&wanted.iter().map(String::as_str).collect::<Vec<_>>())?;
         let mut scored = self
             .skills
             .iter()
             .zip(&self.examples)
             .map(|(skill, views)| {
+                let named = || {
+                    let values = skill.values.iter();
+                    values.filter(|value| value.named() && !value.sought)
+                };
+                let fits = kinds
+                    .iter()
+                    .zip(&wanted[1..])
+                    .filter(|(kind, _)| named().any(|value| value.kind == ***kind))
+                    .map(|(_, want)| want);
+                let fits = fits.chain(&wanted[..1]).collect::<Vec<_>>();
                 let best = views
                     .iter()
-                    .flat_map(|view| wanted.iter().map(move |want| likeness(view, want)))
+                    .flat_map(|view| fits.iter().map(move |want| likeness(view, want)))
                     .fold(-1., f32::max);
-                let named = || skill.values.iter().filter(|value| value.named());
-                let more = if named().any(|value| value.needed) {
+                let left = |of: &Vec<String>| skill.yields.iter().any(|kind| of.contains(kind));
+                let own = |of: &Vec<String>| named().any(|value| of.contains(&value.kind));
+                let yields =
+                    here.iter().any(|of| left(of)) && here.iter().all(|of| left(of) || !own(of));
+                let more = if yields {
+                    -1.
+                } else if named().any(|value| value.needed) {
                     if named().any(|value| value.needed && have.contains(&value.kind)) {
                         NAME_FITS
                     } else {
@@ -357,7 +427,7 @@ impl Skills {
         asked: &Request,
         scored: &[(&Skill, f32)],
         mind: &dyn Mind,
-    ) -> Result<Vec<&Skill>, String> {
+    ) -> Result<(Vec<&Skill>, f32), String> {
         let near = |scored: &[(&Skill, f32)], most: usize| {
             let least = scored.first().map_or(0., |(_, best)| best - GAP);
             scored
@@ -384,16 +454,22 @@ impl Skills {
         if let Some(before) = &asked.before {
             others.push(format!("{} {}", before.said, asked.text));
         }
-        for other in others {
-            ids.extend(near(&self.scored(asked, &other, mind)?, FROM_OTHERS));
+        let mut like = scored.first().map_or(0., |(_, score)| *score);
+        for (at, other) in others.iter().enumerate() {
+            let scored = self.scored(asked, other, mind)?;
+            if asked.before.is_none() || at + 1 < others.len() || short(&asked.text) {
+                like = scored.first().map_or(like, |(_, score)| score.max(like));
+            }
+            ids.extend(near(&scored, FROM_OTHERS));
         }
         let mut seen = HashSet::new();
-        Ok(ids
+        let list = ids
             .iter()
             .filter(|id| seen.insert(id.as_str()))
             .filter_map(|id| self.skill(id))
             .take(LONGEST)
-            .collect())
+            .collect();
+        Ok((list, like))
     }
 
     fn told(&self, before: &Before) -> String {
@@ -448,7 +524,7 @@ impl Skills {
     }
 
     fn clear(&self, asked: &Request, scored: &[(&Skill, f32)]) -> Option<Understood> {
-        let leans = asked.before.is_some() && asked.text.trim().matches(' ').count() < WHOLE - 1;
+        let leans = asked.before.is_some() && short(&asked.text);
         let (skill, score) = scored.first()?;
         let lonely = scored
             .get(1)
@@ -470,18 +546,20 @@ impl Skills {
                 .map(|(skill, _)| skill.id.clone())
                 .collect(),
             sure: score.min(1.),
+            like: *score,
         })
     }
 
     pub fn understand(&self, asked: &Request, mind: &dyn Mind) -> Result<Understood, String> {
-        let list = if asked.only.is_empty() {
+        let (list, like) = if asked.only.is_empty() {
             let scored = self.scored(asked, &asked.text, mind)?;
             if let Some(clear) = self.clear(asked, &scored) {
                 return Ok(clear);
             }
             self.listed(asked, &scored, mind)?
         } else {
-            asked.only.iter().filter_map(|id| self.skill(id)).collect()
+            let only = asked.only.iter().filter_map(|id| self.skill(id));
+            (only.collect(), 1.)
         };
         let told = mind.answer(&self.prompt(asked, &list), &grammar(asked, &list))?;
         let steps = told
@@ -505,6 +583,7 @@ impl Skills {
             undo: told.text == UNDO,
             near: list.iter().map(|skill| skill.id.clone()).collect(),
             sure: told.sure,
+            like,
         })
     }
 }
@@ -678,6 +757,19 @@ mod tests {
             ..lamp
         };
         assert_eq!(listed(&only), ["play"]);
+    }
+
+    #[test]
+    fn a_skill_yields_when_a_name_of_that_kind_is_said() {
+        let mut skills = known();
+        skills.skills[0].yields = vec!["light".to_owned()];
+        let jazz = request("put on some jazz", &[("jazz", &["light"])]);
+        let near = |skills: &Skills| skills.understand(&jazz, &Bag("none")).unwrap().near;
+        assert_eq!(near(&known())[0], "play");
+        assert_ne!(near(&skills)[0], "play");
+        let both = request("put on some jazz and dim the lamp", &[("lamp", &["light"])]);
+        let near = skills.understand(&both, &Bag("none")).unwrap().near;
+        assert!(near.contains(&"play".to_owned()));
     }
 
     #[test]

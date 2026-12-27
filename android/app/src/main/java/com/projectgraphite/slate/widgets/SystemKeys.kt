@@ -19,7 +19,7 @@ private fun taskManager(about: String) = KeyAction.Do(
 
 private fun reading(reading: Reading, icon: String, hot: Int? = null) = Ready("Readings", reading.title, icon, taskManager(reading.name), topics = { listOf(stats) }) {
     val stats by link.topics.stats.value.collectAsStateWithLifecycle()
-    stats?.shown(reading)?.let { Face(on = hot != null && it.level >= hot, label = "${reading.title} ${it.text}") }
+    stats?.shown(reading)?.let { Face(on = hot != null && it.level >= hot, note = it.text) }
 }
 
 @Composable
@@ -29,18 +29,18 @@ private fun Slate.restartFace(): Face? {
 }
 
 val systemKeys = listOf(
-    reading(Reading.CPU, "dashboard", 90),
-    reading(Reading.CPU_TEMP, "sun", 85),
+    reading(Reading.CPU, "chip", 90),
+    reading(Reading.CPU_TEMP, "thermometer", 85),
     reading(Reading.CPU_POWER, "bolt"),
-    reading(Reading.FAN, "refresh"),
+    reading(Reading.FAN, "fan"),
     reading(Reading.GPU, "monitor", 90),
-    reading(Reading.GPU_TEMP, "sun", 80),
+    reading(Reading.GPU_TEMP, "thermometer", 80),
     reading(Reading.GPU_POWER, "bolt"),
     reading(Reading.VRAM, "image"),
-    reading(Reading.RAM, "laptop"),
+    reading(Reading.RAM, "memory"),
     reading(Reading.DISK, "folder", 90),
     reading(Reading.NETWORK, "download"),
-    reading(Reading.UPTIME, "power"),
+    reading(Reading.UPTIME, "clock"),
     Ready("Readings", "Restart waiting", "refresh", taskManager("restart"), topics = { listOf(machine) }) { restartFace() },
     Ready(
         "System",

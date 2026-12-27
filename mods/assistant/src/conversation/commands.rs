@@ -16,7 +16,7 @@ pub fn task(id: &str) -> Option<Value> {
         "unmute" => ("call-unmute", json!({})),
         "deafen" => ("call-deafen", json!({})),
         "undeafen" => ("call-undeafen", json!({})),
-        "leave" => ("discord-leave", json!({})),
+        "leave" => ("call-leave", json!({})),
         "minimise" => ("window-minimise", json!({})),
         "maximise" => ("window-maximise", json!({})),
         "left" => ("window-snap-left", json!({})),
@@ -38,7 +38,7 @@ pub fn task(id: &str) -> Option<Value> {
             json!({"length": "{time.words}", "what": "{text}"}),
         ),
         "alarm" => ("alarm-set", json!({"time": "{clock}"})),
-        "water" => ("water-drink", json!({})),
+        "help" => ("?can-do", json!({})),
         _ => return None,
     };
     Some(json!({"task": task, "with": with, "sure": true}))

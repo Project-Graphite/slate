@@ -59,6 +59,5 @@ class DeskTest {
     fun unitsFollowTheRegionUnlessChosen() {
         assertEquals(212, Units().temperature(100.0, "US"))
         assertEquals("16 km/h", Units().speed(16.0, "EG"))
-        assertEquals("250 ml", Units().volume(250, "EG"))
     }
 }

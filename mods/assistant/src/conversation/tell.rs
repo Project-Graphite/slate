@@ -10,6 +10,19 @@ const MOST_SHOWN: usize = 600;
 pub const RESULT: &str = "result";
 
 pub fn tell(how: &Telling, live: &Live, given: &Given) -> String {
+    let topics = how
+        .ways
+        .iter()
+        .flat_map(|way| topics_of(&way.read))
+        .filter(|topic| *topic != RESULT)
+        .collect::<Vec<_>>();
+    let missing = topics
+        .iter()
+        .map(|topic| live.topic(topic)["why"].as_str().map(str::to_owned))
+        .collect::<Option<Vec<_>>>();
+    if let Some(why) = missing.and_then(|whys| whys.into_iter().find(|why| !why.is_empty())) {
+        return why;
+    }
     let skip = how
         .only
         .as_ref()
@@ -40,23 +53,11 @@ pub fn tell(how: &Telling, live: &Live, given: &Given) -> String {
         let Some(lead) = how.lead.as_ref().filter(|_| !way.whole) else {
             return said.join(". ");
         };
-        let sum = how.sum.as_ref().map_or(0., |path| {
-            found
-                .iter()
-                .filter_map(|value| inside(value, path).as_f64())
-                .sum()
-        });
         if more > 0 {
             said.push(format!("{more} more"));
         }
-        return render(lead, &json!({"sum": sum}), live).unwrap_or_default() + &listed(&said);
+        return render(lead, &Value::Null, live).unwrap_or_default() + &listed(&said);
     }
-    let topics = how
-        .ways
-        .iter()
-        .flat_map(|way| topics_of(&way.read))
-        .filter(|topic| *topic != RESULT)
-        .collect::<Vec<_>>();
     let silent = !topics.is_empty() && topics.iter().all(|topic| live.topic(topic).is_null());
     how.none
         .as_deref()
@@ -325,10 +326,7 @@ pub fn written(value: &Value, format: &str, live: &Live) -> String {
             ))
         }),
         "short" => {
-            let whole = value.as_array().map_or_else(
-                || text(value),
-                |all| all.iter().map(text).collect::<Vec<_>>().join(" "),
-            );
+            let whole = text(value);
             let whole = whole.split_whitespace().collect::<Vec<_>>().join(" ");
             let kept = cut(&whole, MOST_SHOWN);
             Some(if kept.len() < whole.len() {

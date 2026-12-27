@@ -275,9 +275,6 @@ impl<'a> Live<'a> {
             },
             "over" => value.as_f64().unwrap_or_default() > right.as_f64().unwrap_or_default(),
             "under" => value.as_f64().unwrap_or_default() < right.as_f64().unwrap_or_default(),
-            "among" => right
-                .as_array()
-                .is_some_and(|all| all.iter().any(|one| same(&value, one))),
             "from" => key(left)
                 .and_then(|key| given.get(key))
                 .is_some_and(|held| right == held.from.as_str()),
@@ -524,7 +521,7 @@ pub mod tests {
                 {"id": "master", "volume": 40, "apps": []},
                 {"id": "chat", "volume": 70, "apps": [{"name": "Discord"}]}]},
             "audio": {"output": {"volume": 12}},
-            "timers": {"meetings": {"m1": {"since": 5}, "m2": {"since": 0}}},
+            "timers": {"timers": [{"id": "t1", "endsAt": 5}, {"id": "t2", "endsAt": 0}]},
             "calendar": {"days": [{"name": "a", "events": [{"name": "db"}]}, {"name": "b", "events": [{"name": "web"}]}]},
             "windows": {"windows": [{"title": "a = b [c]", "id": 3}]},
         }));
@@ -539,7 +536,7 @@ pub mod tests {
             [json!(12)]
         );
         assert_eq!(read("sonar.channels[apps has Discord].id"), [json!("chat")]);
-        assert_eq!(read("timers.meetings[since>0].id"), [json!("m1")]);
+        assert_eq!(read("timers.timers[endsAt>0].id"), [json!("t1")]);
         assert_eq!(
             read("calendar.days[].events.name"),
             [json!("db"), json!("web")]
@@ -573,7 +570,6 @@ pub mod tests {
         let live = live(json!({
             "sonar": {"running": true, "mode": "stream", "solo": null},
             "pc": {"abilities": ["sleep", "hibernate"]},
-            "home": {"entities": [{"name": "Fan", "state": "off"}]},
         }));
         let given = given(json!({"device": {"name": "Fan", "id": "fan.big"}}));
         let holds = |left: &str, test: &str, right: Value| {
@@ -584,11 +580,6 @@ pub mod tests {
         assert!(holds("sonar.solo", "has", json!(false)));
         assert!(holds("pc.abilities", "has", json!("hibernate")));
         assert!(holds("{device.id}", "has", json!("fan.")));
-        assert!(holds(
-            "home.entities[name={device}].state",
-            "among",
-            json!(["on", "off"])
-        ));
         assert!(!holds("pc.missing", "is", json!(false)));
     }
 }

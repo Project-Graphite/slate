@@ -37,6 +37,7 @@ import com.projectgraphite.slate.link.Listing
 import com.projectgraphite.slate.link.Watching
 import com.projectgraphite.slate.link.playerOf
 import com.projectgraphite.slate.link.wire
+import com.projectgraphite.slate.tools.hangCover
 import com.projectgraphite.slate.widgets.Cover
 import com.projectgraphite.slate.widgets.EntryRow
 import com.projectgraphite.slate.widgets.LikeButton
@@ -45,6 +46,7 @@ import com.projectgraphite.slate.widgets.PlayerVolume
 import com.projectgraphite.slate.widgets.Position
 import com.projectgraphite.slate.widgets.SavedButton
 import com.projectgraphite.slate.widgets.Transport
+import com.projectgraphite.slate.widgets.withoutSpotify
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
@@ -70,7 +72,8 @@ class NowPlayingSheet(private val colour: Boolean) : Sheet("Now playing", wide =
         val spotify by slate.link.topics.spotify.value.collectAsStateWithLifecycle()
         val sound by slate.link.topics.sound.value.collectAsStateWithLifecycle()
         val playing = media?.takeIf { it.title.isNotEmpty() } ?: return Line("Nothing is playing on the PC", color = palette.muted)
-        val mine = spotify?.takeIf { playing.app == "Spotify" }
+        val here = spotify?.takeIf { playing.app == "Spotify" }
+        val mine = here?.takeIf { it.reached }
         Cover(playing.art, colour, Modifier.align(Alignment.CenterHorizontally).size(280.dp))
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -87,7 +90,11 @@ class NowPlayingSheet(private val colour: Boolean) : Sheet("Now playing", wide =
         if (playing.duration > 0) Position(playing)
         Transport(playing)
         PlayerVolume(playing.app)
-        TextButton("Lyrics", Modifier.fillMaxWidth(), "lyrics") { sheets.open(LyricsSheet()) }
+        here?.why?.let { MendRow(withoutSpotify(it), here.fix) }
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+            TextButton("Lyrics", Modifier.weight(1f), "lyrics") { sheets.open(LyricsSheet()) }
+            TextButton("Album wall", Modifier.weight(1f), "expand", enabled = playing.playing, onClick = slate::hangCover)
+        }
         if (playing.players.size > 1) {
             Heading("Players")
             playing.players.forEach { player ->

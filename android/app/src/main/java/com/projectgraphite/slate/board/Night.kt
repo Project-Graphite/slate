@@ -23,11 +23,7 @@ fun Board.homeIndex() = pages.indexOfFirst { it.id == preferences.homePage }.tak
 
 fun Board.nearestTo(id: String, before: List<String>) = pages.map(Page::id).let { now -> now.indexOf((before.takeWhile { it != id } + id).lastOrNull(now::contains)).coerceAtLeast(0) }
 
-fun Board.turnTo(current: Int, idleMillis: Long, sinceTurnMillis: Long): Int? {
-    val every = preferences.turnEvery
-    if (every > 0) {
-        return ((current + 1) % pages.size).takeIf { pages.size > 1 && idleMillis >= preferences.turnPause * 1_000L && sinceTurnMillis >= every * 1_000L }
-    }
+fun Board.turnTo(current: Int, idleMillis: Long): Int? {
     val home = homeIndex()
     val after = pages.getOrNull(current)?.look?.get("homeAfter")?.toIntOrNull() ?: preferences.homeAfter
     return home.takeIf { after > 0 && home != current && idleMillis >= after * 1_000L }

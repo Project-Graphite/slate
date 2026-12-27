@@ -311,7 +311,10 @@ pub fn register(registry: &mut Registry) {
                     let found = FOUND.lock().unwrap().clone();
                     if let Some(release) = found.filter(|release| release.version != told) {
                         told = release.version;
-                        overlay::tell(Tone::News, &format!("{said}. Open Slate to install it"));
+                        overlay::tell_later(
+                            Tone::News,
+                            &format!("{said}. Open Slate to install it"),
+                        );
                     }
                 }
                 Err(why) => {

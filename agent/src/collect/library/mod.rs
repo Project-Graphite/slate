@@ -1,54 +1,37 @@
 mod photos;
-mod picture;
-pub mod sound;
+pub mod picture;
 pub mod spotify_web;
 
+use crate::collect::consent;
 use crate::icons;
-use crate::mods::{HOME, Mod, SOUND};
+use crate::mods::{HOME, Mod};
 use crate::registry::Registry;
 use crate::services::Account;
 use serde_json::Value;
-pub use sound::unhush;
 use std::sync::LazyLock;
 use std::thread;
 use std::time::Duration;
 
-static MODS: [Mod; 2] = [
-    Mod::new(
-        SOUND,
-        "tabletsound",
-        sound::SERVICE.name,
-        sound::SERVICE.about,
-        icons::SPEAKER,
-        &[],
-        &["listen"],
-    )
-    .services(&["tabletsound"])
-    .checked(sound::health),
-    Mod::new(
-        HOME,
-        "photos",
-        photos::SERVICE.name,
-        photos::SERVICE.about,
-        icons::IMAGE,
-        &[],
-        &["photos"],
-    )
-    .services(&["photos"])
-    .needing(1),
-];
+static PHOTOS: Mod = Mod::new(
+    HOME,
+    "photos",
+    photos::SERVICE.name,
+    photos::SERVICE.about,
+    icons::IMAGE,
+    &[],
+    &["photos"],
+)
+.services(&["photos"])
+.needing(1);
 
 pub fn register(registry: &mut Registry) {
-    for one in &MODS {
-        registry.integration(one);
-    }
+    registry.integration(&PHOTOS);
     registry.switched("spotify", |on| {
         if !on {
-            spotify_web::abandon_sign_in();
+            consent::abandon();
         }
     });
     photos::register(registry);
-    sound::register(registry);
     registry.service(&spotify_web::SERVICE);
 }
 

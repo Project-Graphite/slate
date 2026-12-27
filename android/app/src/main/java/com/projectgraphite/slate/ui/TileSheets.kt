@@ -45,8 +45,10 @@ import com.projectgraphite.slate.board.APP_ICON
 import com.projectgraphite.slate.board.COMMON
 import com.projectgraphite.slate.board.DeckKey
 import com.projectgraphite.slate.board.KeyAction
+import com.projectgraphite.slate.board.KEY_COLUMNS
 import com.projectgraphite.slate.board.Kind
 import com.projectgraphite.slate.board.MINUTES
+import com.projectgraphite.slate.board.Option
 import com.projectgraphite.slate.board.Page
 import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.board.duplicate
@@ -60,11 +62,8 @@ import com.projectgraphite.slate.link.PcApp
 import com.projectgraphite.slate.link.wire
 import com.projectgraphite.slate.tools.words
 import com.projectgraphite.slate.widgets.CalendarSources
-import com.projectgraphite.slate.widgets.KeyIcon
 import com.projectgraphite.slate.widgets.Ready
-import com.projectgraphite.slate.widgets.cityName
 import com.projectgraphite.slate.widgets.offeredKeys
-import java.util.TimeZone
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.decodeFromJsonElement
@@ -80,6 +79,17 @@ suspend inline fun <reified T> Slate.ask(action: String, noinline build: JsonObj
 }
 
 fun matches(query: String, vararg texts: String) = texts.any { it.contains(query.trim(), ignoreCase = true) || tr(it).contains(query.trim(), ignoreCase = true) }
+
+fun Slate.place(page: String, kind: Kind, width: Int, height: Int, name: String, goTo: (String) -> Unit, made: (Tile) -> Tile) {
+    val board = store.board.value
+    val here = board.pages.first { it.id == page }
+    val room = here.roomFor(kind, width, height)
+    if (room != null) store.changeUndoably { it.update(here.with(made(room))) }
+    else board.blank(name, page).let { blank ->
+        store.changeUndoably { it.insert(blank.copy(tiles = listOfNotNull(blank.roomFor(kind, width, height)?.let(made))), after = page) }
+        goTo(blank.id)
+    }
+}
 
 class AddTileSheet(private val page: String) : Sheet("Add a widget", scrolls = false) {
     override val topics = listOf("mods")
@@ -98,12 +108,7 @@ class AddTileSheet(private val page: String) : Sheet("Add a widget", scrolls = f
         val mods by topics.mods.value.collectAsStateWithLifecycle()
         val about = { room: Tile?, text: String -> if (room == null) "${tr(text)} · ${tr("on a new page")}" else text }
         val place = { kind: Kind, width: Int, height: Int, name: String, made: (Tile) -> Tile ->
-            val room = here.roomFor(kind, width, height)
-            if (room != null) slate.store.changeUndoably { it.update(here.with(made(room))) }
-            else board.blank(name, page).let { blank -> blank.copy(tiles = listOfNotNull(blank.roomFor(kind, width, height)?.let(made))) }.let { added ->
-                slate.store.changeUndoably { it.insert(added, after = page) }
-                goTo(added.id)
-            }
+            slate.place(page, kind, width, height, name, goTo, made)
             sheets.close()
         }
         val found = Kind.entries.filter { kind -> kind != Kind.MOD && topics.offers(kind, off) && matches(query, kind.title, kind.about, kind.group.title) }
@@ -121,7 +126,7 @@ class AddTileSheet(private val page: String) : Sheet("Add a widget", scrolls = f
             }
             found.groupBy(Kind::group).toSortedMap().forEach { (group, kinds) ->
                 item(group) { Heading(group.title) }
-                items(kinds, { it }) { kind -> Choice(kind.title, null, Modifier.fillMaxWidth(), about(rooms[kind], kind.about)) { place(kind, kind.width, kind.height, kind.title) { it } } }
+                items(kinds, { it }) { kind -> Choice(kind.title, null, Modifier.fillMaxWidth(), about(rooms[kind], kind.about)) { if (kind == Kind.WINDOW_PART) sheets.open(WindowPartSheet(PartPlace.New(page))) else place(kind, kind.width, kind.height, kind.title) { it } } }
             }
             if (modded.isNotEmpty()) item(Group.MODS) { Heading(Group.MODS.title) }
             items(modded) { (mod, widget) ->
@@ -189,38 +194,49 @@ class TileSheet(private val id: String, kind: Kind) : Sheet(kind.title) {
         SideEffect { named = kindTitle }
         when (tile.kind) {
             Kind.MOD -> ModFilters(tile)
-            Kind.WORLD_CLOCK, Kind.DIAL -> ZonesContent(tile)
             Kind.STACK -> StackContent(tile)
-            Kind.KEYS -> KeysContent(tile)
+            Kind.KEYS -> {
+                OptionRows(tile, tile.kind.options)
+                KeysContent(tile)
+            }
             Kind.APP_KEYS -> TextButton("Keys for each app", Modifier.fillMaxWidth(), "keyboard") { sheets.open(AppKeysSheet(id)) }
             Kind.CALENDAR, Kind.AGENDA -> CalendarSources()
+            Kind.WINDOW_PART -> TextButton("Choose the window and the part", Modifier.fillMaxWidth(), "windowPart") { sheets.open(WindowPartSheet(PartPlace.Known(id))) }
             Kind.WEATHER -> TextButton("Choose the place", Modifier.fillMaxWidth(), "search") { sheets.open(PlacesSheet()) }
             else -> Unit
         }
-        (if (tile.kind == Kind.MOD) COMMON else tile.kind.options + COMMON).forEach { option ->
-            Heading(option.title)
-            if (option.typed != null) TextBox(tile[option], option.typed, draft = false) { typed -> store.changeTile(id) { it.with(option, typed) } }
-            else Options(option.choices.toList(), option.choices.first { it.first == tile[option] }, { it.second }) { (value, _) ->
-                store.changeTile(id) { it.with(option, value) }
-                if (option == MINUTES) {
-                    val clocks = slate.link.topics.pad.timers.value.value
-                    if (clocks?.timers?.any { it.id == id } == true) slate.pad("timer.save") {
-                        put("id", id)
-                        put("millis", value.toInt() * 60_000L)
-                    }
-                    if (clocks?.meetings?.containsKey(id) == true) slate.pad("meeting.set") {
-                        put("id", id)
-                        put("minutes", value.toInt())
-                    }
-                }
-            }
-        }
+        OptionRows(tile, if (tile.kind == Kind.MOD || tile.kind == Kind.KEYS) COMMON else tile.kind.options + COMMON)
         Heading("Name")
         TextBox(tile.name, kindTitle, draft = false) { name -> store.changeTile(id) { it.copy(name = name) } }
         TextButton("Copy this widget", Modifier.fillMaxWidth(), "copy") {
             slate.copiedTile = tile
             slate.notify("Copied. Paste it from “Add a widget” on any page", true)
             sheets.close()
+        }
+    }
+}
+
+@Composable
+private fun OptionRows(tile: Tile, options: List<Option>) {
+    val slate = LocalSlate.current
+    val store = slate.store
+    val id = tile.id
+    options.forEach { option ->
+        Heading(option.title)
+        if (option.typed != null) TextBox(tile[option], option.typed, draft = false) { typed -> store.changeTile(id) { it.with(option, typed) } }
+        else if (option == KEY_COLUMNS) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            val chosen = option.choices.indexOfFirst { it.first == tile[option] }
+            Steps(option.title, option.choices.toList(), chosen, Modifier.weight(1f)) { value -> store.changeTile(id) { it.with(option, value) } }
+            Text(option.choices[chosen].second, Modifier.width(80.dp), LocalPalette.current.muted, Type.small)
+        }
+        else Options(option.choices.toList(), option.choices.first { it.first == tile[option] }, { it.second }) { (value, _) ->
+            store.changeTile(id) { it.with(option, value) }
+            if (option == MINUTES) {
+                if (slate.link.topics.pad.timers.value.value?.timers?.any { it.id == id } == true) slate.pad("timer.save") {
+                    put("id", id)
+                    put("millis", value.toInt() * 60_000L)
+                }
+            }
         }
     }
 }
@@ -259,47 +275,15 @@ class PlacesSheet : Sheet("Weather place") {
 }
 
 @Composable
-private fun ZonesContent(tile: Tile) {
-    val store = LocalSlate.current.store
-    var query by remember { mutableStateOf("") }
-    val zones = remember { TimeZone.getAvailableIDs().filter { '/' in it && !it.startsWith("Etc/") && !it.startsWith("SystemV/") } }
-    tile.zones.forEach { zone ->
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Line(cityName(zone), Modifier.weight(1f))
-            GlyphButton("trash", "Remove ${cityName(zone)}") { store.changeTile(tile.id) { it.copy(zones = it.zones - zone) } }
-        }
-    }
-    TextBox(query, "Add a city", draft = false) { query = it }
-    if (query.length > 1) zones.filter { it !in tile.zones && cityName(it).contains(query.trim(), ignoreCase = true) }.take(8).forEach { zone ->
-        Choice(cityName(zone), null, Modifier.fillMaxWidth(), zone.substringBefore('/')) {
-            store.changeTile(tile.id) { it.copy(zones = it.zones + zone) }
-            query = ""
-        }
-    }
-}
-
-@Composable
 private fun KeysContent(tile: Tile) {
-    val store = LocalSlate.current.store
-    val sheets = LocalSheets.current
-    val palette = LocalPalette.current
     val slate = LocalSlate.current
-    TextButton("Add a key", Modifier.fillMaxWidth(), "plus") { sheets.open(KeySheet(tile.id, null)) }
+    val store = slate.store
+    val sheets = LocalSheets.current
+    Heading("Keys")
     slate.copiedKey?.let { copied ->
         TextButton("Paste ${copied.label.ifEmpty { "the key" }}", Modifier.fillMaxWidth(), "clipboard") { store.changeTile(tile.id) { it.copy(keys = it.keys + copied.copy(id = newId())) } }
     }
-    tile.keys.forEachIndexed { index, key ->
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            KeyIcon(key, 24.dp, false, palette.ink)
-            TextButton(key.label.ifEmpty { "Unnamed" }, Modifier.weight(1f)) { sheets.open(KeySheet(tile.id, key)) }
-            GlyphButton("arrowUp", "Move ${key.label} earlier", enabled = index > 0) {
-                store.changeTile(tile.id) { it.copy(keys = it.keys.toMutableList().apply { add(index - 1, removeAt(index)) }) }
-            }
-            GlyphButton("arrowDown", "Move ${key.label} later", enabled = index < tile.keys.lastIndex) {
-                store.changeTile(tile.id) { it.copy(keys = it.keys.toMutableList().apply { add(index + 1, removeAt(index)) }) }
-            }
-        }
-    }
+    KeyShelf(tile.keys, { sheets.open(KeySheet(tile.id, null)) }, { from, to -> store.changeTile(tile.id) { it.copy(keys = it.keys.shifted(from, to)) } }) { sheets.open(KeySheet(tile.id, tile.keys[it])) }
 }
 
 private val dialSlots = listOf("" to "Key", "left" to "Dial left", "right" to "Dial right", "press" to "Dial press")

@@ -18,10 +18,8 @@ class ModsSheet : Sheet("Mods") {
     @Composable
     override fun ColumnScope.Content() {
         val slate = LocalSlate.current
-        val palette = LocalPalette.current
         val scope = rememberCoroutineScope()
         var turned by remember { mutableStateOf<List<ModListed>?>(null) }
-        Text("Accounts are set up in Slate on the PC, under Mods", color = palette.muted, style = Type.small)
         val listed = asked("The PC listed no mods") { slate.listed<ModListed>("mods.list") }
         val mods = turned ?: listed ?: return
         mods.groupBy { it.group }.forEach { (group, all) ->
@@ -35,6 +33,7 @@ class ModsSheet : Sheet("Mods") {
                         }.ifEmpty { mods }
                     }
                 }
+                if (one.on && one.state == "setup") TextButton("Set up ${one.name} on the PC", Modifier.fillMaxWidth()) { slate.act("mods.show") { put("id", one.id) } }
             }
         }
     }

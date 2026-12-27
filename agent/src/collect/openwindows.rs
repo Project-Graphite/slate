@@ -36,9 +36,9 @@ const FRAME_HOST: &str = r"\applicationframehost.exe";
 
 pub struct Open {
     pub handle: HWND,
-    title: String,
+    pub title: String,
     path: String,
-    app: String,
+    pub app: String,
 }
 
 #[derive(Default)]
@@ -290,7 +290,7 @@ fn pick(spots: &[Spot], open: &[(&str, &str)]) -> Vec<Option<usize>> {
     found
 }
 
-fn aware() {
+pub fn aware() {
     prepare();
     unsafe { SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
 }
@@ -316,6 +316,54 @@ pub fn arrangement() -> Vec<Spot> {
             }
         })
         .collect()
+}
+
+pub fn called(spots: &[Spot]) -> String {
+    let mut seen = spots
+        .iter()
+        .filter(|spot| !spot.minimised)
+        .map(|spot| {
+            let size = if spot.maximised {
+                1.0
+            } else {
+                spot.part[2] * spot.part[3]
+            };
+            (size, apps::title(&spot.path))
+        })
+        .collect::<Vec<_>>();
+    seen.sort_by(|one, other| other.0.total_cmp(&one.0));
+    let mut names = seen.into_iter().map(|(_, name)| name).collect::<Vec<_>>();
+    let mut known = std::collections::HashSet::new();
+    names.retain(|name| known.insert(name.clone()));
+    names.truncate(2);
+    if names.is_empty() {
+        "My windows".to_owned()
+    } else {
+        names.join(" and ")
+    }
+}
+
+pub fn areas() -> Vec<[i32; 4]> {
+    aware();
+    screens()
+        .into_iter()
+        .map(|(_, work)| {
+            [
+                work.left,
+                work.top,
+                work.right - work.left,
+                work.bottom - work.top,
+            ]
+        })
+        .collect()
+}
+
+pub fn coming_from(spots: &[Spot], now: &[Spot]) -> Vec<Option<usize>> {
+    let open = now
+        .iter()
+        .map(|spot| (spot.path.as_str(), spot.title.as_str()))
+        .collect::<Vec<_>>();
+    pick(spots, &open)
 }
 
 pub fn arrange(spots: &[Spot]) -> Result<String, String> {
@@ -435,6 +483,7 @@ fn state() -> Value {
                 "id": number(open.handle),
                 "title": open.title,
                 "app": open.app,
+                "entry": apps::entry(&open.path, &open.app),
                 "monitor": screen_of(&screens, open.handle) + 1,
                 "minimised": minimised(open.handle),
                 "maximised": maximised(open.handle),
@@ -458,7 +507,29 @@ fn handles() -> Vec<HWND> {
     handles
 }
 
-fn list() -> Vec<Open> {
+pub struct Shown {
+    pub handle: HWND,
+    pub title: String,
+    pub path: String,
+    pub shrunk: bool,
+}
+
+pub fn of(wanted: impl Fn(&str) -> bool) -> Vec<Shown> {
+    handles()
+        .into_iter()
+        .filter_map(|handle| {
+            let path = program_path(handle).filter(|path| wanted(path))?;
+            Some(Shown {
+                handle,
+                title: title(handle),
+                path,
+                shrunk: minimised(handle),
+            })
+        })
+        .collect()
+}
+
+pub fn list() -> Vec<Open> {
     handles().into_iter().filter_map(read).collect()
 }
 
@@ -475,7 +546,7 @@ pub fn places() -> Vec<(HWND, Option<HMONITOR>)> {
         .collect()
 }
 
-fn title(handle: HWND) -> String {
+pub fn title(handle: HWND) -> String {
     text(|buffer| unsafe { GetWindowTextW(handle, buffer) })
 }
 
@@ -517,6 +588,11 @@ fn read(handle: HWND) -> Option<Open> {
     })
 }
 
+pub fn front_entry() -> Option<String> {
+    let open = read(unsafe { GetForegroundWindow() })?;
+    apps::entry(&open.path, &open.app)
+}
+
 pub fn program_path(handle: HWND) -> Option<String> {
     let path = process_path(process(handle))?;
     if !hosted(&path) {
@@ -546,7 +622,7 @@ fn text(read: impl FnOnce(&mut [u16]) -> i32) -> String {
     String::from_utf16_lossy(&buffer[..length])
 }
 
-fn number(handle: HWND) -> u64 {
+pub fn number(handle: HWND) -> u64 {
     handle.0 as usize as u64
 }
 
@@ -564,7 +640,7 @@ fn on_top(handle: HWND) -> bool {
     style(handle) & WS_EX_TOPMOST.0 != 0
 }
 
-fn minimised(handle: HWND) -> bool {
+pub fn minimised(handle: HWND) -> bool {
     unsafe { IsIconic(handle) }.as_bool()
 }
 
@@ -618,7 +694,7 @@ pub fn screens() -> Vec<(HMONITOR, RECT)> {
     screens
 }
 
-fn screen_of(screens: &[(HMONITOR, RECT)], handle: HWND) -> usize {
+pub fn screen_of(screens: &[(HMONITOR, RECT)], handle: HWND) -> usize {
     let found = unsafe { MonitorFromWindow(handle, MONITOR_DEFAULTTONEAREST) };
     screens
         .iter()

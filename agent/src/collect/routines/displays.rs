@@ -24,7 +24,7 @@ const PERCENTS: [u32; 12] = [100, 125, 150, 175, 200, 225, 250, 300, 350, 400, 4
 const GET_SCALE: DISPLAYCONFIG_DEVICE_INFO_TYPE = DISPLAYCONFIG_DEVICE_INFO_TYPE(-3);
 const SET_SCALE: DISPLAYCONFIG_DEVICE_INFO_TYPE = DISPLAYCONFIG_DEVICE_INFO_TYPE(-4);
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Screen {
     pub name: String,
     pub width: u32,
@@ -238,6 +238,14 @@ pub fn current(name: &str) -> Result<Screens, String> {
     })
 }
 
+fn called(screens: &[Screen]) -> String {
+    match screens {
+        [one] if !one.name.is_empty() => format!("Only {}", one.name),
+        [_] => "One screen".to_owned(),
+        all => format!("{} screens", all.len()),
+    }
+}
+
 fn renumber(saved: &Screens, now: &[(u64, String)], id: LUID) -> Result<LUID, String> {
     let path = saved
         .adapters
@@ -249,7 +257,7 @@ fn renumber(saved: &Screens, now: &[(u64, String)], id: LUID) -> Result<LUID, St
         .iter()
         .find(|(_, known)| known == path)
         .map(|(id, _)| *id)
-        .ok_or("A graphics adapter of this profile is not there")?;
+        .ok_or("A graphics card these screens were on is not there")?;
     Ok(LUID {
         LowPart: new as u32,
         HighPart: (new >> 32) as i32,
@@ -416,15 +424,20 @@ pub fn act(config: &Config, message: &Value) -> Result<Value, String> {
         config
             .read(|settings| {
                 let displays = &settings.routines.displays;
+                let name = settings.routines.now_called("display", name);
                 at(displays, name).map(|at| displays[at].clone())
             })
-            .ok_or_else(|| format!("There is no screen profile called {name}"))
+            .ok_or_else(|| format!("No screens are saved as {name}"))
     };
     let said = match message["act"].as_str().unwrap_or_default() {
         "display.save" => {
-            let now = current(name()?)?;
+            let mut now = current(name().unwrap_or_default())?;
             let count = now.screens.len();
             super::change(config, &mut |kept| {
+                if now.name.is_empty() {
+                    let taken = kept.displays.iter().map(|one| one.name.as_str());
+                    now.name = super::free(&called(&now.screens), taken);
+                }
                 match at(&kept.displays, &now.name) {
                     Some(at) => kept.displays[at] = now.clone(),
                     None => kept.displays.push(now.clone()),
@@ -436,7 +449,14 @@ pub fn act(config: &Config, message: &Value) -> Result<Value, String> {
             let name = saved(name()?)?.name;
             super::change(config, &mut |kept| {
                 kept.displays.retain(|one| one.name != name);
+                kept.forget("display", &name);
                 Ok(format!("{name} is removed"))
+            })?
+        }
+        "display.rename" => {
+            let name = saved(name()?)?.name;
+            super::rename(config, "display", &name, &message["to"], |kept| {
+                kept.displays.iter_mut().map(|one| &mut one.name).collect()
             })?
         }
         "display.apply" => try_out(saved(name()?)?)?,
@@ -458,12 +478,13 @@ pub fn act(config: &Config, message: &Value) -> Result<Value, String> {
 }
 
 pub fn state(config: &Config) -> Vec<Value> {
+    let now = current("").map(|now| now.screens).unwrap_or_default();
     config.read(|settings| {
         settings
             .routines
             .displays
             .iter()
-            .map(|one| json!({"name": one.name, "screens": one.screens}))
+            .map(|one| json!({"name": one.name, "screens": one.screens, "now": one.screens == now}))
             .collect()
     })
 }
@@ -492,6 +513,17 @@ mod tests {
         assert!(renumber(&saved, &[], old).is_err());
         assert_eq!(items::<u32>(&bytes(&[5u32, 6])), Some(vec![5, 6]));
         assert_eq!(items::<u32>("00"), None);
+    }
+
+    #[test]
+    fn screens_kept_without_a_name_say_what_they_are() {
+        let screen = |name: &str| Screen {
+            name: name.to_owned(),
+            ..Screen::default()
+        };
+        assert_eq!(called(&[screen("TV")]), "Only TV");
+        assert_eq!(called(&[screen("")]), "One screen");
+        assert_eq!(called(&[screen("TV"), screen("Desk")]), "2 screens");
     }
 
     #[test]

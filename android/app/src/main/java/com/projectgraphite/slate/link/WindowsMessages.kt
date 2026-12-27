@@ -7,6 +7,7 @@ data class OpenWindow(
     val id: Long,
     val title: String = "",
     val app: String = "",
+    val entry: String? = null,
     val monitor: Int = 1,
     val minimised: Boolean = false,
     val maximised: Boolean = false,
@@ -25,4 +26,6 @@ data class OpenWindow(
 data class OpenWindows(val monitors: Int = 0, val windows: List<OpenWindow> = emptyList()) {
     val byApp get() = windows.groupBy { it.app }
     val front get() = windows.firstOrNull { it.front }
+
+    fun alone(window: OpenWindow) = windows.count { it.app == window.app } == 1
 }

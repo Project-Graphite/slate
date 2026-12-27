@@ -30,7 +30,7 @@ private class Samples(private val steps: Int) {
 
     fun add(at: Long, force: Force) {
         if (count++ == 0) began = at
-        mean = (mean ?: force).towards(force, 1f / count)
+        mean = (mean ?: force.copy()).lean(force, 1f / count)
         out.writeShort((at - began).toInt())
         for (part in listOf(force.x, force.y, force.z)) out.writeShort((part * steps).roundToInt().coerceIn(-32_768, 32_767))
     }
@@ -63,9 +63,9 @@ class Recording {
 
     @Synchronized
     fun feel(at: Long, force: Force) {
-        now.jolt = max(now.jolt, (force - (last ?: force)).size)
+        now.jolt = max(now.jolt, force.from(last ?: force))
         now.force.add(at, force)
-        last = force
+        last = force.copy()
     }
 
     @Synchronized
@@ -81,7 +81,7 @@ class Recording {
 
     @Synchronized
     fun see(picture: Picture, moving: Boolean) {
-        now.picture = picture
+        now.picture = Picture(picture.width, picture.height, picture.light.copyOf())
         now.pictures++
         if (moving) now.moving++
     }

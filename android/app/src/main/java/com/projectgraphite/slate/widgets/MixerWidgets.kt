@@ -1,7 +1,10 @@
 package com.projectgraphite.slate.widgets
 
+import com.projectgraphite.slate.ui.Mend
 import com.projectgraphite.slate.ui.touches
 import com.projectgraphite.slate.ui.expecting
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,14 +32,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import com.projectgraphite.slate.ui.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -48,6 +52,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -97,6 +102,7 @@ import com.projectgraphite.slate.ui.MixerSheet
 import com.projectgraphite.slate.ui.MuteButton
 import com.projectgraphite.slate.ui.SonarSheet
 import com.projectgraphite.slate.ui.Type
+import com.projectgraphite.slate.ui.rememberPulse
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.put
 import kotlin.math.roundToInt
@@ -150,7 +156,7 @@ private class Strip(
     val detail: String? = null,
     val microphone: Boolean = false,
     val enabled: Boolean = true,
-    val peak: () -> Int = { 0 },
+    val peak: () -> Int?,
     val onOpen: () -> Unit,
     val onMute: suspend (Boolean) -> Boolean,
     val onVolume: (Int) -> Unit,
@@ -160,16 +166,18 @@ private class Strip(
 @Composable
 private fun FaderColumn(strip: Strip, plain: Boolean, modifier: Modifier, below: @Composable ColumnScope.() -> Unit = {}) {
     val (muted, expect) = expecting(strip.muted, strip.key)
+    val pulse = rememberPulse(strip.peak)
+    val calm by animateFloatAsState(if (muted) 1f else 0f, tween(150))
     Column(modifier.fillMaxHeight(), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
         Column(
             Modifier.fillMaxWidth().clip(ControlShape).clickable(onClickLabel = "Open ${strip.name}", onClick = strip.onOpen).padding(vertical = 4.dp),
             Arrangement.spacedBy(4.dp),
             Alignment.CenterHorizontally,
         ) {
-            if (!plain) Box(Modifier.size(36.dp), Alignment.Center) { strip.icon() }
+            if (!plain) Box(Modifier.size(36.dp).graphicsLayer { alpha = (0.5f + 0.5f * pulse.life.value) * (1 - 0.5f * calm) }, Alignment.Center) { strip.icon() }
             Line(strip.name, style = Type.label)
         }
-        Fader(strip.volume, muted, strip.name, Modifier.weight(1f), strip.peak, strip.enabled, strip.onVolume)
+        Fader(strip.volume, muted, strip.name, pulse, Modifier.weight(1f), strip.enabled, strip.onVolume)
         MuteButton(strip.name, muted, strip.microphone, strip.enabled) { expect(!muted) { strip.onMute(!muted) } }
         if (strip.detail != null) Line(strip.detail, style = Type.small, color = LocalPalette.current.muted)
         below()
@@ -204,21 +212,27 @@ fun MixerWidget(colour: Boolean) {
     val sound by slate.link.topics.sound.value.collectAsStateWithLifecycle()
     val peaks = slate.link.topics.peaks.value.collectAsStateWithLifecycle()
     val touched = remember { mutableStateOf(false) }
-    val heard = loudness(tile[APP_ORDER] == "loud", peaks, touched)
+    val lately by produceState(false, touched.value) {
+        if (!touched.value) delay(2_000)
+        value = touched.value
+    }
+    val held = rememberUpdatedState(touched.value || lately)
+    val loud = tile[APP_ORDER] == "loud"
+    val heard = loudness(loud, peaks, held)
     val meters = tile.shows(METERS)
     val known = sound ?: return Card { Hint("Waiting for the PC") }
     val sides = listOfNotNull(known.output?.let { "output" to it }, known.input?.takeIf { tile.shows(MICROPHONE) }?.let { "input" to it }).map { (side, level) ->
         val output = side == "output"
         Strip(
-            key = "side $side",
+            key = "side $side ${level.id}",
             name = if (output) outputName(level.devices.firstOrNull { it.id == level.id }?.name) else "Microphone",
             volume = level.volume,
             muted = level.muted,
             microphone = !output,
-            peak = { if (!meters) 0 else if (output) peaks.value?.output ?: 0 else peaks.value?.input ?: 0 },
+            peak = { if (meters) peaks.value?.on(side) else null },
             onOpen = { sheets.open(DeviceSheet(side)) },
-            onMute = { muted -> slate.perform("audio.mute") { put("side", side); put("on", muted) } },
-            onVolume = { slate.act("audio.volume") { put("side", side); put("value", it) } },
+            onMute = { muted -> slate.perform("audio.mute") { put("side", side); put("id", level.id); put("on", muted) } },
+            onVolume = { slate.act("audio.volume") { put("side", side); put("id", level.id); put("value", it) } },
         ) { Glyph(if (output) "speaker" else "mic") }
     }
     val only = tile[ONE_APP].trim()
@@ -227,7 +241,7 @@ fun MixerWidget(colour: Boolean) {
         val hidden = tile.hiddenApps
         known.apps.filter { if (only.isEmpty()) it.name !in hidden && (tile.shows(SYSTEM_SOUNDS) || it.name != "System sounds") else it.name.equals(only, ignoreCase = true) }
     }
-    val listed = remember(wanted, heard, touched.value) { if (only.isEmpty()) row.show(wanted, heard, touched.value) else wanted }
+    val listed = remember(wanted, heard, held.value) { if (only.isEmpty()) row.show(wanted, heard, held.value) else wanted }
     val quiet = if (only.isEmpty()) row.quiet else 0
     val apps = listed.map { app ->
         Strip(
@@ -236,7 +250,7 @@ fun MixerWidget(colour: Boolean) {
             volume = app.volume,
             muted = app.muted,
             detail = "Only this".takeIf { known.solo == app.name },
-            peak = { if (meters) peaks.value?.apps?.get(app.name) ?: 0 else 0 },
+            peak = { if (meters) peaks.value?.of(app.name) else null },
             onOpen = { sheets.open(AppSheet(app.name, tile.id)) },
             onMute = { muted -> slate.perform("audio.mute") { put("app", app.name); put("on", muted) } },
             onVolume = { slate.act("audio.volume") { put("app", app.name); put("value", it) } },
@@ -250,14 +264,19 @@ fun MixerWidget(colour: Boolean) {
         if (strips.isEmpty()) return@Card Hint(if (only.isEmpty()) "The PC has no sound device" else "$only is not playing sound")
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val width = columnWidth(maxWidth - if (quiet > 0) 56.dp else 0.dp, strips.size, compact)
+            val plain = compact || maxHeight < 300.dp
             val scroll = rememberLazyListState()
+            DisposableEffect(strips.map(Strip::key)) {
+                if (loud || scroll.firstVisibleItemIndex == 0) scroll.requestScrollToItem(scroll.firstVisibleItemIndex, scroll.firstVisibleItemScrollOffset)
+                onDispose {}
+            }
             Row(
                 Modifier.fillMaxSize().touches(touched),
                 Arrangement.spacedBy(8.dp),
             ) {
-                FaderColumn(strips.first(), compact, Modifier.width(width))
+                key(strips.first().key) { FaderColumn(strips.first(), plain, Modifier.width(width)) }
                 LazyRow(Modifier.weight(1f).fillMaxHeight(), scroll, horizontalArrangement = Arrangement.spacedBy(8.dp), flingBehavior = rememberSnapFlingBehavior(scroll, SnapPosition.Start)) {
-                    items(strips.drop(1), Strip::key) { FaderColumn(it, compact, Modifier.width(width).animateItem()) }
+                    items(strips.drop(1), Strip::key) { FaderColumn(it, plain, Modifier.width(width).animateItem()) }
                     if (quiet > 0) item("quiet") {
                         Box(Modifier.width(48.dp).fillMaxHeight().clip(ControlShape).clickable(onClickLabel = "All apps") { sheets.open(MixerSheet(tile.id)) }.animateItem(), Alignment.Center) {
                             Line("+$quiet", style = Type.strong, color = LocalPalette.current.muted)
@@ -279,9 +298,7 @@ private class AppDrag {
 }
 
 @Composable
-private fun ProgramIcon(name: String, colour: Boolean) = AppIcon("program", name, Modifier.size(28.dp), colour) {
-    Text(name.take(1).uppercase(), style = Type.strong, color = LocalPalette.current.ink)
-}
+fun ProgramIcon(name: String, colour: Boolean, size: Dp = 28.dp) = AppIcon("program", name, Modifier.size(size), colour)
 
 @Composable
 private fun AppChip(app: SonarApp, channel: String, colour: Boolean, drag: AppDrag, onTap: () -> Unit, onDrop: () -> Unit) {
@@ -356,7 +373,7 @@ fun SonarWidget(colour: Boolean) {
     val known = sonar
     Card(detail = SonarSheet()) {
         if (known == null) return@Card Hint("Waiting for the PC")
-        if (!known.running) return@Card Hint("Sonar is not running on the PC")
+        if (!known.running) return@Card Mend(known.why, known.fix)
         val channels = known.channels.filter { channel -> SONAR_CHANNELS[channel.id]?.let(tile::shows) != false }
         if (channels.isEmpty()) return@Card Hint("Every channel is hidden")
         SonarBoard(known, channels, tile, colour)
@@ -368,6 +385,9 @@ private fun SonarBoard(known: Sonar, channels: List<SonarChannel>, tile: Tile, c
     val slate = LocalSlate.current
     val sheets = LocalSheets.current
     val palette = LocalPalette.current
+    val sound by slate.link.topics.sound.value.collectAsStateWithLifecycle()
+    val peaks by slate.link.topics.peaks.value.collectAsStateWithLifecycle()
+    val meters = tile.shows(METERS)
     val drag = remember { AppDrag() }
     var origin by remember { mutableStateOf(Offset.Zero) }
     var row by remember { mutableStateOf(Rect.Zero) }
@@ -409,6 +429,7 @@ private fun SonarBoard(known: Sonar, channels: List<SonarChannel>, tile: Tile, c
                 detail = if (!tile.shows(PRESET_NAMES) || compact) null else if (known.solo == channel.id) "Only this" else if (channel.off && rows == 0) "Turned off" else channel.preset.orEmpty(),
                 microphone = channel.id == "mic",
                 enabled = !channel.off,
+                peak = { if (meters) peaks?.through(channel, known.channels, sound?.apps.orEmpty()) else null },
                 onOpen = { sheets.open(ChannelSheet(channel.id, channel.name)) },
                 onMute = { muted -> slate.perform("sonar.mute") { put("channel", channel.id); put("on", muted) } },
                 onVolume = { slate.act("sonar.volume") { put("channel", channel.id); put("value", it) } },
@@ -428,11 +449,11 @@ private fun SonarBoard(known: Sonar, channels: List<SonarChannel>, tile: Tile, c
         }
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.weight(1f).fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-                column(channels.first())
+                key(channels.first().id) { column(channels.first()) }
                 Row(
                     Modifier.weight(1f).fillMaxHeight().onGloballyPositioned { row = it.boundsInRoot() }.horizontalScroll(scroll),
                     Arrangement.spacedBy(8.dp),
-                ) { channels.drop(1).forEach { column(it) } }
+                ) { channels.drop(1).forEach { key(it.id) { column(it) } } }
             }
             if (mixing) ChatMixSlide(known.mix.balance)
         }
@@ -454,7 +475,7 @@ fun RoutingWidget() {
     val known = sonar
     Card(detail = SonarSheet()) {
         if (known == null) return@Card Hint("Waiting for the PC")
-        if (!known.running) return@Card Hint("Sonar is not running on the PC")
+        if (!known.running) return@Card Mend(known.why, known.fix)
         val (output, sending) = expecting(known.routes["game"].orEmpty())
         val (input, listening) = expecting(known.routes["mic"].orEmpty())
         val mic = known.channels.firstOrNull { it.id == "mic" }

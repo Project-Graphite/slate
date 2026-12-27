@@ -84,14 +84,18 @@ private fun firstPages() = listOf(
 
 private val controls
     get() = listOf(
-        DeckKey(label = "Lock", icon = "lock", action = KeyAction.System("lock")),
-        DeckKey(label = "Displays off", icon = "monitor", action = KeyAction.System("displays-off")),
-        DeckKey(label = "Sleep", icon = "moon", action = KeyAction.System("sleep")),
         DeckKey(label = "Mute", icon = "volumeMute", action = KeyAction.WindowsMute("output")),
         DeckKey(label = "Mic", icon = "mic", action = KeyAction.WindowsMute("input")),
         hotkey("Snip", "scissors", "win+shift+s"),
-        hotkey("Show desktop", "windows", "win+d"),
-        hotkey("Task view", "copy", "win+tab"),
+        hotkey("Desktop", "windows", "win+d"),
+        DeckKey(label = "Lock", icon = "lock", action = KeyAction.System("lock")),
+        DeckKey(label = "Displays off", icon = "monitor", action = KeyAction.System("displays-off")),
+        DeckKey(label = "Sleep", icon = "moon", action = KeyAction.System("sleep")),
+        DeckKey(label = "Power", icon = "power", action = KeyAction.Tool("power")),
+        DeckKey(label = "Voice typing", icon = "dictate", action = KeyAction.Do("dictation.toggle")),
+        DeckKey(label = "Night light", icon = "eye", action = KeyAction.Tool("warm")),
+        DeckKey(label = "Always-on", icon = "clock", action = KeyAction.Tool("rest")),
+        DeckKey(label = "Screen off", icon = "screenOff", action = KeyAction.Tool("dark")),
     )
 
 fun controlPage(phone: Boolean) =

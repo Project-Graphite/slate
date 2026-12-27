@@ -541,6 +541,7 @@ fn every_operation_of_the_window_is_understood() {
     run(json!({"op": "page.grid", "page": second, "columns": 14, "rows": 9}));
     run(json!({"op": "page.home", "page": second}));
     run(json!({"op": "wallpaper", "value": "def"}));
+    run(json!({"op": "aodOwn", "value": "ghi"}));
     run(json!({"op": "tile.copy", "tile": "c", "page": second}));
     run(json!({"op": "page.template", "template": "planner", "after": second}));
     run(json!({"op": "layout.save", "name": "Work"}));
@@ -552,7 +553,7 @@ fn every_operation_of_the_window_is_understood() {
     assert_eq!(saved.pages[1].tiles.len(), 1);
     assert_eq!(
         saved.files().into_iter().collect::<Vec<_>>(),
-        ["abc", "def"]
+        ["abc", "def", "ghi"]
     );
     let back = run(json!({"op": "layout.use", "name": "Work"}));
     assert_eq!(back.pages[0].id, "a");
@@ -683,6 +684,99 @@ fn a_board_with_a_removed_widget_or_key_loads_without_them() {
 }
 
 #[test]
+fn a_board_from_before_a_part_was_removed_opens_without_its_widgets_and_keys() {
+    let run = |act: &str, with: Value| json!({"type": "do", "act": act, "with": with});
+    let lock = run("pc.lock", json!({}));
+    let key = |name: &str, action: Value| json!({"label": name, "action": action});
+    let gone = [
+        "DIAL",
+        "WORLD_CLOCK",
+        "COMPUTERS",
+        "PC_NOTICES",
+        "STARTUP",
+        "SCREEN_TIME",
+        "RADIO",
+        "LISTEN",
+        "ON_AIR",
+        "HABITS",
+        "WATER",
+        "NEWS",
+        "HOME_ASSISTANT",
+        "HOME_DASHBOARD",
+        "SPECTRUM",
+    ];
+    let mut tiles = gone
+        .iter()
+        .enumerate()
+        .map(|(at, kind)| json!({"id": kind, "kind": kind, "x": at, "y": 0, "zones": ["Asia/Tokyo"]}))
+        .collect::<Vec<_>>();
+    let only_gone = json!({"id": "g", "name": "Gone", "tiles": tiles});
+    tiles.extend([
+        json!({"id": "t", "kind": "TIMER", "x": 0, "y": 4, "options": {"shows": "meeting"}}),
+        json!({"id": "s", "kind": "STACK", "x": 4, "y": 4, "stack": [{"id": "r", "kind": "RADIO", "x": 0, "y": 0}]}),
+        json!({"id": "k", "kind": "KEYS", "x": 6, "y": 4, "keys": [
+            key("Next slide", run("keys", json!({"keys": "right"}))),
+            key("Light", run("ha.toggle", json!({"id": "light.desk"}))),
+            key("PC notifications", run("bridge.notices", json!({}))),
+            key("Water", json!({"type": "tool", "what": "water.add"})),
+            key("Listen", json!({"type": "tool", "what": "listen"})),
+            key("On air", run("device.dark", json!({"from": "onair"}))),
+            key("Remote", run("routine.sheet", json!({"sheet": "present"}))),
+            key("Only radio", json!({"type": "steps", "steps": [{"action": run("radio.stop", json!({}))}]})),
+            key("Night", run("device.dark", json!({}))),
+            key("Copy", run("keys", json!({"keys": "ctrl+c"}))),
+            key("Lock", lock),
+        ]}),
+    ]);
+    let old = json!({"slate": 1, "files": {}, "board": {
+        "pages": [only_gone, {"id": "p", "name": "Home", "tiles": tiles}],
+        "preferences": {"turnEvery": 30, "turnPause": 60, "noticeAlert": "banner",
+            "chargeCare": true, "chargeLow": 30, "chargeHigh": 80, "vibrate": false},
+    }});
+    let back = backup::restored(&old.to_string(), &home(), &catalog())
+        .unwrap()
+        .board;
+    assert_eq!(back.pages.len(), 1);
+    assert_eq!(back.preferences["vibrate"], false);
+    let kinds: Vec<&str> = back.tiles().map(|tile| tile.kind.as_str()).collect();
+    assert_eq!(kinds, ["TIMER", "KEYS"]);
+    let keys: Vec<&str> = tile(&back, "k")
+        .keys
+        .iter()
+        .map(|key| key["label"].as_str().unwrap())
+        .collect();
+    assert_eq!(keys, ["Night", "Copy", "Lock"]);
+}
+
+#[test]
+fn the_sound_bars_leave_as_a_widget_and_the_rest_of_the_page_stays() {
+    let old = json!({"slate": 1, "files": {}, "board": {"pages": [{"id": "p", "name": "Home", "tiles": [
+        {"id": "s", "kind": "SPECTRUM", "x": 0, "y": 0},
+        {"id": "c", "kind": "CLOCK", "x": 6, "y": 0},
+        {"id": "k", "kind": "STACK", "x": 0, "y": 4, "stack": [
+            {"id": "i", "kind": "SPECTRUM", "x": 0, "y": 0}, {"id": "n", "kind": "NOTE", "x": 0, "y": 0}]},
+    ]}]}});
+    let back = backup::restored(&old.to_string(), &home(), &catalog())
+        .unwrap()
+        .board;
+    let kinds: Vec<&str> = back.tiles().map(|tile| tile.kind.as_str()).collect();
+    assert!(!kinds.contains(&"SPECTRUM"));
+    assert_eq!(kinds[0], "CLOCK");
+    assert_eq!(tile(&back, "k").stack.len(), 1);
+}
+
+#[test]
+fn a_board_of_removed_widgets_alone_keeps_one_empty_page() {
+    let page = |id: &str| json!({"id": id, "name": id, "tiles": [{"id": id, "kind": "NEWS", "x": 0, "y": 0}]});
+    let old = json!({"slate": 1, "board": {"pages": [page("a"), page("b")]}, "files": {}});
+    let back = backup::restored(&old.to_string(), &home(), &catalog())
+        .unwrap()
+        .board;
+    assert_eq!(back.pages.len(), 1);
+    assert!(back.pages[0].tiles.is_empty());
+}
+
+#[test]
 fn a_layout_comes_back_only_when_it_fits() {
     let catalog = catalog();
     let mut current = home();
@@ -729,10 +823,107 @@ fn a_backup_in_the_old_format_still_loads() {
 #[test]
 fn a_board_with_removed_settings_still_loads() {
     let old = r#"{"slate":1,"board":{"pages":[{"name":"Home","tiles":[
-        {"kind":"SPECTRUM","x":0,"y":0,"options":{"bars":"48","speed":"slow","peaks":"false"}}
+        {"kind":"MEDIA","x":0,"y":0,"options":{"bars":"48","speed":"slow","peaks":"false"}}
     ]}],"preferences":{"sleepWithPc":true,"switchCountdown":5,"switchGap":10,"ruleHold":15,
         "volumeTurns":true,"wallpaperPlace":"top","wallpaperZoom":160,"toneDone":"BELL",
         "toneFailed":"BEEPS","nightInk":"GREY","nightNear":false,"aodSize":130}},"files":{}}"#;
     let back = backup::restored(old, &home(), &catalog()).unwrap().board;
-    assert_eq!(back.pages[0].tiles[0].kind, "SPECTRUM");
+    assert_eq!(back.pages[0].tiles[0].kind, "MEDIA");
+}
+
+#[test]
+fn one_choice_that_sets_several_things_reads_back_as_that_choice() {
+    let catalog = catalog();
+    let reads = |board: &Board, key: &str| edit::read_setting(&catalog, &board.preferences, key);
+    let set = |board: &Board, key: &str, value: &str| {
+        after(board, json!({"op": "setting", "key": key, "value": value}))
+    };
+    assert_eq!(reads(&home(), "cards"), "flat");
+    let airy = set(&home(), "cards", "airy");
+    assert_eq!(airy.preferences.get("corners"), Some(&json!(28)));
+    assert_eq!(airy.preferences.get("edges"), Some(&json!("SHADOW")));
+    assert_eq!(airy.preferences.get("cards"), None);
+    assert_eq!(reads(&airy, "cards"), "airy");
+    let mut own = airy;
+    own.preferences.insert("corners".to_owned(), 21.into());
+    assert_eq!(reads(&own, "cards"), "");
+    let american = set(&home(), "measures", "american");
+    assert_eq!(
+        american.preferences["units"],
+        json!({"degrees": "FAHRENHEIT", "wind": "MPH", "rain": "INCH", "pressure": "INHG"})
+    );
+    assert_eq!(reads(&american, "measures"), "american");
+    assert!(refused(
+        &home(),
+        json!({"op": "setting", "key": "cards", "value": "round"})
+    ));
+}
+
+#[test]
+fn the_pieces_of_a_choice_can_still_be_set_by_name() {
+    let vibrates = after(
+        &home(),
+        json!({"op": "settings", "values": {"vibrate": "false", "toneMessage": "BELL"}}),
+    );
+    assert_eq!(vibrates.preferences.get("vibrate"), Some(&json!(false)));
+    assert_eq!(
+        edit::read_pieces(&catalog(), &vibrates.preferences)["toneMessage"],
+        "BELL"
+    );
+    assert!(refused(
+        &home(),
+        json!({"op": "setting", "key": "vibrate", "value": "perhaps"})
+    ));
+}
+
+#[test]
+fn a_number_between_two_steps_reads_as_the_nearest_and_never_as_never() {
+    let reads = |key: &str, value: i64| {
+        let preferences = [(key.to_owned(), json!(value))].into_iter().collect();
+        edit::read_setting(&catalog(), &preferences, key)
+    };
+    assert_eq!(reads("textSize", 105), "100");
+    assert_eq!(reads("homeAfter", 1), "30");
+    assert_eq!(reads("homeAfter", 0), "0");
+    assert_eq!(reads("dockAway", 20), "5");
+}
+
+#[test]
+fn a_page_changes_the_whole_choice_and_forgets_its_former_pieces() {
+    let mut former = home();
+    former.pages[0].look = [("corners", "28"), ("gap", "4"), ("wallpaper", "abc")]
+        .map(|(key, value)| (key.to_owned(), value.to_owned()))
+        .into();
+    let look = |value: &str| {
+        let op = json!({"op": "page.look", "page": "a", "key": "cards", "value": value});
+        serde_json::to_value(&after(&former, op).pages[0].look).unwrap()
+    };
+    assert_eq!(look("bare"), json!({"cards": "bare", "wallpaper": "abc"}));
+    assert_eq!(look(""), json!({"wallpaper": "abc"}));
+}
+
+#[test]
+fn a_widget_that_joined_another_keeps_its_place_and_what_it_showed() {
+    let old = json!({"pages": [{"id": "p", "name": "Home", "tiles": [
+        {"id": "n", "kind": "NEXT_UP", "x": 0, "y": 0, "options": {"allDay": "yes"}},
+        {"id": "s", "kind": "STACK", "x": 4, "y": 0, "stack": [
+            {"id": "m", "kind": "MACHINE", "x": 0, "y": 0, "w": 4, "h": 2},
+        ]},
+    ]}]});
+    let now = board(old);
+    let next = tile(&now, "n");
+    assert_eq!((next.kind.as_str(), next.w, next.h), ("AGENDA", 4, 2));
+    assert_eq!(
+        serde_json::to_value(&next.options).unwrap(),
+        json!({"allDay": "yes", "shows": "next"})
+    );
+    let machine = tile(&now, "m");
+    assert_eq!(
+        (machine.kind.as_str(), machine.w, machine.h),
+        ("POWER", 4, 2)
+    );
+    assert_eq!(
+        serde_json::to_value(&machine.options).unwrap(),
+        json!({"shows": "state"})
+    );
 }

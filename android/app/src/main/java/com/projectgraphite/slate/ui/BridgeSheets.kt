@@ -1,17 +1,12 @@
 package com.projectgraphite.slate.ui
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.board.DeckKey
@@ -21,44 +16,6 @@ import com.projectgraphite.slate.board.keySetOf
 import com.projectgraphite.slate.board.keySets
 import com.projectgraphite.slate.board.keysOf
 import com.projectgraphite.slate.link.Watching
-import com.projectgraphite.slate.widgets.KeyIcon
-import com.projectgraphite.slate.widgets.NOTICES_OFF
-import com.projectgraphite.slate.widgets.NoticeRow
-import kotlinx.serialization.json.put
-
-class PcNoticesSheet : Sheet("PC notifications") {
-    override val topics = listOf("notices")
-    private var open by mutableStateOf<Long?>(null)
-
-    @Composable
-    override fun ColumnScope.Content() {
-        val slate = LocalSlate.current
-        val palette = LocalPalette.current
-        val known by slate.link.topics.bridge.notices.value.collectAsStateWithLifecycle()
-        val notices = known ?: return Text("Waiting for the PC", color = palette.muted)
-        if (!notices.on) return Text(NOTICES_OFF, color = palette.muted)
-        notices.why?.let { return Text(it, color = palette.muted) }
-        if (notices.items.isEmpty()) Text("No notifications on the PC", color = palette.muted)
-        else HoldButton("Hold to clear all", Modifier.fillMaxWidth(), "trash") { slate.act("notices.clear") }
-        notices.items.forEach { notice ->
-            val chosen = open == notice.id
-            NoticeRow(notice, true, if (chosen) 40 else 2) { open = notice.id.takeUnless { chosen } }
-            if (chosen) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-                TextButton("Open on the PC", Modifier.weight(1f), "windows") { slate.act("notices.open") { put("id", notice.id) } }
-                TextButton("Hide ${notice.app}", Modifier.weight(1f), "close") { slate.act("notices.mute") { put("app", notice.app) } }
-            }
-        }
-        if (notices.skipped.isNotEmpty()) {
-            Heading("Hidden apps")
-            notices.skipped.forEach { app ->
-                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                    Line(app, Modifier.weight(1f))
-                    TextButton("Show again") { slate.act("notices.unmute") { put("app", app) } }
-                }
-            }
-        }
-    }
-}
 
 class AppKeysSheet(private val tile: String) : Sheet("Keys for each app") {
     private var chosen by mutableStateOf<String?>(null)
@@ -68,7 +25,6 @@ class AppKeysSheet(private val tile: String) : Sheet("Keys for each app") {
         val slate = LocalSlate.current
         val store = slate.store
         val sheets = LocalSheets.current
-        val palette = LocalPalette.current
         val board by store.board.collectAsStateWithLifecycle()
         val own = board.pages.firstNotNullOfOrNull { page -> page.tiles.firstOrNull { it.id == tile } }?.keys ?: return
         Watching(1_000) { listOf(front) }
@@ -88,20 +44,12 @@ class AppKeysSheet(private val tile: String) : Sheet("Keys for each app") {
             val mine = store.board.value.pages.firstNotNullOfOrNull { page -> page.tiles.firstOrNull { it.id == tile } }?.keys.orEmpty().filter { it.set == set }
             sheets.open(KeySheet(tile, index?.let(mine::getOrNull), set))
         }
-        TextButton("Add a key", Modifier.fillMaxWidth(), "plus") { edit(null) }
-        keys.forEachIndexed { index, key ->
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                KeyIcon(key, 24.dp, false, palette.ink)
-                val slot = if (key.dial.isEmpty()) "" else " (dial ${key.dial})"
-                TextButton(key.label.ifEmpty { "Unnamed" } + slot, Modifier.weight(1f)) { edit(index) }
-                GlyphButton("arrowUp", "Move ${key.label} earlier", enabled = index > 0) {
-                    store.changeTile(tile) { it.copy(keys = moved(customised(it.keys, set), set, index, index - 1)) }
-                }
-                GlyphButton("arrowDown", "Move ${key.label} later", enabled = index < keys.lastIndex) {
-                    store.changeTile(tile) { it.copy(keys = moved(customised(it.keys, set), set, index, index + 1)) }
-                }
-            }
-        }
+        KeyShelf(
+            keys,
+            { edit(null) },
+            { from, to -> store.changeTile(tile) { it.copy(keys = moved(customised(it.keys, set), set, from, to)) } },
+            { key -> if (key.dial.isEmpty()) key.label.ifEmpty { "Unnamed" } else "Dial ${key.dial}" },
+        ) { edit(it) }
         if (changed) HoldButton(if (keySets.any { it.id == set } || set.isEmpty()) "Hold to go back to the ready-made keys" else "Hold to delete these keys", Modifier.fillMaxWidth(), "refresh") {
             store.changeTile(tile) { it.copy(keys = it.keys.filterNot { key -> key.set == set }) }
             if (keySets.none { it.id == set }) chosen = null

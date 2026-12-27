@@ -46,7 +46,7 @@ fun Board.pictures(): Set<String> {
     val all = pages + saved.flatMap { it.pages }
     val marks = all.flatMap { page -> listOf(page.icon) + page.tiles.flatMap { tile -> tile.keys.map { it.icon } } }
         .filter { it.startsWith(MARK_PICTURE) }.map { it.removePrefix(MARK_PICTURE) }
-    val walls = listOf(preferences.wallpaper) + all.mapNotNull { it.look["wallpaper"] }
+    val walls = listOf(preferences.wallpaper, preferences.aodOwn) + all.mapNotNull { it.look["wallpaper"] }
     return (marks + walls).filter(String::isNotEmpty).toSet()
 }
 

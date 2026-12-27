@@ -193,7 +193,7 @@ fn ready() -> Vec<Ready> {
             "leave",
             "Leave the call",
             &["leave the call", "leave call", "hang up"],
-            json!({"act": "discord.leave"}),
+            json!({"act": "call.leave"}),
         ),
         one(
             APPS,
@@ -453,16 +453,9 @@ fn ready() -> Vec<Ready> {
         does(
             TIME,
             "pomodoro",
-            "Start or pause the pomodoro",
-            &["pomodoro", "start a pomodoro", "pause the pomodoro"],
-            json!({"act": "pad.pomodoro.toggle"}),
-        ),
-        does(
-            TIME,
-            "water",
-            "Count a glass of water",
-            &["i drank water", "add a glass of water", "glass of water"],
-            json!({"act": "pad.water.drink"}),
+            "Start or end a focus session",
+            &["pomodoro", "focus session", "start a focus session", "end the focus session"],
+            json!({"act": "pad.pomodoro.switch"}),
         ),
         one(
             TIME,

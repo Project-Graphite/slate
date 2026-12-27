@@ -1,8 +1,8 @@
 package com.projectgraphite.slate.widgets
 
-import com.projectgraphite.slate.board.get
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -29,7 +29,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.board.APP_ICON
@@ -43,6 +42,7 @@ import com.projectgraphite.slate.ui.AppIcon
 import com.projectgraphite.slate.ui.Card
 import com.projectgraphite.slate.ui.cardSurface
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.projectgraphite.slate.board.get
 import com.projectgraphite.slate.ui.Glyph
 import com.projectgraphite.slate.ui.Hint
 import com.projectgraphite.slate.ui.Line
@@ -53,11 +53,71 @@ import com.projectgraphite.slate.ui.LocalSheets
 import com.projectgraphite.slate.ui.Type
 import com.projectgraphite.slate.ui.rememberPress
 import com.projectgraphite.slate.ui.rememberTick
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import com.projectgraphite.slate.ui.ControlShape
+import com.projectgraphite.slate.ui.LiveGlyph
+import com.projectgraphite.slate.ui.LocalCorners
+import com.projectgraphite.slate.ui.Text
+import kotlinx.coroutines.delay
 import java.util.Locale
+
+private const val READ_AFTER = 250L
+private val FIGURE = Regex("""\d[\d.,:]*\S*( ([KMGT]?B/s|[KMGT]B|W|RPM))?""")
 
 fun columnsFor(count: Int, width: Float, height: Float): Int = (1..count).maxByOrNull { columns ->
     minOf(width / columns, height / ((count + columns - 1) / columns) * 1.25f)
 } ?: 1
+
+enum class KeyWords { FULL, SMALL, NUMBER, NONE }
+
+data class KeyLook(val columns: Int, val height: Float, val gap: Float, val icon: Float, val words: KeyWords)
+
+const val SMALLEST_KEY = 48f
+private const val TIGHT = 6f
+private const val TALLEST = 1.5f
+
+fun keyLook(count: Int, width: Float, height: Float, gap: Float, chosen: Int, named: Boolean): KeyLook {
+    val filling = columnsFor(count, width, height)
+    val columns = (if (chosen > 0) chosen else filling).coerceAtMost(((width + TIGHT) / (SMALLEST_KEY + TIGHT)).toInt().coerceAtLeast(1))
+    val rows = (count + columns - 1) / columns
+    val side = { between: Float -> (width - between * (columns - 1)) / columns to (height - between * (rows - 1)) / rows }
+    val between = if (side(gap).toList().min() < 72f) minOf(gap, TIGHT) else gap
+    val (wide, room) = side(between)
+    val high = maxOf(if (columns > filling) minOf(room, wide * TALLEST) else room, SMALLEST_KEY)
+    val alone = (minOf(wide, high) * 0.56f).coerceIn(26f, 76f)
+    val words = when {
+        !named || high < 60f || wide < 60f -> if (high - alone >= 32f) KeyWords.NUMBER else KeyWords.NONE
+        high < 84f || wide < 84f -> KeyWords.SMALL
+        else -> KeyWords.FULL
+    }
+    return KeyLook(
+        columns,
+        high,
+        between,
+        when (words) {
+            KeyWords.FULL -> (minOf(wide, high) * 0.34f).coerceIn(22f, 48f)
+            KeyWords.SMALL -> (minOf(wide, high) * 0.38f).coerceIn(20f, 28f)
+            else -> alone
+        },
+        words,
+    )
+}
 
 @Composable
 fun KeysWidget(tile: Tile, colour: Boolean) {
@@ -69,15 +129,14 @@ fun KeysWidget(tile: Tile, colour: Boolean) {
 fun KeyGrid(keys: List<DeckKey>, named: Boolean, colour: Boolean, chosen: Int, modifier: Modifier) {
     val gap = LocalGap.current
     BoxWithConstraints(modifier) {
-        val columns = (chosen.takeIf { it > 0 } ?: columnsFor(keys.size, maxWidth.value, maxHeight.value)).coerceAtMost(((maxWidth + gap) / (48.dp + gap)).toInt().coerceAtLeast(1))
-        val rows = keys.chunked(columns)
-        val cell = ((maxHeight - gap * (rows.size - 1)) / rows.size).coerceAtLeast(48.dp)
-        val icon = minOf(maxWidth / columns, cell) * 0.3f
-        Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(gap)) {
-            rows.forEach { row ->
-                Row(Modifier.height(cell).fillMaxWidth(), Arrangement.spacedBy(gap)) {
-                    row.forEach { KeyButton(it, named && cell >= 72.dp, colour, icon.coerceIn(20.dp, 44.dp), Modifier.weight(1f)) }
-                    repeat(columns - row.size) { Box(Modifier.weight(1f)) }
+        val look = keyLook(keys.size, maxWidth.value, maxHeight.value, gap.value, chosen, named)
+        CompositionLocalProvider(LocalCorners provides minOf(LocalCorners.current, look.height.dp * 0.28f)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(look.gap.dp)) {
+                keys.chunked(look.columns).forEach { row ->
+                    Row(Modifier.height(look.height.dp).fillMaxWidth(), Arrangement.spacedBy(look.gap.dp)) {
+                        row.forEach { KeyButton(it, look.words, colour, look.icon.dp, Modifier.weight(1f)) }
+                        repeat(look.columns - row.size) { Box(Modifier.weight(1f)) }
+                    }
                 }
             }
         }
@@ -85,7 +144,7 @@ fun KeyGrid(keys: List<DeckKey>, named: Boolean, colour: Boolean, chosen: Int, m
 }
 
 @Composable
-fun KeyButton(key: DeckKey, named: Boolean, colour: Boolean, icon: Dp, modifier: Modifier) {
+fun KeyButton(key: DeckKey, words: KeyWords, colour: Boolean, icon: Dp, modifier: Modifier) {
     val slate = LocalSlate.current
     val palette = LocalPalette.current
     val goTo = LocalGoTo.current
@@ -95,35 +154,83 @@ fun KeyButton(key: DeckKey, named: Boolean, colour: Boolean, icon: Dp, modifier:
     val face = ready?.face?.invoke(slate) ?: slate.liveFace(key) ?: Face()
     val own = ready != null && key.label != ready.label
     val careful = ready?.careful == true && confirmed
-    val run = rememberPress { ready?.sheet?.takeIf { face.tap == null }?.let(sheets::open) ?: slate.run(face.tap ?: key.action, goTo) }
+    val sheet = face.sheet ?: ready?.sheet?.takeIf { face.tap == null }
+    val run = rememberPress { sheet?.let(sheets::open) ?: slate.run(face.tap ?: key.action, goTo) }
     val hold = rememberPress { slate.run((if (careful) null else key.held ?: ready?.held) ?: face.tap ?: key.action, goTo) }
+    val holds = careful || key.held != null || ready?.held != null
     val label = if (own) key.label else face.label ?: key.label
+    val said = label.ifEmpty { ready?.label.orEmpty() }
+    val state = face.since?.let { elapsed(slate.link.pcNow() - it) } ?: face.note
+    val figure = state?.takeIf(FIGURE::matches)
     var down by remember { mutableStateOf(false) }
-    val lit = face.on || down
+    val touch = remember { MutableInteractionSource() }
+    val pressed by touch.collectIsPressedAsState()
+    val lit = (face.on || down) && !face.off
     val back by animateColorAsState(if (lit) palette.accent else palette.surface, tween(180))
-    val ink by animateColorAsState(if (lit) palette.onInk else palette.ink, tween(180))
+    val ink by animateColorAsState(if (lit) palette.onInk else if (face.off) palette.faint else palette.ink, tween(180))
     Box(
         modifier.fillMaxHeight().cardSurface(back)
-            .then(if (named && label.isNotEmpty()) Modifier else Modifier.semantics(mergeDescendants = true) { contentDescription = label.ifEmpty { ready?.label.orEmpty() } })
+            .semantics(mergeDescendants = true) {
+                contentDescription = said
+                if (state != null) stateDescription = state
+                if (face.off) disabled()
+            }
             .then(
                 if (key.action is KeyAction.Hold) Modifier.held(slate, key.action.keys) { down = it }
-                else if (key.action == TALK) Modifier.holdToTalk()
-                else if (key.action == MIC_TALK) Modifier.holdToTalk(talking(true), talking(false))
+                else if (key.action == TALK) Modifier.holdToTalk { down = it }
+                else if (key.action == MIC_TALK) Modifier.holdToTalk(talking(true), talking(false)) { down = it }
                 else Modifier.combinedClickable(
+                    touch,
+                    LocalIndication.current.takeUnless { face.off },
                     role = Role.Button,
-                    onLongClick = hold.takeIf { careful || key.held != null || ready?.held != null },
-                    onClick = if (careful) ({ slate.notify("Hold “$label” to run it") }) else run,
+                    onLongClick = if (holds && !face.off) hold else ({}).takeIf { words >= KeyWords.NUMBER },
+                    onClick = if (face.off) ({}) else if (careful) ({ slate.notify("Hold “$label” to run it") }) else run,
                 ),
             ),
     ) {
-        Column(Modifier.fillMaxSize().padding(4.dp), Arrangement.spacedBy(if (named) 6.dp else 2.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-            KeyIcon(if (own || face.icon == null) key else key.copy(icon = face.icon), icon, colour, ink)
-            if (named && label.isNotEmpty()) Line(label, style = Type.label, color = ink)
-            (face.since?.let { elapsed(slate.link.pcNow() - it) } ?: face.note)?.let { Line(it, style = Type.small, color = if (lit) ink else palette.muted) }
+        val shown = if (face.icon == null || ready != null && key.icon != ready.icon) key else key.copy(icon = face.icon)
+        if (words >= KeyWords.NUMBER) {
+            KeyIcon(shown, icon, colour, ink, Modifier.align(Alignment.Center), face.moves)
+            if (figure != null && words == KeyWords.NUMBER) Line(figure, Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp), TINY, if (lit) ink else palette.muted)
+            if (pressed || down) NameWhileHeld(said)
+        } else Column(Modifier.fillMaxSize().padding(4.dp), Arrangement.spacedBy(if (words == KeyWords.FULL) 6.dp else 2.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+            KeyIcon(shown, icon, colour, ink, moves = face.moves)
+            val style = if (words == KeyWords.FULL) Type.label else TINY
+            val second = if (words == KeyWords.FULL) state else figure
+            if (label.isNotEmpty() && second == null) Text(label, color = ink, style = style, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            else if (label.isNotEmpty()) Line(label, style = style, color = ink)
+            second?.let { Line(it, style = if (words == KeyWords.FULL) Type.small else TINY, color = if (lit) ink else if (face.off) palette.faint else palette.muted) }
         }
-        if (key.held != null || ready?.held != null) Glyph("more", Modifier.align(Alignment.TopEnd).padding(8.dp), if (lit) ink else palette.faint, 14.dp)
+        if (words == KeyWords.FULL && (key.held != null || ready?.held != null)) Glyph("more", Modifier.align(Alignment.TopEnd).padding(8.dp), if (lit) ink else palette.faint, 14.dp)
     }
 }
+
+private val TINY @Composable get() = Type.label.copy(fontSize = 11.sp, lineHeight = 14.sp)
+
+private object AboveTheKey : PopupPositionProvider {
+    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize) = IntOffset(
+        (anchorBounds.center.x - popupContentSize.width / 2).coerceIn(0, maxOf(0, windowSize.width - popupContentSize.width)),
+        maxOf(0, anchorBounds.top - popupContentSize.height),
+    )
+}
+
+@Composable
+private fun NameWhileHeld(name: String) {
+    var read by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(READ_AFTER)
+        read = true
+    }
+    if (read) Popup(AboveTheKey) { NameTag(name) }
+}
+
+@Composable
+fun NameTag(name: String) = Text(
+    name,
+    Modifier.padding(6.dp).clip(ControlShape).background(LocalPalette.current.ink).padding(horizontal = 12.dp, vertical = 8.dp),
+    LocalPalette.current.background,
+    Type.label,
+)
 
 @Composable
 private fun elapsed(millis: Long): String {
@@ -137,8 +244,9 @@ fun runningTime(millis: Long): String {
 }
 
 @Composable
-fun KeyIcon(key: DeckKey, size: Dp, colour: Boolean, ink: Color) {
+fun KeyIcon(key: DeckKey, size: Dp, colour: Boolean, ink: Color, modifier: Modifier = Modifier, moves: Boolean = false) {
     val action = key.action
-    if (key.icon == APP_ICON && action is KeyAction.App) AppIcon("app", action.id, Modifier.size(size), colour) { Glyph("sparkle", tint = ink, size = size) }
-    else Glyph(key.icon, tint = ink, size = size)
+    if (key.icon == APP_ICON && action is KeyAction.App) AppIcon("app", action.id, modifier.size(size), colour, key.label)
+    else if (moves) LiveGlyph(key.icon, ink, size, modifier)
+    else Glyph(key.icon, modifier, ink, size)
 }

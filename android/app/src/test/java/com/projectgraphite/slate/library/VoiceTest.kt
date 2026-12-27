@@ -5,6 +5,7 @@ import com.projectgraphite.slate.link.VoiceCommand
 import com.projectgraphite.slate.link.VoiceGuess
 import com.projectgraphite.slate.link.VoiceState
 import com.projectgraphite.slate.link.wire
+import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -50,6 +51,16 @@ class VoiceTest {
     }
 
     @Test
+    fun `what was not understood stays long enough to choose from`() {
+        val lost = wire.decodeFromString<VoiceAnswer>("""{"text":"feed the cat","then":[],"unknown":true,"answer":"I did not understand that","choices":["What can you do?"]}""")
+        assertTrue(lost.unknown && lost.whole)
+        assertFalse(lost.waits)
+        assertEquals(ANSWERABLE, Hearing.Answered(lost).lasts)
+        val list = wire.decodeFromString<VoiceAnswer>("""{"text":"help","answer":"I can","then":[{"kind":"tablet","run":{"act":"tablet","do":"modSheet","mod":"assistant","with":{"area":null}}}]}""")
+        assertEquals("""{"area":null}""", (list.then.single().run as JsonObject)["with"].toString())
+    }
+
+    @Test
     fun `the commands of the PC are read and a new one is sent whole`() {
         val state = wire.decodeFromString<VoiceState>("""{"commands":[{"id":"next","group":"Music and sound","name":"Next song","on":true,"say":["next","skip"],"then":[{"kind":"run","run":{"act":"media.next"}}],"ask":false,"own":false,"changed":false}],"heard":[{"at":5,"text":"next","did":"Next song","failed":null}],"quiet":true,"keyword":"slate","slots":[{"slot":"{number}","about":"A number"}]}""")
         assertEquals("“next”  “skip”", state.commands.single().quoted)
@@ -66,5 +77,12 @@ class VoiceTest {
         assertNull(Hearing.Done("volume 30", "Volume 30%").news)
         assertNull(Hearing.Done("set an alarm for 7:30", "Alarm at 07:30").news)
         assertNull(Hearing.Done("next", "Next song").news)
+    }
+
+    @Test
+    fun `voice typing and a lesson are not shown as a command`() {
+        assertTrue(Hearing.Listening("next").commanded.listening)
+        assertFalse(Hearing.Listening(dictates = true).commanded.listening)
+        assertFalse(Hearing.Listening(learns = true).commanded.listening)
     }
 }

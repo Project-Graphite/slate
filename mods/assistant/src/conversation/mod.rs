@@ -1,16 +1,19 @@
+mod can;
 mod commands;
 mod names;
 mod paths;
 mod speak;
 mod special;
+mod sums;
+mod talk;
 mod tasks;
 mod tell;
 mod words;
 
 use crate::collect::people::rest::encoded;
 use crate::collect::people::when;
-use crate::collect::voice::phrases::{Named, close, fill};
-use crate::engine::skills::{Skill, Step as Meant, Understood};
+use crate::collect::voice::phrases::{Named, close, fill, words as heard_in};
+use crate::engine::skills::{Exchange, Skill, Step as Meant, Talks, Understood};
 use crate::room::Room;
 use names::{Index, Pick, pick};
 use paths::{Asked, Given, Held, Live, inside, text};
@@ -30,6 +33,10 @@ const OFFERED: usize = 3;
 const EXAMPLES: usize = 6;
 const MANY: usize = 8;
 const SURE: f32 = 0.6;
+const LESS_SURE: f32 = 0.4;
+const LIKE: f32 = 0.65;
+const SAME: f32 = 0.95;
+const MAYBE: f32 = 0.75;
 const CERTAIN: f32 = 0.8;
 const CORRECTS: [&str; 6] = ["no ", "no,", "not ", "i meant", "i said", "wrong"];
 const GOES_ON: [&str; 5] = [
@@ -48,6 +55,38 @@ const JOINTS: [&str; 6] = [
     " and ",
     ", ",
 ];
+const TAKES_BACK: [&str; 26] = [
+    "undo", "can", "could", "you", "please", "that", "this", "it", "the", "my", "your", "last",
+    "past", "previous", "recent", "latest", "action", "actions", "command", "thing", "step",
+    "change", "one", "what", "just", "did",
+];
+const NOT_A_TEXT: &str = "note memo reminder something";
+const AS_YOU: [(&str, &str); 6] = [
+    ("the person's", "your"),
+    ("the person is", "you are"),
+    ("the person talks", "you talk"),
+    ("the person says", "you say"),
+    ("the person does", "you do"),
+    ("the person", "you"),
+];
+const UP: [&str; 9] = [
+    "up", "higher", "louder", "raise", "increase", "brighter", "brighten", "boost", "warmer",
+];
+const DOWN: [&str; 9] = [
+    "down", "lower", "quieter", "softer", "reduce", "decrease", "dimmer", "darker", "cooler",
+];
+const REMINDS: [&str; 3] = [" me to ", " me about ", " me that "];
+const BEFORE_TIMES: [&str; 5] = ["at", "in", "on", "by", "for"];
+const ASKS_KINDLY: [&str; 6] = ["can", "could", "would", "will", "you", "please"];
+const MORNING: [&str; 4] = ["am", "morning", "night", "midnight"];
+const GAME_AND: [&str; 16] = [
+    "volume", "sound", "audio", "window", "louder", "quieter", "up", "down", "to", "back", "again",
+    "please", "now", "on", "off", "for",
+];
+const HEARD: [&str; 7] = [
+    "volume", "sound", "audio", "louder", "quieter", "mute", "unmute",
+];
+const THEM: [&str; 4] = ["them", "those", "these", "they"];
 const AMENDS: [&str; 6] = ["make ", "actually", "sorry", "change ", "wait", "better "];
 const ALWAYS: [&str; 5] = ["media", "audio", "stats", "timers", "notes"];
 
@@ -65,9 +104,7 @@ struct Undo {
 impl Undo {
     fn asks(&self, live: &Live) -> Option<String> {
         let task = &KNOWN.tasks[&self.task];
-        let route = task.route(live, &self.given);
-        let risk = route.and_then(|route| route.risk).unwrap_or(task.risk);
-        (!self.restores && risk.asks()).then(|| {
+        (!self.restores && task.risk.asks()).then(|| {
             let ask = task.ask.as_deref().unwrap_or(&task.means);
             line(ask, task, &self.given, live)
         })
@@ -79,14 +116,11 @@ impl Undo {
         };
         let is_empty = |value: &Value| value.is_null() || *value == "" || *value == json!([]);
         let has_changed = |one: &Value| {
-            ["name", "text", "perWeek"]
+            ["name", "text"]
                 .iter()
                 .any(|key| !made[*key].is_null() && text(&made[*key]).trim() != text(&one[*key]))
                 || made["text"].is_null() && !is_empty(&one["text"])
                 || !is_empty(&one["items"])
-                || one["recent"]
-                    .as_array()
-                    .is_some_and(|days| days.contains(&true.into()))
         };
         KNOWN.tasks[&self.task]
             .values
@@ -117,6 +151,7 @@ enum Waits {
     Yes(Vec<Meant>),
     Value { key: String, steps: Vec<Meant> },
     Undo { said: String, steps: Vec<Meant> },
+    Talks,
 }
 
 #[derive(Clone, Debug)]
@@ -128,6 +163,7 @@ struct Turn {
     back: Vec<(String, Undo)>,
     last: Option<Thing>,
     waits: Option<Waits>,
+    talk: Vec<Exchange>,
 }
 
 #[derive(Debug)]
@@ -200,20 +236,16 @@ pub fn examples_of_all() -> Vec<String> {
 
 pub fn lesson(room: &Room) -> Value {
     let learned = room.learned();
-    let tasks = KNOWN
-        .tasks
-        .values()
-        .filter(|task| usable(&|act| room.allows(act), task))
-        .map(|task| {
-            let mut lesson = task.lesson();
-            for (said, _) in learned.iter().filter(|(_, id)| **id == task.task) {
-                lesson["say"]
-                    .as_array_mut()
-                    .into_iter()
-                    .for_each(|say| say.push(said.as_str().into()));
-            }
-            lesson
-        });
+    let tasks = KNOWN.tasks.values().map(|task| {
+        let mut lesson = task.lesson();
+        for (said, _) in learned.iter().filter(|(_, id)| **id == task.task) {
+            lesson["say"]
+                .as_array_mut()
+                .into_iter()
+                .for_each(|say| say.push(said.as_str().into()));
+        }
+        lesson
+    });
     let facts = KNOWN.facts.values().map(Fact::lesson);
     tasks.chain(facts).collect()
 }
@@ -358,8 +390,8 @@ fn chosen(want: &Want, said: &str) -> Option<Held> {
         })
 }
 
-fn quantity(want: &Want, said: &str) -> Option<Held> {
-    let number = words::number(said)?;
+fn quantity(want: &Want, said: &str, task: &str, whole: &str) -> Option<Held> {
+    let number = as_turned(words::number(said)?, task, whole);
     let number = number
         .max(want.min.unwrap_or(f64::MIN))
         .min(want.max.unwrap_or(f64::MAX));
@@ -368,6 +400,18 @@ fn quantity(want: &Want, said: &str) -> Option<Held> {
     } else {
         json!(number)
     }))
+}
+
+fn as_turned(number: f64, task: &str, said: &str) -> f64 {
+    let changes = task.ends_with("-change") || task.ends_with("-step") || task == "player-louder";
+    let words = names::spoken(said);
+    let has = |all: &[&str]| words.iter().any(|word| all.contains(&word.as_str()));
+    match (has(&UP), has(&DOWN)) {
+        _ if !changes || has(&["too"]) => number,
+        (true, false) => number.abs(),
+        (false, true) => -number.abs(),
+        _ => number,
+    }
 }
 
 fn read(want: &Want, said: &str, task: &str, live: &Live, given: &Given) -> Result<Held, Trouble> {
@@ -379,6 +423,15 @@ fn read(want: &Want, said: &str, task: &str, live: &Live, given: &Given) -> Resu
                 want.key.clone(),
                 all.iter().map(|held| text(&held.value)).collect(),
             )),
+            Pick::None if want.from.iter().any(|from| from.ends_with("|seek")) => Err(
+                Trouble::Unknown(format!("I found no {} called “{said}”", want.kind)),
+            ),
+            Pick::None if names::all(want, live, given).is_empty() => {
+                Err(Trouble::Unknown(format!("Slate has no {} yet", want.kind)))
+            }
+            Pick::None if want.from.iter().all(|from| from.starts_with("windows.")) => {
+                Err(Trouble::Unknown(format!("{} is not open", capital(said))))
+            }
             Pick::None => Err(Trouble::Unknown(format!(
                 "I know no {} called “{said}”",
                 want.kind
@@ -395,25 +448,168 @@ fn read(want: &Want, said: &str, task: &str, live: &Live, given: &Given) -> Resu
             "off" | "no" | "false" => Ok(Held::plain(false.into())),
             _ => Err(missing()),
         },
-        Is::Number | Is::Percent => quantity(want, said).ok_or_else(missing),
+        Is::Number | Is::Percent => quantity(want, said, task, &live.said).ok_or_else(missing),
         Is::Seconds => words::seconds(said)
             .or_else(|| words::seconds_in(&live.said))
             .map(|seconds| Held::plain(seconds.abs().into()))
             .ok_or_else(missing),
         Is::Minutes => words::seconds(said)
+            .filter(|seconds| *seconds != 0)
+            .or_else(|| words::seconds_in(&live.said))
+            .or_else(|| said.trim_start().starts_with('0').then_some(0))
             .map(|seconds| {
                 let minutes = ((seconds.abs() + 30) / 60).max(1);
                 Held::plain((minutes * seconds.signum()).into())
             })
             .ok_or_else(missing),
         Is::Time => words::clock(said, live, task.starts_with("remind"))
+            .map(|at| {
+                let is_early = (60..420).contains(&at)
+                    && task.starts_with("event")
+                    && !said.trim_start().starts_with('0')
+                    && !names::spoken(said)
+                        .iter()
+                        .any(|word| MORNING.contains(&word.as_str()));
+                if is_early { at + 720 } else { at }
+            })
             .map(|at| Held::plain(format!("{:02}:{:02}", at / 60, at % 60).into()))
             .ok_or_else(missing),
         Is::Date => words::date(said, live.today())
             .map(|day| Held::plain(when::date(day).into()))
             .ok_or_else(missing),
+        Is::Text if want.needed && says_nothing(said, live) => Err(missing()),
         Is::Text => Ok(Held::plain(said.trim().into())),
     }
+}
+
+fn says_nothing(said: &str, live: &Live) -> bool {
+    let same = |one: &str| names::spoken(one) == names::spoken(said);
+    names::unsaid(said, NOT_A_TEXT) || same(&live.said)
+}
+
+fn to_be_reminded_of(said: &str, with: &BTreeMap<String, String>) -> Option<String> {
+    let start = REMINDS
+        .iter()
+        .filter_map(|word| Some(said.to_lowercase().find(word)? + word.len()))
+        .min()?;
+    let what = said.get(start..)?.trim_end_matches(['.', '!', '?']);
+    without_times(what, with.values())
+}
+
+fn without_times<'a>(
+    mut what: &str,
+    times: impl Iterator<Item = &'a String> + Clone,
+) -> Option<String> {
+    while let Some(before) = times
+        .clone()
+        .filter(|when| !when.is_empty())
+        .find_map(|when| what.strip_suffix(when.as_str()))
+    {
+        what = before.trim_end();
+        let last = what.rsplit(' ').next().unwrap_or_default();
+        if BEFORE_TIMES.contains(&last) {
+            what = what[..what.len() - last.len()].trim_end();
+        }
+    }
+    (!what.is_empty()).then(|| what.to_owned())
+}
+
+fn with_its_time(what: &str, live: &Live) -> Option<String> {
+    let (_, rest) = live.said.split_once(what)?;
+    let rest = rest.trim_end_matches(['.', '!', '?']);
+    let words = names::spoken(rest);
+    let is_time = rest.starts_with(' ')
+        && words.len() <= FEW
+        && !words.iter().any(|word| word == "and")
+        && (BEFORE_TIMES.contains(&words.first()?.as_str()) || words.len() == 1)
+        && (words::date(rest, live.today()).is_some()
+            || words::clock(words.last()?, live, false).is_some());
+    is_time.then(|| format!("{what}{rest}"))
+}
+
+fn text_of(task: &Task, what: &str, with: &BTreeMap<String, String>, live: &Live) -> String {
+    let times = task
+        .values
+        .iter()
+        .filter(|want| matches!(want.is, Is::Date | Is::Time | Is::Seconds | Is::Minutes));
+    let changed = if times.clone().next().is_some() {
+        without_times(what, times.filter_map(|want| with.get(&want.key)))
+    } else {
+        with_its_time(what, live)
+    };
+    changed.unwrap_or_else(|| what.to_owned())
+}
+
+fn by_its_kind(want: &Want, said: &str, live: &Live, given: &Given) -> Option<Held> {
+    let words = names::spoken(said);
+    let (devices, _) = names::named("batteries|name", live, given);
+    let is_meant = |held: &&Held| {
+        let kind = text(&held.of["kind"]);
+        words
+            .iter()
+            .any(|word| *word == kind || kind == "headset" && word == "headphones")
+    };
+    let devices = devices.iter().filter(is_meant).collect::<Vec<_>>();
+    if devices.is_empty() || matches!(pick(want, said, live, given), Pick::One(_)) {
+        return None;
+    }
+    let is_one = |held: &Held| {
+        let name = text(&held.value);
+        devices
+            .iter()
+            .any(|device| name.contains(&text(&device.value)))
+    };
+    let mut all = names::all(want, live, given)
+        .into_iter()
+        .filter(is_one)
+        .collect::<Vec<_>>();
+    (all.len() == 1).then(|| all.swap_remove(0))
+}
+
+fn set_to(step: &Meant, said: &str) -> Option<Meant> {
+    let id = format!("{}-set", step.id.strip_suffix("-change")?);
+    KNOWN.tasks.get(&id)?.want("level")?;
+    let heard = names::spoken(said);
+    let level = heard
+        .windows(2)
+        .find(|two| two[0] == "to" && words::number(&two[1]).is_some())?;
+    let mut with = step.with.clone();
+    with.remove("by");
+    with.insert("level".to_owned(), level[1].clone());
+    Some(Meant { id, with })
+}
+
+fn as_program(step: &Meant, live: &Live) -> Option<Meant> {
+    let name = step.with.get("game").filter(|_| step.id == "launch-game")?;
+    let finds = |id: &str, key: &str| {
+        let want = KNOWN.tasks[id].want(key);
+        want.is_some_and(|want| !matches!(pick(want, name, live, &Given::new()), Pick::None))
+    };
+    (!finds("launch-game", "game") && finds("open-app", "app")).then(|| Meant {
+        id: "open-app".to_owned(),
+        with: BTreeMap::from([("app".to_owned(), name.clone())]),
+    })
+}
+
+fn naming_the_game(said: &str, live: &Live) -> Option<String> {
+    let game = text(&live.first("games.running.name", &Given::new()));
+    let heard = heard_in(said);
+    let goes_on = |next: &str| GAME_AND.contains(&next);
+    let at = (1..heard.len()).find(|at| {
+        heard[*at].said == "game"
+            && ["the", "my", "this"].contains(&heard[at - 1].said.as_str())
+            && heard.get(at + 1).is_none_or(|next| goes_on(&next.said))
+    })?;
+    let is_heard = live.first("sonar.running", &Given::new()) == true
+        && heard.iter().any(|word| HEARD.contains(&word.said.as_str()));
+    (!game.is_empty() && !is_heard && by_heart(said).is_none()).then(|| {
+        let ends = heard
+            .get(at + 1)
+            .is_none_or(|next| !HEARD.contains(&next.said.as_str()));
+        let from = heard[if ends { at - 1 } else { at }].from;
+        let (before, after) = (&said[..from], &said[heard[at].to..]);
+        format!("{before}{game}{after}")
+    })
 }
 
 fn held_as(want: &Want, value: Value, live: &Live, given: &Given) -> Option<Held> {
@@ -481,6 +677,104 @@ fn latest(want: &Want, live: &Live, given: &Given) -> Option<Held> {
         .find(|held| held.of["id"] == *id)
 }
 
+static BY_HEART: LazyLock<HashMap<String, Option<Meant>>> = LazyLock::new(|| {
+    let tasks = KNOWN.tasks.values();
+    let tasks = tasks.map(|task| (task.task.clone(), &task.said));
+    let facts = KNOWN.facts.values();
+    let facts = facts.map(|fact| (format!("?{}", fact.fact), &fact.said));
+    let mut known = HashMap::new();
+    for (id, said) in tasks.chain(facts) {
+        for one in said {
+            if let Some(with) = one.whole() {
+                let id = id.clone();
+                known
+                    .entry(without_kindness(one.text()))
+                    .and_modify(|known| *known = None)
+                    .or_insert(Some(Meant { id, with }));
+            }
+        }
+    }
+    known
+});
+
+fn without_kindness(said: &str) -> String {
+    let words = names::spoken(said);
+    let kind = |word: &&String| ASKS_KINDLY.contains(&word.as_str());
+    let before = words.iter().take_while(kind).count();
+    let mut left = &words[before..];
+    while let Some((_, rest)) = left.split_last().filter(|(last, _)| *last == "please") {
+        left = rest;
+    }
+    left.join(" ")
+}
+
+fn by_heart(said: &str) -> Option<Understood> {
+    let meant = BY_HEART.get(&without_kindness(said))?.clone()?;
+    Some(Understood {
+        near: vec![meant.id.clone()],
+        steps: vec![meant],
+        undo: false,
+        sure: 1.,
+        like: 1.,
+    })
+}
+
+fn understood(
+    room: &Room,
+    said: &str,
+    known: &BTreeMap<String, BTreeSet<&str>>,
+    before: &Option<Value>,
+) -> Result<Understood, String> {
+    if known.is_empty()
+        && before.is_none()
+        && let Some(meant) = by_heart(said)
+    {
+        return Ok(meant);
+    }
+    room.understand(&json!({"text": said, "before": before, "known": known}))
+        .map(about_itself)
+}
+
+fn about_itself(answer: Understood) -> Understood {
+    let near = answer.near.first().filter(|id| can::is_about_itself(id));
+    match near {
+        Some(id) if answer.steps.is_empty() && !answer.undo => Understood {
+            steps: vec![Meant {
+                id: id.clone(),
+                ..Meant::default()
+            }],
+            sure: answer.like.min(1.),
+            ..answer
+        },
+        _ => answer,
+    }
+}
+
+fn holder(
+    task: &Task,
+    want: &Want,
+    with: &BTreeMap<String, String>,
+    live: &Live,
+    given: &Given,
+) -> Option<Held> {
+    let place = format!("{{{}}}", want.key);
+    let inner = task
+        .values
+        .iter()
+        .find(|inner| inner.from.iter().any(|source| source.contains(&place)))?;
+    let said = with.get(&inner.key)?;
+    let holds = |held: &Held| {
+        let mut given = given.clone();
+        given.insert(want.key.clone(), held.clone());
+        matches!(pick(inner, said, live, &given), Pick::One(_))
+    };
+    let mut all = names::all(want, live, given)
+        .into_iter()
+        .filter(holds)
+        .collect::<Vec<_>>();
+    (all.len() == 1).then(|| all.swap_remove(0))
+}
+
 fn given(task: &Task, with: &BTreeMap<String, String>, live: &Live) -> Result<Given, Trouble> {
     let mut wants = task.values.iter().collect::<Vec<_>>();
     wants.sort_by_key(|want| {
@@ -511,6 +805,18 @@ fn given(task: &Task, with: &BTreeMap<String, String>, live: &Live) -> Result<Gi
             let name = latest.as_ref().map(|held| text(&held.value));
             name.is_some_and(|name| name.eq_ignore_ascii_case(said))
         };
+        let by_kind = with
+            .get(&want.key)
+            .filter(|_| want.is == Is::Name)
+            .and_then(|said| by_its_kind(want, said, live, &found));
+        if let Some(held) = by_kind {
+            found.insert(want.key.clone(), held);
+            continue;
+        }
+        let whole = said
+            .filter(|_| want.is == Is::Text)
+            .map(|said| text_of(task, said, with, live));
+        let said = whole.as_ref().or(said);
         let held = match said.filter(|said| !is_latest(said)) {
             Some(said) => match read(want, said, &task.task, live, &found) {
                 Ok(held) => Some(held),
@@ -519,10 +825,18 @@ fn given(task: &Task, with: &BTreeMap<String, String>, live: &Live) -> Result<Gi
                 {
                     Some(latest.ok_or(Trouble::Unknown(why))?)
                 }
-                Err(Trouble::Unknown(_)) if !want.needed => None,
+                Err(Trouble::Unknown(why)) => {
+                    let held = holder(task, want, with, live, &found);
+                    if held.is_none() && (want.needed || names::is_said(said, &live.said)) {
+                        return Err(Trouble::Unknown(why));
+                    }
+                    held
+                }
                 Err(trouble) => return Err(trouble),
             },
-            None => latest.or_else(|| usual(want, live, &found)),
+            None => latest
+                .or_else(|| usual(want, live, &found))
+                .or_else(|| holder(task, want, with, live, &found)),
         };
         match held {
             Some(held) => drop(found.insert(want.key.clone(), held)),
@@ -651,7 +965,12 @@ fn address(run: &Value, given: &Given, live: &Live) -> Value {
     }
     let mut message = live.message(run, given);
     if let Some(url) = message["url"].as_str().filter(|url| !url.contains("://")) {
-        message["url"] = format!("https://{url}").into();
+        message["url"] = if url.contains(['.', ':', '/']) {
+            format!("https://{url}")
+        } else {
+            format!("https://www.google.com/search?q={}", encoded(url))
+        }
+        .into();
     }
     message
 }
@@ -755,9 +1074,7 @@ impl Conversation<'_> {
         given: &Given,
         live: &Live,
     ) -> Result<(Value, Vec<Value>), String> {
-        let route = task
-            .route(live, given)
-            .ok_or_else(|| format!("{} is not possible right now", in_short(&task.means)))?;
+        let route = task.route(live, given).ok_or_else(|| not_now(task))?;
         let (mut said, mut then) = (Value::Null, Vec::new());
         for run in &route.run {
             let message = if run["act"] == "link" {
@@ -780,10 +1097,7 @@ impl Conversation<'_> {
                     said = self.room.act(&message)?;
                 }
                 None => {
-                    return Err(format!(
-                        "{} is not possible right now",
-                        in_short(&task.means)
-                    ));
+                    return Err(not_now(task));
                 }
             }
         }
@@ -828,6 +1142,10 @@ impl Conversation<'_> {
             }
             let told = tell::tell(&fact.tells, &live, &given);
             out.answers.push(told.clone());
+            if fact.shows {
+                out.then
+                    .push(json!({"kind": "tablet", "run": can::opens(said)}));
+            }
             out.quiet |= fact.quiet;
             let of = fact.of.as_deref().map(|kind| ("of", kind));
             out.steps.push(Did {
@@ -841,7 +1159,28 @@ impl Conversation<'_> {
             return Ok(true);
         }
         let task = KNOWN.tasks.get(&meant.id).ok_or("That cannot be done")?;
-        let given = match given(task, &meant.with, &live) {
+        if !usable(&live.allows, task) {
+            let acts = task.routes.iter().flat_map(|route| &route.run);
+            return Err(acts
+                .filter_map(|run| self.room.refuses(run["act"].as_str()?))
+                .next()
+                .unwrap_or_else(|| not_now(task)));
+        }
+        let mut with = meant.with.clone();
+        if meant.id.starts_with("remind")
+            && !with.contains_key("what")
+            && let Some(what) = to_be_reminded_of(said, &with)
+        {
+            with.insert("what".to_owned(), what);
+        }
+        if meant.id == "remind-at"
+            && with
+                .get("days")
+                .is_some_and(|said| words::days(said).is_empty())
+        {
+            with.remove("days");
+        }
+        let given = match given(task, &with, &live) {
             Ok(given) => given,
             Err(Trouble::Unknown(why)) => return Err(why),
             Err(Trouble::Missing(key, choices)) => {
@@ -864,8 +1203,7 @@ impl Conversation<'_> {
             return Ok(true);
         }
         let route = task.route(&live, &given);
-        let risk = route.and_then(|route| route.risk).unwrap_or(task.risk);
-        if risk.asks() && !sure {
+        if task.risk.asks() && !sure {
             let ask = task.ask.as_deref().unwrap_or(&task.means);
             out.sure = Some(line(ask, task, &given, &live));
             out.waits = Some(Waits::Yes(vec![meant.clone()]));
@@ -874,7 +1212,6 @@ impl Conversation<'_> {
         let undo = route
             .and_then(|route| route.undo.as_ref())
             .or(task.undo.as_ref())
-            .filter(|_| route.is_none_or(|route| route.risk.is_none()))
             .and_then(|back| way_back(task, back, &given, &live));
         let (result, then) = self.perform(task, &given, &live)?;
         renew(self.room, self.device);
@@ -1009,7 +1346,9 @@ impl Conversation<'_> {
             .collect::<Vec<_>>();
         let things = out.steps.iter().flat_map(|did| did.about.iter());
         let mut last = things.last().cloned();
+        let mut talk = Vec::new();
         if let Some(turn) = self.turn() {
+            talk = turn.talk;
             if out.steps.iter().all(|did| did.meant.id.starts_with('?')) {
                 back = turn.back;
             }
@@ -1027,9 +1366,14 @@ impl Conversation<'_> {
                 last,
                 did: out.steps,
                 waits: out.waits,
+                talk,
             },
         );
         made
+    }
+
+    fn can_take_back(&self) -> bool {
+        self.turn().is_some_and(|turn| !turn.back.is_empty())
     }
 
     pub fn undo(&self, said: &str) -> Asked {
@@ -1126,6 +1470,7 @@ impl Conversation<'_> {
                 }
                 self.run(&said, &steps, false, &[])
             }),
+            Waits::Talks => agrees.map(|_| self.gets_model(said)),
         }
     }
 
@@ -1152,7 +1497,7 @@ impl Conversation<'_> {
         let (steps, asked) = match &turn.waits {
             Some(Waits::Value { key, steps }) => (steps.clone(), Some(key)),
             Some(Waits::Yes(steps)) => (steps.clone(), None),
-            Some(Waits::Undo { .. }) | None => {
+            Some(Waits::Undo { .. } | Waits::Talks) | None => {
                 (turn.did.iter().map(|did| did.meant.clone()).collect(), None)
             }
         };
@@ -1261,27 +1606,32 @@ impl Conversation<'_> {
             };
             return Some(self.run(said, &[step], false, &[]));
         }
-        let done = self.makes_and_goes_on(said).or_else(|| self.asks_on(said));
+        if sums::worked_out(said).is_some() {
+            return Some(self.talks(said));
+        }
+        let done = self
+            .looks_up(said)
+            .or_else(|| self.makes_and_goes_on(said))
+            .or_else(|| self.asks_on(said));
         if done.is_some() {
             return done;
         }
         let names = index(self.room, self.device);
-        let known = names.known(said);
+        let named = naming_the_game(said, &looking(self.room, self.device, said));
+        let named = named.as_deref().unwrap_or(said);
+        let known = names.known(named);
         let before = self.before();
-        let ask = |before: &Option<Value>| {
-            self.room
-                .understand(&json!({"text": said, "before": before, "known": known}))
-        };
+        let ask = |before: &Option<Value>| understood(self.room, named, &known, before);
         let mut answer = ask(&before);
         if answer.as_ref().is_ok_and(|answer| self.still_waits(answer)) {
             answer = ask(&None);
         } else if before.is_some()
             && answer
                 .as_ref()
-                .is_ok_and(|answer| !answer.undo && (answer.steps.is_empty() || answer.sure < SURE))
+                .is_ok_and(|answer| !answer.undo && !knows(answer))
             && let Ok(alone) = ask(&None)
             && alone.sure >= CERTAIN
-            && !alone.steps.is_empty()
+            && knows(&alone)
         {
             answer = Ok(alone);
         }
@@ -1292,20 +1642,28 @@ impl Conversation<'_> {
         if answer.undo {
             return Some(self.undo(said));
         }
-        let doubts =
-            answer.sure < SURE && answer.steps.iter().any(|step| !step.id.starts_with('?'));
-        if answer.steps.is_empty() || doubts {
-            let guessed = answer.steps.iter().map(|step| &step.id).collect::<Vec<_>>();
-            let maybe = guessed
-                .iter()
-                .copied()
-                .chain(answer.near.iter().filter(|id| !guessed.contains(id)))
-                .filter_map(|id| {
-                    Some(json!({"id": id, "name": meaning(id)?, "say": example_of(id)?}))
-                })
-                .take(OFFERED)
-                .collect::<Vec<_>>();
-            return Some(Ok(json!({"text": said, "maybe": maybe})));
+        if !knows(&answer)
+            || is_free(said, &answer)
+            || self.goes_on_talking(said) && answer.like < SAME
+        {
+            return Some(self.answers_freely(said, &answer, &known));
+        }
+        if let [step] = answer.steps.as_mut_slice()
+            && let Some(set) = set_to(step, said)
+        {
+            *step = set;
+        }
+        let live = looking(self.room, self.device, said);
+        for step in &mut answer.steps {
+            if let Some(program) = as_program(step, &live) {
+                *step = program;
+            }
+        }
+        answer
+            .steps
+            .dedup_by(|one, before| one.id == before.id && one.with == before.with);
+        if let Some(asked) = self.means_nothing_named(said, &answer) {
+            return Some(asked);
         }
         if let Some(turn) = self.turn()
             && turn.did.iter().any(|did| did.undo.is_some())
@@ -1331,6 +1689,76 @@ impl Conversation<'_> {
             }
         }
         Some(self.run(said, &answer.steps, false, &answer.near))
+    }
+
+    fn means_nothing_named(&self, said: &str, answer: &Understood) -> Option<Asked> {
+        let heard = crate::collect::voice::phrases::words(said);
+        let them = heard
+            .iter()
+            .find(|word| THEM.contains(&word.said.as_str()))?;
+        let turn = self.turn();
+        let did = turn.iter().flat_map(|turn| &turn.did).collect::<Vec<_>>();
+        if answer.steps.iter().all(|step| step.id.starts_with('?'))
+            || did.iter().any(|did| !did.meant.id.starts_with('?'))
+        {
+            return None;
+        }
+        if let [one] = did.as_slice()
+            && can::is_about_itself(&one.meant.id)
+        {
+            return Some(self.run(said, std::slice::from_ref(&one.meant), false, &[]));
+        }
+        let why = format!("I do not know what “{}” is. Say its name", them.said);
+        Some(Ok(json!({"text": said, "answer": why, "unknown": true})))
+    }
+
+    fn answers_freely(
+        &self,
+        said: &str,
+        answer: &Understood,
+        known: &BTreeMap<String, BTreeSet<&str>>,
+    ) -> Asked {
+        let guessed = answer.steps.iter().map(|step| &step.id).collect::<Vec<_>>();
+        let near = answer.near.iter().filter(|id| !guessed.contains(id));
+        let near = near.map(|id| (id, None));
+        let mut maybe = answer
+            .steps
+            .iter()
+            .map(|step| (&step.id, Some(&step.with)))
+            .chain(near)
+            .filter(|(id, _)| answer.like >= MAYBE && !can::is_about_itself(id))
+            .filter_map(|(id, with)| {
+                let say = with.and_then(|with| said_with(id, with));
+                let say = say.or_else(|| example_of(id))?;
+                Some(json!({"id": id, "name": meaning(id)?, "say": say}))
+            })
+            .take(OFFERED)
+            .collect::<Vec<_>>();
+        let mut seen = BTreeSet::new();
+        maybe.retain(|one: &Value| seen.insert(text(&one["id"])));
+        let theirs = talk::is_theirs(said, known);
+        if is_free(said, answer)
+            || self.goes_on_talking(said)
+            || maybe.is_empty() && !theirs && talk::is_question(said)
+        {
+            return self.talks(said);
+        }
+        let mut made = json!({"text": said, "unknown": true});
+        if maybe.is_empty() {
+            made["answer"] = if talk::is_order(said) {
+                "I cannot do that"
+            } else if theirs {
+                "I cannot see that"
+            } else {
+                "I did not get that"
+            }
+            .into();
+            made["choices"] = json!(["What can you do?"]);
+        } else {
+            made["answer"] = "I am not sure what you mean".into();
+            made["maybe"] = maybe.into();
+        }
+        Ok(made)
     }
 
     pub fn meant(&self, message: &Value) -> Asked {
@@ -1407,10 +1835,17 @@ fn asked_on(before: &str, said: &str) -> Option<String> {
 }
 
 fn in_short(means: &str) -> String {
-    match (means.split_once(" ("), means.split_once(')')) {
+    let short = match (means.split_once(" ("), means.split_once(')')) {
         (Some((before, _)), Some((_, after))) => format!("{before}{after}"),
         _ => means.to_owned(),
-    }
+    };
+    AS_YOU
+        .iter()
+        .fold(short, |short, (person, you)| short.replace(person, you))
+}
+
+fn not_now(task: &Task) -> String {
+    format!("I cannot do this right now: {}", in_short(&task.means))
 }
 
 fn meaning(id: &str) -> Option<String> {
@@ -1420,12 +1855,33 @@ fn meaning(id: &str) -> Option<String> {
     }
 }
 
-fn example_of(id: &str) -> Option<String> {
-    let said = match id.strip_prefix('?') {
+fn said_for(id: &str) -> Option<&'static Vec<tasks::Said>> {
+    Some(match id.strip_prefix('?') {
         Some(fact) => &KNOWN.facts.get(fact)?.said,
         None => &KNOWN.tasks.get(id)?.said,
+    })
+}
+
+fn example_of(id: &str) -> Option<String> {
+    let first = said_for(id)?.first()?;
+    Some(capital(&tasks::plain(first.text())))
+}
+
+fn said_with(id: &str, with: &BTreeMap<String, String>) -> Option<String> {
+    let filled = |text: &str| {
+        let mut parts = text.split('[');
+        let mut made = parts.next()?.to_owned();
+        for part in parts {
+            let (key, _) = part.split_once(':')?;
+            made += with.get(key).filter(|value| !value.starts_with('-'))?;
+            made += part.split_once(']')?.1;
+        }
+        Some(made)
     };
-    said.first().map(|one| capital(&tasks::plain(one.text())))
+    let mut named = said_for(id)?.iter().filter(|one| one.whole().is_none());
+    named
+        .find_map(|one| filled(one.text()))
+        .map(|say| capital(&say))
 }
 
 fn examples(live: &Live) -> Vec<String> {
@@ -1518,7 +1974,7 @@ pub fn heard(room: &Arc<Room>, message: &Value) -> Asked {
     talk.replied(said, message["agreed"].as_bool())
         .or_else(|| (!sure).then(|| talk.hears_of_what_was_made(said)).flatten())
         .or_else(|| {
-            if undoes(said) {
+            if undoes(said) || regrets(said) && talk.can_take_back() {
                 Some(talk.undo(said))
             } else if message["idle"] == true {
                 None
@@ -1543,18 +1999,23 @@ pub fn offered(room: &Room) -> Value {
     json!({"title": "You can say", "rows": rows})
 }
 
-pub fn learned(room: &Room) -> Value {
-    let rows = room
-        .learned()
-        .iter()
-        .filter_map(|(said, id)| {
-            Some(json!({
-                "title": format!("“{said}”"),
-                "sub": meaning(id)?,
-                "buttons": [{"title": "Forget", "press": {"forget": said}}],
-            }))
-        })
-        .collect::<Vec<_>>();
+pub fn opened(room: &Room, with: &Value) -> Value {
+    if let Some(view) = with["area"].as_str().and_then(|area| can::view(area, room)) {
+        return view;
+    }
+    let mut rows = can::list(room);
+    let learned = room.learned();
+    let taught = learned.iter().filter_map(|(said, id)| {
+        Some(json!({
+            "title": format!("“{said}”"),
+            "sub": meaning(id)?,
+            "buttons": [{"title": "Forget", "press": {"forget": said}}],
+        }))
+    });
+    if !learned.is_empty() {
+        rows.push(json!({"head": "What you taught me"}));
+        rows.extend(taught);
+    }
     let silent = room.silent();
     let answers = if silent {
         "Read answers aloud"
@@ -1563,18 +2024,41 @@ pub fn learned(room: &Room) -> Value {
     };
     json!({
         "title": "Assistant",
-        "empty": "When it misunderstands you and you choose what you meant, it remembers that here",
         "rows": rows,
+        "again": matches!(room.mind.talks(), Talks::Coming(_)).then_some(2_000),
         "buttons": [{"title": answers, "press": {"silent": !silent}}],
     })
 }
 
 fn undoes(said: &str) -> bool {
-    let said = said.to_lowercase();
+    let heard = crate::collect::voice::phrases::words(said);
+    let words = heard.iter().map(|word| word.said.as_str());
+    let words = words.collect::<Vec<_>>();
+    words.contains(&"undo") && words.iter().all(|word| TAKES_BACK.contains(word))
+        || matches!(words.join(" ").as_str(), "take that back" | "put it back")
+}
+
+fn regrets(said: &str) -> bool {
     matches!(
-        said.trim_end_matches(['.', '!']),
-        "undo" | "undo that" | "take that back" | "put it back"
+        names::spoken(said).join(" ").as_str(),
+        "too much" | "that is too much" | "that's too much" | "thats too much" | "too far"
     )
+}
+
+fn is_free(said: &str, answer: &Understood) -> bool {
+    match answer.steps.as_slice() {
+        [step] if step.id == talk::FACT => true,
+        steps => {
+            answer.like < SAME
+                && talk::is_general(said)
+                && !steps.iter().any(|step| can::is_about_itself(&step.id))
+        }
+    }
+}
+
+fn knows(answer: &Understood) -> bool {
+    let sure = if answer.like >= SAME { LESS_SURE } else { SURE };
+    !answer.steps.is_empty() && answer.sure >= sure && answer.like >= LIKE
 }
 
 pub fn foresees(room: &Arc<Room>, message: &Value) -> Asked {
@@ -1584,9 +2068,19 @@ pub fn foresees(room: &Arc<Room>, message: &Value) -> Asked {
     };
     let said = message["text"].as_str().unwrap_or_default();
     let names = index(room, talk.device);
-    let known = names.known(said);
-    let answer =
-        room.understand(&json!({"text": said, "before": talk.before(), "known": known}))?;
+    let named = naming_the_game(said, &looking(room, talk.device, said));
+    let named = named.as_deref().unwrap_or(said);
+    let known = names.known(named);
+    let answer = understood(room, named, &known, &talk.before())?;
+    if !answer.undo
+        && (is_free(said, &answer)
+            || !knows(&answer) && talk::is_question(said) && !talk::is_theirs(said, &known))
+        && room.mind.talks() == Talks::Ready
+    {
+        let room = room.clone();
+        thread::spawn(move || room.mind.wake_talk());
+        return Ok(json!({"sure": false}));
+    }
     let whole = |step: &Meant| match KNOWN.tasks.get(&step.id) {
         Some(task) => task
             .values
@@ -1595,7 +2089,7 @@ pub fn foresees(room: &Arc<Room>, message: &Value) -> Asked {
         None => true,
     };
     Ok(json!({
-        "sure": answer.undo || answer.sure >= CERTAIN && !answer.steps.is_empty() && answer.steps.iter().all(whole),
+        "sure": answer.undo || answer.sure >= CERTAIN && knows(&answer) && answer.steps.iter().all(whole),
     }))
 }
 

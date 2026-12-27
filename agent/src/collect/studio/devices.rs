@@ -24,6 +24,10 @@ const CLOSED_PACE: Duration = Duration::from_secs(2);
 const LEASE: Duration = Duration::from_secs(3);
 const SPOKEN: Duration = Duration::from_secs(45);
 const LONGEST_HOLD: Duration = Duration::from_secs(60);
+const CENTRE: u32 = 50;
+const DRIFT: u32 = 3;
+
+static BALANCES: Mutex<BTreeMap<String, u32>> = Mutex::new(BTreeMap::new());
 
 pub struct Endpoint {
     pub id: String,
@@ -119,9 +123,23 @@ fn sides(position: f64) -> (f32, f32) {
 fn position(left: f32, right: f32) -> u32 {
     let loudest = left.max(right);
     if loudest <= 0. {
-        return 50;
+        return CENTRE;
     }
     (50. + 50. * (right - left) / loudest).round() as u32
+}
+
+fn leaning(
+    channels: Option<(f32, f32)>,
+    id: &str,
+    balances: &mut BTreeMap<String, u32>,
+) -> Option<u32> {
+    let (left, right) = channels?;
+    let now = position(left, right);
+    let known = balances.entry(id.to_owned()).or_insert(now);
+    if left.max(right) > 0. && now.abs_diff(*known) > DRIFT {
+        *known = now;
+    }
+    Some(*known)
 }
 
 fn failed(error: windows::core::Error) -> String {
@@ -141,7 +159,7 @@ fn all() -> Result<Vec<Endpoint>, String> {
     Ok(found)
 }
 
-fn default_id(flow: EDataFlow, role: ERole) -> Option<String> {
+pub fn default_id(flow: EDataFlow, role: ERole) -> Option<String> {
     unsafe {
         let device = audio::enumerator()
             .ok()?
@@ -166,6 +184,7 @@ fn found(id: &str) -> Result<Endpoint, String> {
 fn described(flow: EDataFlow) -> Windows<Vec<Value>> {
     let usual = default_id(flow, eConsole);
     let calls = default_id(flow, eCommunications);
+    let mut balances = BALANCES.lock().unwrap();
     endpoints(flow)?
         .iter()
         .map(|device| {
@@ -174,7 +193,7 @@ fn described(flow: EDataFlow) -> Windows<Vec<Value>> {
                 "name": device.name,
                 "volume": device.level()?,
                 "muted": device.muted()?,
-                "balance": device.channels()?.map(|(left, right)| position(left, right)),
+                "balance": leaning(device.channels()?, &device.id, &mut balances),
                 "default": usual.as_ref() == Some(&device.id),
                 "calls": calls.as_ref() == Some(&device.id),
             }))
@@ -300,10 +319,24 @@ impl Devices {
             "device.keys" => self.keys(),
             "device.volume" => {
                 let device = found(id)?;
-                device.set_level(number()?).map_err(failed)?;
+                let level = number()?;
+                device.set_level(level).map_err(failed)?;
+                let balance = BALANCES.lock().unwrap().get(&device.id).copied();
+                if let Some(balance) = balance.filter(|balance| *balance != CENTRE && level > 0.) {
+                    device.lean(balance.into())?;
+                }
                 Ok(Value::Null)
             }
-            "device.balance.volume" => found(id)?.lean(number()?).map(|()| Value::Null),
+            "device.balance.volume" => {
+                let device = found(id)?;
+                let balance = number()?.clamp(0., 100.);
+                device.lean(balance)?;
+                BALANCES
+                    .lock()
+                    .unwrap()
+                    .insert(device.id, balance.round() as u32);
+                Ok(Value::Null)
+            }
             "device.mute" => {
                 let device = found(id)?;
                 let muted = match message["value"].as_bool() {
@@ -871,6 +904,38 @@ mod tests {
         let now = [session("Player", 15), session("Game", 70)];
         assert!(lower(&lowered, &now, &duck, &talkers).1.is_empty());
         assert_eq!(raise(&lowered, &now), [("id-Player".into(), 50)]);
+    }
+
+    #[test]
+    fn the_balance_stays_while_the_volume_moves() {
+        let mut kept = BTreeMap::new();
+        let mut read = |left, right| leaning(Some((left, right)), "desk", &mut kept);
+        assert_eq!(read(0.3, 0.6), Some(75));
+        assert_eq!(read(0.155, 0.3), Some(75));
+        assert_eq!(read(0., 0.), Some(75));
+        assert_eq!(read(0.6, 0.6), Some(50));
+        assert_eq!(read(0., 0.), Some(50));
+        assert_eq!(leaning(None, "desk", &mut kept), None);
+    }
+
+    #[test]
+    fn a_lowered_app_that_someone_moved_never_jumps_back() {
+        let mut kept = Kept {
+            lowered: lower(
+                &[],
+                &[session("Game", 80), session("Player", 80)],
+                &Duck::default(),
+                &BTreeSet::new(),
+            )
+            .0,
+            ..Kept::default()
+        };
+        kept.moved("Game");
+        for volume in [20, 24, 25, 60] {
+            assert_eq!(kept.usual("id-Game", volume), volume);
+        }
+        assert!(raise(&kept.lowered, &[session("Game", 24)]).is_empty());
+        assert_eq!(kept.usual("id-Player", 24), 80);
     }
 
     #[test]

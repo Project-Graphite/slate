@@ -33,8 +33,8 @@ data class StackSignals(
 )
 
 fun mattering(kinds: List<Kind>, signals: StackSignals): Int? = listOf(
-    signals.eventSoon to setOf(Kind.NEXT_UP, Kind.AGENDA),
-    signals.timing to setOf(Kind.TIMER),
+    signals.eventSoon to setOf(Kind.AGENDA),
+    signals.timing to setOf(Kind.TIMER, Kind.FOCUS),
     signals.playing to setOf(Kind.MEDIA, Kind.LYRICS),
     signals.batteryLow to setOf(Kind.BATTERIES),
 ).filter { it.first }.firstNotNullOfOrNull { (_, wanted) -> kinds.indexOfFirst { it in wanted }.takeIf { it >= 0 } }

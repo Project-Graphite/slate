@@ -10,13 +10,12 @@ private val HANDS = setOf("trackpad", "typing", "numbers")
 val neededActions = mapOf(
     Kind.TRACKPAD to "input",
     Kind.TYPING to "input",
-    Kind.HOME_DASHBOARD to "ha",
     Kind.DICTATION to "input",
     Kind.APP_KEYS to "keys",
     Kind.WEB_PAGE to "webpage",
     Kind.PHOTOS to "photos",
-    Kind.LISTEN to "listen",
     Kind.EXTRA_SCREEN to "extrascreen",
+    Kind.WINDOW_PART to "windowpart",
 )
 
 fun Topics.shows(kind: Kind) = byKind.getValue(kind)
@@ -40,6 +39,8 @@ private fun Topics.reads(tile: Tile) =
 
 private fun Topics.byOptions(tile: Tile) = when {
     tile.kind == Kind.PET -> listOf(stats, media)
+    tile.kind == Kind.MEDIA && tile.shows(playerBars) -> listOfNotNull(studio.spectrum.takeIf { media.value.value?.playing == true })
+    tile.kind == Kind.SONAR && tile.shows(METERS) -> listOf(sound, peaks)
     tile.kind == Kind.STAT && tile[STAT_LOOK] == "graphics" -> listOf(graphics, processes)
     tile.kind == Kind.CLOCK -> listOfNotNull(weather.takeIf { tile.shows(CLOCK_WEATHER) })
     tile.kind == Kind.STACK && tile[STACK_ORDER] == "important" -> tile.stack.flatMap {
@@ -48,16 +49,20 @@ private fun Topics.byOptions(tile: Tile) = when {
     else -> emptyList()
 }
 
-fun Topics.glance(): Map<String, Int> =
-    mapOf(pc.key to 3_000, media.key to 3_000, batteries.key to 180_000, weather.key to 900_000, calendar.key to 900_000)
+fun Topics.glance(cover: Boolean = false, bars: Boolean = false): Map<String, Int> =
+    mapOf(pc.key to 3_000, media.key to 3_000, batteries.key to 180_000, weather.key to 900_000, calendar.key to 900_000) +
+        (if (cover) mapOf(art.key to 3_000, spotify.key to 3_000) else emptyMap()) +
+        if (bars && media.value.value?.playing == true) mapOf(art.key to 3_000, studio.spectrum.key to paces.getValue(studio.spectrum.key)) else emptyMap()
 
 fun Topics.always(): Map<String, Int> =
-    mapOf(power.key to 3_000, off.key to 3_000, routines.rules.key to 1_000, senses.sensing.key to 1_000, pad.keys.key to 3_000)
+    mapOf(power.key to 3_000, off.key to 3_000, routines.rules.key to 1_000, senses.sensing.key to 1_000, senses.leaving.key to 250, pad.keys.key to 3_000)
+
+fun Map<String, Int>.sooner(more: Map<String, Int>) = this + more.mapValues { (key, every) -> minOf(every, this[key] ?: every) }
 
 fun Topics.plan(tiles: List<Tile>, slow: Boolean, opened: List<String> = emptyList()): Map<String, Int> {
     val seen = tiles.map(Tile::visible).flatMap(Tile::filled)
     val wanted = tiles.flatMap { tile -> byOptions(tile).map { it.key } } + seen.flatMap { tile -> (reads(tile) + byOptions(tile).takeIf { tile !in tiles }.orEmpty()).map { it.key } + tile.keys.flatMap { key -> (key.action as? KeyAction.Folder)?.keys ?: listOf(key) }.flatMap { key -> readyFor(key.action)?.topics?.invoke(this).orEmpty().map { it.key } } }
-    val keys = wanted.toSet() + opened + pc.key + batteries.key - if (slow) setOf(peaks.key) else emptySet()
+    val keys = wanted.toSet() + opened + pc.key + batteries.key - if (slow) live.map { it.key }.toSet() else emptySet()
     return keys.associateWith { key ->
         paces[key]?.let { return@associateWith if (slow) it * 3 else it }
         when (key) {
@@ -68,9 +73,10 @@ fun Topics.plan(tiles: List<Tile>, slow: Boolean, opened: List<String> = emptyLi
             batteries.key, drives.key -> if (slow) 180_000 else 60_000
             processes.key -> if (slow) 5_000 else 2_000
             monitors.key, network.key, games.key -> if (slow) 30_000 else 5_000
+            film.key -> if (slow) 5_000 else 1_000
             privacy.key -> if (slow) 10_000 else 2_000
             stats.key -> if (slow || seen.none { it.kind == Kind.STAT || it.kind == Kind.GRAPH || it.kind == Kind.DRIVES }) 5_000 else 1_000
-            startup.key, machine.key -> 60_000
+            machine.key -> 60_000
             else -> if (slow) 3_000 else 1_000
         }
     }

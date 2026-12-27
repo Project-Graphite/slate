@@ -1,6 +1,6 @@
 {
   "name": "Strata",
-  "about": "Calendar events and tasks, with your Google and followed calendars, and your notes and habits",
+  "about": "Calendar events and tasks, with your Google and followed calendars, and your notes",
   "version": "1.0.0",
   "icon": "calendar",
   "get": "https://strata.project-graphite.com/settings/developer",
@@ -9,9 +9,9 @@
   "settings": [
     { "key": "token", "title": "Access token", "ask": "secret", "hint": "strata_pat_", "needed": true },
     { "key": "address", "title": "Strata address", "ask": "text", "hint": "https://strata.project-graphite.com" },
-    { "key": "notes", "title": "Keep notes and habits in Strata too", "ask": "switch" }
+    { "key": "notes", "title": "Keep notes in Strata too", "ask": "switch" }
   ],
-  "reads": ["notes", "habits"],
+  "reads": ["notes"],
   "does": ["pad"],
   "calendar": true
 }

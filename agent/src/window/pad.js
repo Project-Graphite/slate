@@ -170,48 +170,50 @@ export function pad() {
     );
   }
 
-  function clocks({ pomodoro, stopwatch, meetings }) {
-    const running = pomodoro.endsAt > 0;
+  function clocks({ pomodoro, stopwatch }) {
+    const running = pomodoro.runs > 0;
+    const open = pomodoro.length === 0;
     const total = (watch) => watch.before + (watch.since > 0 ? Date.now() - watch.since : 0);
     const set = (key, value) => send("pad.pomodoro.set", { [key]: value });
     return group(
-      tr("Pomodoro, stopwatch and meetings"),
+      tr("Focus and stopwatch"),
       row(
-        [tr(pomodoro.title), ", ", h("span", { "data-until": running ? pomodoro.endsAt : null }, left(running ? Math.max(0, pomodoro.endsAt - Date.now()) : pomodoro.left || pomodoro.length))],
+        [
+          tr(pomodoro.title),
+          ", ",
+          open
+            ? h("span", { "data-from": running ? pomodoro.since : null }, passed(running ? Date.now() - pomodoro.since : pomodoro.left))
+            : h("span", { "data-until": running ? pomodoro.endsAt : null }, left(running ? Math.max(0, pomodoro.endsAt - Date.now()) : pomodoro.left || pomodoro.length)),
+        ],
         null,
         button("pomodoro toggle", running ? tr("Pause") : tr("Start"), () => send("pad.pomodoro.toggle"), "strong"),
-        button("pomodoro skip", tr("Skip"), () => send("pad.pomodoro.skip")),
-        button("pomodoro reset", tr("Reset"), () => send("pad.pomodoro.reset")),
+        pomodoro.breaks ? button("pomodoro skip", tr("Skip"), () => send("pad.pomodoro.skip")) : null,
+        button("pomodoro reset", tr("End"), () => send("pad.pomodoro.reset")),
       ),
       row(
-        tr("Focus and breaks"),
-        tr("Minutes, then how many rounds"),
-        [["work", tr("Focus")], ["pause", tr("Short break")], ["rest", tr("Long break")], ["rounds", tr("Rounds")]].map(([key, label]) =>
-          field(label, number(`pomodoro ${key}`, label, pomodoro[key], (value) => set(key, value))),
-        ),
+        tr("Minutes of focus"),
+        null,
+        [["25", 25], ["50", 50], ["90", 90], [tr("Open end"), 0]].map(([label, work]) => button(`pomodoro start ${work}`, label, () => send("pad.pomodoro.start", { work }), pomodoro.work === work ? "strong" : null)),
       ),
-      row(tr("Own sequence"), tr("Like 25, 5, 50, 10"), input("pomodoro sequence", tr("Sequence"), pomodoro.sequence, (sequence) => set("sequence", sequence))),
+      row(tr("Breaks in between"), null, toggle("pomodoro breaks", tr("Breaks in between"), pomodoro.breaks, (breaks) => set("breaks", breaks))),
+      pomodoro.breaks
+        ? [
+            row(
+              tr("Focus and breaks"),
+              tr("Minutes, then how many rounds"),
+              [["work", tr("Focus")], ["pause", tr("Short break")], ["rest", tr("Long break")], ["rounds", tr("Rounds")]].map(([key, label]) =>
+                field(label, number(`pomodoro ${key}`, label, pomodoro[key], (value) => set(key, value))),
+              ),
+            ),
+            row(tr("Own sequence"), tr("Like 25, 5, 50, 10"), input("pomodoro sequence", tr("Sequence"), pomodoro.sequence, (sequence) => set("sequence", sequence))),
+          ]
+        : null,
       row(
         [tr("Stopwatch"), ", ", h("span", { "data-from": stopwatch.since > 0 ? stopwatch.since - stopwatch.before : null }, passed(total(stopwatch)))],
         stopwatch.laps.length ? stopwatch.laps.map(passed).join(", ") : null,
         button("stopwatch toggle", stopwatch.since > 0 ? tr("Stop") : tr("Start"), () => send("pad.stopwatch.toggle"), "strong"),
         button("stopwatch lap", tr("Lap"), () => send("pad.stopwatch.lap")),
         button("stopwatch reset", tr("Reset"), () => send("pad.stopwatch.reset")),
-      ),
-      Object.entries(meetings).map(([id, meeting]) =>
-        row(
-          [
-            meeting.name || tr("Meeting"),
-            ", ",
-            h("span", { "data-from": meeting.since > 0 ? meeting.since - meeting.before : null }, passed(total(meeting))),
-            " / ",
-            tr("{minutes} min", { minutes: meeting.minutes }),
-          ],
-          null,
-          number(`meeting ${id}`, tr("Minutes"), meeting.minutes, (minutes) => send("pad.meeting.set", { id, minutes })),
-          button(`meeting ${id} toggle`, meeting.since > 0 ? tr("Pause") : tr("Start"), () => send("pad.meeting.toggle", { id }), "strong"),
-          button(`meeting ${id} reset`, tr("Reset"), () => send("pad.meeting.reset", { id })),
-        ),
       ),
     );
   }
@@ -289,39 +291,6 @@ export function pad() {
     );
   }
 
-  function habits({ water, habits }) {
-    const set = (key, value) => send("pad.water.set", { [key]: value });
-    return [
-      group(
-        tr("Water"),
-        row(
-          tr("{today} of {goal} ml today", { today: water.today, goal: water.goal }),
-          null,
-          button("water glass", tr("Drink {glass} ml", { glass: water.glass }), () => send("pad.water.drink"), "strong"),
-          button("water back", tr("Take back"), () => send("pad.water.drink", { amount: -water.glass }), "quiet"),
-        ),
-        row(tr("Daily goal"), "ml", number("water goal", tr("Goal"), water.goal, (value) => set("goal", value))),
-        row(tr("Glass"), "ml", number("water glass size", tr("Glass"), water.glass, (value) => set("glass", value))),
-        row(tr("Remind after"), tr("Minutes without drinking, 0 for never"), number("water remind", tr("Minutes"), water.remind, (value) => set("remind", value))),
-        row(tr("Sound with the reminder"), null, toggle("water sound", tr("Sound with the reminder"), water.sound, (on) => set("sound", on))),
-      ),
-      group(
-        tr("Habits"),
-        habits.map((habit) =>
-          h(
-            "div",
-            { class: "row" },
-            toggle(`habit ${habit.id} done`, tr("Done today"), habit.done, (done) => send("pad.habit.check", { id: habit.id, done })),
-            h("div", { class: "words" }, input(`habit ${habit.id} name`, tr("Name"), habit.name, (name) => send("pad.habit.save", { id: habit.id, name })), h("p", null, tr("{done} of {wanted} this week, streak {streak}", { done: habit.thisWeek, wanted: habit.perWeek, streak: habit.streak }))),
-            number(`habit ${habit.id} per week`, tr("Days a week"), habit.perWeek, (perWeek) => send("pad.habit.save", { id: habit.id, perWeek })),
-            button(`habit ${habit.id} remove`, tr("Delete"), () => remove(habit.name, "pad.habit.remove", habit.id), "danger"),
-          ),
-        ),
-        adder("habit", [["name", tr("New habit")]], ({ name }) => send("pad.habit.save", { name })),
-      ),
-    ];
-  }
-
   function prayers(known) {
     const set = (key, value) => send("pad.prayer", { [key]: value });
     return group(
@@ -345,7 +314,6 @@ export function pad() {
       h("header", null, h("h1", null, tr("Time and notes"))),
       off("timers") ? null : [rings(kept), alarms(kept), timers(kept), clocks(kept), dates(kept)],
       off("notes") ? null : notes(state.notes),
-      off("habits") ? null : habits(state.habits),
       off("prayer") ? null : prayers(state.prayers),
     );
   }

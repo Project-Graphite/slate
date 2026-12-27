@@ -1,10 +1,11 @@
 use super::spectrum::format;
 use crate::collect::audio;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use windows::Win32::Foundation::E_FAIL;
 use windows::Win32::Media::Audio::{
     AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM,
     AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY, IAudioClient, IAudioRenderClient, eRender,
@@ -20,7 +21,8 @@ use windows::core::{HSTRING, PCWSTR, Result};
 
 const STREAM: u32 = MF_SOURCE_READER_FIRST_AUDIO_STREAM.0 as u32;
 const OPENING: Duration = Duration::from_secs(10);
-const FADE: f32 = 30_000.;
+const TURN: Duration = Duration::from_millis(20);
+const STUCK: Duration = Duration::from_secs(2);
 
 pub fn now_ms() -> u64 {
     SystemTime::now()
@@ -30,32 +32,31 @@ pub fn now_ms() -> u64 {
 
 #[derive(Clone)]
 pub struct Playing {
-    pub radio: bool,
     pub since: u64,
     pub length: Option<u64>,
     stop: Arc<AtomicBool>,
     volume: Arc<AtomicU32>,
-    ends: Arc<AtomicU64>,
+    level: f32,
 }
 
 #[derive(Default)]
 pub struct Player {
     playing: Arc<Mutex<HashMap<String, Playing>>>,
-    ends: Arc<AtomicU64>,
 }
 
 pub struct Wanted {
     pub id: String,
     pub source: String,
     pub output: String,
+    pub call: Option<String>,
     pub volume: u32,
-    pub radio: bool,
+    pub level: f32,
 }
 
 pub struct Source {
     reader: IMFSourceReader,
-    rate: u32,
-    channels: u16,
+    pub rate: u32,
+    pub channels: u16,
     pub length: Option<u64>,
 }
 
@@ -83,7 +84,7 @@ impl Source {
         }
     }
 
-    fn read(&self) -> Result<Option<Vec<f32>>> {
+    pub fn read(&self) -> Result<Option<Vec<f32>>> {
         unsafe {
             let mut flags = 0;
             let mut sample = None;
@@ -160,17 +161,25 @@ impl Speaker {
         Ok(self.room - unsafe { self.client.GetCurrentPadding() }?)
     }
 
+    fn sounds(&self) -> bool {
+        self.free().is_ok_and(|free| free < self.room)
+    }
+
     fn write(&self, mut samples: &[f32], playing: &Playing) -> Result<()> {
         let channels = usize::from(self.channels);
+        let mut waited = Duration::ZERO;
         while !samples.is_empty() && !playing.over() {
             let frames = self.free()?.min((samples.len() / channels) as u32);
             if frames == 0 {
-                std::thread::sleep(Duration::from_millis(20));
+                if waited > STUCK {
+                    return Err(E_FAIL.into());
+                }
+                waited += TURN;
+                std::thread::sleep(TURN);
                 continue;
             }
             let count = frames as usize * channels;
-            let gain = gain(playing.volume.load(Ordering::Relaxed))
-                * fading(playing.ends.load(Ordering::Relaxed), now_ms());
+            let gain = playing.level * gain(playing.volume.load(Ordering::Relaxed));
             unsafe {
                 let room = std::slice::from_raw_parts_mut(
                     self.render.GetBuffer(frames)?.cast::<f32>(),
@@ -191,24 +200,21 @@ fn gain(volume: u32) -> f32 {
     (volume.min(100) as f32 / 100.).powi(2)
 }
 
-fn fading(ends: u64, now: u64) -> f32 {
-    if ends == 0 {
-        return 1.;
-    }
-    (ends.saturating_sub(now) as f32 / FADE).min(1.)
-}
-
 impl Playing {
     fn over(&self) -> bool {
-        let ends = self.ends.load(Ordering::Relaxed);
-        self.stop.load(Ordering::Relaxed) || ends != 0 && now_ms() >= ends
+        self.stop.load(Ordering::Relaxed)
     }
+}
+
+pub struct Started {
+    length: Option<u64>,
+    pub in_call: bool,
 }
 
 fn play(
     wanted: &Wanted,
     playing: &Playing,
-    started: &Sender<std::result::Result<Option<u64>, String>>,
+    started: &Sender<std::result::Result<Started, String>>,
 ) -> Result<()> {
     let ready = Source::open(&wanted.source)
         .and_then(|source| Ok((Speaker::open(&wanted.output, &source)?, source)));
@@ -219,17 +225,33 @@ fn play(
             return Ok(());
         }
     };
-    let _ = started.send(Ok(source.length));
+    let mut call = wanted
+        .call
+        .as_ref()
+        .filter(|call| **call != wanted.output)
+        .and_then(|call| Speaker::open(call, &source).ok());
+    let _ = started.send(Ok(Started {
+        length: source.length,
+        in_call: call.is_some() || wanted.call.as_ref() == Some(&wanted.output),
+    }));
     while !playing.over() {
         let Some(samples) = source.read()? else {
-            while !playing.over() && speaker.free()? < speaker.room {
-                std::thread::sleep(Duration::from_millis(20));
+            while !playing.over()
+                && (speaker.sounds() || call.as_ref().is_some_and(Speaker::sounds))
+            {
+                std::thread::sleep(TURN);
             }
             break;
         };
         if speaker.left_behind() || speaker.write(&samples, playing).is_err() {
             std::thread::sleep(Duration::from_millis(500));
             speaker = Speaker::open(&wanted.output, &source)?;
+        }
+        if call
+            .as_ref()
+            .is_some_and(|call| call.write(&samples, playing).is_err())
+        {
+            call = None;
         }
     }
     unsafe { speaker.client.Stop() }
@@ -240,19 +262,14 @@ impl Player {
         self.playing.lock().unwrap().clone()
     }
 
-    pub fn start(&self, wanted: Wanted) -> std::result::Result<(), String> {
-        self.stop(|id, playing| id == wanted.id || wanted.radio && playing.radio);
+    pub fn start(&self, wanted: Wanted) -> std::result::Result<Started, String> {
+        self.stop(|id| id == wanted.id);
         let playing = Playing {
-            radio: wanted.radio,
             since: now_ms(),
             length: None,
             stop: Arc::default(),
             volume: Arc::new(AtomicU32::new(wanted.volume)),
-            ends: if wanted.radio {
-                self.ends.clone()
-            } else {
-                Arc::default()
-            },
+            level: wanted.level,
         };
         let id = wanted.id.clone();
         self.playing
@@ -278,39 +295,31 @@ impl Player {
             .recv_timeout(OPENING)
             .unwrap_or_else(|_| Err("It did not start in time".to_owned()));
         match answered {
-            Ok(length) => {
+            Ok(started) => {
                 if let Some(playing) = self.playing.lock().unwrap().get_mut(&id) {
-                    playing.length = length;
+                    playing.length = started.length;
                     playing.since = now_ms();
                 }
-                Ok(())
+                Ok(started)
             }
             Err(why) => {
-                self.stop(|one, _| one == id);
+                self.stop(|one| one == id);
                 Err(why)
             }
         }
     }
 
-    pub fn stop(&self, which: impl Fn(&str, &Playing) -> bool) -> usize {
+    pub fn stop(&self, which: impl Fn(&str) -> bool) -> usize {
         let mut all = self.playing.lock().unwrap();
         let before = all.len();
         all.retain(|id, playing| {
-            let gone = which(id, playing);
+            let gone = which(id);
             if gone {
                 playing.stop.store(true, Ordering::Relaxed);
             }
             !gone
         });
         before - all.len()
-    }
-
-    pub fn ends(&self) -> Option<u64> {
-        Some(self.ends.load(Ordering::Relaxed)).filter(|ends| *ends > now_ms())
-    }
-
-    pub fn end_at(&self, ends: u64) {
-        self.ends.store(ends, Ordering::Relaxed);
     }
 
     pub fn volume(&self, id: &str, volume: u32) {
@@ -351,19 +360,6 @@ mod tests {
         assert!(Source::open("C:\\Nowhere\\none.wav").is_err());
         drop(source);
         let _ = std::fs::remove_file(file);
-    }
-
-    #[test]
-    fn a_timed_radio_fades_over_its_last_half_minute() {
-        assert_eq!(
-            [
-                fading(0, 5),
-                fading(60_000, 0),
-                fading(20_000, 5_000),
-                fading(1, 5)
-            ],
-            [1., 1., 0.5, 0.]
-        );
     }
 
     #[test]

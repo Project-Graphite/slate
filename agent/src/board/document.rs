@@ -99,9 +99,6 @@ fn values(tile: &Tile, kind: Option<&Kind>) -> Value {
         "NOTE" | "QUOTE" => {
             values.insert("note".to_owned(), tile.text.clone().into());
         }
-        "WORLD_CLOCK" | "DIAL" => {
-            values.insert("zones".to_owned(), tile.zones.clone().into());
-        }
         "STACK" => {
             let stacked: Vec<&str> = tile.stack.iter().map(|child| child.kind.as_str()).collect();
             values.insert("stack".to_owned(), stacked.into());
@@ -246,6 +243,7 @@ pub fn document(shown: &Shown, context: &Context) -> Value {
         "home": board.pages.get(board.home()).map(|page| &page.id),
         "dropped": board.preference(DROP_PAGE),
         "wallpaper": board.preference("wallpaper"),
+        "aodOwn": board.preference("aodOwn"),
         "locked": board.preferences.get("locked") == Some(&true.into()),
         "layouts": board.saved.iter().map(|layout| &layout.name).collect::<Vec<_>>(),
         "templates": templates,
@@ -288,7 +286,12 @@ pub fn common(catalog: &Catalog, off: &Value, mods: &Value) -> Value {
         .map(|setting| {
             let mut choices = vec![(String::new(), "As everywhere".to_owned())];
             choices.extend(setting.choices.clone());
-            json!({"key": setting.key, "title": setting.title, "choices": choices})
+            let pieces = setting
+                .sets
+                .values()
+                .flat_map(|set| set.keys())
+                .collect::<std::collections::BTreeSet<_>>();
+            json!({"key": setting.key, "title": setting.title, "choices": choices, "pieces": pieces})
         })
         .collect();
     let sets: Vec<Value> = catalog
@@ -301,7 +304,6 @@ pub fn common(catalog: &Catalog, off: &Value, mods: &Value) -> Value {
         "mods": mods["mods"],
         "looks": looks,
         "sets": sets,
-        "styles": catalog.styles,
         "icons": catalog.icons,
     })
 }

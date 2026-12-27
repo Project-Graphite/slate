@@ -44,6 +44,13 @@ pub fn act(message: &Value) -> std::result::Result<Value, String> {
             .and_then(|bytes| shown(&bytes, WIDE, false)),
         "look.web" => fetch(&address(text("url")?)?).and_then(|bytes| shown(&bytes, WIDE, false)),
         "look.icon" => icon(&address(text("url")?)?),
+        "look.cover" => {
+            let url = text("url")?;
+            if !from_spotify(url) {
+                return Err("Only covers from Spotify are loaded".to_owned());
+            }
+            fetch(url).map(|bytes| base64(&bytes).into())
+        }
         _ => Err("Update Slate on the PC to do this".to_owned()),
     }
 }
@@ -117,6 +124,19 @@ fn address(url: &str) -> std::result::Result<String, String> {
         Some(("http" | "https", _)) => Ok(url.to_owned()),
         Some(_) => Err("Use a web address".to_owned()),
     }
+}
+
+fn from_spotify(url: &str) -> bool {
+    url.strip_prefix("https://")
+        .and_then(|rest| rest.split_once('/'))
+        .is_some_and(|(host, _)| {
+            [".scdn.co", ".spotifycdn.com"]
+                .iter()
+                .any(|end| host.ends_with(end))
+                && host
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || b"-.".contains(&byte))
+        })
 }
 
 fn fetch(url: &str) -> std::result::Result<Vec<u8>, String> {
@@ -309,6 +329,30 @@ mod tests {
         );
         let shown = resized(&photo, 100, &GUID_ContainerFormatPng).unwrap();
         assert_eq!(shown[16..24], [0, 0, 0, 2, 0, 0, 0, 4]);
+    }
+
+    #[test]
+    fn a_cover_comes_from_spotify_and_nowhere_else() {
+        for url in [
+            "https://i.scdn.co/image/ab67",
+            "https://mosaic.scdn.co/300/ab67",
+            "https://image-cdn-ak.spotifycdn.com/image/ab67",
+        ] {
+            assert!(from_spotify(url), "{url}");
+        }
+        for url in [
+            "http://i.scdn.co/image/ab67",
+            "https://192.168.1.1/x.scdn.co",
+            "https://192.168.1.1?.scdn.co/",
+            "https://192.168.1.1#.scdn.co/",
+            "https://192.168.1.1:80\\.scdn.co/",
+            "https://scdn.co.test/image",
+            "https://name@i.scdn.co/image",
+            "spotify:image:ab67",
+        ] {
+            assert!(!from_spotify(url), "{url}");
+            assert!(act(&json!({"act": "look.cover", "url": url})).is_err());
+        }
     }
 
     #[test]

@@ -1,6 +1,7 @@
 use super::model::{Page, Tile};
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
+use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -56,10 +57,8 @@ pub struct Setting {
     pub way: String,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub only: Vec<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub together: Option<String>,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub fine: bool,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub sets: BTreeMap<String, BTreeMap<String, String>>,
     #[serde(skip_serializing_if = "Map::is_empty")]
     pub colours: Map<String, Value>,
 }
@@ -104,8 +103,6 @@ pub struct Catalog {
     pub settings: Vec<Setting>,
     pub preferences: Map<String, Value>,
     pub looks: Vec<String>,
-    #[serde(default)]
-    pub styles: Vec<Value>,
     pub templates: Vec<Template>,
     pub defaults: Defaults,
     pub sets: Vec<KeySet>,
@@ -117,6 +114,23 @@ pub struct Catalog {
 impl Catalog {
     pub fn kind(&self, name: &str) -> Option<&Kind> {
         self.kinds.iter().find(|kind| kind.kind == name)
+    }
+
+    pub fn setting(&self, key: &str) -> Option<&Setting> {
+        self.settings.iter().find(|setting| setting.key == key)
+    }
+
+    pub fn styles(&self) -> Vec<Value> {
+        self.settings
+            .iter()
+            .filter(|setting| setting.way == "style")
+            .flat_map(|setting| {
+                setting
+                    .choices
+                    .iter()
+                    .map(move |(id, title)| json!({"title": title, "set": setting.sets.get(id)}))
+            })
+            .collect()
     }
 
     pub fn least(&self, kind: &str) -> (i64, i64) {

@@ -472,9 +472,10 @@ impl Server {
 
 fn lane_of(message: &Value) -> String {
     let action = message["act"].as_str().unwrap_or_default();
-    if [".art", ".cover", ".frame", ".picture"]
-        .iter()
-        .any(|kind| action.ends_with(kind))
+    if action == "icon"
+        || [".art", ".cover", ".frame", ".picture"]
+            .iter()
+            .any(|kind| action.ends_with(kind))
     {
         format!(
             "{action} {}",
@@ -803,6 +804,7 @@ mod tests {
         assert_ne!(lane("game.launch", 1), lane("game.cover", 1));
         assert_ne!(lane("plex.art", 1), lane("plex.art", 2));
         assert_eq!(lane("plex.art", 1), lane("plex.art", 5));
+        assert_ne!(lane("icon", 1), lane("icon", 2));
     }
 
     #[test]

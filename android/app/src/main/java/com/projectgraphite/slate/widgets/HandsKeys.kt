@@ -12,6 +12,7 @@ import com.projectgraphite.slate.Slate
 import com.projectgraphite.slate.board.DeckKey
 import com.projectgraphite.slate.board.KeyAction
 import com.projectgraphite.slate.library.Hearing
+import com.projectgraphite.slate.library.commanded
 import com.projectgraphite.slate.tools.isOn
 import com.projectgraphite.slate.tools.span
 import com.projectgraphite.slate.ui.clocks
@@ -43,7 +44,10 @@ private fun powerKey(label: String, icon: String, what: String, seconds: Int, ca
 val handsKeys = listOf(
     tool("Input", "Trackpad", "cursor", "trackpad"),
     tool("Input", "Keyboard", "keyboard", "typing"),
-    tool("Input", "Number pad", "dashboard", "numbers"),
+    tool("Input", "Number pad", "keypad", "numbers"),
+    Ready("Input", "Couch remote", "couch", KeyAction.Tool("couch"), topics = { listOf(film) }) {
+        pcData(link.topics.film)?.takeIf { it.full }?.let { Face(on = true, note = it.app) }
+    },
     Ready("PC", "Power", "power", KeyAction.Tool("power"), topics = { listOf(power) }) {
         rememberPlan()?.let { Face(on = true, label = it.words(), note = left(it)) }
     },
@@ -51,16 +55,13 @@ val handsKeys = listOf(
     powerKey("Sleep in 1 hour", "moon", "sleep", 3_600, careful = false),
     powerKey("Sign out", "lock", "signout", 10, careful = true),
     tool("Time", "Timers", "bell", "timers"),
-    timeKey("Pomodoro", "timer", "pomodoro.toggle") {
+    timeKey("Focus", "focus", "pomodoro.toggle") {
         val session = clocks()?.pomodoro ?: return@timeKey null
-        if (session.idle) null else {
-            val now = rememberPcNow(1_000)
-            Face(on = session.running, label = session.title, note = span(session.remaining(now) + 999))
-        }
+        if (session.idle) null else Face(on = session.running, label = session.title, note = session.reading(rememberPcNow(1_000)), live = session.running)
     },
     timeKey("Stopwatch", "timer", "stopwatch.toggle") {
         val watch = clocks()?.stopwatch ?: return@timeKey null
-        if (watch.running) Face(on = true, note = span(watch.total(rememberPcNow(1_000))))
+        if (watch.running) Face(on = true, note = span(watch.total(rememberPcNow(1_000))), live = true)
         else if (watch.before > 0) Face(note = span(watch.before)) else null
     },
     timeKey("Alarms", "bell", "alarms") {
@@ -73,9 +74,11 @@ val handsKeys = listOf(
     tool("Slate", "Rules", "dashboard", "rules"),
     Ready("Slate", "Voice command", "mic", KeyAction.Tool("voice"), topics = { listOf(voice.state) }) {
         val hearing by voice.hearing.collectAsStateWithLifecycle()
-        Face(on = hearing is Hearing.Listening)
+        Face(on = hearing.commanded is Hearing.Listening, live = hearing.commanded is Hearing.Listening)
     },
     tool("Slate", "Screen off", "screenOff", "dark"),
+    tool("Slate", "Always-on display", "clock", "rest"),
+    tool("Slate", "Night light", "eye", "warm") { Face(on = store.board.collectAsStateWithLifecycle().value.preferences.warm) },
 )
 
 @Composable

@@ -1,5 +1,8 @@
 package com.projectgraphite.slate.ui
 
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -55,10 +58,12 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.projectgraphite.slate.link.ActionFailed
 
 abstract class Sheet(open val title: String, val wide: Boolean = false, val scrolls: Boolean = true) {
+    open val widest: Dp get() = if (wide) 760.dp else 480.dp
     open val topics: List<String> = emptyList()
     var typed = false
     open val unsaved: Boolean get() = typed
@@ -74,6 +79,7 @@ class Sheets {
     var stack by mutableStateOf(emptyList<Sheet>())
         private set
     var leaving by mutableStateOf<Sheet?>(null)
+    var edge by mutableFloatStateOf(0f)
 
     fun open(sheet: Sheet) {
         sheet.typed = false
@@ -94,6 +100,7 @@ class Sheets {
 
 val LocalSheets = staticCompositionLocalOf<Sheets> { error("Sheets are not provided") }
 val LocalGoTo = staticCompositionLocalOf<(String) -> Unit> { {} }
+val LocalPage = compositionLocalOf { "" }
 private val LocalSheet = compositionLocalOf<Sheet?> { null }
 
 @Composable
@@ -141,7 +148,8 @@ private fun BoxScope.Pane(sheet: Sheet, top: Boolean, deeper: Boolean) {
                     alpha = appear.value
                     translationX = (1f - appear.value) * size.width / 8 * if (covered) -1 else 1
                 }
-                .fillMaxHeight().widthIn(max = if (sheet.wide) 760.dp else 480.dp).fillMaxWidth(if (narrow) 1f else 0.92f)
+                .fillMaxHeight().widthIn(max = sheet.widest).fillMaxWidth(if (narrow) 1f else 0.92f)
+                .onGloballyPositioned { if (top) sheets.edge = it.positionInWindow().x }
                 .background(palette.surface)
                 .pointerInput(top) { if (!top) awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } } }
                 .imePadding().padding(start = if (narrow) 16.dp else 24.dp, end = if (narrow) 16.dp else 24.dp, top = 16.dp),

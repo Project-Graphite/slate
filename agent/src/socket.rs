@@ -1,70 +1,36 @@
-use crate::tls::Secure;
 use ring::rand::{SecureRandom, SystemRandom};
 use std::io::{self, Read, Write};
-use std::net::TcpStream;
+use std::net::{TcpStream, ToSocketAddrs};
 use std::time::Duration;
 
 const LARGEST: usize = 16 * 1024 * 1024;
 
-pub enum Line {
-    Plain(TcpStream),
-    Secure(Box<Secure>),
-}
-
-impl Line {
-    pub fn wait(&self, patience: Duration) -> io::Result<()> {
-        match self {
-            Self::Plain(stream) => stream,
-            Self::Secure(stream) => &stream.sock,
-        }
-        .set_read_timeout(Some(patience))
-    }
-}
-
-impl Read for Line {
-    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
-        match self {
-            Self::Plain(stream) => stream.read(buffer),
-            Self::Secure(stream) => stream.read(buffer),
+pub fn dial(host: &str, port: u16, patience: Duration) -> io::Result<TcpStream> {
+    let mut last = io::Error::from(io::ErrorKind::HostUnreachable);
+    for address in (host, port).to_socket_addrs()? {
+        match TcpStream::connect_timeout(&address, patience) {
+            Ok(stream) => {
+                stream.set_read_timeout(Some(patience))?;
+                stream.set_write_timeout(Some(patience))?;
+                stream.set_nodelay(true)?;
+                return Ok(stream);
+            }
+            Err(error) => last = error,
         }
     }
-}
-
-impl Write for Line {
-    fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
-        match self {
-            Self::Plain(stream) => stream.write(buffer),
-            Self::Secure(stream) => stream.write(buffer),
-        }
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        match self {
-            Self::Plain(stream) => stream.flush(),
-            Self::Secure(stream) => stream.flush(),
-        }
-    }
+    Err(last)
 }
 
 pub struct Socket {
-    line: Line,
+    line: TcpStream,
     buffer: Vec<u8>,
     message: Vec<u8>,
 }
 
 impl Socket {
-    pub fn greet(
-        mut line: Line,
-        place: &str,
-        path: &str,
-        headers: &[(&str, &str)],
-    ) -> io::Result<Self> {
-        let more = headers
-            .iter()
-            .map(|(name, value)| format!("{name}: {value}\r\n"))
-            .collect::<String>();
+    pub fn greet(mut line: TcpStream, place: &str, path: &str) -> io::Result<Self> {
         line.write_all(
-            format!("GET /{path} HTTP/1.1\r\nHost: {place}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: c2xhdGUgc2xhdGUgc2xhdA==\r\nSec-WebSocket-Version: 13\r\n{more}\r\n")
+            format!("GET /{path} HTTP/1.1\r\nHost: {place}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: c2xhdGUgc2xhdGUgc2xhdA==\r\nSec-WebSocket-Version: 13\r\n\r\n")
                 .as_bytes(),
         )?;
         line.flush()?;
@@ -131,7 +97,8 @@ impl Socket {
     }
 
     pub fn receive_bytes(&mut self, patience: Duration) -> io::Result<Option<Vec<u8>>> {
-        self.line.wait(patience.max(Duration::from_millis(1)))?;
+        self.line
+            .set_read_timeout(Some(patience.max(Duration::from_millis(1))))?;
         loop {
             while let Some((kind, last, body)) = self.frame()? {
                 match kind {
@@ -198,7 +165,7 @@ impl Socket {
     }
 }
 
-fn take(line: &mut Line, buffer: &mut Vec<u8>) -> io::Result<usize> {
+fn take(line: &mut TcpStream, buffer: &mut Vec<u8>) -> io::Result<usize> {
     let mut part = [0; 8192];
     let read = line.read(&mut part)?;
     buffer.extend_from_slice(&part[..read]);
@@ -242,13 +209,7 @@ mod tests {
             );
         });
         let wait = Duration::from_secs(3);
-        let mut socket = Socket::greet(
-            Line::Plain(TcpStream::connect(address).unwrap()),
-            "",
-            "live",
-            &[],
-        )
-        .unwrap();
+        let mut socket = Socket::greet(TcpStream::connect(address).unwrap(), "", "live").unwrap();
         assert_eq!(socket.receive(wait).unwrap().unwrap(), "one two");
         assert_eq!(socket.receive(wait).unwrap().unwrap().len(), 70_000);
         socket.send("hi").unwrap();

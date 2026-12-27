@@ -41,7 +41,6 @@ pub struct World {
     pub kept: bool,
     pub running: Vec<String>,
     pub new_day: bool,
-    pub home: HashMap<String, String>,
     pub devices: Vec<Device>,
     pub senses: senses::Now,
 }
@@ -86,12 +85,10 @@ pub fn compare(read: f64, condition: &Condition, held: bool) -> bool {
         return false;
     };
     let limit = condition.release.filter(|_| held).unwrap_or(value);
-    match condition.op.as_str() {
-        "<" => read < limit,
-        "<=" => read <= limit,
-        ">=" => read >= limit,
-        "=" => read == value,
-        _ => read > limit,
+    if condition.op == "<" {
+        read < limit
+    } else {
+        read > limit
     }
 }
 
@@ -103,25 +100,6 @@ fn words(value: &Value) -> String {
     value
         .as_str()
         .map_or_else(|| value.to_string(), str::to_owned)
-}
-
-fn read(text: &str, condition: &Condition, held: bool) -> Option<String> {
-    let number = |text: &str| text.trim().parse::<f64>().ok();
-    let same = || match condition.value {
-        Some(value) => number(text) == Some(value),
-        None => text.eq_ignore_ascii_case(&condition.arg),
-    };
-    said(
-        match condition.op.as_str() {
-            "on" => !["", "0", "false", "off", "no", "null"]
-                .iter()
-                .any(|off| text.eq_ignore_ascii_case(off)),
-            "=" => same(),
-            "!=" => !same(),
-            _ => number(text).is_some_and(|read| compare(read, condition, held)),
-        },
-        || text.to_owned(),
-    )
 }
 
 pub fn epoch_ms(text: &str) -> Option<u64> {
@@ -363,20 +341,6 @@ impl World {
                         }),
                     }
                 }),
-            "screentime" => {
-                let seconds = self
-                    .list("screentime", "today")
-                    .filter(|app| ours(&app["app"]))
-                    .filter_map(|app| app["seconds"].as_u64())
-                    .sum::<u64>();
-                said(
-                    condition
-                        .value
-                        .is_some_and(|minutes| seconds as f64 >= minutes * 60.0),
-                    || format!("{} min today", seconds / 60),
-                )
-            }
-            "home" => read(self.home.get(name)?, condition, held),
             "event" => self
                 .events()
                 .find(|(start, end, title)| {
@@ -435,6 +399,10 @@ pub fn clock() -> Clock {
 }
 
 pub fn idle_seconds() -> u64 {
+    idle_ms() / 1_000
+}
+
+pub fn idle_ms() -> u64 {
     let mut last = LASTINPUTINFO {
         cbSize: size_of::<LASTINPUTINFO>() as u32,
         dwTime: 0,
@@ -442,7 +410,7 @@ pub fn idle_seconds() -> u64 {
     if !unsafe { GetLastInputInfo(&mut last) }.as_bool() {
         return 0;
     }
-    u64::from(unsafe { GetTickCount() }.wrapping_sub(last.dwTime) / 1_000)
+    u64::from(unsafe { GetTickCount() }.wrapping_sub(last.dwTime))
 }
 
 pub fn power() -> (bool, Option<u8>) {
@@ -605,15 +573,6 @@ mod tests {
             said_by("media", media, named("music", "spot")).as_deref(),
             Some("One · Two")
         );
-        let screentime = json!({"on": true, "today": [{"app": "Code", "seconds": 3_700}]});
-        assert!(
-            said_by(
-                "screentime",
-                screentime,
-                asked("screentime", "code", "", Some(60.0), "")
-            )
-            .is_some()
-        );
     }
 
     #[test]
@@ -649,7 +608,7 @@ mod tests {
     }
 
     #[test]
-    fn batteries_devices_and_the_house_are_read() {
+    fn batteries_and_devices_are_read() {
         let world = World {
             topics: HashMap::from([(
                 "batteries",
@@ -663,7 +622,6 @@ mod tests {
                     temperature: Some(41.0),
                 }),
             }],
-            home: HashMap::from([("light.desk".to_owned(), "on".to_owned())]),
             ..World::default()
         };
         let said = |condition: Condition| world.found(&condition, false);
@@ -675,8 +633,6 @@ mod tests {
         assert!(said(named("device", "kitchen")).is_some());
         assert!(said(named("charging", "")).is_some());
         assert!(said(above("devicetemp", 40.0)).is_some());
-        assert!(said(asked("home", "light.desk", "on", None, "")).is_some());
-        assert!(said(asked("home", "light.desk", "!=", None, "on")).is_none());
     }
 
     #[test]

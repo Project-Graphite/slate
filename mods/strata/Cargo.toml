@@ -6,7 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 publish.workspace = true
-description = "Events, tasks, notes and habits kept in Strata, for Slate"
+description = "Events, tasks and notes kept in Strata, for Slate"
 
 [dependencies]
 slate-mod.workspace = true

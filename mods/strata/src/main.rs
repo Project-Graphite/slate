@@ -7,7 +7,6 @@ mod when;
 use calendar::Strata;
 use serde_json::{Value, json};
 use slate_mod::{Mod, Slate};
-use std::collections::HashMap;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -21,7 +20,7 @@ struct Kept {
     slate: Arc<Slate>,
     nudge: Sender<()>,
     problem: Mutex<String>,
-    seen: Mutex<HashMap<String, Value>>,
+    seen: Mutex<Option<Value>>,
     refreshed: Mutex<Option<Instant>>,
 }
 
@@ -44,7 +43,7 @@ impl Kept {
 
     fn watch(&self) {
         let topics: &[(&str, u64)] = if self.keeping() {
-            &[("notes", 1_000), ("habits", 1_000)]
+            &[("notes", 1_000)]
         } else {
             &[]
         };
@@ -84,7 +83,7 @@ impl Mod for Kept {
                 let said = strata?.check(&day_from_today(-37), &day_from_today(45))?;
                 let problem = self.problem.lock().unwrap();
                 Ok(if self.keeping() && !problem.is_empty() {
-                    format!("{said}. Notes and habits: {problem}")
+                    format!("{said}. Notes: {problem}")
                 } else {
                     said
                 }
@@ -94,15 +93,9 @@ impl Mod for Kept {
         }
     }
 
-    fn told(&self, topic: &str, value: &Value) {
-        let part = value[topic].clone();
-        if self
-            .seen
-            .lock()
-            .unwrap()
-            .insert(topic.to_owned(), part.clone())
-            != Some(part)
-        {
+    fn told(&self, _: &str, value: &Value) {
+        let notes = Some(value["notes"].clone());
+        if std::mem::replace(&mut *self.seen.lock().unwrap(), notes.clone()) != notes {
             let _ = self.nudge.send(());
         }
     }
@@ -203,7 +196,7 @@ mod tests {
         *kept.problem.lock().unwrap() = "Strata did not list its notes".to_owned();
         assert_eq!(
             kept.asked("check", &json!({})).unwrap(),
-            "Connected. 0 entries read, and changes work. Notes and habits: Strata did not list its notes"
+            "Connected. 0 entries read, and changes work. Notes: Strata did not list its notes"
         );
     }
 
@@ -227,9 +220,9 @@ mod tests {
         settings["notes"] = true.into();
         let (on, nudged, pad) = kept(settings);
         on.watch();
-        assert_eq!(pad.watched(), [json!({"habits": 1000, "notes": 1000})]);
-        on.told("habits", &json!({"habits": [], "water": 1}));
-        on.told("habits", &json!({"habits": [], "water": 2}));
+        assert_eq!(pad.watched(), [json!({"notes": 1000})]);
+        on.told("notes", &json!({"notes": [], "book": "a"}));
+        on.told("notes", &json!({"notes": [], "book": "b"}));
         assert_eq!(nudged.try_iter().count(), 1);
     }
 }

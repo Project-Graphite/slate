@@ -9,13 +9,11 @@ import androidx.compose.runtime.DisposableEffect
 import java.time.ZoneId
 import java.time.Instant
 import com.projectgraphite.slate.ui.TextButton
-import com.projectgraphite.slate.ui.MeetingSheet
 import com.projectgraphite.slate.tools.Stopwatch
 import com.projectgraphite.slate.tools.Alarm
 import com.projectgraphite.slate.board.TIMER_PRESETS
 import com.projectgraphite.slate.board.NOTE_SIZE
 import com.projectgraphite.slate.board.NOTE_ALIGN
-import com.projectgraphite.slate.Slate
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.Color
@@ -90,11 +88,6 @@ fun TimerWidget(tile: Tile) {
         }
     }
     when (tile[TIMER_SHOWS]) {
-        "pomodoro" -> timed("Pomodoro", TimeSheet(TimeTool.POMODORO)) {
-            val session = it.pomodoro
-            val now = rememberPcNow(if (session.running) 250 else 60_000)
-            Counter(span(session.remaining(now) + 999), session.remaining(now).toFloat() / session.length, session.title, session.running, !session.idle, { _ -> slate.pad("pomodoro.toggle") }) { slate.pad("pomodoro.reset") }
-        }
         "stopwatch" -> timed("Stopwatch", TimeSheet(TimeTool.STOPWATCH)) {
             val watch = it.stopwatch
             val now = rememberPcNow(if (watch.running) 250 else 60_000)
@@ -111,21 +104,6 @@ fun TimerWidget(tile: Tile) {
             }
         }
         "alarm" -> timed("Alarm", TimeSheet(TimeTool.ALARMS)) { NextAlarm(it.alarms) }
-        "meeting" -> timed("Meeting", MeetingSheet(tile.id)) {
-            val watch = it.meetings[tile.id] ?: Stopwatch(minutes = tile.minutes)
-            val now = rememberPcNow(if (watch.running) 250 else 60_000)
-            val length = watch.minutes * 60_000L
-            val left = length - watch.total(now)
-            Counter(
-                if (left >= 0) span(left + 999) else "+${span(-left)}",
-                (left.toFloat() / length).coerceAtLeast(0f),
-                if (left >= 0) null else "Over time",
-                watch.running,
-                watch.total(now) > 0,
-                { _ -> slate.meeting("toggle", tile, watch.minutes) },
-                if (left >= 0) palette.ink else palette.danger,
-            ) { on(tile.id, "meeting.reset") }
-        }
         else -> timed("Timer", TimeSheet(TimeTool.TIMERS)) {
             val found = it.timers.firstOrNull { timer -> timer.id == tile.id }
             val timer = found ?: Countdown(tile.id, millis = tile.minutes * 60_000L)
@@ -157,12 +135,6 @@ fun TimerWidget(tile: Tile) {
             }
         }
     }
-}
-
-fun Slate.meeting(action: String, tile: Tile, minutes: Int) = pad("meeting.$action") {
-    put("id", tile.id)
-    put("minutes", minutes)
-    put("name", tile.name)
 }
 
 @Composable

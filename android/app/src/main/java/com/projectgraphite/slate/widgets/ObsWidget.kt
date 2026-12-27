@@ -1,5 +1,6 @@
 package com.projectgraphite.slate.widgets
 
+import com.projectgraphite.slate.ui.Mend
 import com.projectgraphite.slate.ui.expecting
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -8,11 +9,11 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -23,7 +24,6 @@ import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.board.get
 import com.projectgraphite.slate.link.Obs
 import com.projectgraphite.slate.link.ObsRun
-import com.projectgraphite.slate.ui.Bar
 import com.projectgraphite.slate.ui.Card
 import com.projectgraphite.slate.ui.Choice
 import com.projectgraphite.slate.ui.GlyphButton
@@ -46,7 +46,7 @@ fun ObsWidget(tile: Tile) {
     val obs by slate.link.topics.studio.obs.value.collectAsStateWithLifecycle()
     Card(title = "OBS Studio", detail = ObsSheet()) {
         val known = obs ?: return@Card Hint("Waiting for the PC")
-        if (!known.connected) return@Card Hint(known.why ?: "OBS is not connected")
+        if (!known.connected) return@Card Mend(known.why ?: "OBS is not connected", known.fix)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) {
             ObsParts(known, tile[OBS_SHOWS])
         }
@@ -152,11 +152,11 @@ private fun Inputs(obs: Obs) {
     val slate = LocalSlate.current
     val levels = slate.link.topics.studio.obsLevels.value.collectAsStateWithLifecycle()
     obs.inputs.forEach { input ->
-        Column {
-            Line(input.name, style = Type.label)
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        key(input.name) {
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.Bottom) {
                 val (muted, expect) = expecting(input.muted, input.name)
-                Slide(input.volume, muted, input.name, Modifier.weight(1f)) { value ->
+                val peak = { levels.value?.let { ((it[input.name] ?: 0) * 100 / input.volume.coerceAtLeast(1)).coerceAtMost(100) } }
+                Slide(input.volume, muted, input.name, Modifier.weight(1f), label = input.name, reading = Int::toString, peak = peak) { value ->
                     slate.link.send("obs.volume") {
                         put("id", input.name)
                         put("value", value)
@@ -164,7 +164,6 @@ private fun Inputs(obs: Obs) {
                 }
                 MuteButton(input.name, muted) { expect(!muted) { slate.perform("obs.mute") { put("name", input.name) } } }
             }
-            Bar({ (levels.value?.get(input.name) ?: 0) / 100f }, Modifier.fillMaxWidth().height(4.dp))
         }
     }
 }

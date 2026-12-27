@@ -22,6 +22,7 @@ data class SteamEvent(val id: String, val name: String = "", val kind: String = 
 data class Steam(
     val state: String = "",
     val error: String? = null,
+    val asking: Boolean = false,
     val total: Int = 0,
     val online: Int = 0,
     val friends: List<SteamFriend> = emptyList(),
