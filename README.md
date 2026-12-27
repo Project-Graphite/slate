@@ -102,7 +102,7 @@ You can also write one. A mod is a folder with a `mod.json` that brings keys for
 | Power | Sleep, restart, shut down or sign out, now or later |
 | Open windows | Every window with its app and screen: bring to front, minimise, maximise, close, snap, move to another screen and keep on top |
 | Steam friends | Who is online and what they play, chat or join on the PC, and word when a chosen friend comes online |
-| Monitors | Brightness, contrast, input and power of each screen that answers DDC/CI, every screen on its own |
+| Monitors | Brightness and contrast of each screen that answers DDC/CI, every screen on its own. With a mod that can turn one monitor off, such as Stagehand, also that |
 | Network | Connection, ping history and loss, your own targets, and waking devices by MAC address |
 | Microphone and camera | Which app is listening or watching, mute, leave the call, and bring the app to front |
 | Clipboard | The PC's copied text or picture, a button that copies its text to the device, text you type there for the PC, and saved snippets. What password managers copy is never shown |

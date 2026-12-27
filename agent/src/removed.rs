@@ -30,7 +30,7 @@ pub const FILES: [&str; 2] = ["news-read.json", "time.json"];
 pub fn act(act: &str, with: &Value) -> bool {
     let word = |key: &str| with[key].as_str().unwrap_or_default();
     match act {
-        "bridge.notices" => true,
+        "bridge.notices" | "monitor.input" | "monitor.off" | "monitor.on" => true,
         "device.dark" => word("from") == "onair",
         "routine.sheet" => SHEETS.contains(&word("sheet")),
         _ => {

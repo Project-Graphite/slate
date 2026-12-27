@@ -75,14 +75,18 @@ The state can hold more keys, for things only the app knows, such as looks a per
 { "Lamp": true, "Away": false,
   "Keys": [
     { "Id": "warm", "Title": "Warm", "Icon": "flame", "Group": "Look", "On": true, "Choice": true },
-    { "Id": "party", "Title": "Party", "On": false }
+    { "Id": "party", "Title": "Party", "On": false },
+    { "Id": "left-screen", "Title": "Left screen", "On": true, "Monitor": "\\\\?\\DISPLAY#DELA0EC#5&1df4dd1b&0&UID4352#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}" }
   ] }
 ```
 
 They come after those of `mod.json`, in this order, and go when the app leaves them out. `Id` and
 `Title` are required and work like `id` and `title`. `On` says whether the key is lit. `Group` is a
 heading for keys that belong together. With `Choice`, it is one of several of which one is always on,
-so nothing can switch it off. They can be keys, steps of a routine and something you ask the
+so nothing can switch it off. `Monitor` is for a key that turns one monitor off and on, and holds the
+monitor's device path, the `monitorDevicePath` of Windows' `DisplayConfigGetDeviceInfo`. Slate then
+shows the key with that monitor in **Monitors**, and the Assistant turns the monitor off and on by its
+name. The keys can be keys of a device, steps of a routine and something you ask the
 Assistant for, but get no voice commands of their own.
 
 ### The screens of your devices

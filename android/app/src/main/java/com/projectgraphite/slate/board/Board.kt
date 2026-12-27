@@ -72,7 +72,7 @@ enum class Kind(
     WINDOW_PART(Group.CONTROL, "windowPart", "Part of a window", "One corner of the PC, live: a build, a render, a chat", 6, 4, 2, 1),
     POWER(Group.CONTROL, "power", "Power", "Sleep, restart or shut down the PC, how long it is on and a waiting restart", 4, 3, 2, 2, listOf(POWER_SHOWS)),
     WINDOWS(Group.CONTROL, "windows", "Open windows", "What is open on the PC, and where", 5, 6, 3, 2, listOf(WINDOW_TAP, MINIMISED_WINDOWS, WINDOW_SCREEN)),
-    MONITORS(Group.PC, "monitor", "Monitors", "Brightness, contrast and input of each screen", 4, 4, 2, 2, listOf(MONITOR_CONTRAST)),
+    MONITORS(Group.PC, "monitor", "Monitors", "Brightness and contrast of each screen", 4, 4, 2, 2, listOf(MONITOR_CONTRAST)),
     NETWORK(Group.PC, "wifi", "Network", "Connection, ping and wake a device", 4, 4, 2, 2, listOf(NETWORK_GRAPHS, NETWORK_WAKE)),
     PRIVACY(Group.PC, "mic", "Microphone and camera", "Which app is listening or watching", 3, 3, 2, 1, listOf(PRIVACY_NAMES)),
     CLIPBOARD(Group.CONTROL, "clipboard", "Clipboard", "What the PC copied, and saved snippets", 4, 4, 2, 2, listOf(COPIED, SNIPPETS)),
