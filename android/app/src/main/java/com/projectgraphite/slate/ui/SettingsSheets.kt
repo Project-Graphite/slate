@@ -247,7 +247,7 @@ private fun PagesArea(preferences: Preferences) {
         One("side")
         One("dock")
         One("dockAway")
-        ByItself("moments", "mute, pause or leave a call, at the left edge", { SampleMoments() }) {
+        ByItself("moments", "mute, pause or leave a call, next to the dock", { SampleMoments() }) {
             if (preferences.moments) BringBack("Tap a button to bring it back.", Moment.entries.filter { it.name in preferences.quietMoments }, Moment::title, Moment::icon) { copy(quietMoments = quietMoments - it.name) }
         }
         ByItself("gamePage", "its sound, recording and speed, for as long as it runs", { SampleGame() }) {

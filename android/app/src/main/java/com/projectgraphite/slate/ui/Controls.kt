@@ -125,7 +125,6 @@ fun onScreen(): Boolean {
     val state by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     return LocalShown.current && state.isAtLeast(Lifecycle.State.RESUMED)
 }
-val LocalUnderDock = compositionLocalOf { 0.dp }
 val LocalTile = staticCompositionLocalOf<Tile?> { null }
 private const val HOLD_MILLIS = 650
 const val SOUND_RISES = 60
@@ -209,7 +208,7 @@ fun Card(
         modifier.fillMaxSize()
             .then(if (look == "none") Modifier.clip(CardShape) else Modifier.cardSurface(filled = look != "outline", bordered = look == "outline"))
             .then(if (detail == null) Modifier else Modifier.clickable(onClickLabel = "More", onClick = rememberPress { sheets.open(detail) }))
-            .padding(padding).padding(bottom = (LocalUnderDock.current - padding).coerceAtLeast(0.dp)),
+            .padding(padding),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         val titled = heading?.takeIf { tile?.shows(HEADING) != false }

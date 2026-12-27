@@ -47,6 +47,11 @@ class DockRest(val there: () -> Boolean, val gone: () -> Float, private val fing
     val held get() = fingers.held
     val lifts get() = fingers.lifts
 
+    fun call() {
+        fingers.called = Called.NOW
+        fingers.lifts++
+    }
+
     fun noticing(side: Side, turning: () -> Boolean) = Modifier.pointerInput(side) {
         awaitPointerEventScope {
             var fromEdge = false

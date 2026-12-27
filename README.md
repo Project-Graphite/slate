@@ -133,22 +133,22 @@ Sideways swipes turn the page. Only a mixer with more faders than fit scrolls fi
 
 The dock also shows what happens on the other pages. A page that glows green has something on, such as the extra screen, music or a call. Three moving dots mean that something works there, such as a timer or a download. An orange dot means that something needs you: a timer that rings, a processor at 90 °C or a graphics card at 85 °C. A mouse pointer means that the PC's mouse is on the extra screen.
 
-Swipe along the dock to turn the page, also where the page itself takes your swipes. When not all pages fit in the dock, a swipe scrolls it instead. In the device's settings, **Dock and pages** shows the dock where it sits: tap the place you want. **Floating** gives the page the whole screen, with a small bar over it that the widgets keep their contents clear of, and whose last button brings the full dock for a few seconds. **Hidden** leaves only that button. **Hides after 5 seconds** lets the dock leave by itself once nobody has touched the device that long, and gives its place to the page. Touch the page, turn it or swipe from the dock's edge, and it is back once your finger is away.
+Swipe along the dock to turn the page, also where the page itself takes your swipes. When not all pages fit in the dock, a swipe scrolls it instead. In the device's settings, **Dock and pages** shows the dock where it sits: tap the place you want. **Floating** gives the page the whole screen and lays a small bar on top of it, which moves nothing on the page; its last button brings the full dock for a few seconds. **Hidden** leaves only that button. **Hides after 5 seconds** lets the dock leave by itself once nobody has touched the device that long, and gives its place to the page. Touch the page, turn it or swipe from the dock's edge, and it is back once your finger is away.
 
-A second, **small dock** comes to the left edge when a button fits the moment, and leaves when none does. It has up to five, the most fitting first:
+A second, **small dock** floats next to the dock when a button fits the moment, and leaves when none does. It has up to five, the most fitting first:
 
 | Button | When it is there |
 |---|---|
 | Answer | A mod asked something and you put its card away |
 | Mute, Leave call | You are in a Discord call, or an app holds a call and uses the microphone |
-| Pause or play, couch remote | A film or video fills the screen |
+| Pause or play, couch remote | A film or video fills the screen. The couch remote is there only when the dock itself does not show its button |
 | Save clip | A game runs and instant replay is on |
 | Eject | You plugged in a USB drive within the last hour, while the device was connected |
 | Open download | A download finished within the last ten minutes |
 | Game page | A game runs and you closed its page |
 | Game guides | A game runs. It opens the guides that players wrote for it on the Steam community, without an account, over the page you were on |
 
-The page moves over to make room, so the small dock covers nothing, and it only comes, changes or leaves while no finger is on the device. Hold a button to keep that kind away for good. **Dock and pages** in the settings brings it back, and **Buttons for the moment** there switches the whole small dock off.
+It moves nothing on the page, and it only comes, changes or leaves while no finger is on the device. Where the dock leaves no room beside it, such as on a phone, it lies on the page right above it. When the dock hides by itself, the small one hides with it, and a new button brings both back. Hold a button to keep that kind away for good. **Dock and pages** in the settings brings it back, and **Buttons for the moment** there switches the whole small dock off.
 
 Swipe down from the top edge, on any page, for the **control centre**. It sorts itself, so there is nothing to set up. On a tablet it has three columns, on a phone one:
 
@@ -303,7 +303,7 @@ When something of 1 GB or more is done, Slate says so once, if a device showed i
 ## Hands-on tools
 
 - **Trackpad.** Move, tap to click, tap with two fingers for right click, scroll with two, pinch to zoom, and press and hold to drag. Three fingers swipe to task view and between desktops. Its options set speed, scroll direction and tap to click. The page does not turn while you touch it.
-- **Couch remote.** For a film from the sofa: a large pointer area, play and pause, back and forward, subtitles, the next episode, the sleep timer, the keyboard, the brightness of the screen that shows the film, and the PC's volume. Upright, the keys lie under the pointer area; sideways, beside it, on the side you choose. It is black, and the device dims 20 seconds after the last touch without losing the next one. Open it with its key, from its widget, from the control centre while a film fills the PC's screen, or from the trackpad. **Opens by itself**, on the page, shows it on this device when a film fills the screen and closes it when that ends. It is off at first, and a remote you closed stays closed until the next film.
+- **Couch remote.** For a film from the sofa: a large pointer area, play and pause, back and forward, subtitles, the next episode, the sleep timer, the keyboard, the brightness of the screen that shows the film, and the PC's volume. Upright, the keys lie under the pointer area; sideways, beside it, on the side you choose. It is black, and the device dims 20 seconds after the last touch without losing the next one. Open it at any time with the sofa button in the dock, in the control centre or on the trackpad, with its key, from its widget, or by asking the Assistant. **Opens by itself**, on the page, shows it on this device when a film fills the screen and closes it when that ends. It is off at first, and a remote you closed stays closed until the next film.
   The keys are the ones each player has: YouTube, Netflix, Prime Video and Disney+ in a browser, VLC, mpv, MPC-HC, Kodi, Plex and the Media Player of Windows. What a player has no key for is left out, and the page says so. In other players Slate uses the media controls of Windows, so subtitles are missing there. Slate knows a site by the title of its window, and presses keys only while the player is in front.
 - **Typing.** What you type on the device goes to the PC's front window, with arrows, latching modifiers, media keys and a number pad.
 - **Keys.** **Columns** sets how many keys stand side by side, up to 20; **Automatic** fills the widget. Smaller keys get a smaller name, and the smallest show only the icon. **Icons only**, under **Keys show**, leaves the names out: hold a key to read its name. No key gets smaller than a fingertip, so a small screen shows fewer side by side, and the keys scroll when they do not all fit. In the widget's settings, tap a key to change it, and hold and drag it to move it.
@@ -496,7 +496,7 @@ Voice, the extra screen and each part of a window use a connection of their own 
 - Pictures of windows go only to the paired device that shows them. Neither the PC nor the device saves them, and added mods cannot ask for them.
 - An added mod is a program with the rights of your account. The ones under **More mods** come from this repository. Add one from elsewhere only if you trust who made it.
 - For **Recent** and **Likely next**, the PC keeps the last four weeks of which installed apps were in front, and in which hours, in `recent.json` in the settings folder. It keeps no window titles and no web pages, and reads the last start of an app from Windows. **Recent apps** under **Mods** switches it off and forgets it all. A paired device sees when an app was last used.
-- Snippets are kept in `config.json` as plain text. A Steam game without a local cover is looked up on the Steam store by its number, any other game by its name. An app the Microsoft Store installs for the first time is looked up by its number in the store's public catalogue, for its name. The guides of a game are looked up only when you press their button: the device then opens the game's page on `steamcommunity.com`, and the PC first asks the Steam store for the number of a game that is not from Steam.
+- Snippets are kept in `config.json` as plain text. A Steam game without a local cover is looked up on the Steam store by its number, any other game by its name. An app the Microsoft Store installs for the first time is looked up by its number in the store's public catalogue, for its name. The covers in Spotify's queue and lists come from Spotify's servers; the PC loads them for its devices. The guides of a game are looked up only when you press their button: the device then opens the game's page on `steamcommunity.com`, and the PC first asks the Steam store for the number of a game that is not from Steam.
 - The names of your downloads go only to your paired devices. They are not written to the log, and added mods cannot read them.
 
 ## Build from source

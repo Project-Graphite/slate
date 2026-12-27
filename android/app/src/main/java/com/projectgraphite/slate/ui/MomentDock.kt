@@ -6,16 +6,23 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -25,11 +32,9 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -41,6 +46,7 @@ import com.projectgraphite.slate.board.GameView
 import com.projectgraphite.slate.board.MOST_MOMENTS
 import com.projectgraphite.slate.board.Moment
 import com.projectgraphite.slate.board.Preferences
+import com.projectgraphite.slate.board.Side
 import com.projectgraphite.slate.board.arrivals
 import com.projectgraphite.slate.board.following
 import com.projectgraphite.slate.board.justPlugged
@@ -66,7 +72,8 @@ import kotlinx.serialization.json.put
 
 private const val SETTLES = 700L
 private const val COMES = 260
-private val EDGE_GAP = 8.dp
+private val NEXT = 8.dp
+private val LIFT = 6.dp
 
 fun Slate.keepAway(moment: Moment) {
     val quiet = { on: Boolean -> store.change { it.copy(preferences = it.preferences.run { copy(quietMoments = if (on) quietMoments - moment.name + moment.name else quietMoments - moment.name) }) } }
@@ -104,22 +111,24 @@ fun rememberMoments(board: Board, state: LinkState, page: GameView, still: () ->
     val now = rememberNowAt(60_000)
     val aside by slate.putAside.collectAsStateWithLifecycle()
     val quiet = board.preferences.quietMoments
-    val room = (LocalConfiguration.current.screenHeightDp - 120) / 52
     val look = {
         if (!board.preferences.moments || state !is LinkState.Connected) emptyList()
-        else topics.moments(topics.needs(board, emptyList(), 0, Around(now, aside = aside)), page, slate.opened).filter { it.name !in quiet }.take(room.coerceIn(1, MOST_MOMENTS))
+        else topics.moments(topics.needs(board, emptyList(), 0, Around(now, aside = aside)), page, slate.opened).filter { it.name !in quiet }.take(MOST_MOMENTS)
     }
-    val wanted by remember(board.preferences, state, page, now, aside, room, slate.opened) {
+    val wanted by remember(board.preferences, state, page, now, aside, slate.opened) {
         with(topics) { combine(listOf(off, asking, games, front, privacy, discord, downloads, plugged, capture, calls.going, film).map { it.value }) {} }.map { look() }.distinctUntilChanged()
     }.collectAsStateWithLifecycle(remember { look() })
     return rememberSettled(wanted, still)
 }
 
+fun besideDock(side: Side, along: Dp, dock: Dp, count: Int): Dp? {
+    val one = if (side == Side.FLOATING) 40.dp else 52.dp
+    return ((along - dock) / 2 - NEXT).takeIf { side != Side.HIDDEN && dock > 0.dp && it >= one * count + 6.dp + NEXT }
+}
+
 @Composable
-fun BesideMoments(moments: List<Moment>, stage: GameStage, margin: Dp, moves: Boolean, modifier: Modifier, content: @Composable (Dp) -> Unit) {
+fun MomentDock(moments: List<Moment>, stage: GameStage, side: Side, dock: Dp, gone: () -> Float, moves: Boolean) {
     val slate = LocalSlate.current
-    val small = LocalConfiguration.current.smallestScreenWidthDp < 600
-    val strip = (if (small) 46.dp else 58.dp) + EDGE_GAP + (EDGE_GAP - margin).coerceAtLeast(0.dp)
     val there = moments.isNotEmpty()
     val come = remember { Animatable(if (there) 1f else 0f) }
     LaunchedEffect(there, moves) {
@@ -127,31 +136,36 @@ fun BesideMoments(moments: List<Moment>, stage: GameStage, margin: Dp, moves: Bo
         if (moves) come.animateTo(goal, tween(COMES, easing = FastOutSlowInEasing)) else come.snapTo(goal)
     }
     DisposableEffect(there) { onDispose { slate.momentDock = Rect.Zero } }
-    Box(modifier) {
-        val beside = if (there) strip else 0.dp
-        Box(
-            Modifier.fillMaxSize().padding(start = beside).graphicsLayer {
-                transformOrigin = TransformOrigin(1f, 0.5f)
-                scaleX = 1f + strip.toPx() * ((if (there) 1f else 0f) - come.value) / size.width
-            },
-        ) { content(beside) }
-        if (there || come.value > 0f) Capsule(
-            Modifier.align(Alignment.CenterStart).padding(start = EDGE_GAP)
-                .onGloballyPositioned { if (there) slate.momentDock = it.boundsInWindow() }
-                .graphicsLayer {
-                    translationX = -strip.toPx() * (1f - come.value)
-                    alpha = come.value
-                },
-            upright = true,
+    val shown = lastly(moments.takeIf { there }).orEmpty()
+    val seen by remember { derivedStateOf { come.value > 0f } }
+    if (there || seen) BoxWithConstraints(Modifier.fillMaxSize()) {
+        val upright = side == Side.LEFT || side == Side.RIGHT
+        val free = besideDock(side, if (upright) maxHeight else maxWidth, dock, shown.size)
+        val inBar = free != null && side != Side.FLOATING
+        val place = if (free == null) Modifier.align(if (side == Side.LEFT) Alignment.BottomStart else if (side == Side.RIGHT) Alignment.BottomEnd else Alignment.BottomCenter).padding(
+            start = if (side == Side.LEFT) BAR + NEXT else 0.dp,
+            end = if (side == Side.RIGHT) BAR + NEXT else 0.dp,
+            bottom = LIFT + if (side == Side.BOTTOM) BAR else if (side == Side.FLOATING) FLOATING_DOCK else 0.dp,
+        ) else when (side) {
+            Side.LEFT -> Modifier.align(Alignment.TopStart).size(BAR, free).wrapContentSize(Alignment.BottomCenter)
+            Side.RIGHT -> Modifier.align(Alignment.TopEnd).size(BAR, free).wrapContentSize(Alignment.BottomCenter)
+            Side.TOP -> Modifier.align(Alignment.TopStart).size(free, BAR).wrapContentSize(Alignment.CenterEnd)
+            Side.BOTTOM -> Modifier.align(Alignment.BottomStart).size(free, BAR).wrapContentSize(Alignment.CenterEnd)
+            else -> Modifier.align(Alignment.BottomStart).padding(bottom = LIFT).width(free).wrapContentWidth(Alignment.End)
+        }
+        Capsule(
+            place.onGloballyPositioned { slate.momentDock = if (there && !inBar) it.boundsInWindow() else Rect.Zero }
+                .leaving(if (inBar) side else Side.FLOATING) { maxOf(1f - come.value, gone()) }
+                .graphicsLayer { alpha = minOf(come.value, 1f - gone()) * if (inBar) 1f else 0.9f },
+            upright = upright && inBar,
         ) {
-            val shown = lastly(moments.takeIf { there }).orEmpty()
             Moment.entries.forEach { moment ->
                 key(moment) {
                     AnimatedVisibility(
                         moment in shown,
-                        enter = if (moves) expandVertically(tween(COMES)) + fadeIn(tween(COMES)) else EnterTransition.None,
-                        exit = if (moves) shrinkVertically(tween(COMES)) + fadeOut(tween(COMES / 2)) else ExitTransition.None,
-                    ) { MomentButton(moment, stage, small) { slate.keepAway(moment) } }
+                        enter = if (!moves) EnterTransition.None else fadeIn(tween(COMES)) + if (upright && inBar) expandVertically(tween(COMES)) else expandHorizontally(tween(COMES)),
+                        exit = if (!moves) ExitTransition.None else fadeOut(tween(COMES / 2)) + if (upright && inBar) shrinkVertically(tween(COMES)) else shrinkHorizontally(tween(COMES)),
+                    ) { MomentButton(moment, stage, !inBar) { slate.keepAway(moment) } }
                 }
             }
         }

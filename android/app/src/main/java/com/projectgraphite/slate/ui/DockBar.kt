@@ -20,6 +20,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.width
@@ -66,6 +67,7 @@ import kotlin.math.sin
 
 private const val BEAT = 1_400
 private const val BEATS_AT_FIRST = 20
+val BAR = 74.dp
 
 @Composable
 private fun rememberBeat(signs: Map<String, Sign>, moves: Boolean): () -> Float {
@@ -93,6 +95,7 @@ fun DockBar(
     signs: Map<String, Sign> = emptyMap(),
     moves: Boolean = false,
     turning: Modifier = Modifier,
+    measured: Modifier = Modifier,
     tools: @Composable () -> Unit,
 ) {
     val sheets = LocalSheets.current
@@ -120,26 +123,27 @@ fun DockBar(
             ) { goTo(page.id) }
         }
     }
-    if (small) Capsule(Modifier.padding(bottom = 6.dp).widthIn(max = window.screenWidthDp.dp - 32.dp).alpha(0.9f).then(turns)) {
+    if (small) Capsule(Modifier.padding(bottom = 6.dp).then(measured).widthIn(max = window.screenWidthDp.dp - 32.dp).alpha(0.9f).then(turns)) {
         Row(Modifier.horizontalScroll(scroll, scroll.maxValue > 0), Arrangement.spacedBy(2.dp)) {
             pages()
             tools()
         }
     }
-    else if (upright) Column(turns.fillMaxHeight().width(74.dp).padding(vertical = 8.dp), Arrangement.spacedBy(10.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-        Capsule(Modifier.weight(1f, fill = false), true) {
-            Column(Modifier.verticalScroll(scroll, scroll.maxValue > 0), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) { pages() }
-        }
-        Capsule(Modifier.heightIn(max = window.screenHeightDp.dp - 120.dp), true) {
-            Column(Modifier.verticalScroll(along, along.maxValue > 0), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) { tools() }
-        }
-    }
-    else Row(turns.fillMaxWidth().height(74.dp).padding(horizontal = 8.dp), Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
-        Capsule(Modifier.weight(1f, fill = false)) {
-            Row(Modifier.horizontalScroll(scroll, scroll.maxValue > 0), Arrangement.spacedBy(4.dp)) { pages() }
-        }
-        Capsule(Modifier.widthIn(max = window.screenWidthDp.dp - 120.dp)) {
-            Row(Modifier.horizontalScroll(along, along.maxValue > 0), Arrangement.spacedBy(4.dp)) { tools() }
+    else Box(if (upright) turns.fillMaxHeight().width(BAR).padding(vertical = 8.dp) else turns.fillMaxWidth().height(BAR).padding(horizontal = 8.dp), Alignment.Center) {
+        if (upright) Column(measured, Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
+            Capsule(Modifier.weight(1f, fill = false), true) {
+                Column(Modifier.verticalScroll(scroll, scroll.maxValue > 0), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) { pages() }
+            }
+            Capsule(Modifier.heightIn(max = window.screenHeightDp.dp - 120.dp), true) {
+                Column(Modifier.verticalScroll(along, along.maxValue > 0), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) { tools() }
+            }
+        } else Row(measured, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            Capsule(Modifier.weight(1f, fill = false)) {
+                Row(Modifier.horizontalScroll(scroll, scroll.maxValue > 0), Arrangement.spacedBy(4.dp)) { pages() }
+            }
+            Capsule(Modifier.widthIn(max = window.screenWidthDp.dp - 120.dp)) {
+                Row(Modifier.horizontalScroll(along, along.maxValue > 0), Arrangement.spacedBy(4.dp)) { tools() }
+            }
         }
     }
 }

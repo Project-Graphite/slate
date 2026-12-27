@@ -5,6 +5,7 @@ import com.projectgraphite.slate.board.GameView
 import com.projectgraphite.slate.board.Matter
 import com.projectgraphite.slate.board.Moment
 import com.projectgraphite.slate.board.Preferences
+import com.projectgraphite.slate.board.Side
 import com.projectgraphite.slate.board.defaultBoard
 import com.projectgraphite.slate.board.following
 import com.projectgraphite.slate.board.moments
@@ -17,8 +18,10 @@ import com.projectgraphite.slate.link.RunningGame
 import com.projectgraphite.slate.link.Topics
 import com.projectgraphite.slate.link.wire
 import com.projectgraphite.slate.ui.GameStage
+import com.projectgraphite.slate.ui.besideDock
 import com.projectgraphite.slate.ui.gamePageFor
 import com.projectgraphite.slate.ui.mayCome
+import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -146,6 +149,16 @@ class MomentTest {
         assertNull(gamePageFor(portal, Preferences(gamePage = false), ruled = false))
         assertNull(gamePageFor(portal, Preferences(gamesWithoutPage = listOf("Portal 2")), ruled = false))
         assertEquals(portal, gamePageFor(portal, Preferences(gamesWithoutPage = listOf("Hades")), ruled = false))
+    }
+
+    @Test
+    fun theSmallDockSitsBesideTheDockWhereThatLeavesRoom() {
+        assertEquals(442.dp, besideDock(Side.FLOATING, 1300.dp, 400.dp, 5))
+        assertEquals(192.dp, besideDock(Side.BOTTOM, 1300.dp, 900.dp, 3))
+        assertNull(besideDock(Side.BOTTOM, 1300.dp, 900.dp, 4))
+        assertEquals(192.dp, besideDock(Side.LEFT, 800.dp, 400.dp, 3))
+        assertNull(besideDock(Side.FLOATING, 400.dp, 368.dp, 1))
+        assertNull(besideDock(Side.HIDDEN, 1300.dp, 0.dp, 1))
     }
 
     @Test

@@ -181,7 +181,7 @@ fun GameBackdrop(game: RunningGame?, preferences: Preferences, seen: () -> Float
 }
 
 @Composable
-fun GameLayer(stage: GameStage, preferences: Preferences, dock: Dp, moves: Boolean) = AnimatedContent(
+fun GameLayer(stage: GameStage, preferences: Preferences, moves: Boolean) = AnimatedContent(
     stage.game,
     Modifier.fillMaxSize(),
     contentKey = { it?.run },
@@ -201,7 +201,7 @@ fun GameLayer(stage: GameStage, preferences: Preferences, dock: Dp, moves: Boole
                     translationX = aside
                     alpha = 1f - (abs(aside) / size.width).coerceIn(0f, 1f)
                 }
-                .padding(preferences.margin.dp, preferences.margin.dp, preferences.margin.dp, dock),
+                .padding(preferences.margin.dp, preferences.margin.dp, preferences.margin.dp, 0.dp),
         ) { GamePage(game, stage, preferences, maxWidth, maxHeight) }
     }
 }

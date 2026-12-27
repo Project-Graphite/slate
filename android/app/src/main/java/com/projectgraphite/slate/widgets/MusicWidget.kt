@@ -2,6 +2,7 @@ package com.projectgraphite.slate.widgets
 
 import com.projectgraphite.slate.ui.expecting
 import android.graphics.BitmapFactory
+import android.util.Base64
 import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -75,7 +76,9 @@ import com.projectgraphite.slate.board.playerQueue
 import com.projectgraphite.slate.board.playerSaved
 import com.projectgraphite.slate.board.playerVolume
 import com.projectgraphite.slate.board.shows
+import com.projectgraphite.slate.link.ActionFailed
 import com.projectgraphite.slate.link.Entry
+import com.projectgraphite.slate.link.Link
 import com.projectgraphite.slate.link.Media
 import com.projectgraphite.slate.link.Spotify
 import com.projectgraphite.slate.link.lineAt
@@ -104,9 +107,8 @@ import com.projectgraphite.slate.ui.rememberTick
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import java.io.IOException
-import java.net.URL
 import java.util.Locale
 
 @Composable
@@ -330,35 +332,33 @@ private val covers = LruCache<String, ImageBitmap>(80)
 private const val SMALL = 160
 private const val LARGE = 640
 
-private suspend fun fetched(url: String, side: Int): ImageBitmap? = if (!url.startsWith("https://")) null else withContext(Dispatchers.IO) {
-    try {
-        val bytes = URL(url).openConnection().apply {
-            connectTimeout = 4_000
-            readTimeout = 4_000
-            setRequestProperty("User-Agent", "Slate")
-        }.getInputStream().use { it.readBytes() }
+private suspend fun Link.picture(url: String, side: Int): ImageBitmap? = if (!url.startsWith("https://")) null else try {
+    val bytes = Base64.decode(act("look.cover") { put("url", url) }.jsonPrimitive.content, Base64.DEFAULT)
+    withContext(Dispatchers.Default) {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = maxOf(bounds.outWidth / side, 1) })?.asImageBitmap()
-    } catch (_: IOException) {
-        null
     }
+} catch (_: ActionFailed) {
+    null
 }
 
 @Composable
 fun rememberLargeCover(url: String): ImageBitmap? {
+    val link = LocalSlate.current.link
     val image by produceState<ImageBitmap?>(null, url) {
         value = null
-        value = fetched(url, LARGE)
+        value = link.picture(url, LARGE)
     }
     return image
 }
 
 @Composable
 fun RemoteCover(url: String, colour: Boolean, modifier: Modifier) {
+    val link = LocalSlate.current.link
     val image by produceState(covers[url], url) {
         value = covers[url]
-        if (value == null) value = fetched(url, SMALL)?.also { covers.put(url, it) }
+        if (value == null) value = link.picture(url, SMALL)?.also { covers.put(url, it) }
     }
     Picture(image, colour, modifier, 20.dp)
 }

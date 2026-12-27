@@ -53,6 +53,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -324,6 +325,7 @@ private fun Header(board: Board, state: LinkState, modifier: Modifier, close: ()
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
             if (state !is LinkState.Away) ConnectionBubble(board, state, false)
             VoiceBubble()
+            if (LocalConfiguration.current.screenWidthDp >= 600) CouchBubble(state)
             Bubble("Settings", "settings") { guarded { sheets.open(SettingsSheet()) } }
             Bubble("Close", "arrowUp", onClick = close)
         }

@@ -496,6 +496,7 @@ fn looks(action: &str) -> bool {
             | "game.cover"
             | "game.list"
             | "icon"
+            | "look.cover"
             | "obs.keys"
             | "pad.state"
             | "photos.list"
@@ -615,7 +616,14 @@ mod tests {
             assert!(may(Access::Media, act), "{act}");
             assert!(!may(Access::Look, act), "{act}");
         }
-        for act in ["icon", "apps", "clip.picture", "game.cover", "sound.keys"] {
+        for act in [
+            "icon",
+            "apps",
+            "clip.picture",
+            "game.cover",
+            "look.cover",
+            "sound.keys",
+        ] {
             assert!(may(Access::Look, act), "{act}");
         }
     }

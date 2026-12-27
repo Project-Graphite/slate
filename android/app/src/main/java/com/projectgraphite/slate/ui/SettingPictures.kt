@@ -339,15 +339,21 @@ fun DrawnHold(id: String) {
 }
 
 @Composable
-fun SampleMoments() = Row(Modifier.fillMaxSize().padding(10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+fun SampleMoments() = Column(Modifier.fillMaxSize().padding(10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
     val palette = LocalPalette.current
-    Column(Modifier.clip(CircleShape).background(palette.surface).border(1.dp, palette.outline, CircleShape).padding(5.dp), Arrangement.spacedBy(4.dp)) {
-        listOf("mic" to true, "callEnd" to false, "pause" to false).forEach { (icon, on) ->
-            Box(Modifier.size(20.dp).clip(CircleShape).background(if (on) palette.accent else palette.surface), Alignment.Center) { Glyph(icon, tint = if (on) palette.onInk else palette.ink, size = 12.dp) }
+    val small = @Composable { icons: List<String>, active: Int ->
+        Row(Modifier.clip(CircleShape).background(palette.surface).border(1.dp, palette.outline, CircleShape).padding(3.dp), Arrangement.spacedBy(2.dp)) {
+            icons.forEachIndexed { index, icon ->
+                Box(Modifier.size(16.dp).clip(CircleShape).background(if (index == active) palette.accent else palette.surface), Alignment.Center) { Glyph(icon, tint = if (index == active) palette.onInk else palette.ink, size = 10.dp) }
+            }
         }
     }
-    Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.spacedBy(6.dp)) {
-        listOf(1.4f, 1f).forEach { Row(Modifier.weight(it), Arrangement.spacedBy(6.dp)) { listOf(1.3f, 1f).forEach { wide -> Box(Modifier.weight(wide).fillMaxHeight().clip(RoundedCornerShape(5.dp)).background(palette.surface)) } } }
+    Row(Modifier.weight(1f).fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
+        listOf(1.3f, 1f).forEach { Box(Modifier.weight(it).fillMaxHeight().clip(RoundedCornerShape(5.dp)).background(palette.surface)) }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        small(listOf("mic", "callEnd"), 0)
+        small(listOf("home", "music", "game"), -1)
     }
 }
 

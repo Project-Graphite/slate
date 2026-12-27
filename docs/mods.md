@@ -151,8 +151,9 @@ through your own Spotify sign-in.
 | `like` | `On` | `Say` |
 
 An item has `Kind` (`track`, `playlist`, `album`, `artist` or `device`), `Uri`, `Title`, `Sub` and
-`Cover`. Beside `Items`, a list can have `Next`, the `Offset` of its next page, and `Play`, the `Uri`
-that plays all of it.
+`Cover`. The PC loads each `Cover` for its devices, so it has to be an `https://` address on
+`scdn.co` or `spotifycdn.com`. Beside `Items`, a list can have `Next`, the `Offset` of its next page,
+and `Play`, the `Uri` that plays all of it.
 
 ## A program
 
