@@ -1,15 +1,21 @@
+use crate::apps;
 use crate::collect::policy::Policy;
+use crate::collect::sensors::abilities::{self, under};
 use crate::wait::until;
 use serde_json::{Value, json};
 use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::path::PathBuf;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 use ureq::Agent;
 use ureq::tls::TlsConfig;
 
-const GG: &str = "https://127.0.0.1:6327/subApps";
+const GG: &str = "127.0.0.1:6327";
+const PLACES: &str = r"SteelSeries\SteelSeries Engine 3\coreProps.json";
+const SHORTCUT: &str =
+    r"Microsoft\Windows\Start Menu\Programs\SteelSeries\SteelSeries GG\SteelSeries GG.lnk";
 const CHANNELS: [(&str, &str, &str); 6] = [
     ("master", "master", "Master"),
     ("game", "game", "Game"),
@@ -41,6 +47,7 @@ pub struct Sonar {
     address: Mutex<Option<String>>,
     routes: Mutex<HashMap<u64, String>>,
     reads: AtomicU32,
+    missed: AtomicBool,
     presets: Mutex<(Option<Instant>, Vec<Value>)>,
     last_mode: Kept,
     lists: Kept,
@@ -65,6 +72,7 @@ impl Sonar {
             address: Mutex::new(None),
             routes: Mutex::default(),
             reads: AtomicU32::new(0),
+            missed: AtomicBool::new(true),
             presets: Mutex::default(),
             last_mode: Mutex::default(),
             lists: Mutex::default(),
@@ -79,7 +87,7 @@ impl Sonar {
             return Ok(address.clone());
         }
         let found = self
-            .get(GG)?
+            .get(&gg())?
             .pointer("/subApps/sonar/metadata/webServerAddress")
             .and_then(Value::as_str)
             .filter(|found| found.starts_with("http://127.0.0.1:"))
@@ -154,8 +162,29 @@ impl Sonar {
         *self.address.lock().unwrap() = None;
     }
 
-    pub fn state(&self) -> Value {
-        self.read().unwrap_or_else(|_| json!({"running": false}))
+    pub fn state(&self) -> Option<Value> {
+        match self.read() {
+            Ok(state) => {
+                self.missed.store(false, Ordering::Relaxed);
+                Some(state)
+            }
+            Err(_) => self.missed.swap(true, Ordering::Relaxed).then(|| {
+                let (why, fix) = self.missing();
+                json!({"running": false, "why": why, "fix": fix})
+            }),
+        }
+    }
+
+    pub fn missing(&self) -> (&'static str, Value) {
+        let open = under("ProgramData", SHORTCUT)
+            .then(|| json!({"title": "Open SteelSeries GG", "act": "sonar.open"}));
+        if !abilities::sonar_found() {
+            ("SteelSeries GG is not installed on this PC", Value::Null)
+        } else if self.fetch(&gg()).is_ok() {
+            ("Sonar is off in SteelSeries GG", open.into())
+        } else {
+            ("SteelSeries GG is closed", open.into())
+        }
     }
 
     fn recent(&self, kept: &Kept, age: Duration, path: &str) -> Result<Value, String> {
@@ -775,6 +804,11 @@ impl Sonar {
         };
         let mix = || message["mix"].as_str().map(named_mix).transpose();
         match message["act"].as_str().unwrap_or_default() {
+            "sonar.open" => {
+                let shortcut = program_data().join(SHORTCUT);
+                apps::execute(&shortcut.to_string_lossy())?;
+                Ok("SteelSeries GG is opening".into())
+            }
             "sonar.volume" => {
                 let wanted = message["value"].as_f64().ok_or("volume needs a value")?;
                 let last = self.last_mode.lock().unwrap().clone();
@@ -1017,6 +1051,28 @@ fn apps_by_channel(
         .collect()
 }
 
+fn program_data() -> PathBuf {
+    PathBuf::from(std::env::var_os("ProgramData").unwrap_or_default())
+}
+
+fn gg() -> String {
+    let told = std::fs::read(program_data().join(PLACES))
+        .ok()
+        .and_then(|bytes| served_at(&bytes));
+    format!("https://{}/subApps", told.as_deref().unwrap_or(GG))
+}
+
+fn served_at(places: &[u8]) -> Option<String> {
+    serde_json::from_slice::<Value>(places).ok()?["ggEncryptedAddress"]
+        .as_str()
+        .filter(|place| {
+            place
+                .strip_prefix("127.0.0.1:")
+                .is_some_and(|port| port.parse::<u16>().is_ok())
+        })
+        .map(str::to_owned)
+}
+
 fn unanswered(error: ureq::Error) -> String {
     format!("Sonar did not answer: {error}")
 }
@@ -1101,6 +1157,20 @@ mod tests {
     use std::sync::atomic::AtomicUsize;
     use std::sync::mpsc::channel;
     use std::thread;
+
+    #[test]
+    fn steelseries_tells_where_it_answers_and_only_this_pc_is_asked() {
+        assert_eq!(
+            served_at(br#"{"address":"127.0.0.1:1","ggEncryptedAddress":"127.0.0.1:6400"}"#)
+                .as_deref(),
+            Some("127.0.0.1:6400")
+        );
+        for other in ["192.168.1.4:6327", "127.0.0.1:6327/x", "127.0.0.1"] {
+            assert!(
+                served_at(json!({"ggEncryptedAddress": other}).to_string().as_bytes()).is_none()
+            );
+        }
+    }
 
     #[test]
     fn an_app_belongs_to_the_channel_it_plays_on() {
@@ -1395,6 +1465,20 @@ mod tests {
     }
 
     #[test]
+    fn one_missed_answer_does_not_take_the_faders_away() {
+        let asked = AtomicUsize::new(0);
+        let sonar = fake(move |line, _| match line {
+            "GET /mode" => r#""classic""#.to_owned(),
+            "GET /volumeSettings/classic" if asked.fetch_add(1, Ordering::SeqCst) == 1 => {
+                "busy".to_owned()
+            }
+            _ => "{}".to_owned(),
+        });
+        assert_eq!(sonar.state().unwrap()["running"], true);
+        assert!(sonar.state().is_none());
+    }
+
+    #[test]
     fn a_step_moves_the_volume_and_says_where_it_is() {
         let sonar = mixer();
         let step = |by: i32| sonar.act(&json!({"act": "sonar.step", "channel": "game", "by": by}));
@@ -1452,7 +1536,7 @@ mod tests {
     #[test]
     #[ignore]
     fn show_sonar() {
-        let mut state = Sonar::new().state();
+        let mut state = Sonar::new().state().unwrap();
         for channel in state["channels"].as_array_mut().into_iter().flatten() {
             channel["effects"] = channel["effects"].is_object().into();
         }

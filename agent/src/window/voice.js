@@ -4,6 +4,7 @@ import { button, input, megabytes, readOffered, startAdding, steps } from "/step
 
 const run = (message) => pc({ do: "routine", message });
 const EVERY = 3000;
+const SOON = 600;
 const filters = [
   ["all", tr("All"), () => true],
   ["changed", tr("Changed by you"), (one) => one.changed],
@@ -18,10 +19,12 @@ export function voice() {
   let phrases = null;
   let typed = "";
   let answer = null;
+  let kept = null;
+  let word = null;
   const drawn = new Map();
   const opened = new Set();
-  const [top, start, list, more] = [0, 1, 2, 3].map(() => h("div", { class: "part" }));
-  const element = h("div", { class: "sheet" }, top, start, list, more);
+  const [top, start, typing, list, more] = [0, 1, 2, 3, 4].map(() => h("div", { class: "part" }));
+  const element = h("div", { class: "sheet" }, top, start, typing, list, more);
 
   const mod = () => store.pc?.mods.find((one) => one.id === "voice");
   const words = (title, ...lines) => h("div", { class: "words" }, h("strong", null, title), lines);
@@ -38,8 +41,11 @@ export function voice() {
 
   async function refresh() {
     if (!mod()?.on) return;
-    const reply = await run({ act: "voice.state" });
+    const [reply, words] = await Promise.all([run({ act: "voice.state" }), run({ act: "dictation.words" })]);
     if (reply.ok) state = reply.v;
+    if (words.ok) kept = words.v;
+    if (word) learnt();
+    if (kept?.learns) setTimeout(refresh, SOON);
     draw();
   }
 
@@ -237,6 +243,78 @@ export function voice() {
       value ? button(`${name} off`, tr("Remove"), () => send({ act: "voice.keys", keys: "", dictates }), "quiet") : null,
     );
 
+  function parted(said) {
+    const parts = [{ text: "" }];
+    for (const { text, heard } of said) {
+      if (heard) Object.assign(parts.at(-1), { text: parts.at(-1).text + text, heard, write: text });
+      else text.split(/(\s+)/).forEach((one) => (one.trim() ? (parts.at(-1).text += one) : one && parts.push({ text: "" })));
+    }
+    return parts.filter((one) => one.text);
+  }
+
+  function spell(write, heard = [], was = "") {
+    word = { write, heard: heard.join("\n"), was, sure: false, before: null, said: [] };
+    draw();
+    element.querySelector('[data-key="word write"]')?.focus();
+  }
+
+  function learnt() {
+    if (word.before === null || kept.lesson === word.before) return;
+    for (const { text, everyday } of kept.samples.slice(word.said.length)) {
+      word.said.push(everyday ? tr("“{text}”, an everyday word, so it is left out", { text }) : `“${text}”`);
+      if (!everyday && !lines(word.heard).includes(text)) word.heard = [...lines(word.heard), text].join("\n");
+    }
+  }
+
+  async function teach() {
+    Object.assign(word, { before: kept.lesson, said: [] });
+    await run({ act: "dictation.learn" });
+    await refresh();
+  }
+
+  function speller() {
+    return h(
+      "form",
+      {
+        class: "editor",
+        onsubmit: async (event) => {
+          event.preventDefault();
+          const { write, heard, was, sure } = word;
+          const reply = await run({ act: "dictation.word", write, heard: lines(heard), was, sure });
+          if (reply.ok) word = reply.v?.everyday ? { ...word, sure: true } : null;
+          await refresh();
+        },
+      },
+      field(tr("The right spelling"), input("word write", tr("The right spelling"), word.write, (text) => (word.write = text), tr("A name or a word"))),
+      field(tr("Also heard as, one on each line"), h("textarea", { "data-key": "word heard", rows: "3", value: word.heard, oninput: (event) => (word.heard = event.target.value) })),
+      word.sure ? h("p", { class: "hint" }, tr("There is an everyday word among these. It would be typed as {word} every time.", { word: word.write })) : null,
+      kept.learns || word.said.length ? h("p", { class: "hint" }, kept.learns ? tr("Say the word to your device, with a short pause after each time.") : tr("Heard:"), " ", word.said.join(", ")) : null,
+      h(
+        "div",
+        { class: "actions" },
+        h("button", { type: "submit", class: "strong", "data-key": "word save" }, word.sure ? tr("Save it all the same") : tr("Save")),
+        kept.learns ? button("word teach", tr("Listening, {count} of 3", { count: word.said.length + 1 }), () => run({ act: "dictation.learn", on: false }).then(refresh)) : button("word teach", tr("Say it three times"), teach),
+        button("word cancel", tr("Cancel"), () => ((word = null), draw()), "quiet"),
+        word.was ? button("word remove", tr("Remove"), () => run({ act: "dictation.remove", write: word.was }).then(() => ((word = null), refresh())), "danger") : null,
+      ),
+    );
+  }
+
+  function types() {
+    return group(
+      tr("Voice typing"),
+      keys("voice dictation", tr("Shortcut to dictate"), tr("What you say is typed into the window in front. Hold it while you speak, or press it once to start and once to stop. “New line”, “new paragraph” and “scratch that” work too."), state.dictation, state.dictationTrouble, true),
+      word ? speller() : h("div", { class: "row" }, words(tr("Your words"), h("p", null, tr("Names and words that come out wrong. Write one the right way, and what sounds like it is typed like that."))), button("word add", tr("Add a word"), () => spell(""), "strong")),
+      kept.words.length ? h("div", { class: "entry chips" }, kept.words.map((one) => button(`word ${one.write}`, one.write, () => spell(one.write, one.heard, one.write)))) : null,
+      kept.typed.length
+        ? [
+            h("div", { class: "row" }, words(tr("Just typed"), h("p", null, tr("Click a word that came out wrong. This is kept for 10 minutes and never saved."))), button("typed clear", tr("Clear"), () => send({ act: "dictation.clear" }))),
+            kept.typed.map(({ at, said }) => h("div", { class: "entry said" }, parted(said).map((one, place) => button(`said ${at} ${place}`, one.text, () => spell(one.write ?? "", [one.heard ?? one.text]), one.heard ? "spelled" : null)))),
+          ]
+        : null,
+    );
+  }
+
   function starts() {
     return group(
       tr("How to start"),
@@ -253,7 +331,6 @@ export function voice() {
         state.keyword ? button("voice keyword off", tr("Remove"), () => send({ act: "voice.keyword", keyword: "" }), "quiet") : null,
       ),
       keys("voice keys", tr("Shortcut for a command"), tr("Hold it while you speak and let go when you are done. Or press it once, and it stops when you stop talking."), state.keys, state.trouble, false),
-      keys("voice dictation", tr("Shortcut to dictate"), tr("What you say is typed into the window in front. Hold it while you speak, or press it once to start and once to stop. “New line”, “new paragraph” and “scratch that” work too."), state.dictation, state.dictationTrouble, true),
       h("div", { class: "row" }, words(tr("Lower the apps on the PC while you speak"), h("p", null, tr("So music does not drown you out. They go back up right after."))), toggle("voice quiet", tr("Lower the apps on the PC while you speak"), state.quiet, (on) => send({ act: "voice.quiet", on }))),
       store.pc.mods.some((one) => one.id === "assistant")
         ? null
@@ -295,11 +372,12 @@ export function voice() {
       h("p", { class: "hint" }, one.on ? tr("Say your keyword, or hold the shortcut or the Voice commands widget, and say a command. The microphone of your phone or tablet hears you, and this PC understands it without sending it anywhere.") : tr("Voice commands are switched off: no device listens.")),
     ]);
     const known = one.on ? state : null;
-    part(start, known && [known.keyword, known.quiet, known.keys, known.dictation, known.trouble, known.dictationTrouble, known.model], () => (known ? [known.model.ready ? null : model(), starts()] : []));
+    part(start, known && [known.keyword, known.quiet, known.keys, known.trouble, known.model], () => (known ? [known.model.ready ? null : model(), starts()] : []));
+    part(typing, known && kept && [kept, known.dictation, known.dictationTrouble, word?.was, word?.sure, word?.before, word?.said, Boolean(word)], () => (known && kept ? types() : []));
     part(list, known && [known.commands, query, filter], () => (known ? commands() : []));
     part(more, known && [known.heard, answer], () => (known ? rest() : []));
   }
 
-  const timer = setInterval(() => (element.isConnected ? refresh() : clearInterval(timer)), EVERY);
+  setInterval(() => element.isConnected && refresh(), EVERY);
   return { element, draw, enter: refresh };
 }

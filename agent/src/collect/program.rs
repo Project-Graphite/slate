@@ -15,14 +15,17 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, Condvar, Mutex, OnceLock};
+use std::sync::{Arc, Condvar, Mutex, OnceLock, RwLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
 const API: u8 = 1;
 const MODS: &str = "mods";
 const ASKING: &str = "asking";
+const OFFER: &str = "offer";
 const DATA: &str = "mods-data";
+const DEVICES_ONLY: &str = "downloads";
+const PICTURES: &str = "windowpart";
 const PATIENCE: Duration = Duration::from_secs(15);
 const READS: Duration = Duration::from_secs(5);
 const STARTS: Duration = Duration::from_secs(3);
@@ -69,6 +72,8 @@ struct State {
     trouble: Option<String>,
     unheard: bool,
     warned: bool,
+    dropped: bool,
+    ended: bool,
 }
 
 pub struct Program {
@@ -83,16 +88,13 @@ pub struct Program {
 }
 
 static DOOR: OnceLock<Door> = OnceLock::new();
-static ALL: OnceLock<Vec<&'static Program>> = OnceLock::new();
+static ALL: RwLock<Vec<&'static Program>> = RwLock::new(Vec::new());
 
 pub fn open(door: Door) {
     let _ = DOOR.set(door);
 }
 
 pub fn register(registry: &mut Registry, all: Vec<&'static Program>) {
-    if all.is_empty() {
-        return;
-    }
     registry.hub.know(MODS);
     registry.hub.know(ASKING);
     for &one in &all {
@@ -115,7 +117,7 @@ pub fn register(registry: &mut Registry, all: Vec<&'static Program>) {
     }
     let config = registry.config.clone();
     registry.always(MODS, move |hub| publish_mods(&hub, &config));
-    let _ = ALL.set(all);
+    ALL.write().unwrap().extend(all);
 }
 
 fn check(account: &Account) -> Result<String, String> {
@@ -128,7 +130,31 @@ fn check(account: &Account) -> Result<String, String> {
 }
 
 fn all() -> impl Iterator<Item = &'static Program> {
-    ALL.get().into_iter().flatten().copied()
+    ALL.read().unwrap().clone().into_iter()
+}
+
+pub fn end(hub: &Hub, config: &Config, id: &str) {
+    let Some(one) = all().find(|one| one.id == id) else {
+        return;
+    };
+    ALL.write().unwrap().retain(|other| other.id != id);
+    one.end();
+    publish_mods(hub, config);
+    publish_asking(hub);
+    for topic in &one.topics {
+        hub.publish(topic, &Value::Null);
+    }
+}
+
+pub fn expect(config: &Config, id: &str) {
+    if let Some(one) = all().find(|one| one.id == id) {
+        one.state.lock().unwrap().wanted = config.allows(id);
+    }
+}
+
+pub fn offer(hub: &Hub, offer: Option<Value>) {
+    hub.publish(OFFER, &json!(offer));
+    publish_asking(hub);
 }
 
 pub fn that(config: &Config, does: fn(&Manifest) -> bool) -> Option<&'static Program> {
@@ -248,6 +274,15 @@ impl Program {
 
     pub fn topics(&self) -> &[&'static str] {
         &self.topics
+    }
+
+    fn reads(&self, topic: &str) -> bool {
+        topic != DEVICES_ONLY && may(&self.manifest.reads, topic)
+    }
+
+    fn does(&self, act: &str) -> bool {
+        let family = act.split('.').next().unwrap_or_default();
+        family != PICTURES && may(&self.manifest.does, family)
     }
 
     pub fn lights(&self) -> Answer {
@@ -374,16 +409,42 @@ impl Program {
         left.map_or(Ok(()), Err)
     }
 
+    fn end(&self) {
+        let mut state = self.state.lock().unwrap();
+        (state.wanted, state.dropped, state.out) = (false, true, None);
+        let tree = state.tree.take();
+        self.changed.notify_all();
+        let (state, waited) = self
+            .changed
+            .wait_timeout_while(state, LEAVES, |state| !state.ended)
+            .unwrap();
+        if waited.timed_out()
+            && let Some(tree) = tree
+        {
+            let _ = tree.end();
+        }
+        drop(
+            self.changed
+                .wait_while(state, |state| !state.ended)
+                .unwrap(),
+        );
+    }
+
     pub fn keep(&'static self, hub: &Arc<Hub>, config: &Arc<Config>) {
         self.state.lock().unwrap().wanted = config.allows(self.id);
         let mut pause = SHORTEST;
         loop {
             let state = self.state.lock().unwrap();
-            drop(
-                self.changed
-                    .wait_while(state, |state| !state.wanted)
-                    .unwrap(),
-            );
+            let mut state = self
+                .changed
+                .wait_while(state, |state| !state.wanted && !state.dropped)
+                .unwrap();
+            if state.dropped {
+                state.ended = true;
+                self.changed.notify_all();
+                return;
+            }
+            drop(state);
             let began = Instant::now();
             let ended = self.live(hub, config);
             let mut state = self.state.lock().unwrap();
@@ -547,7 +608,7 @@ impl Program {
             "state" => self.state.lock().unwrap().lights = message["state"].take(),
             "watch" => {
                 if let Value::Object(topics) = &mut message["topics"] {
-                    topics.retain(|topic, _| may(&self.manifest.reads, topic));
+                    topics.retain(|topic, _| self.reads(topic));
                 }
                 hub.watch(client, &message["topics"]);
             }
@@ -580,7 +641,7 @@ impl Program {
                     .into_iter()
                     .flatten()
                     .filter_map(Value::as_str)
-                    .filter(|topic| may(&self.manifest.reads, topic))
+                    .filter(|topic| self.reads(topic))
                     .collect::<BTreeSet<_>>();
                 if message["fresh"] == true {
                     hub.read_now(&topics, READS);
@@ -597,10 +658,7 @@ impl Program {
             }
             "do" => {
                 let act = message["do"]["act"].as_str().unwrap_or_default();
-                if !may(
-                    &self.manifest.does,
-                    act.split('.').next().unwrap_or_default(),
-                ) {
+                if !self.does(act) {
                     return Err(format!("mod.json does not ask to do {act}"));
                 }
                 routines::ask(&message["do"])
@@ -640,6 +698,7 @@ fn publish_mods(hub: &Hub, config: &Config) {
 fn publish_asking(hub: &Hub) {
     let asking = all()
         .flat_map(|one| one.state.lock().unwrap().asking.clone())
+        .chain(hub.last(OFFER).filter(Value::is_object))
         .collect::<Vec<_>>();
     hub.publish(ASKING, &json!({"asking": asking}));
 }
@@ -680,6 +739,20 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "is the program that a test of the folder starts"]
+    fn a_mod_that_only_answers() {
+        for line in std::io::stdin().lines().map_while(Result::ok) {
+            let heard = serde_json::from_str::<Value>(&line).unwrap();
+            if heard["t"] == "ask" {
+                println!(
+                    "\n{}",
+                    json!({"t": "answer", "id": heard["id"], "value": heard["what"]})
+                );
+            }
+        }
+    }
+
+    #[test]
     fn a_program_is_started_heard_and_started_again() {
         let folder = std::env::temp_dir().join(format!("slate-program-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
@@ -698,6 +771,7 @@ mod tests {
             "widgets": [{"id": "room", "name": "Room"}],
             "keys": [{"id": "all", "title": "All", "on": "Lamp"}],
             "reads": ["stats"],
+            "does": ["windowpart"],
         });
         std::fs::write(place.join("mod.json"), manifest.to_string()).unwrap();
         let config = Arc::new(Config::at(folder.clone()).unwrap());
@@ -746,6 +820,11 @@ mod tests {
         assert_eq!(
             act(json!({"act": "lamps.press", "with": refused})).unwrap()["error"],
             "mod.json does not ask to do process.end"
+        );
+        let picture = json!({"t": "do", "do": {"act": "windowpart.picture", "window": 1}});
+        assert_eq!(
+            act(json!({"act": "lamps.press", "with": picture})).unwrap()["error"],
+            "mod.json does not ask to do windowpart.picture"
         );
         let refused = act(json!({"act": "lamps.press", "with": {"t": "boards"}})).unwrap();
         assert_eq!(refused["error"], "mod.json does not ask for boards");

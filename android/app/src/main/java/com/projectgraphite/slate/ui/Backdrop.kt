@@ -30,7 +30,6 @@ import kotlinx.serialization.json.put
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -49,15 +48,19 @@ import java.time.ZoneId
 
 private const val PHOTO_MILLIS = 300_000L
 private const val LAMP_MILLIS = 300_000L
+val NIGHT_INK = Color(0xFF7A1F1A)
 
-private fun shaded(shade: Color, dim: Float) = ColorFilter.tint(shade.copy(alpha = dim), BlendMode.SrcOver)
+fun shaded(shade: Color, dim: Float) = ColorFilter.tint(shade.copy(alpha = dim), BlendMode.SrcOver)
 
 @Composable
 fun Backdrop(preferences: Preferences) {
     if (preferences.theme == Theme.EINK || preferences.theme == Theme.CONTRAST) return
     if (preferences.wallpaperPhotos) {
-        PcPhoto(preferences.wallpaperDim / 100f, LocalPalette.current.background)
-        return
+        return BoxWithConstraints(Modifier.fillMaxSize()) {
+            rememberPcPhoto(constraints.maxWidth, constraints.maxHeight)?.let {
+                Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, colorFilter = shaded(LocalPalette.current.background, preferences.wallpaperDim / 100f))
+            }
+        }
     }
     if (preferences.wallpaper.isEmpty()) {
         if (preferences.artTint) CoverTint()
@@ -74,40 +77,36 @@ fun Backdrop(preferences: Preferences) {
 }
 
 @Composable
-fun PcPhoto(dim: Float, shade: Color) {
+fun rememberPcPhoto(width: Int, height: Int): ImageBitmap? {
     val slate = LocalSlate.current
     var picture by remember { mutableStateOf<ImageBitmap?>(null) }
-    BoxWithConstraints(Modifier.fillMaxSize().clipToBounds()) {
-        val width = constraints.maxWidth
-        val height = constraints.maxHeight
-        LaunchedEffect(width, height) {
-            var told = false
-            var waiting = emptyList<String>()
-            while (true) {
-                slate.link.state.first { it is LinkState.Connected }
-                try {
-                    if (waiting.isEmpty()) waiting = slate.link.act("photos.list").jsonObject["ids"]?.jsonArray.orEmpty().map { it.jsonPrimitive.content }.shuffled()
-                    waiting.firstOrNull()?.let { id ->
-                        waiting = waiting.drop(1)
-                        picture = decoded(
-                            slate.link.act("photos.picture") {
-                                put("id", id)
-                                put("width", width)
-                                put("height", height)
-                                put("fill", true)
-                            }.jsonObject,
-                        )
-                    }
-                    delay(PHOTO_MILLIS)
-                } catch (error: ActionFailed) {
-                    if (!told) slate.note(error.message.orEmpty(), false)
-                    told = true
-                    delay(PHOTO_MILLIS)
+    LaunchedEffect(width, height) {
+        var told = false
+        var waiting = emptyList<String>()
+        while (true) {
+            slate.link.state.first { it is LinkState.Connected }
+            try {
+                if (waiting.isEmpty()) waiting = slate.link.act("photos.list").jsonObject["ids"]?.jsonArray.orEmpty().map { it.jsonPrimitive.content }.shuffled()
+                waiting.firstOrNull()?.let { id ->
+                    waiting = waiting.drop(1)
+                    picture = decoded(
+                        slate.link.act("photos.picture") {
+                            put("id", id)
+                            put("width", width)
+                            put("height", height)
+                            put("fill", true)
+                        }.jsonObject,
+                    )
                 }
+                delay(PHOTO_MILLIS)
+            } catch (error: ActionFailed) {
+                if (!told) slate.note(error.message.orEmpty(), false)
+                told = true
+                delay(PHOTO_MILLIS)
             }
         }
-        picture?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, colorFilter = shaded(shade, dim)) }
     }
+    return picture
 }
 
 @Composable
@@ -120,7 +119,6 @@ private fun CoverTint() {
 @Composable
 fun NightClock(preferences: Preferences, shift: Pair<Int, Int>) {
     val now = Instant.ofEpochMilli(rememberTick(60_000)).atZone(ZoneId.systemDefault())
-    val ink = Color(0xFF7A1F1A)
     val slate = LocalSlate.current
     DisposableEffect(slate) {
         onDispose {
@@ -141,7 +139,7 @@ fun NightClock(preferences: Preferences, shift: Pair<Int, Int>) {
                 .onGloballyPositioned { slate.lampButton = it.boundsInWindow() }
                 .clickable(onClickLabel = "Light the screen") { slate.lamp = true },
             Alignment.Center,
-        ) { Glyph("sun", tint = ink, size = 28.dp) }
+        ) { Glyph("sun", tint = NIGHT_INK, size = 28.dp) }
         val height = with(LocalDensity.current) { minOf(120.dp, maxWidth * 0.28f).toSp() }
         Text(
             clockFormat().format(now),
@@ -149,7 +147,7 @@ fun NightClock(preferences: Preferences, shift: Pair<Int, Int>) {
                 translationX = shift.first * 12.dp.toPx()
                 translationY = shift.second * 12.dp.toPx()
             },
-            color = ink,
+            color = NIGHT_INK,
             style = Type.figure.copy(fontSize = height, lineHeight = height),
             maxLines = 1,
             softWrap = false,

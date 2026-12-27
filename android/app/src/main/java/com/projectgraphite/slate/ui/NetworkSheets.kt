@@ -22,6 +22,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
+import com.projectgraphite.slate.board.Traffic
 import com.projectgraphite.slate.widgets.PingGraph
 import com.projectgraphite.slate.widgets.linkSpeed
 import com.projectgraphite.slate.widgets.reading
@@ -64,6 +65,9 @@ class NetworkSheet : Sheet("Network", wide = true) {
                 TextButton("Open the router page on the PC", Modifier.fillMaxWidth(), "link") { slate.act("link") { put("url", "http://$router") } }
             }
         } ?: Text("The PC has no home or office network.", color = palette.muted)
+        val board by slate.store.board.collectAsStateWithLifecycle()
+        Heading("Speeds in")
+        Options(Traffic.entries, board.preferences.units.network, { it.title }) { chosen -> slate.store.change { it.copy(preferences = it.preferences.run { copy(units = units.copy(network = chosen)) }) } }
         Heading("Watched hosts")
         known.targets.forEach { watched ->
             Row(

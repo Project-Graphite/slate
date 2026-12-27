@@ -1,38 +1,33 @@
 package com.projectgraphite.slate.widgets
 
-import com.projectgraphite.slate.board.get
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.channels.Channel
-import com.projectgraphite.slate.ui.expecting
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.board.KeyAction
 import com.projectgraphite.slate.board.MONITOR_CONTRAST
-import com.projectgraphite.slate.board.MONITOR_SLIDERS
 import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.board.shows
 import com.projectgraphite.slate.link.Monitor
 import com.projectgraphite.slate.link.shared
 import com.projectgraphite.slate.ui.Card
 import com.projectgraphite.slate.ui.Hint
-import com.projectgraphite.slate.ui.Line
-import com.projectgraphite.slate.ui.LocalPalette
 import com.projectgraphite.slate.ui.MonitorsSheet
 import com.projectgraphite.slate.ui.Slide
-import com.projectgraphite.slate.ui.Type
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.put
 
@@ -73,28 +68,31 @@ val monitorsKeys = listOf(
 )
 
 @Composable
-fun MonitorLevel(label: String, what: String, value: Int, monitor: String? = null) {
+fun rememberMonitorLevel(screen: Monitor, what: String): Pair<Boolean, (Int, Boolean) -> Unit> {
     val slate = LocalSlate.current
-    val (shown, expect) = expecting(value, "$monitor $what")
-    val queue = remember(what, monitor) { Channel<Pair<Int, Boolean>>(Channel.CONFLATED) }
+    val queue = remember(what, screen.id) { Channel<Pair<Int, Boolean>>(Channel.CONFLATED) }
+    var busy by remember(queue) { mutableStateOf(false) }
     DisposableEffect(queue) {
         slate.scope.launch {
-            for ((level, drag) in queue) slate.perform("monitor.$what") {
-                monitor?.let { put("monitor", it) }
-                put("value", level)
-                if (drag) put("drag", true)
+            for ((level, drag) in queue) {
+                busy = true
+                slate.perform("monitor.$what") {
+                    put("monitor", screen.id)
+                    put("value", level)
+                    if (drag) put("drag", true)
+                }
+                busy = false
             }
         }
         onDispose { queue.close() }
     }
-    val send = { level: Int, drag: Boolean -> expect(level) { queue.trySend(level to drag).isSuccess } }
-    Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            Line(label, Modifier.weight(1f), Type.small, LocalPalette.current.muted)
-            Line("$shown%", style = Type.strong)
-        }
-        Slide(shown, false, "$label $what", onRelease = { send(it, false) }) { send(it, true) }
-    }
+    return busy to { level, drag -> queue.trySend(level to drag) }
+}
+
+@Composable
+fun MonitorLevel(screen: Monitor, what: String, value: Int, label: String) {
+    val (busy, send) = rememberMonitorLevel(screen, what)
+    Slide(value, false, "${screen.name} $what", label = label, reading = { "$it%" }, busy = busy, onRelease = { send(it, false) }) { send(it, true) }
 }
 
 @Composable
@@ -104,16 +102,12 @@ fun MonitorsWidget(tile: Tile) {
         val all = state?.monitors ?: return@Card Hint("Reading the monitors. This takes a few seconds")
         val adjustable = all.filter { it.brightness != null }
         if (adjustable.isEmpty()) return@Card Hint(if (all.isEmpty()) "No monitor found" else "No monitor lets the PC change its brightness")
-        val sliders = tile[MONITOR_SLIDERS]
-        val together = sliders != "each" && adjustable.size > 1
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) {
-            if (together) {
-                MonitorLevel("All monitors", "brightness", adjustable.shared { it.brightness } ?: 0)
-                if (tile.shows(MONITOR_CONTRAST)) all.shared { it.contrast }?.let { MonitorLevel("All monitors, contrast", "contrast", it) }
-            }
-            if (sliders != "all" || !together) adjustable.forEach { screen ->
-                MonitorLevel(screen.name, "brightness", screen.brightness ?: 0, screen.id)
-                if (tile.shows(MONITOR_CONTRAST)) screen.contrast?.let { MonitorLevel("${screen.name}, contrast", "contrast", it, screen.id) }
+            adjustable.forEach { screen ->
+                key(screen.id) {
+                    MonitorLevel(screen, "brightness", screen.brightness ?: 0, screen.name)
+                    if (tile.shows(MONITOR_CONTRAST)) screen.contrast?.let { MonitorLevel(screen, "contrast", it, "${screen.name}, contrast") }
+                }
             }
         }
     }

@@ -1,5 +1,6 @@
 use super::kinds::kind;
 use super::{Kept, world::World};
+use crate::removed;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
@@ -89,45 +90,30 @@ impl Condition {
                         &self.name
                     },
                 )
-                .replace(
-                    "{op} {arg}",
-                    &if self.op == "on" {
-                        "on".to_owned()
-                    } else {
-                        "{op} {arg}".to_owned()
-                    },
-                )
-                .replace(
-                    "{op}",
-                    match self.op.as_str() {
-                        "<" => "below",
-                        "<=" => "at most",
-                        ">=" => "at least",
-                        "=" => "exactly",
-                        "!=" => "not",
-                        _ => "above",
-                    },
-                )
+                .replace("{op}", if self.op == "<" { "below" } else { "above" })
                 .replace(
                     "{value}",
                     &self
                         .value
                         .map_or_else(String::new, |value| value.to_string()),
                 )
-                .replace(
-                    "{arg}",
-                    &match self.value {
-                        Some(value) if self.kind == "home" => value.to_string(),
-                        _ => self.arg.clone(),
-                    },
-                )
-                .trim_end()
-                .to_owned(),
+                .replace("{arg}", &self.arg),
         };
         if self.not {
             format!("not ({words})")
         } else {
             words
+        }
+    }
+
+    fn stays(&mut self) -> bool {
+        match self.kind.as_str() {
+            "any" if !self.not => {
+                self.of.retain_mut(Condition::stays);
+                !self.of.is_empty()
+            }
+            "all" | "any" => self.of.iter_mut().all(Condition::stays),
+            kind => !removed::CONDITIONS.contains(&kind),
         }
     }
 
@@ -145,10 +131,8 @@ impl Condition {
         if kind.value.is_some() && self.value.is_none() {
             return Err(format!("Give a number for “{}”", kind.title));
         }
-        if matches!(
-            self.kind.as_str(),
-            "running" | "app" | "monitor" | "sound" | "home"
-        ) && self.name.is_empty()
+        if matches!(self.kind.as_str(), "running" | "app" | "monitor" | "sound")
+            && self.name.is_empty()
         {
             return Err(format!("Give a name for “{}”", kind.title));
         }
@@ -163,14 +147,31 @@ impl Condition {
                 if (self.op.starts_with('>') && release > value)
                     || (self.op.starts_with('<') && release < value) =>
             {
-                Err("Release at must not be above the limit for “Above” or “At least”, or below it for “Below” or “At most”".to_owned())
+                Err(
+                    "Release at must not be above the limit for “Above”, or below it for “Below”"
+                        .to_owned(),
+                )
             }
             _ => Ok(()),
         }
     }
 }
 
+pub fn staying(steps: &mut Vec<Step>) -> bool {
+    let had = !steps.is_empty();
+    steps.retain_mut(|step| {
+        !removed::act(step.run["act"].as_str().unwrap_or_default(), &step.run)
+            && removed::stays(&mut step.key)
+    });
+    !(had && steps.is_empty())
+}
+
 impl Rule {
+    pub fn stays(&mut self) -> bool {
+        staying(&mut self.after);
+        staying(&mut self.then) && self.when.as_mut().is_none_or(Condition::stays)
+    }
+
     pub fn says(&self) -> String {
         let steps = |steps: &[Step]| {
             steps
@@ -341,16 +342,13 @@ fn holds(
 fn unread(condition: &Condition, world: &World) -> bool {
     let mut unread = false;
     condition.each(&mut |one| {
-        unread |= match one.kind.as_str() {
-            "home" => !world.home.contains_key(&one.name),
-            id => kind(id).is_some_and(|kind| {
-                !kind.topics.is_empty()
-                    && !kind
-                        .topics
-                        .iter()
-                        .any(|topic| world.topics.contains_key(topic))
-            }),
-        };
+        unread |= kind(&one.kind).is_some_and(|kind| {
+            !kind.topics.is_empty()
+                && !kind
+                    .topics
+                    .iter()
+                    .any(|topic| world.topics.contains_key(topic))
+        });
     });
     unread
 }

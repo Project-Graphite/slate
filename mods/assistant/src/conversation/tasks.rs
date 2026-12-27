@@ -4,10 +4,11 @@ use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
 
-const PARTS: [&str; 7] = [
+const PARTS: [&str; 8] = [
     include_str!("tasks/home.json"),
     include_str!("tasks/media.json"),
     include_str!("tasks/pc.json"),
+    include_str!("tasks/self.json"),
     include_str!("tasks/sound.json"),
     include_str!("tasks/studio.json"),
     include_str!("tasks/time.json"),
@@ -71,7 +72,6 @@ pub struct Route {
     pub when: Vec<Condition>,
     pub run: Vec<Value>,
     pub undo: Option<Back>,
-    pub risk: Option<Risk>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -92,7 +92,11 @@ pub struct Back {
 #[serde(untagged)]
 pub enum Said {
     Plain(String),
-    With { text: String },
+    With {
+        text: String,
+        #[serde(default)]
+        with: Map<String, Value>,
+    },
 }
 
 #[derive(Debug, Deserialize)]
@@ -108,6 +112,8 @@ pub struct Task {
     pub done: String,
     pub answer: Option<Telling>,
     pub ask: Option<String>,
+    #[serde(default)]
+    yields: Vec<String>,
     pub said: Vec<Said>,
 }
 
@@ -127,7 +133,6 @@ pub struct Telling {
     pub most: Option<usize>,
     pub last: Option<usize>,
     pub sort: Option<String>,
-    pub sum: Option<String>,
     pub only: Option<String>,
 }
 
@@ -144,6 +149,10 @@ pub struct Fact {
     pub tells: Telling,
     #[serde(default)]
     pub quiet: bool,
+    #[serde(default)]
+    pub shows: bool,
+    #[serde(default)]
+    yields: Vec<String>,
     pub said: Vec<Said>,
 }
 
@@ -208,6 +217,19 @@ impl Said {
         match self {
             Self::Plain(text) | Self::With { text, .. } => text,
         }
+    }
+
+    pub fn whole(&self) -> Option<BTreeMap<String, String>> {
+        if self.text().contains('[') {
+            return None;
+        }
+        Some(match self {
+            Self::Plain(_) => BTreeMap::new(),
+            Self::With { with, .. } => with
+                .iter()
+                .map(|(key, value)| (key.clone(), super::paths::text(value)))
+                .collect(),
+        })
     }
 }
 
@@ -274,6 +296,7 @@ impl Want {
             "about": self.about,
             "kind": self.kind,
             "needed": self.needed,
+            "sought": self.from.iter().any(|source| source.ends_with("|seek")),
             "choices": match self.is {
                 Is::On => vec!["on", "off"],
                 _ => self
@@ -338,6 +361,7 @@ impl Task {
             "id": self.task,
             "means": self.means,
             "values": self.values.iter().map(Want::lesson).collect::<Vec<_>>(),
+            "yields": self.yields,
             "say": self.said.iter().map(Said::text).collect::<Vec<_>>(),
         })
     }
@@ -370,6 +394,7 @@ impl Fact {
                 .iter()
                 .map(|kind| json!({"key": "of", "is": "name", "shape": "", "kind": kind, "needed": false, "choices": []}))
                 .collect::<Vec<_>>(),
+            "yields": self.yields,
             "say": self.said.iter().map(Said::text).collect::<Vec<_>>(),
         })
     }

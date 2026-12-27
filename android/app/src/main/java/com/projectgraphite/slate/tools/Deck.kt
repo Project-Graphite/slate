@@ -1,10 +1,9 @@
 package com.projectgraphite.slate.tools
 
 import com.projectgraphite.slate.ui.ComputersSheet
-import com.projectgraphite.slate.board.Kind
-import com.projectgraphite.slate.widgets.listen
-import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.Slate
+import com.projectgraphite.slate.Wish
+import com.projectgraphite.slate.board.AodPicture
 import com.projectgraphite.slate.board.KeyAction
 import com.projectgraphite.slate.link.ActionFailed
 import com.projectgraphite.slate.ui.FolderSheet
@@ -12,6 +11,7 @@ import com.projectgraphite.slate.ui.toolSheet
 import com.projectgraphite.slate.widgets.does
 import com.projectgraphite.slate.widgets.readyFor
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.put
@@ -98,17 +98,26 @@ fun Slate.isOn(action: KeyAction) = wire.encodeToJsonElement(KeyAction.serialize
 
 private fun Slate.use(what: String) {
     when (what) {
-        "pomodoro.toggle" -> pad("pomodoro.toggle")
+        "pomodoro.toggle" -> pad("pomodoro.switch")
+        "couch" -> {
+            sheets.close()
+            couch.update { it.turned(true) }
+        }
         "stopwatch.toggle" -> pad("stopwatch.toggle")
-        "water.add" -> pad("water.drink")
-        "listen" -> if (tabletSound.listening.value) tabletSound.stopListening() else tabletSound.listen(firstTile(Kind.LISTEN))
         "voice" -> voice.tap()
-        "dark" -> if (!kiosk.darken()) notify("Tap Screen off in the dock once, so Android lets Slate do it", false)
+        "dark" -> if (!kiosk.darken()) wishes.tryEmit(Wish.DARKEN)
+        "rest" -> wishes.tryEmit(Wish.REST)
+        "warm" -> store.change { it.copy(preferences = it.preferences.copy(warm = !it.preferences.warm)) }
+        "camera" -> openCamera()
         "computers" -> sheets.open(ComputersSheet())
         else -> sheets.open(toolSheet(what))
     }
 }
 
-private fun Slate.firstTile(kind: Kind) = store.board.value.tiles.firstOrNull { it.kind == kind } ?: Tile(kind = kind, x = 0, y = 0)
+fun Slate.hangCover() {
+    store.change { it.copy(preferences = it.preferences.copy(aod = true, aodPicture = AodPicture.COVER)) }
+    sheets.close()
+    wishes.tryEmit(Wish.REST)
+}
 
 fun <T> List<T>.moved(index: Int, by: Int) = toMutableList().apply { add(index + by, removeAt(index)) }

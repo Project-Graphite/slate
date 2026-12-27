@@ -2,11 +2,11 @@ package com.projectgraphite.slate.ui
 
 import com.projectgraphite.slate.Slate
 import com.projectgraphite.slate.board.KeyAction
+import com.projectgraphite.slate.tools.hangCover
 import com.projectgraphite.slate.widgets.run
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 
@@ -19,13 +19,11 @@ private fun sheetNamed(name: String) = when (name) {
     "ComputersSheet" -> ComputersSheet()
     "DoneSheet" -> DoneSheet()
     "FriendsSheet" -> FriendsSheet()
-    "HabitsSheet" -> HabitsSheet()
     "LyricsSheet" -> LyricsSheet()
     "ModsSheet" -> ModsSheet()
     "MonitorsSheet" -> MonitorsSheet()
     "NetworkSheet" -> NetworkSheet()
     "NoticesSheet" -> NoticesSheet()
-    "PcNoticesSheet" -> PcNoticesSheet()
     "PcSheet" -> PcSheet()
     "ProfilesSheet" -> ProfilesSheet()
     "RulesSheet" -> RulesSheet()
@@ -38,8 +36,6 @@ private fun sheetNamed(name: String) = when (name) {
 
 fun Slate.obey(step: JsonObject, reach: Reach) {
     val text = { key: String -> (step[key] as? JsonPrimitive)?.contentOrNull.orEmpty() }
-    val on = (step["on"] as? JsonPrimitive)?.booleanOrNull
-    val tool = { what: String, isOn: Boolean -> if (isOn != on) run(KeyAction.Tool(what), reach.goTo) }
     when (text("do")) {
         "openSheet" -> when (val name = text("sheet")) {
             "KioskSheet" -> reach.guarded { sheets.open(KioskSheet()) }
@@ -48,12 +44,13 @@ fun Slate.obey(step: JsonObject, reach: Reach) {
             "ScanSheet" -> sheets.open(ScanSheet(text("into")))
             else -> sheetNamed(name)?.let(sheets::open)
         }
+        "modSheet" -> sheets.open(ViewSheet(text("mod"), step["with"], ""))
         "toolSheet" -> sheets.open(toolSheet(text("what")))
-        "key" -> when (val what = text("what")) {
-            "listen" -> tool(what, tabletSound.listening.value)
-        }
         "rest" -> reach.rest()
         "screenOff" -> run(KeyAction.Tool("dark"), reach.goTo)
+        "couch" -> run(KeyAction.Tool("couch"), reach.goTo)
+        "camera" -> run(KeyAction.Tool("camera"), reach.goTo)
+        "wall" -> hangCover()
         "editPage" -> reach.guarded(reach.edit)
         "wallpaper" -> reach.guarded {
             scope.launch {

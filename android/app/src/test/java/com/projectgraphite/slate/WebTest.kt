@@ -1,8 +1,6 @@
 package com.projectgraphite.slate
 
 import com.projectgraphite.slate.board.Page
-import com.projectgraphite.slate.link.NewsItem
-import com.projectgraphite.slate.widgets.newsShown
 import com.projectgraphite.slate.widgets.pageFor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -20,15 +18,4 @@ class WebTest {
         assertNull(pageFor(pages, "a", "nowhere"))
     }
 
-    @Test
-    fun newsIsFilteredByKindSourceAndUnread() {
-        val items = listOf(
-            NewsItem(id = "1", source = "Daily", group = "Work", kind = "feed"),
-            NewsItem(id = "2", source = "Hacker News", kind = "hn", read = true),
-        )
-        assertEquals(listOf("1"), newsShown(items, "feed", "", false).map { it.id })
-        assertEquals(listOf("1"), newsShown(items, "all", " work ", false).map { it.id })
-        assertEquals(listOf("1"), newsShown(items, "all", "", true).map { it.id })
-        assertEquals(2, newsShown(items, "all", "", false).size)
-    }
 }

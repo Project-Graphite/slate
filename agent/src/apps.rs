@@ -1,7 +1,7 @@
 use crate::wait::until;
 use serde_json::{Value, json};
 use std::collections::HashMap;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{LazyLock, Mutex, OnceLock};
 use std::time::Duration;
 use windows::Win32::Foundation::{PROPERTYKEY, SIZE};
 use windows::Win32::Graphics::Gdi::{DeleteObject, HPALETTE};
@@ -21,7 +21,8 @@ use windows::Win32::UI::Shell::{
 use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SW_SHOWNORMAL};
 use windows::core::{GUID, HSTRING, Interface, PWSTR, Result, w};
 
-const ICON: i32 = 96;
+const ICON: i32 = 144;
+const PLAIN: &str = r"\System32\whoami.exe";
 const LINK_TARGET: PROPERTYKEY = PROPERTYKEY {
     fmtid: GUID::from_u128(0xb9b4b3fc_2b51_4a42_b5d8_324146afcf25),
     pid: 2,
@@ -30,6 +31,13 @@ const FILE_DESCRIPTION: PROPERTYKEY = PROPERTYKEY {
     fmtid: GUID::from_u128(0x0cef7d53_fa64_11d1_a203_0000f81fedee),
     pid: 3,
 };
+const PACKAGE_FOLDER: PROPERTYKEY = PROPERTYKEY {
+    fmtid: GUID::from_u128(0x9f4c2855_9f79_4b39_a8d0_e1d42de1d5f3),
+    pid: 15,
+};
+
+static WINDOWS: LazyLock<String> =
+    LazyLock::new(|| std::env::var("SystemRoot").expect("Windows says where it is"));
 
 fn programs() -> &'static Mutex<HashMap<String, String>> {
     static PROGRAMS: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
@@ -81,12 +89,20 @@ fn take(text: PWSTR) -> String {
     }
 }
 
-static KNOWN: Mutex<Value> = Mutex::new(Value::Null);
+#[derive(Default)]
+struct Known {
+    apps: Vec<App>,
+    entries: HashMap<(String, String), Option<String>>,
+}
 
+static KNOWN: LazyLock<Mutex<Known>> = LazyLock::new(Mutex::default);
+
+#[derive(Clone, Default)]
 pub struct App {
     pub name: String,
     pub id: String,
     pub target: String,
+    package: String,
 }
 
 impl App {
@@ -116,17 +132,64 @@ impl App {
     }
 }
 
-pub fn list() -> Result<Value> {
-    let apps = found()?
-        .iter()
+fn within(path: &str, folder: &str) -> bool {
+    !folder.is_empty()
+        && path
+            .strip_prefix(folder)
+            .is_some_and(|rest| rest.starts_with('\\'))
+}
+
+fn belonging<'a>(apps: &'a [App], path: &str, name: &str) -> Option<&'a App> {
+    let path = path.to_lowercase();
+    let of = |app: &App| {
+        let target = app.target.to_lowercase();
+        let folder = target
+            .strip_suffix(".exe")
+            .and_then(|program| program.rsplit_once('\\'))
+            .map_or("", |(folder, _)| folder);
+        let named = app.name.eq_ignore_ascii_case(name);
+        if within(&path, &app.package.to_lowercase()) {
+            Some((3, usize::from(named)))
+        } else if !path.is_empty() && target == path {
+            Some((2, usize::from(named)))
+        } else if named {
+            Some((1, 0))
+        } else {
+            (folder.matches('\\').count() >= 2
+                && within(&path, folder)
+                && app.group(WINDOWS.as_str()) == "app")
+                .then_some((0, folder.len()))
+        }
+    };
+    apps.iter()
+        .rev()
+        .filter_map(|app| Some((of(app)?, app)))
+        .max_by_key(|(fits, _)| *fits)
+        .map(|(_, app)| app)
+}
+
+pub fn entry(path: &str, name: &str) -> Option<String> {
+    if KNOWN.lock().unwrap().apps.is_empty() {
+        found().ok()?;
+    }
+    let Known { apps, entries } = &mut *KNOWN.lock().unwrap();
+    entries
+        .entry((path.to_owned(), name.to_owned()))
+        .or_insert_with(|| belonging(apps, path, name).map(|app| app.id.clone()))
+        .clone()
+}
+
+fn listed(apps: &[App]) -> Value {
+    apps.iter()
         .map(|app| json!({"name": app.name, "id": app.id}))
-        .collect::<Value>();
-    *KNOWN.lock().unwrap() = apps.clone();
-    Ok(apps)
+        .collect()
+}
+
+pub fn list() -> Result<Value> {
+    found().map(|apps| listed(&apps))
 }
 
 pub fn grouped(is_game: impl Fn(&App) -> bool) -> std::result::Result<Value, String> {
-    let windows = std::env::var("SystemRoot").map_err(|error| error.to_string())?;
     Ok(found()
         .map_err(|error| error.message())?
         .iter()
@@ -134,7 +197,7 @@ pub fn grouped(is_game: impl Fn(&App) -> bool) -> std::result::Result<Value, Str
             let group = if is_game(app) {
                 "game"
             } else {
-                app.group(&windows)
+                app.group(&WINDOWS)
             };
             json!({"name": app.name, "id": app.id, "group": group})
         })
@@ -154,55 +217,50 @@ fn found() -> Result<Vec<App>> {
                 break;
             }
             let Some(item) = item[0].take() else { break };
+            let about: IShellItem2 = item.cast()?;
+            let text = |key: &PROPERTYKEY| about.GetString(key).map(take).unwrap_or_default();
             found.push(App {
                 name: take(item.GetDisplayName(SIGDN_NORMALDISPLAY)?),
                 id: take(item.GetDisplayName(SIGDN_PARENTRELATIVEPARSING)?),
-                target: item
-                    .cast::<IShellItem2>()?
-                    .GetString(&LINK_TARGET)
-                    .map(take)
-                    .unwrap_or_default(),
+                target: text(&LINK_TARGET),
+                package: text(&PACKAGE_FOLDER),
             });
         }
         found.sort_by_key(|app| app.name.to_lowercase());
+        *KNOWN.lock().unwrap() = Known {
+            apps: found.clone(),
+            entries: HashMap::new(),
+        };
         Ok(found)
     }
 }
 
 pub fn known() -> std::result::Result<Value, String> {
-    let apps = KNOWN.lock().unwrap().clone();
-    if apps.is_null() {
+    let apps = listed(&KNOWN.lock().unwrap().apps);
+    if apps == json!([]) {
         list().map_err(|error| error.message())
     } else {
         Ok(apps)
     }
 }
 
-fn installed(wanted: &str) -> std::result::Result<String, String> {
-    if let Some(id) = find(&KNOWN.lock().unwrap(), wanted) {
-        return Ok(id);
+fn installed(wanted: &str) -> std::result::Result<App, String> {
+    if let Some(app) = find(&KNOWN.lock().unwrap().apps, wanted) {
+        return Ok(app);
     }
-    find(&list().map_err(|error| error.message())?, wanted)
+    find(&found().map_err(|error| error.message())?, wanted)
         .ok_or_else(|| format!("{wanted} is not installed on this PC"))
 }
 
-fn find(apps: &Value, wanted: &str) -> Option<String> {
-    let by = |key: &str| apps.as_array()?.iter().find(|app| app[key] == wanted);
-    by("id").or_else(|| by("name"))?["id"]
-        .as_str()
-        .map(str::to_owned)
+fn find(apps: &[App], wanted: &str) -> Option<App> {
+    apps.iter()
+        .find(|app| app.id == wanted)
+        .or_else(|| apps.iter().find(|app| app.name == wanted))
+        .cloned()
 }
 
 pub fn open(app: &str) -> std::result::Result<String, String> {
-    let id = installed(app)?;
-    let name = KNOWN
-        .lock()
-        .unwrap()
-        .as_array()
-        .and_then(|apps| apps.iter().find(|known| known["id"] == id.as_str()))
-        .and_then(|known| known["name"].as_str())
-        .unwrap_or(app)
-        .to_owned();
+    let App { id, name, .. } = installed(app)?;
     let front = || unsafe { GetForegroundWindow() };
     let before = front();
     execute(&format!(r"shell:AppsFolder\{id}"))?;
@@ -286,27 +344,45 @@ pub fn start(target: &str, arguments: &str, folder: &str) -> std::result::Result
 
 pub fn icon(message: &Value) -> std::result::Result<Value, String> {
     crate::collect::audio::prepare();
-    let target = match (message["app"].as_str(), message["program"].as_str()) {
-        (Some(app), _) => format!(r"shell:AppsFolder\{}", installed(app)?),
-        (_, Some(program)) => programs()
-            .lock()
-            .unwrap()
-            .get(program)
-            .cloned()
-            .ok_or("unknown program")?,
+    let of = |id: &str| picture(&format!(r"shell:AppsFolder\{id}"));
+    let found = match (message["app"].as_str(), message["program"].as_str()) {
+        (Some(app), _) => of(&installed(app)?.id),
+        (_, Some(program)) => {
+            let path = programs().lock().unwrap().get(program).cloned();
+            match path.as_deref().map(picture) {
+                Some(Ok(Some(own))) => Ok(Some(own)),
+                own => match entry(path.as_deref().unwrap_or_default(), program) {
+                    Some(id) => of(&id),
+                    None => own.ok_or("unknown program")?,
+                },
+            }
+        }
         _ => return Err("an app is needed".to_owned()),
     };
-    png(&target, ICON)
-        .map(|bytes| base64(&bytes).into())
+    found
+        .map(|picture| picture.map_or(Value::Null, |bytes| base64(&bytes).into()))
         .map_err(|error| error.message())
 }
 
-pub fn png(target: &str, size: i32) -> Result<Vec<u8>> {
+pub fn picture(target: &str) -> Result<Option<Vec<u8>>> {
+    static NONE: OnceLock<Vec<u8>> = OnceLock::new();
+    let found = png(target)?;
+    let none = match NONE.get() {
+        Some(none) => none,
+        None => {
+            let none = png(&format!("{}{PLAIN}", *WINDOWS))?;
+            NONE.get_or_init(|| none)
+        }
+    };
+    Ok(Some(found).filter(|found| found != none))
+}
+
+fn png(target: &str) -> Result<Vec<u8>> {
     unsafe {
         let item: IShellItemImageFactory =
             SHCreateItemFromParsingName(&HSTRING::from(target), None)?;
         let bitmap = item.GetImage(
-            SIZE { cx: size, cy: size },
+            SIZE { cx: ICON, cy: ICON },
             SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK,
         )?;
         let encoded = encode(bitmap);
@@ -413,7 +489,7 @@ mod tests {
         let apps = list().unwrap();
         let first = &apps.as_array().unwrap()[0];
         assert_eq!(
-            installed(first["name"].as_str().unwrap()).unwrap(),
+            installed(first["name"].as_str().unwrap()).unwrap().id,
             first["id"].as_str().unwrap()
         );
         assert!(!first["name"].as_str().unwrap().is_empty());
@@ -433,6 +509,7 @@ mod tests {
                 name: name.to_owned(),
                 id: id.to_owned(),
                 target: target.to_owned(),
+                ..App::default()
             }
             .group(r"C:\Windows")
         };
@@ -472,6 +549,136 @@ mod tests {
             ("Terraria", "x", "steam://rungameid/105600"),
         ] {
             assert_eq!(group(name, id, target), "app", "{name}");
+        }
+    }
+
+    #[test]
+    fn a_running_program_is_matched_with_the_app_it_belongs_to() {
+        let app = |name: &str, target: &str, package: &str| App {
+            name: name.to_owned(),
+            id: name.to_owned(),
+            target: target.to_owned(),
+            package: package.to_owned(),
+        };
+        let apps = [
+            app(
+                "Chat",
+                "",
+                r"C:\Program Files\WindowsApps\Chat_1.2_x64__abc",
+            ),
+            app("Racing", "", r"D:\XboxGames\Racing\Content"),
+            app("Talk", r"C:\Users\me\AppData\Local\Talk\Update.exe", ""),
+            app("Draw", r"C:\Program Files\Draw\draw.exe", ""),
+            app("Write", r"C:\Program Files\Draw\write.exe", ""),
+            app(
+                "Uninstall Draw",
+                r"C:\Program Files\Draw\more\unins000.exe",
+                "",
+            ),
+            app("Loose", r"C:\Tools\loose.exe", ""),
+            app("Command Prompt", r"C:\Windows\System32\cmd.exe", ""),
+        ];
+        for (path, name, expected) in [
+            (
+                r"C:\Program Files\WindowsApps\Chat_1.2_x64__abc\Root.exe",
+                "Root",
+                Some("Chat"),
+            ),
+            (
+                r"d:\xboxgames\racing\content\bin\game.exe",
+                "Shipping",
+                Some("Racing"),
+            ),
+            (
+                r"C:\Users\me\AppData\Local\Talk\app-1.0.9\Talk.exe",
+                "Talk",
+                Some("Talk"),
+            ),
+            (
+                r"C:\Users\me\AppData\Local\Talk\app-1.0.9\voice.exe",
+                "Voice",
+                Some("Talk"),
+            ),
+            (r"C:\Program Files\Draw\WRITE.EXE", "Draw", Some("Write")),
+            (
+                r"C:\Program Files\Draw\more\helper.exe",
+                "Helper",
+                Some("Draw"),
+            ),
+            (r"C:\Tools\other\thing.exe", "Thing", None),
+            (r"C:\Windows\System32\drivers\thing.exe", "Thing", None),
+            ("", "Loose", Some("Loose")),
+            ("", "Thing", None),
+        ] {
+            assert_eq!(
+                belonging(&apps, path, name).map(|app| app.name.as_str()),
+                expected,
+                "{path}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_picture_that_stands_for_any_program_is_not_an_icon() {
+        crate::collect::audio::prepare();
+        assert!(picture(r"C:\Windows\explorer.exe").unwrap().is_some());
+        assert!(picture(r"C:\Windows\System32\where.exe").unwrap().is_none());
+        assert!(picture(r"C:\Nowhere\some-tool.exe").is_err());
+    }
+
+    #[test]
+    #[ignore = "reads the icons of this PC's apps and running programs"]
+    fn count_what_has_no_icon() {
+        crate::collect::audio::prepare();
+        let began = std::time::Instant::now();
+        let apps = found().unwrap();
+        println!(
+            "{} apps listed in {} ms",
+            apps.len(),
+            began.elapsed().as_millis()
+        );
+        let mut counts = std::collections::BTreeMap::<&str, usize>::new();
+        let mut bytes = 0;
+        let began = std::time::Instant::now();
+        for app in &apps {
+            let reason = match picture(&format!(r"shell:AppsFolder\{}", app.id)) {
+                Ok(Some(picture)) => {
+                    bytes += picture.len();
+                    "apps: icon"
+                }
+                Ok(None) => "apps: Windows has only its general picture",
+                Err(_) => "apps: Windows gave an error",
+            };
+            *counts.entry(reason).or_default() += 1;
+        }
+        println!(
+            "asked in {} ms, {} KB",
+            began.elapsed().as_millis(),
+            bytes / 1_024
+        );
+        let mut paths = crate::collect::processes::snapshot()
+            .iter()
+            .filter_map(|process| crate::collect::audio::process_path(process.id))
+            .collect::<Vec<_>>();
+        paths.sort();
+        paths.dedup();
+        for path in &paths {
+            let reason = match (picture(path), entry(path, &title(path))) {
+                (Ok(Some(_)), _) => "programs: icon in the file",
+                (_, Some(id)) => match picture(&format!(r"shell:AppsFolder\{id}")) {
+                    Ok(Some(_)) => "programs: icon of the app it belongs to",
+                    _ => "programs: belongs to an app without an icon",
+                },
+                (Ok(None), None) if path.to_lowercase().starts_with(r"c:\windows") => {
+                    "programs: no icon, part of Windows"
+                }
+                (Ok(None), None) => "programs: no icon anywhere",
+                (Err(_), None) => "programs: the file was not read",
+            };
+            *counts.entry(reason).or_default() += 1;
+        }
+        for (reason, count) in counts {
+            println!("{count} {reason}");
         }
     }
 

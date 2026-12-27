@@ -1,5 +1,7 @@
 package com.projectgraphite.slate
 
+import com.projectgraphite.slate.link.Peaks
+import com.projectgraphite.slate.link.SonarApp
 import com.projectgraphite.slate.link.Sound
 import com.projectgraphite.slate.link.SoundApp
 import com.projectgraphite.slate.link.Spotify
@@ -7,10 +9,12 @@ import com.projectgraphite.slate.link.savedLabel
 import com.projectgraphite.slate.link.SonarChannel
 import com.projectgraphite.slate.link.volumeOf
 import com.projectgraphite.slate.ui.Band
+import com.projectgraphite.slate.ui.Grip
 import com.projectgraphite.slate.ui.follows
 import com.projectgraphite.slate.widgets.AppRow
 import com.projectgraphite.slate.widgets.outputName
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SoundTest {
@@ -66,6 +70,62 @@ class SoundTest {
         assertEquals(false, follows(3f, 10f, 8f, true))
         assertEquals(null, follows(6f, 10f, 8f, false))
         assertEquals(true, follows(-9f, 7f, 8f, false))
+    }
+
+    @Test
+    fun aFaderLeavesASwipeOrAScrollThatDriftsToThePage() {
+        assertEquals(null, follows(-9f, 30f, 8f, false))
+        assertEquals(null, follows(9f, 9f, 8f, false))
+        assertEquals(true, follows(8f, 0f, 8f, false))
+    }
+
+    @Test
+    fun everyChangeOfAHeldFaderIsToldAlsoTheWayBack() {
+        val grip = Grip(60)
+        assertEquals(null, grip.news())
+        grip.take()
+        assertEquals(null, grip.news())
+        grip.drag(10f)
+        assertEquals(70, grip.news())
+        assertEquals(null, grip.news())
+        grip.drag(-10f)
+        assertEquals(60, grip.news())
+        assertEquals(60, grip.leave())
+        assertEquals(null, grip.news())
+    }
+
+    @Test
+    fun aFaderStaysWhereItWasLeftUntilThePcAnswers() {
+        val grip = Grip(60)
+        assertEquals(0, grip.patience(60))
+        grip.take()
+        grip.drag(-40f)
+        grip.settle(60f)
+        assertEquals(20f, grip.now, 0f)
+        grip.leave()
+        assertTrue(grip.patience(60) > grip.patience(21))
+        assertTrue(grip.patience(21) > 0)
+        grip.settle(21f)
+        assertEquals(21f, grip.now, 0f)
+        assertEquals(0, grip.patience(60))
+    }
+
+    @Test
+    fun aFaderIsFeltOnceWhenItReachesAnEnd() {
+        val grip = Grip(95)
+        grip.take()
+        assertEquals(listOf(false, true, false, false), listOf(3f, 10f, 10f, -5f).map(grip::drag))
+    }
+
+    @Test
+    fun aSonarChannelMovesWithTheAppsThatPlayThroughIt() {
+        val game = SonarChannel("game", "Game", volume = 50.0, takesApps = true, apps = listOf(SonarApp("Cod"), SonarApp("Launcher")))
+        val chat = SonarChannel("chat", "Chat", volume = 100.0, muted = true, takesApps = true, apps = listOf(SonarApp("Discord")))
+        val all = listOf(SonarChannel("master", "Master"), game, chat, SonarChannel("mic", "Mic"))
+        val mixer = listOf(SoundApp("Cod", 50, false), SoundApp("Launcher", 100, true), SoundApp("Discord", 100, false))
+        val peaks = Peaks(output = 90, input = 30, apps = mapOf("Cod" to 80, "Launcher" to 100, "Discord" to 70))
+        assertEquals(listOf(20, 40, 70, 30), all.map { peaks.through(it, all, mixer) })
+        assertEquals(0, Peaks().through(game, all, mixer))
     }
 
     @Test

@@ -41,17 +41,20 @@ impl Mod for Assistant {
             "foresee" => conversation::foresees(room, message),
             "hear" => conversation::heard(room, message),
             "mind" => conversation::asked(room, message),
-            "open" => Ok(conversation::learned(room)),
+            "open" => Ok(conversation::opened(room, &message["with"])),
             "press" => {
                 let with = &message["with"];
-                match with["silent"].as_bool() {
-                    Some(silent) => room.silence(silent)?,
-                    None => {
-                        let said = with["forget"].as_str().unwrap_or_default();
-                        room.learn(|learned| drop(learned.remove(said)))?;
-                    }
+                if let Some(silent) = with["silent"].as_bool() {
+                    room.silence(silent)?;
+                } else if let Some(said) = with["forget"].as_str() {
+                    room.learn(|learned| drop(learned.remove(said)))?;
+                } else if with["talk"] == false {
+                    room.mind.drop_talk()?;
+                } else if with["talk"] == true {
+                    let room = room.clone();
+                    thread::spawn(move || room.mind.fetch_talk());
                 }
-                Ok(json!({"view": conversation::learned(room)}))
+                Ok(json!({"view": conversation::opened(room, &Value::Null)}))
             }
             _ => Err(format!("The assistant cannot {what}")),
         }
@@ -59,7 +62,8 @@ impl Mod for Assistant {
 }
 
 fn start(slate: Arc<Slate>) -> Arc<dyn Mod> {
-    let room = Arc::new(Room::new(slate, Box::new(Models::new(&models()))));
+    let mind = Models::new(&models(), &slate.folder);
+    let room = Arc::new(Room::new(slate, Box::new(mind)));
     let learning = room.clone();
     thread::spawn(move || {
         if let Err(why) = learning.teach() {
@@ -87,7 +91,9 @@ fn start(slate: Arc<Slate>) -> Arc<dyn Mod> {
 fn main() {
     if std::env::args().nth(1).as_deref() != Some("learn") {
         slate_mod::run(start);
-    } else if let Err(why) = Models::new(&models()).views(&conversation::examples_of_all()) {
+    } else if let Err(why) =
+        Models::new(&models(), &models()).views(&conversation::examples_of_all())
+    {
         eprintln!("{why}");
         std::process::exit(1);
     }

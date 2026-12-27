@@ -10,7 +10,7 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
-pub use serve::open;
+pub use serve::{open, show};
 
 const REMEMBERED: usize = 50;
 const LINGER: Duration = Duration::from_secs(5);
@@ -35,6 +35,7 @@ struct State {
     unwatched: bool,
     pictures: HashMap<String, Arc<str>>,
     pairing: Option<(String, String)>,
+    wanted: Option<(String, u64)>,
     done: VecDeque<Value>,
 }
 

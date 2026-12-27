@@ -100,14 +100,14 @@ fn report(window: HWND) {
     });
 }
 
-fn file_name(path: &str) -> String {
+pub fn file_name(path: &str) -> String {
     path.rsplit('\\')
         .next()
         .unwrap_or(path)
         .to_ascii_lowercase()
 }
 
-fn full_screen(window: HWND) -> bool {
+pub fn full_screen(window: HWND) -> bool {
     let mut class = [0; 32];
     let mut bounds = RECT::default();
     let mut monitor = MONITORINFO {

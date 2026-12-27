@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::{Condvar, Mutex, OnceLock};
+use std::sync::{Condvar, Mutex, RwLock};
 use std::time::Duration;
 use std::{env, fs, io};
 
@@ -99,10 +99,12 @@ pub struct Settings {
     pub services: BTreeMap<String, Vec<Entry>>,
     pub off: BTreeSet<String>,
     pub introduced: BTreeSet<String>,
+    pub offered: Option<BTreeSet<String>>,
     pub routines: crate::collect::routines::Kept,
     pub calendar: crate::collect::calendar::Prefs,
     pub senses: crate::collect::senses::Kept,
     pub voice: crate::collect::voice::Kept,
+    pub steam_tell: BTreeSet<String>,
     pub extra_screen: Option<(i32, i32)>,
     pub mouse_roams: bool,
 }
@@ -123,6 +125,10 @@ impl Settings {
         }
     }
 
+    pub fn answered(&mut self, id: &str) {
+        self.offered.get_or_insert_default().insert(id.to_owned());
+    }
+
     pub fn switch(&mut self, id: &str, on: bool) {
         if id == "usb" {
             self.usb.on = on;
@@ -138,7 +144,7 @@ pub struct Config {
     folder: PathBuf,
     settings: Mutex<Settings>,
     changed: Condvar,
-    personal: OnceLock<Vec<&'static Personal>>,
+    personal: RwLock<Vec<&'static Personal>>,
     pub fresh: bool,
 }
 
@@ -158,7 +164,7 @@ impl Config {
             folder,
             settings: Mutex::new(settings),
             changed: Condvar::new(),
-            personal: OnceLock::new(),
+            personal: RwLock::default(),
             fresh,
         })
     }
@@ -168,11 +174,11 @@ impl Config {
     }
 
     pub fn install(&self, personal: Vec<&'static Personal>) {
-        let _ = self.personal.set(personal);
+        *self.personal.write().unwrap() = personal;
     }
 
-    pub fn personal(&self) -> &[&'static Personal] {
-        self.personal.get().map_or(&[], Vec::as_slice)
+    pub fn personal(&self) -> Vec<&'static Personal> {
+        self.personal.read().unwrap().clone()
     }
 
     pub fn read<T>(&self, pick: impl FnOnce(&Settings) -> T) -> T {
@@ -250,7 +256,7 @@ mod tests {
         fs::create_dir_all(&folder).unwrap();
         fs::write(
             folder.join("config.json"),
-            r#"{"off":["docker","lattice"],"introduced":["approvals","lattice","beacon","strata"],"services":{"plex":[{"id":"a","values":{"address":"x"}}],"llama-swap":[{"id":"b","values":{}}]},"webhooks":{"token":"x"},"calendar":{"hidden":["strata"]},"routines":{"rules":[{"id":"r","name":"An agent needs me","when":{"kind":"agent"},"then":[{"kind":"run","run":{"act":"pushed.set","key":"onair"}}]}]}}"#,
+            r#"{"off":["docker","lattice"],"introduced":["approvals","lattice","beacon","strata"],"services":{"plex":[{"id":"a","values":{"address":"x"}}],"llama-swap":[{"id":"b","values":{}}]},"webhooks":{"token":"x"},"calendar":{"hidden":["strata"]},"screentime":{"on":true},"offered":["homeassistant"],"pad":{"habits":[]},"routines":{"rules":[{"id":"r","name":"An agent needs me","when":{"kind":"agent"},"then":[{"kind":"run","run":{"act":"pushed.set","key":"onair"}}]}]}}"#,
         )
         .unwrap();
         let config = Config::at(folder.clone()).unwrap();

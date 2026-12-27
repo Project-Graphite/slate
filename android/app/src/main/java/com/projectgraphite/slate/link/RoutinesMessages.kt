@@ -1,5 +1,6 @@
 package com.projectgraphite.slate.link
 
+import androidx.compose.ui.geometry.Rect
 import com.projectgraphite.slate.board.Kind
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
@@ -17,6 +18,14 @@ data class PcCondition(
     val of: List<PcCondition> = emptyList(),
 ) {
     val group get() = kind == "all" || kind == "any"
+
+    fun isAbout(game: RunningGame, full: Boolean): Boolean = !not && when (kind) {
+        "all", "any" -> of.any { it.isAbout(game, full) }
+        "game" -> game.name.contains(name.trim(), ignoreCase = true)
+        "app", "running" -> name.split('|').any { wanted -> game.programs.any { it.removeSuffix(".exe").equals(wanted.trim().lowercase().removeSuffix(".exe"), ignoreCase = true) } }
+        "fullscreen" -> full
+        else -> false
+    }
 }
 
 @Serializable
@@ -75,6 +84,9 @@ data class RulesState(
     val rules: List<PcRule> = emptyList(),
 ) {
     val held get() = rules.filter { rule -> holding.any { it.id == rule.id } }
+
+    fun turnFor(game: RunningGame, full: Boolean, mine: (PcStep) -> Boolean) =
+        paused == null && rules.any { rule -> rule.on && rule.then.any { it.kind == "page" && mine(it) } && rule.`when`?.isAbout(game, full) == true }
 }
 
 @Serializable
@@ -106,16 +118,35 @@ data class CommandState(
 data class Outputs(val commands: List<CommandState> = emptyList())
 
 @Serializable
-data class NamedLayout(val name: String, val windows: Int = 0)
+data class WindowSpot(
+    val app: String,
+    val screen: Int = 0,
+    val part: List<Double> = emptyList(),
+    val minimised: Boolean = false,
+    val maximised: Boolean = false,
+    val from: Int? = null,
+)
+
+fun WindowSpot.within(area: Rect): Rect {
+    if (minimised) return Rect(area.bottomCenter, 0f)
+    if (maximised || part.size < 4) return area
+    val (x, y, wide, high) = part.map(Double::toFloat)
+    return Rect(area.left + x * area.width, area.top + y * area.height, area.left + (x + wide) * area.width, area.top + (y + high) * area.height).intersect(area)
+}
 
 @Serializable
-data class ScreenShown(val name: String = "", val width: Int = 0, val height: Int = 0, val hertz: Int = 0, val scale: Int? = null)
+data class NamedLayout(val name: String, val windows: Int = 0, val places: List<WindowSpot> = emptyList())
 
 @Serializable
-data class ScreenProfile(val name: String, val screens: List<ScreenShown> = emptyList())
+data class ScreenShown(val name: String = "", val width: Int = 0, val height: Int = 0, val hertz: Int = 0, val scale: Int? = null, val x: Int = 0, val y: Int = 0)
 
 @Serializable
-data class PowerScheme(val id: String, val name: String, val active: Boolean = false)
+data class ScreenProfile(val name: String, val screens: List<ScreenShown> = emptyList(), val now: Boolean = false)
+
+@Serializable
+data class PowerScheme(val id: String, val name: String, val active: Boolean = false, val strength: Int? = null) {
+    val title get() = strength?.let(listOf("Saves power", "Balanced", "Fast", "Fastest")::getOrNull) ?: name
+}
 
 @Serializable
 data class Desktops(val at: Int, val count: Int)
@@ -127,18 +158,8 @@ data class Profiles(
     val trial: Long? = null,
     val plans: List<PowerScheme> = emptyList(),
     val desktop: Desktops? = null,
-)
-
-@Serializable
-data class AppTime(val app: String, val seconds: Long)
-
-@Serializable
-data class ScreenTime(
-    val on: Boolean = false,
-    val idle: Int = 5,
-    val today: List<AppTime> = emptyList(),
-    val week: List<AppTime> = emptyList(),
-    val days: List<Long> = emptyList(),
+    val areas: List<List<Int>> = emptyList(),
+    val now: List<WindowSpot> = emptyList(),
 )
 
 @Serializable
@@ -148,13 +169,11 @@ class RoutinesTopics : TopicFamily() {
     val rules = Topic("rules", RulesState.serializer())
     val outputs = Topic("outputs", Outputs.serializer())
     val profiles = Topic("profiles", Profiles.serializer())
-    val screenTime = Topic("screentime", ScreenTime.serializer())
 
-    override val all = listOf(rules, outputs, profiles, screenTime)
+    override val all = listOf(rules, outputs, profiles)
     override val shownBy = mapOf(
         Kind.RULES to listOf(rules),
-        Kind.SCREEN_TIME to listOf(screenTime),
     )
-    override val pace = mapOf<Topic<*>, Int>(rules to 1_000, outputs to 1_000, profiles to 3_000, screenTime to 30_000)
+    override val pace = mapOf<Topic<*>, Int>(rules to 1_000, outputs to 1_000, profiles to 3_000)
     override val kept = setOf<Topic<*>>(rules)
 }

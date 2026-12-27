@@ -26,9 +26,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import com.projectgraphite.slate.ui.Text
 import androidx.compose.runtime.Composable
@@ -37,7 +34,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,12 +57,10 @@ import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.board.shownInStacks
 import com.projectgraphite.slate.board.shows
 import com.projectgraphite.slate.board.visible
-import com.projectgraphite.slate.link.LinkState
 import com.projectgraphite.slate.tools.StackSignals
 import com.projectgraphite.slate.ui.clocks
 import com.projectgraphite.slate.tools.mattering
 import com.projectgraphite.slate.ui.Card
-import com.projectgraphite.slate.ui.ComputersSheet
 import com.projectgraphite.slate.ui.ControlShape
 import com.projectgraphite.slate.ui.Glyph
 import com.projectgraphite.slate.ui.Hint
@@ -75,7 +69,6 @@ import com.projectgraphite.slate.ui.LocalGoTo
 import com.projectgraphite.slate.ui.LocalPalette
 import com.projectgraphite.slate.ui.LocalShown
 import com.projectgraphite.slate.ui.LocalTile
-import com.projectgraphite.slate.ui.TextButton
 import com.projectgraphite.slate.ui.Type
 import com.projectgraphite.slate.ui.glyph
 import com.projectgraphite.slate.ui.rememberPress
@@ -203,28 +196,6 @@ fun PagesWidget(tile: Tile) {
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-fun ComputersWidget() {
-    val slate = LocalSlate.current
-    val palette = LocalPalette.current
-    val state by slate.link.state.collectAsStateWithLifecycle()
-    val paired = remember(state) { slate.link.trust.paired() }
-    Card(title = "Computers", detail = ComputersSheet()) {
-        LazyVerticalGrid(GridCells.Adaptive(132.dp), Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(paired.all, { it.fingerprint }) { pc ->
-                val active = pc.fingerprint == paired.current?.fingerprint
-                TextButton(
-                    pc.name,
-                    Modifier.fillMaxWidth(),
-                    if (!active) "monitor" else if (state is LinkState.Connected) "check" else "refresh",
-                    strong = active,
-                ) { if (!active) slate.link.switchTo(pc.fingerprint) }
-            }
-            if (paired.all.isEmpty()) item { Line("No PC is paired", color = palette.muted) }
         }
     }
 }

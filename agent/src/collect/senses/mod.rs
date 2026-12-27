@@ -1,5 +1,6 @@
 mod automations;
 mod doing;
+mod leaving;
 mod paper;
 mod presence;
 mod record;
@@ -16,10 +17,11 @@ use crate::registry::Registry;
 use crate::server::now_ms;
 use automations::{Automation, Chosen, PREFIX, automations, knocked};
 use doing::Doing;
+use leaving::{Leaving, Left, Signs, Watch};
 use presence::{Desk, Found, Presence};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use signs::{SENSORS, SIGHT, sensors, title, unknown};
+use signs::{CAMERA, LOOKING_AT, SENSORS, SIGHT, SIGNS, awaited, here, sensors, title, unknown};
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
@@ -35,6 +37,12 @@ const DESK: &str = "desk.json";
 const RECORD: &str = "sensed";
 const SEEN: &str = "seen.txt";
 const USED: u64 = 3;
+const TOUCHED: u64 = 12_000;
+const LINGER: u64 = 4_000;
+const REPORTED: u64 = 8_000;
+const ROUNDED: u64 = 10_000;
+const LOOK: &str = "look";
+const ABSENT: &str = "No device is sensing. Open Slate on one";
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -43,6 +51,7 @@ pub struct Kept {
     tuned: BTreeMap<String, u8>,
     chosen: Chosen,
     record: Option<bool>,
+    leaving: Leaving,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -51,6 +60,9 @@ struct Report {
     states: BTreeSet<String>,
     present: Option<bool>,
     touched: Option<u64>,
+    left: Option<u64>,
+    unseen: bool,
+    knows: bool,
     watching: BTreeSet<String>,
     missing: BTreeMap<String, String>,
 }
@@ -77,6 +89,9 @@ struct Room {
     looking: (u64, BTreeSet<String>),
     open: u64,
     desk: Option<Desk>,
+    used: u64,
+    stayed: u64,
+    until: u64,
 }
 
 #[derive(Default)]
@@ -84,6 +99,7 @@ struct Shared {
     doing: Mutex<Doing>,
     room: Mutex<Room>,
     noted: Mutex<Value>,
+    watch: Mutex<Watch>,
 }
 
 static SHARED: LazyLock<Shared> = LazyLock::new(Shared::default);
@@ -94,7 +110,7 @@ static MOD: Mod = Mod::new(
     "Senses",
     "What a device sees and feels starts things on the PC",
     icons::SPARKLE,
-    &["senses", "sensing"],
+    &["senses", "sensing", leaving::TOPIC],
     &["senses"],
 )
 .checked(health)
@@ -136,9 +152,37 @@ impl Room {
             .unwrap_or_default()
     }
 
+    fn signs(&self, now: u64, used: u64) -> Signs {
+        let seen = self.camera(now) == Some(true);
+        Signs {
+            used: used.max(self.touched()).max(self.stayed),
+            left: self
+                .reports
+                .values()
+                .filter(|(at, _)| !seen && now.saturating_sub(*at) < REPORTED)
+                .filter_map(|(at, report)| {
+                    Some(Left {
+                        since: at.saturating_sub(report.left?),
+                        unseen: report.unseen,
+                    })
+                })
+                .max_by_key(|left| left.since),
+            seen,
+            busy: false,
+        }
+    }
+
+    fn opens(&mut self, now: u64, quiet: u64) -> bool {
+        if now.saturating_sub(self.used) >= quiet {
+            self.until = now + LINGER;
+        }
+        now < self.until
+    }
+
     fn step(&mut self, now: u64, idle: u64) -> Now {
         let camera = self.camera(now);
         let used = now.saturating_sub(idle * 1_000).max(self.touched());
+        self.used = used;
         self.now.found = self.presence.step(now, camera, used);
         self.now.states = self
             .fresh(now)
@@ -163,7 +207,7 @@ impl Room {
 }
 
 fn all(config: &Config) -> Vec<Automation> {
-    automations(&Chosen::new(), config.personal())
+    automations(&Chosen::new(), &config.personal())
 }
 
 fn known(config: &Config, id: &str) -> Result<Automation, String> {
@@ -180,7 +224,7 @@ pub fn rules(config: &Config) -> Vec<Rule> {
     let (on, all) = config.read(|settings| {
         (
             settings.senses.on.clone(),
-            automations(&settings.senses.chosen, config.personal()),
+            automations(&settings.senses.chosen, &config.personal()),
         )
     });
     all.into_iter()
@@ -201,7 +245,8 @@ pub fn recording(config: &Config) -> bool {
 
 pub fn busy(config: &Config, now: u64) -> bool {
     let room = SHARED.room.lock().unwrap();
-    now < room.open || now < room.looking.0 || recording(config)
+    let closing = now < room.until && now.saturating_sub(room.used) < LINGER;
+    now < room.open || now < room.looking.0 || closing || recording(config)
 }
 
 pub fn reads(config: &Config, rules: &[Rule]) -> BTreeSet<&'static str> {
@@ -217,30 +262,88 @@ pub fn reads(config: &Config, rules: &[Rule]) -> BTreeSet<&'static str> {
                 .into_iter()
                 .flatten(),
         )
+        .chain(SHARED.watch.lock().unwrap().reads())
         .copied()
         .collect()
 }
 
-pub fn wants(config: &Config, leaves: &[&Condition], now: u64) -> BTreeSet<String> {
-    if !config.allows(MOD.id) {
-        return BTreeSet::new();
-    }
-    leaves
+pub fn wanted(config: &Config, leaves: &[&Condition], now: u64) -> Value {
+    let allowed = config.allows(MOD.id);
+    let kept = config.read(|settings| settings.senses.clone());
+    let leaving = allowed && kept.leaving.on;
+    let recording = recording(config);
+    let away = SHARED.watch.lock().unwrap().away();
+    let mut room = SHARED.room.lock().unwrap();
+    let looked = room.looked(now);
+    let sensors = leaves
         .iter()
         .flat_map(|leaf| sensors(leaf))
+        .chain(leaving.then_some(CAMERA))
         .chain(
             SENSORS
                 .iter()
                 .map(|(id, _)| *id)
-                .filter(|id| *id != SIGHT && recording(config)),
+                .filter(|id| *id != SIGHT && recording),
         )
+        .filter(|_| allowed)
         .map(str::to_owned)
-        .chain(SHARED.room.lock().unwrap().looked(now))
-        .collect()
+        .chain(looked.iter().cloned())
+        .collect::<BTreeSet<_>>();
+    let told = SIGNS
+        .iter()
+        .filter(|sign| recording || looked.contains(sign.sensor) || awaited(leaves, sign.name))
+        .map(|sign| sign.name)
+        .collect::<BTreeSet<_>>();
+    let glance = kept.on.contains(LOOK)
+        && !recording
+        && !looked.contains(CAMERA)
+        && leaves
+            .iter()
+            .filter(|leaf| awaited(&[**leaf], LOOKING_AT))
+            .count()
+            == 1;
+    let quiet = [
+        leaving.then(|| kept.leaving.quiet()),
+        leaves.iter().any(|leaf| here(leaf)).then_some(TOUCHED),
+    ];
+    let open = quiet
+        .into_iter()
+        .flatten()
+        .min()
+        .is_some_and(|quiet| room.opens(now, quiet));
+    json!({
+        "wants": sensors,
+        "signs": told,
+        "glance": glance,
+        "leaving": leaving,
+        "open": open
+            || told.contains(LOOKING_AT) && !glance
+            || sensors.contains(SIGHT),
+        "used": if open && !away { room.used - room.used % ROUNDED } else { 0 },
+        "tuned": kept.tuned,
+        "record": recording,
+    })
 }
 
-pub fn tuned(config: &Config) -> BTreeMap<String, u8> {
-    config.read(|settings| settings.senses.tuned.clone())
+fn unseeing() -> Option<String> {
+    let room = SHARED.room.lock().unwrap();
+    let reports = room.fresh(now_ms()).collect::<Vec<_>>();
+    if reports
+        .iter()
+        .any(|report| report.knows && report.watching.contains(CAMERA))
+    {
+        return None;
+    }
+    if reports
+        .iter()
+        .any(|report| report.watching.contains(CAMERA))
+    {
+        return Some("The camera has not seen you yet. Turn it to your seat".to_owned());
+    }
+    reports
+        .iter()
+        .find_map(|report| report.missing.get(CAMERA).cloned())
+        .or_else(|| Some(ABSENT.to_owned()))
 }
 
 pub fn now(config: &Config, now: u64, idle: u64, day: u32) -> Now {
@@ -275,7 +378,7 @@ pub fn note(hub: &Hub, config: &Config, now: &Now, idle: u64) {
     let last = |topic: &str| hub.last(topic).unwrap_or_default();
     let mut seen = json!({
         "version": env!("CARGO_PKG_VERSION"),
-        "tuned": tuned(config),
+        "tuned": config.read(|settings| settings.senses.tuned.clone()),
         "used": idle < USED,
         "here": now.found.here,
         "states": now.states,
@@ -319,7 +422,7 @@ pub fn missing(leaves: &[&Condition]) -> Option<String> {
     let room = SHARED.room.lock().unwrap();
     let reports = room.fresh(now_ms()).collect::<Vec<_>>();
     if reports.is_empty() {
-        return Some("No device is sensing. Open Slate on one".to_owned());
+        return Some(ABSENT.to_owned());
     }
     needed
         .into_iter()
@@ -337,7 +440,9 @@ pub fn missing(leaves: &[&Condition]) -> Option<String> {
 
 fn state(hub: &Hub, config: &Config, allowed: fn(&[Step]) -> bool) -> Value {
     let kept = config.read(|settings| settings.senses.clone());
-    let shown = automations(&kept.chosen, config.personal())
+    let personal = config.personal();
+    let leaving = leaving::state(&kept.leaving, &personal, allowed, unseeing());
+    let shown = automations(&kept.chosen, &personal)
         .iter()
         .filter(|one| {
             kept.on.contains(one.id)
@@ -368,11 +473,12 @@ fn state(hub: &Hub, config: &Config, allowed: fn(&[Step]) -> bool) -> Value {
                     "choices": setting
                         .choices
                         .iter()
-                        .filter(|(value, _)| setting.id != "does" || *value == setting.value || allowed(&knocked(value, config.personal())))
+                        .filter(|(value, _)| setting.id != "does" || *value == setting.value || allowed(&knocked(value, &personal)))
                         .map(|(value, title)| json!({"value": value, "title": title}))
                         .collect::<Vec<_>>(),
                 })).collect::<Vec<_>>(),
                 "needs": needs,
+                "covered": leaving::covers(one.id, &personal),
                 "on": on,
                 "held": held,
                 "ran": ran,
@@ -392,6 +498,7 @@ fn state(hub: &Hub, config: &Config, allowed: fn(&[Step]) -> bool) -> Value {
         .map(|(day, known)| json!({"day": day, "seconds": known.seconds, "stands": known.stands}))
         .collect::<Vec<_>>();
     json!({
+        "leaving": leaving,
         "automations": shown,
         "sensors": SENSORS
             .iter()
@@ -435,6 +542,7 @@ fn change(config: &Config, edit: impl FnOnce(&mut Kept)) -> Result<(), String> {
     config
         .update(|settings| edit(&mut settings.senses))
         .map_err(|error| format!("The settings were not saved: {error}"))?;
+    leaving::wake();
     routines::wake_rules();
     Ok(())
 }
@@ -535,8 +643,29 @@ fn act(hub: &Hub, config: &Config, message: &Value) -> Result<Value, String> {
             Ok(format!("{}: {title}", one.rule.name).into())
         }
         "senses.try" => routines::attempt(config, &known(config, text("id"))?.rule.id),
+        "senses.leaving" => {
+            let mut leaving = config.read(|settings| settings.senses.leaving.clone());
+            leaving.change(message, &leaving::ids(&config.personal()))?;
+            change(config, |kept| kept.leaving = leaving)?;
+            Ok(Value::Null)
+        }
+        "senses.rehearse" => {
+            if hub.present().is_empty() {
+                return Err("Open Slate on a device to see it there".to_owned());
+            }
+            SHARED.watch.lock().unwrap().rehearse(now_ms())?;
+            Ok("Look at your device. Nothing is really done".into())
+        }
+        "senses.stay" => {
+            SHARED.room.lock().unwrap().stayed = now_ms();
+            SHARED.watch.lock().unwrap().stay();
+            Ok(Value::Null)
+        }
         "senses.none" => {
-            change(config, |kept| kept.on.clear())?;
+            change(config, |kept| {
+                kept.on.clear();
+                kept.leaving.on = false;
+            })?;
             Ok("Every automation is off".into())
         }
         "senses.tune" => {
@@ -599,6 +728,7 @@ fn act(hub: &Hub, config: &Config, message: &Value) -> Result<Value, String> {
                 })
             };
             if news {
+                leaving::wake();
                 routines::wake_rules();
             }
             Ok(Value::Null)
@@ -642,6 +772,7 @@ fn health(actions: &Actions) -> Health {
         .iter()
         .filter(|rule| rule.on)
         .count()
+        + usize::from(leaving::watches(actions.config()))
     {
         0 if recording(actions.config()) => {
             Health::Ready("What the sensors read is kept".to_owned())
@@ -655,6 +786,10 @@ fn health(actions: &Actions) -> Health {
 pub fn register(registry: &mut Registry) {
     registry.integration(&MOD);
     registry.hub.know("sensing");
+    registry.hub.know(leaving::TOPIC);
+    registry.switched(MOD.id, |_| leaving::wake());
+    let config = registry.config.clone();
+    registry.always(leaving::TOPIC, move |hub| leaving::run(&hub, &config));
     let (hub, config) = (registry.hub.clone(), registry.config.clone());
     registry.family("senses", &["senses"], move |message| {
         act(&hub, &config, message)
@@ -750,6 +885,49 @@ mod tests {
         assert_eq!(told(205_000, Some(2_000)).here, Some(true));
         let later = told(300_000, Some(97_000));
         assert_eq!((later.here, later.gone), (Some(false), 97));
+    }
+
+    #[test]
+    fn somebody_left_only_where_no_camera_sees_anybody() {
+        let mut room = Room::default();
+        let mut told = |device: &str, present: Option<bool>, left: Option<u64>| {
+            let report = Report {
+                left,
+                ..report(&[], present, None)
+            };
+            room.reports.insert(device.to_owned(), (100_000, report));
+            room.signs(103_000, 90_000)
+        };
+        assert_eq!(told("phone", None, None).left, None);
+        let left = Left {
+            since: 95_000,
+            unseen: false,
+        };
+        let signs = told("tablet", Some(false), Some(5_000));
+        assert_eq!((signs.left, signs.used), (Some(left), 90_000));
+        let signs = told("phone", Some(true), None);
+        assert_eq!((signs.left, signs.seen), (None, true));
+        told("phone", None, None);
+        assert_eq!(room.signs(100_000 + REPORTED, 90_000).left, None);
+        room.stayed = 101_000;
+        assert_eq!(room.signs(103_000, 90_000).used, 101_000);
+    }
+
+    #[test]
+    fn the_camera_opens_when_nobody_types_and_closes_soon_after() {
+        let mut room = Room::default();
+        let mut opens = |now: u64, used: u64| {
+            room.used = used;
+            room.opens(now, 10_000)
+        };
+        assert!(!opens(100_000, 99_000));
+        assert!(!opens(108_000, 99_000));
+        assert!(opens(109_000, 99_000));
+        assert!(opens(500_000, 99_000));
+        assert!(opens(503_000, 502_000));
+        assert!(!opens(504_000, 504_000));
+        room.used = 600_000;
+        assert!(room.opens(600_000, 0));
     }
 
     #[test]

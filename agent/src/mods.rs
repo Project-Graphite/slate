@@ -9,7 +9,7 @@ use crate::icons;
 use crate::services::Services;
 use serde_json::{Value, json};
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 use std::thread;
 use std::time::Duration;
 
@@ -38,6 +38,24 @@ impl Health {
     }
 }
 
+pub fn on_the_pc(id: &str) -> Value {
+    json!({"title": "Set up on the PC", "act": "mods.show", "id": id})
+}
+
+pub struct Known {
+    pub found: fn() -> bool,
+    pub app: &'static str,
+    pub offer: &'static str,
+    pub signs_in: bool,
+}
+
+pub struct Offer {
+    pub id: &'static str,
+    pub app: &'static str,
+    pub about: &'static str,
+    pub at_the_pc: bool,
+}
+
 pub type Check = fn(&Actions) -> Health;
 pub type Switched = Box<dyn Fn(bool) + Send + Sync>;
 
@@ -54,7 +72,7 @@ pub struct Mod {
     check: Option<Check>,
     personal: Option<&'static Personal>,
     off_at_first: bool,
-    found: Option<fn() -> bool>,
+    pub known: Option<&'static Known>,
     get: &'static str,
 }
 
@@ -81,7 +99,7 @@ impl Mod {
             check: None,
             personal: None,
             off_at_first: false,
-            found: None,
+            known: None,
             get: "",
         }
     }
@@ -116,9 +134,38 @@ impl Mod {
         self
     }
 
-    pub const fn well_known(mut self, found: fn() -> bool) -> Self {
-        self.found = Some(found);
+    pub const fn well_known(mut self, known: &'static Known) -> Self {
+        self.known = Some(known);
         self
+    }
+
+    fn found(&self) -> bool {
+        self.known.is_some_and(|known| (known.found)())
+    }
+
+    fn offer(&self, config: &Config) -> Option<Offer> {
+        let (app, about) = match (self.known, self.personal) {
+            (Some(known), _) if self.found() => (known.app, known.offer),
+            (None, Some(personal)) if personal.works() => (self.name, self.about),
+            _ => return None,
+        };
+        Some(Offer {
+            id: self.id,
+            app,
+            about,
+            at_the_pc: self.unfinished(config),
+        })
+    }
+
+    pub fn unfinished(&self, config: &Config) -> bool {
+        if self.id == "discord" {
+            return discord::set_up().is_none();
+        }
+        (self.needed > 0 || self.known.is_some_and(|known| known.signs_in))
+            && self
+                .services
+                .iter()
+                .all(|service| config.accounts(service).is_empty())
     }
 
     fn look(&self, actions: &Actions) -> Option<Health> {
@@ -193,15 +240,6 @@ pub static BUILT_IN: [Mod; 23] = [
     ),
     Mod::new(
         PC,
-        "startup",
-        "Startup apps",
-        "What starts with Windows",
-        icons::BOLT,
-        &["startup"],
-        &["startup"],
-    ),
-    Mod::new(
-        PC,
         "monitors",
         "Monitors",
         "Brightness, contrast and input of each screen",
@@ -222,10 +260,10 @@ pub static BUILT_IN: [Mod; 23] = [
         PC,
         "privacy",
         "Microphone and camera",
-        "Which app is listening or watching",
+        "Which app is listening or watching, and leaving a call",
         icons::MIC,
-        &["privacy"],
-        &["privacy"],
+        &["privacy", "call"],
+        &["privacy", "call"],
     ),
     Mod::new(
         PC,
@@ -237,6 +275,16 @@ pub static BUILT_IN: [Mod; 23] = [
         &["game"],
     )
     .services(&["games"]),
+    Mod::new(
+        PC,
+        "downloads",
+        "Downloads",
+        "What is downloading and installing, and how long it takes",
+        icons::DOWNLOAD,
+        &["downloads"],
+        &["downloads"],
+    )
+    .services(&["downloads"]),
     Mod::new(
         CONTROL,
         "input",
@@ -268,10 +316,10 @@ pub static BUILT_IN: [Mod; 23] = [
         CONTROL,
         "windows",
         "Open windows",
-        "What is open on the PC, and where",
+        "What is open on the PC and where, and a part of a window live on a device",
         icons::WINDOWS,
         &["windows"],
-        &["window"],
+        &["window", "windowpart"],
     ),
     Mod::new(
         CONTROL,
@@ -297,8 +345,8 @@ pub static BUILT_IN: [Mod; 23] = [
         "Now playing",
         "What plays on the PC, with its controls and a sleep timer",
         icons::PLAY,
-        &["media", "art", "sleeptimer"],
-        &["media", "sleeptimer"],
+        &["media", "art", "sleeptimer", "film"],
+        &["media", "sleeptimer", "film"],
     ),
     Mod::new(
         SOUND,
@@ -310,7 +358,13 @@ pub static BUILT_IN: [Mod; 23] = [
         &["spotify"],
     )
     .services(&["spotify"])
-    .well_known(abilities::spotify_found),
+    .checked(spotify)
+    .well_known(&Known {
+        found: abilities::spotify_found,
+        app: "Spotify",
+        offer: "Likes, playlists and the queue. Needs one sign-in at Spotify, on the PC",
+        signs_in: true,
+    }),
     Mod::new(
         SOUND,
         "lyrics",
@@ -339,7 +393,12 @@ pub static BUILT_IN: [Mod; 23] = [
         &["sonar"],
     )
     .checked(sonar)
-    .well_known(abilities::sonar_found),
+    .well_known(&Known {
+        found: abilities::sonar_found,
+        app: "SteelSeries Sonar",
+        offer: "Its channels, devices and presets. Slate only asks SteelSeries GG on this PC",
+        signs_in: false,
+    }),
     Mod::new(
         SOUND,
         "capture",
@@ -360,7 +419,12 @@ pub static BUILT_IN: [Mod; 23] = [
         &["discord", "talk", "browse", "avatar"],
     )
     .checked(voice)
-    .well_known(abilities::discord_found),
+    .well_known(&Known {
+        found: abilities::discord_found,
+        app: "Discord",
+        offer: "Your call, with mute and deafen. Needs one sign-in at Discord, on the PC",
+        signs_in: true,
+    }),
 ];
 
 fn weather(actions: &Actions) -> Health {
@@ -375,11 +439,23 @@ fn weather(actions: &Actions) -> Health {
     }
 }
 
-fn sonar(actions: &Actions) -> Health {
-    if !abilities::sonar_found() {
-        return Health::Absent("SteelSeries GG is not installed on this PC".to_owned());
+fn spotify(actions: &Actions) -> Health {
+    if let Some(helper) = actions.spotify.helper() {
+        return Health::Ready(format!("Through {}", helper.name()));
     }
-    Health::of(actions.sonar.address().map(|_| "Connected".to_owned()))
+    let config = actions.config();
+    match actions.services.last(config, &["spotify"]) {
+        Some(done) => Health::of(done),
+        None if config.account("spotify").is_some() => Health::Ready("Set up".to_owned()),
+        None => Health::Setup("Not set up".to_owned()),
+    }
+}
+
+fn sonar(actions: &Actions) -> Health {
+    match actions.sonar.address() {
+        Ok(_) => Health::Ready("Connected".to_owned()),
+        Err(_) => Health::Absent(actions.sonar.missing().0.to_owned()),
+    }
 }
 
 fn capture(actions: &Actions) -> Health {
@@ -410,8 +486,8 @@ pub fn usb_health(_: &Actions) -> Health {
 pub struct Mods {
     hub: Arc<Hub>,
     config: Arc<Config>,
-    all: Vec<&'static Mod>,
-    switched: Vec<(&'static str, Switched)>,
+    all: RwLock<Vec<&'static Mod>>,
+    switched: RwLock<Vec<(&'static str, Switched)>>,
     checked: Mutex<HashMap<&'static str, Health>>,
 }
 
@@ -425,42 +501,75 @@ impl Mods {
         let mods = Self {
             hub,
             config,
-            all: BUILT_IN.iter().chain(more).collect(),
-            switched,
+            all: RwLock::default(),
+            switched: RwLock::default(),
             checked: Mutex::default(),
         };
-        let off_at_first = mods
-            .all
-            .iter()
-            .filter(|one| one.off_at_first || one.found.is_some() && mods.config.fresh)
-            .map(|one| one.id)
-            .collect::<Vec<_>>();
-        if mods.config.read(|settings| {
-            off_at_first
-                .iter()
-                .any(|id| !settings.introduced.contains(*id))
-        }) && let Err(error) = mods
-            .config
-            .update(|settings| settings.introduce(&off_at_first))
-        {
-            crate::log::write(&format!("The settings were not saved: {error}"));
-        }
-        mods.apply();
+        mods.adopt(BUILT_IN.iter().chain(more).collect(), switched);
         mods
     }
 
-    fn off(&self) -> impl Iterator<Item = &'static Mod> + '_ {
-        self.all
+    pub fn adopt(&self, more: Vec<&'static Mod>, switched: Vec<(&'static str, Switched)>) {
+        let off_at_first = more
             .iter()
-            .copied()
+            .filter(|one| one.off_at_first || one.known.is_some() && self.config.fresh)
+            .map(|one| one.id)
+            .collect::<Vec<_>>();
+        if self.config.read(|settings| {
+            settings.offered.is_none()
+                || off_at_first
+                    .iter()
+                    .any(|id| !settings.introduced.contains(*id))
+        }) && let Err(error) = self.config.update(|settings| {
+            settings.introduce(&off_at_first);
+            if settings.offered.is_none() {
+                settings.offered = Some(&settings.off - &settings.introduced);
+            }
+        }) {
+            crate::log::write(&format!("The settings were not saved: {error}"));
+        }
+        self.all.write().unwrap().extend(more);
+        self.switched.write().unwrap().extend(switched);
+        self.apply();
+    }
+
+    pub fn abandon(&self, id: &str) {
+        self.all.write().unwrap().retain(|one| one.id != id);
+        self.switched.write().unwrap().retain(|(of, _)| *of != id);
+        self.checked.lock().unwrap().remove(id);
+        self.apply();
+    }
+
+    pub fn offers(&self) -> Vec<Offer> {
+        self.off()
+            .filter(|one| {
+                self.config.read(|settings| {
+                    !settings
+                        .offered
+                        .as_ref()
+                        .is_some_and(|offered| offered.contains(one.id))
+                })
+            })
+            .filter_map(|one| one.offer(&self.config))
+            .collect()
+    }
+
+    pub fn answered(&self, ids: &[&str]) -> Result<(), String> {
+        self.config
+            .update(|settings| ids.iter().for_each(|id| settings.answered(id)))
+            .map_err(|error| format!("The settings were not saved: {error}"))
+    }
+
+    fn off(&self) -> impl Iterator<Item = &'static Mod> + '_ {
+        self.all()
+            .into_iter()
             .filter(|one| !self.config.allows(one.id))
     }
 
     fn hidden(&self, held: fn(&'static Mod) -> &'static [&'static str]) -> BTreeSet<&'static str> {
         let kept = self
-            .all
-            .iter()
-            .copied()
+            .all()
+            .into_iter()
             .filter(|one| self.config.allows(one.id))
             .flat_map(held)
             .collect::<HashSet<_>>();
@@ -475,7 +584,19 @@ impl Mods {
         let topics = self.hidden(|one| one.topics);
         self.hub.publish(
             "off",
-            &json!({"topics": topics, "actions": self.hidden(|one| one.actions)}),
+            &json!({
+                "topics": topics,
+                "actions": self.hidden(|one| one.actions),
+                "mods": self
+                    .off()
+                    .map(|one| json!({
+                        "id": one.id,
+                        "name": one.name,
+                        "topics": one.topics,
+                        "actions": one.actions,
+                    }))
+                    .collect::<Vec<_>>(),
+            }),
         );
         self.hub.turn_off(topics.into_iter().collect());
     }
@@ -506,35 +627,33 @@ impl Mods {
     }
 
     pub fn look(&self, actions: &Actions) -> Result<(), String> {
-        self.all
-            .iter()
+        self.all()
+            .into_iter()
             .filter(|one| one.personal.is_some())
             .try_for_each(|one| self.check(actions, Some(one.id)))
     }
 
     pub fn owners(&self) -> HashMap<&'static str, &'static Mod> {
-        self.all
-            .iter()
-            .flat_map(|one| one.services.iter().map(move |service| (*service, *one)))
+        self.all()
+            .into_iter()
+            .flat_map(|one| one.services.iter().map(move |service| (*service, one)))
             .collect()
     }
 
-    #[cfg(test)]
-    pub fn all(&self) -> &[&'static Mod] {
-        &self.all
+    pub fn all(&self) -> Vec<&'static Mod> {
+        self.all.read().unwrap().clone()
     }
 
-    fn find(&self, id: &str) -> Result<&'static Mod, String> {
-        self.all
-            .iter()
+    pub fn find(&self, id: &str) -> Result<&'static Mod, String> {
+        self.all()
+            .into_iter()
             .find(|one| one.id == id)
-            .copied()
             .ok_or_else(|| format!("unknown mod {id}"))
     }
 
     fn health(&self, one: &Mod, services: &Services) -> (&'static str, String) {
         if !self.config.allows(one.id) {
-            let words = if one.found.is_some_and(|found| found()) {
+            let words = if one.found() {
                 "Off. Found on this PC"
             } else {
                 "Off"
@@ -558,8 +677,9 @@ impl Mods {
     }
 
     pub fn state(&self, services: &Services) -> Value {
-        self.all
-            .iter()
+        let offers = self.offers();
+        self.all()
+            .into_iter()
             .map(|one| {
                 let (kind, words) = self.health(one, services);
                 json!({
@@ -574,6 +694,8 @@ impl Mods {
                     "rules": routines::rule_values(one.topics),
                     "on": self.config.allows(one.id),
                     "link": !one.get.is_empty(),
+                    "offered": offers.iter().find(|offer| offer.id == one.id).map(|offer| offer.about),
+                    "reads": one.known.filter(|known| !known.signs_in).map(|known| known.offer),
                     "added": one.personal.is_some_and(Personal::is_program),
                     "state": kind,
                     "words": words,
@@ -585,7 +707,7 @@ impl Mods {
     pub fn check(&self, actions: &Actions, only: Option<&str>) -> Result<(), String> {
         let asked = match only {
             Some(id) => vec![self.find(id)?],
-            None => self.all.clone(),
+            None => self.all(),
         };
         thread::scope(|scope| {
             for one in asked.into_iter().filter(|one| self.config.allows(one.id)) {
@@ -612,13 +734,87 @@ impl Mods {
     pub fn turn(&self, id: &str, on: bool) -> Result<(), String> {
         let one = self.find(id)?;
         self.config
-            .update(|settings| settings.switch(one.id, on))
+            .update(|settings| {
+                settings.switch(one.id, on);
+                settings.answered(one.id);
+            })
             .map_err(|error| format!("The settings were not saved: {error}"))?;
         self.apply();
         self.checked.lock().unwrap().remove(one.id);
-        for (_, run) in self.switched.iter().filter(|(of, _)| *of == one.id) {
+        for (_, run) in self
+            .switched
+            .read()
+            .unwrap()
+            .iter()
+            .filter(|(of, _)| *of == one.id)
+        {
             run(on);
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    static LAMPS: Mod = Mod::new(HOME, "lamps", "Lamps", "", "", &["lamps"], &["lamps"])
+        .well_known(&Known {
+            found: || true,
+            app: "Lamps",
+            offer: "Asks the lamps",
+            signs_in: false,
+        });
+
+    #[test]
+    fn a_found_app_is_offered_once_and_stays_off_until_somebody_says_yes() {
+        let folder = std::env::temp_dir().join(format!("slate-offers-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        let offered = |mods: &Mods| mods.offers().iter().any(|one| one.id == "lamps");
+        let start = || {
+            Mods::new(
+                Arc::default(),
+                Arc::new(Config::at(folder.clone()).unwrap()),
+                vec![&LAMPS],
+                Vec::new(),
+            )
+        };
+        let mods = start();
+        assert!(offered(&mods) && !mods.config.allows("lamps"));
+        assert_eq!(
+            mods.hub.last("off").unwrap()["mods"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|one| one["id"] == "lamps")
+                .unwrap()["name"],
+            "Lamps"
+        );
+        mods.answered(&["lamps"]).unwrap();
+        assert!(!offered(&mods) && !mods.config.allows("lamps"));
+        assert!(!offered(&start()));
+        mods.turn("lamps", true).unwrap();
+        assert!(mods.config.allows("lamps") && !offered(&mods));
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn what_somebody_switched_off_before_is_not_offered_after_an_update() {
+        let folder = std::env::temp_dir().join(format!("slate-upgrade-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        for (settings, expected) in [
+            (r#"{"off":["lamps"]}"#, false),
+            (r#"{"off":["lamps"],"introduced":["lamps"]}"#, true),
+        ] {
+            std::fs::write(folder.join("config.json"), settings).unwrap();
+            let mods = Mods::new(
+                Arc::default(),
+                Arc::new(Config::at(folder.clone()).unwrap()),
+                vec![&LAMPS],
+                Vec::new(),
+            );
+            assert_eq!(mods.offers().iter().any(|one| one.id == "lamps"), expected);
+        }
+        std::fs::remove_dir_all(folder).unwrap();
     }
 }

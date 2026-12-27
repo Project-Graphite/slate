@@ -8,9 +8,7 @@ import com.projectgraphite.slate.board.defaultKeySet
 import com.projectgraphite.slate.board.keySetOf
 import com.projectgraphite.slate.board.keySets
 import com.projectgraphite.slate.board.keysOf
-import com.projectgraphite.slate.link.PcNotice
 import com.projectgraphite.slate.link.PcState
-import com.projectgraphite.slate.link.arrivals
 import com.projectgraphite.slate.ui.moved
 import com.projectgraphite.slate.widgets.aimed
 import kotlinx.serialization.json.jsonPrimitive
@@ -24,13 +22,6 @@ class BridgeTest {
     @Test
     fun aLockedOrDarkPcIsNotInUse() {
         assertEquals(listOf(false, true, false, false, false), listOf(PcState(), PcState(used = true), PcState(used = true, locked = true), PcState(used = true, dark = true), PcState(used = true, asleep = true)).map { it.inUse })
-    }
-
-    @Test
-    fun onlyNewNotificationsAreAnnounced() {
-        val items = listOf(PcNotice(id = 2, at = 20), PcNotice(id = 1, at = 10))
-        assertEquals(emptyList<PcNotice>(), arrivals(null, items))
-        assertEquals(listOf(2L), arrivals(setOf(1), items).map { it.id })
     }
 
     @Test
@@ -81,14 +72,6 @@ class BridgeTest {
     @Test
     fun aModCanTurnTheScreenOffWhateverIsChosen() {
         assertEquals(listOf(true, true, true), ScreenOff.entries.map { it.follows(false, PcState(used = true), dark = true) })
-    }
-
-    @Test
-    fun theChargerIsRemindedOnlyPastALevel() {
-        assertNull(reminder(60, true, 40, 80))
-        assertNull(reminder(60, false, 40, 80))
-        assertEquals("Unplug the device, it is at 80%", reminder(80, true, 40, 80))
-        assertEquals("Plug the device in, it is at 40%", reminder(40, false, 40, 80))
     }
 
     @Test

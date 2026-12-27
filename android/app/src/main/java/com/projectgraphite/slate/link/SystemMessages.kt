@@ -95,9 +95,6 @@ data class DiskHealth(
 data class Health(val disks: List<DiskHealth> = emptyList())
 
 @Serializable
-data class StartupApp(val id: String, val name: String, val command: String = "", val on: Boolean = false, val locked: Boolean = false)
-
-@Serializable
 data class Machine(
     val booted: Long = 0,
     val installed: Long? = null,

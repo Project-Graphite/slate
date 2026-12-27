@@ -1,5 +1,4 @@
-use crate::clipboard;
-use crate::collect::{discord, extrascreen, library, pad};
+use crate::collect::{discord, extrascreen, pad};
 use crate::config::Config;
 use crate::overlay;
 use crate::server::Server;
@@ -167,7 +166,6 @@ pub fn run(server: Arc<Server>) -> windows::core::Result<()> {
         }
         notify_icon(window, NIM_DELETE);
     }
-    library::unhush();
     extrascreen::leave(&config);
     Ok(())
 }
@@ -386,22 +384,17 @@ fn choose(window: HWND, item: usize) {
             }
         }
         DISCORD => {
-            let source = if discord::set_up().is_some() {
-                Some(discord::Source::Saved)
-            } else {
-                discord::from_text(&clipboard::text().unwrap_or_default())
-            };
-            match source {
-                Some(source) => {
-                    std::thread::spawn(|| report(server.actions.discord.connect(source)));
+            std::thread::spawn(|| {
+                if discord::set_up().is_some() {
+                    report(server.actions.discord.connect(discord::Source::Saved));
+                } else if let Err(why) = server
+                    .actions
+                    .turn("discord", true)
+                    .and_then(|()| server.actions.show("discord"))
+                {
+                    report(Err(why));
                 }
-                None => {
-                    open("https://discord.com/developers/applications".as_ref());
-                    alert_info(
-                        "1. On the page that just opened, create an application.\n2. Under OAuth2, add the redirect http://127.0.0.1 and save.\n3. Copy the client ID, a space, then the client secret.\n\nThen choose Connect Discord here again.",
-                    );
-                }
-            }
+            });
         }
         DISCORD_DISCONNECT => {
             std::thread::spawn(|| report(server.actions.discord.disconnect()));

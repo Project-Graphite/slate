@@ -26,7 +26,6 @@ const PLAIN: Kind = Kind {
     topics: &[],
 };
 const LEVELS: &[&str] = &[">", "<"];
-const COMPARED: &[&str] = &["on", ">", ">=", "<", "<=", "=", "!="];
 
 const fn level(
     id: &'static str,
@@ -62,21 +61,6 @@ const fn named(
         name,
         topics,
         ..PLAIN
-    }
-}
-
-const fn compared(
-    id: &'static str,
-    title: &'static str,
-    says: &'static str,
-    name: &'static str,
-    ops: &'static [&'static str],
-    topics: &'static [&'static str],
-) -> Kind {
-    Kind {
-        ops,
-        arg: "Number or text",
-        ..named(id, title, says, name, topics)
     }
 }
 
@@ -331,24 +315,6 @@ pub const KINDS: &[Kind] = &[
         topics: &["network"],
         ..PLAIN
     },
-    Kind {
-        id: "screentime",
-        title: "Computer time today",
-        says: "you used {name} for {value} min today",
-        name: "Any app, or part of its name",
-        unit: "min",
-        value: Some(120.0),
-        topics: &["screentime"],
-        ..PLAIN
-    },
-    compared(
-        "home",
-        "A Home Assistant state",
-        "{name} is {op} {arg}",
-        "Entity, such as binary_sensor.door",
-        COMPARED,
-        &["home"],
-    ),
     named(
         "event",
         "A calendar event is on",

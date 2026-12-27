@@ -1,7 +1,7 @@
 pub mod display;
 pub mod driver;
 pub mod guard;
-mod picture;
+pub mod picture;
 mod touch;
 
 use crate::actions::Actions;

@@ -1,5 +1,5 @@
 use super::updates::{self, Asset};
-use crate::actions::CREATE_NO_WINDOW;
+use crate::actions::{Actions, CREATE_NO_WINDOW};
 use crate::collect::personal::{self, plain};
 use crate::collect::program;
 use crate::config::Config;
@@ -141,7 +141,11 @@ fn bring(config: &Config, offer: &Offer, told: &impl Fn()) -> Result<(), String>
     unpacked
 }
 
-pub fn get(config: &Arc<Config>, id: &str, told: impl Fn() + Send + 'static) -> Result<(), String> {
+pub fn get(
+    actions: &Arc<Actions>,
+    id: &str,
+    told: impl Fn() + Send + 'static,
+) -> Result<(), String> {
     let mut shelf = SHELF.lock().unwrap();
     if shelf.getting.is_some() {
         return Err("Another mod is still on its way".to_owned());
@@ -154,9 +158,12 @@ pub fn get(config: &Arc<Config>, id: &str, told: impl Fn() + Send + 'static) -> 
         .cloned()
         .ok_or("That mod is not published")?;
     (shelf.getting, shelf.trouble) = (Some((offer.id.clone(), 0)), None);
-    let config = config.clone();
+    let actions = actions.clone();
     thread::spawn(move || {
-        let done = bring(&config, &offer, &told).and_then(|()| updates::start_again());
+        let done = bring(actions.config(), &offer, &told).and_then(|()| {
+            personal::swap(&actions, &offer.id, || place(actions.config(), &offer.id))
+                .map_err(|error| format!("The mod was not put in its place: {error}"))
+        });
         let mut shelf = SHELF.lock().unwrap();
         shelf.getting = None;
         shelf.trouble = done.err();
@@ -166,7 +173,8 @@ pub fn get(config: &Arc<Config>, id: &str, told: impl Fn() + Send + 'static) -> 
     Ok(())
 }
 
-pub fn remove(config: &Config, id: &str) -> Result<(), String> {
+pub fn remove(actions: &Actions, id: &str) -> Result<(), String> {
+    let config = actions.config();
     if !config
         .personal()
         .iter()
@@ -185,11 +193,14 @@ pub fn remove(config: &Config, id: &str) -> Result<(), String> {
         let _ = fs::remove_dir(&leaving);
     })?;
     fs::rename(&leaving, &marked).map_err(unmarked)?;
-    updates::start_again().inspect_err(|_| {
-        let _ = fs::remove_dir(&marked);
-    })?;
-    config.forget(id);
-    Ok(())
+    personal::swap(actions, id, || {
+        place(config, id)
+            .inspect_err(|_| {
+                let _ = fs::remove_dir(&marked);
+            })
+            .map(|()| config.forget(id))
+    })
+    .map_err(unmarked)
 }
 
 fn insist(does: impl Fn() -> io::Result<()>) -> io::Result<()> {
@@ -245,6 +256,19 @@ fn put(next: &Path, place: &Path) -> io::Result<bool> {
     Ok(is_new && !removed)
 }
 
+fn place(config: &Config, id: &str) -> io::Result<()> {
+    let places = config.folder().join("mods");
+    fs::create_dir_all(&places)?;
+    if put(&waiting(config).join(id), &places.join(id))? {
+        config.update(|settings| {
+            settings.introduce(&[id]);
+            settings.switch(id, true);
+        })?;
+    }
+    let _ = fs::remove_dir(waiting(config));
+    Ok(())
+}
+
 pub fn settle(config: &Config) {
     let folder = waiting(config);
     for next in fs::read_dir(&folder).into_iter().flatten().flatten() {
@@ -259,19 +283,7 @@ pub fn settle(config: &Config) {
             let _ = fs::remove_file(next.path()).or_else(|_| fs::remove_dir_all(next.path()));
             continue;
         }
-        let places = config.folder().join("mods");
-        let done = fs::create_dir_all(&places)
-            .and_then(|()| put(&next.path(), &places.join(&id)))
-            .and_then(|is_new| {
-                if is_new {
-                    config.update(|settings| {
-                        settings.introduce(&[&id]);
-                        settings.switch(&id, true);
-                    })?;
-                }
-                Ok(())
-            });
-        if let Err(why) = done {
+        if let Err(why) = place(config, &id) {
             log::write(&format!("The mod {id} was not put in its place: {why}"));
         }
     }

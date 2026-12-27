@@ -9,7 +9,7 @@ use std::sync::LazyLock;
 const LONGEST: usize = 6;
 const BEGINNING: usize = 5;
 pub const MOST: usize = 4;
-const SHARES: [&str; 3] = ["widget", "Slate feature", "page"];
+pub const SHARES: [&str; 3] = ["widget", "Slate feature", "page"];
 const ALSO: [(&str, &str); 5] = [
     ("drive", "disk"),
     ("note", "checklist"),
@@ -51,7 +51,10 @@ static COMMON: LazyLock<BTreeSet<String>> = LazyLock::new(|| {
             .map(|part| part.split_once(']').map_or(part, |(_, after)| after))
             .collect::<Vec<_>>()
             .join(" ");
-        for word in words(&outside) {
+        let is_name = |word: &Word| {
+            word.from > 0 && outside[word.from..].starts_with(|first: char| first.is_uppercase())
+        };
+        for word in words(&outside).into_iter().filter(|word| !is_name(word)) {
             *counted.entry(word.said).or_default() += 1;
         }
     }
@@ -198,6 +201,10 @@ pub fn unsaid(said: &str, kind: &str) -> bool {
                 .iter()
                 .any(|one| one == word || word.strip_suffix('s') == Some(one))
     })
+}
+
+pub fn is_said(name: &str, said: &str) -> bool {
+    format!(" {} ", spoken(said).join(" ")).contains(&format!(" {} ", spoken(name).join(" ")))
 }
 
 pub fn all(want: &Want, live: &Live, given: &Given) -> Vec<Held> {

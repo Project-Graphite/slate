@@ -1,34 +1,30 @@
 package com.projectgraphite.slate.widgets
 
-import com.projectgraphite.slate.board.get
 import androidx.compose.runtime.remember
-import android.graphics.BitmapFactory
-import android.util.Base64
-import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import com.projectgraphite.slate.ui.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -39,35 +35,25 @@ import com.projectgraphite.slate.board.GAME_SOURCE
 import com.projectgraphite.slate.board.GAME_TITLES
 import com.projectgraphite.slate.board.KeyAction
 import com.projectgraphite.slate.board.Tile
+import com.projectgraphite.slate.board.get
 import com.projectgraphite.slate.board.shows
-import com.projectgraphite.slate.link.ActionFailed
 import com.projectgraphite.slate.link.Game
-import com.projectgraphite.slate.link.Link
-import com.projectgraphite.slate.link.LinkState
-import com.projectgraphite.slate.link.hex
-import com.projectgraphite.slate.link.sha256
 import com.projectgraphite.slate.ui.Card
 import com.projectgraphite.slate.ui.ControlShape
 import com.projectgraphite.slate.ui.GameSheet
 import com.projectgraphite.slate.ui.GamesSheet
 import com.projectgraphite.slate.ui.Glyph
 import com.projectgraphite.slate.ui.Hint
+import com.projectgraphite.slate.ui.LetterTile
 import com.projectgraphite.slate.ui.Line
 import com.projectgraphite.slate.ui.LocalPalette
 import com.projectgraphite.slate.ui.LocalSheets
 import com.projectgraphite.slate.ui.Type
 import com.projectgraphite.slate.ui.pictureFilter
+import com.projectgraphite.slate.ui.rememberIcon
 import com.projectgraphite.slate.ui.rememberPress
 import com.projectgraphite.slate.ui.rememberTick
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.put
-import java.io.File
 import kotlin.math.roundToInt
 
 val gamesKeys = listOf(
@@ -101,39 +87,20 @@ fun playedFor(millis: Long): String {
     return if (minutes < 60) "$minutes min" else "${minutes / 60} h ${minutes % 60} min"
 }
 
-private val loaded = LruCache<String, ImageBitmap>(80)
-private val asking = Mutex()
-
-private suspend fun cover(folder: File, link: Link, id: String): ImageBitmap? = loaded[id] ?: withContext(Dispatchers.IO) {
-    val file = File(folder, hex(sha256(id.toByteArray())).take(24))
-    val bytes = if (file.exists()) file.readBytes() else asking.withLock {
-        try {
-            val sent = link.act("game.cover") { put("game", id) }
-            (if (sent is JsonNull) ByteArray(0) else Base64.decode(sent.jsonPrimitive.content, Base64.DEFAULT)).also {
-                folder.mkdirs()
-                file.writeBytes(it)
-            }
-        } catch (_: ActionFailed) {
-            null
-        }
-    }
-    bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size, BitmapFactory.Options().apply { inSampleSize = 2 }) }
-        ?.asImageBitmap()?.also { loaded.put(id, it) }
-}
-
 @Composable
-fun Cover(game: Game, modifier: Modifier = Modifier, named: Boolean = false, onClick: (() -> Unit)? = null) {
-    val slate = LocalSlate.current
+fun Cover(game: Game, modifier: Modifier = Modifier, named: Boolean = false, onHold: (() -> Unit)? = null, onClick: (() -> Unit)? = null) {
     val palette = LocalPalette.current
-    val folder = File(LocalContext.current.cacheDir, "covers")
-    val board by slate.store.board.collectAsStateWithLifecycle()
-    val state by slate.link.state.collectAsStateWithLifecycle()
-    val image by produceState(loaded[game.id], game.id, state is LinkState.Connected) { value = cover(folder, slate.link, game.id) }
+    val filter = pictureFilter(LocalSlate.current.store.board.collectAsStateWithLifecycle().value.preferences.colour)
+    val image = rememberIcon("game", game.id)
     val press = rememberPress { onClick?.invoke() }
-    Column(modifier.then(if (onClick == null) Modifier else Modifier.clickable(onClickLabel = game.name, onClick = press)), Arrangement.spacedBy(4.dp)) {
+    Column(modifier.then(if (onClick == null) Modifier else Modifier.combinedClickable(onClickLabel = game.name, onLongClick = onHold, onClick = press)), Arrangement.spacedBy(4.dp)) {
         Box(Modifier.weight(1f).fillMaxWidth().clip(ControlShape).background(palette.raised), Alignment.Center) {
-            image?.let { Image(it, game.name, Modifier.fillMaxSize(), contentScale = if (it.width == it.height) ContentScale.Fit else ContentScale.Crop, colorFilter = pictureFilter(board.preferences.colour)) }
-                ?: Text(game.name, Modifier.padding(6.dp), palette.ink, style = Type.small, textAlign = TextAlign.Center, maxLines = 4, overflow = TextOverflow.Ellipsis)
+            if (image != null && image.width != image.height) Image(image, game.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, colorFilter = filter)
+            else Column(Modifier.padding(6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+                val spot = Modifier.widthIn(max = 72.dp).fillMaxWidth(0.6f).aspectRatio(1f)
+                if (image == null) LetterTile(game.name, spot) else Image(image, null, spot, colorFilter = filter)
+                if (!named) Text(AnnotatedString(game.name), color = palette.ink, style = Type.small.copy(textAlign = TextAlign.Center), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
         }
         if (named) Line(game.name, style = Type.small, color = palette.muted)
     }
@@ -180,7 +147,7 @@ fun GamesWidget(tile: Tile) {
 }
 
 @Composable
-private fun AllGames(count: Int, modifier: Modifier, onClick: () -> Unit) = Column(
+fun AllGames(count: Int, modifier: Modifier, onClick: () -> Unit) = Column(
     modifier.clip(ControlShape).background(LocalPalette.current.raised).clickable(role = Role.Button, onClick = rememberPress(onClick)).padding(6.dp),
     Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
     Alignment.CenterHorizontally,

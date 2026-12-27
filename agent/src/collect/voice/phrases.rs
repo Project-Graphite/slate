@@ -232,7 +232,7 @@ pub fn skipped(word: &str) -> bool {
     SKIPPED.contains(&word)
 }
 
-fn distance(one: &str, other: &str) -> usize {
+pub fn distance(one: &str, other: &str) -> usize {
     let other = other.chars().collect::<Vec<_>>();
     let mut row = (0..=other.len()).collect::<Vec<_>>();
     for (at, letter) in one.chars().enumerate() {
@@ -247,7 +247,7 @@ fn distance(one: &str, other: &str) -> usize {
     row[other.len()]
 }
 
-fn sounds(word: &str) -> String {
+pub fn sounds(word: &str) -> String {
     let word = [
         ("ph", "f"),
         ("ght", "t"),

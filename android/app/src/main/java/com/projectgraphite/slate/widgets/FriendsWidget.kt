@@ -32,7 +32,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
-import com.projectgraphite.slate.Slate
 import com.projectgraphite.slate.board.FRIENDS_OFFLINE
 import com.projectgraphite.slate.board.FRIENDS_PICTURES
 import com.projectgraphite.slate.board.Kind
@@ -128,13 +127,12 @@ fun FriendsWidget(tile: Tile) {
     val palette = LocalPalette.current
     Card(title = "Steam friends", detail = FriendsSheet()) {
         val known = steam ?: return@Card Hint("Asking Steam")
-        if (known.state == "off") return@Card Hint("Add your Steam Web API key in Slate on the PC, under Mods")
         val offline = tile.shows(FRIENDS_OFFLINE)
         val friends = remember(known.friends, offline) { known.friends.filter { it.state != 0 || offline } }
         Column(Modifier.fillMaxSize()) {
             known.error?.let { Line(it, style = Type.small, color = palette.danger) }
             if (friends.isEmpty()) {
-                if (known.error == null) Hint("No friend is online")
+                if (known.error == null) Hint(if (known.asking) "Asking Steam" else "No friend is online")
             } else LazyColumn { items(friends, { it.id }) { FriendRow(it, tile.shows(FRIENDS_PICTURES), now) } }
         }
     }

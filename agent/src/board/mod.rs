@@ -13,7 +13,7 @@ use crate::collect::sensors::abilities;
 use crate::config::{self, Device};
 use crate::server::Server;
 use crate::{apps, log};
-use backup::unbase64;
+pub use backup::unbase64;
 use catalog::{Catalog, Setting};
 use document::{Screen, Shown, document};
 use edit::{App, Context};
@@ -534,19 +534,26 @@ impl Boards {
                 .choices
                 .iter()
                 .find(|(key, _)| key == value)
-                .map_or(value, |(_, label)| label)
+                .map_or(
+                    if setting.sets.is_empty() {
+                        value
+                    } else {
+                        "Your own mix"
+                    },
+                    |(_, label)| label,
+                )
                 .to_owned()
         };
         json!({
             "pages": board.pages.iter().map(|page| json!({"id": page.id, "name": page.name})).collect::<Vec<_>>(),
             "page": page.map(|page| json!({"id": page.id, "name": page.name, "widgets": widgets})),
             "layouts": board.saved.iter().map(|layout| json!({"name": layout.name})).collect::<Vec<_>>(),
-            "settings": settings.iter().map(|(setting, value)| (setting.key.clone(), value.as_str().into())).collect::<Map<_, _>>(),
+            "settings": settings.iter().map(|(setting, value)| (setting.key.clone(), value.clone())).chain(edit::read_pieces(catalog, &board.preferences)).map(|(key, value)| (key, value.into())).collect::<Map<_, _>>(),
             "named": settings.iter().map(|(setting, value)| json!({"name": setting.title, "value": label(setting, value)})).collect::<Vec<_>>(),
             "catalogue": {
                 "widgets": catalog.kinds.iter().map(|kind| json!({"id": kind.kind, "name": kind.title})).collect::<Vec<_>>(),
                 "templates": catalog.templates.iter().map(|one| json!({"id": one.id, "name": one.title})).collect::<Vec<_>>(),
-                "styles": catalog.styles,
+                "styles": catalog.styles(),
             },
             "titles": board.tiles().map(|tile| (tile.id.clone(), title(tile).into())).collect::<Map<_, _>>(),
         })

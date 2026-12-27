@@ -1,4 +1,5 @@
 use crate::collect::batteries;
+use crate::collect::calls::Calls;
 use crate::collect::clipboard::Clipboard;
 use crate::collect::discord::Discord;
 use crate::collect::games::Games;
@@ -14,7 +15,7 @@ use crate::collect::sensors::abilities::{self, Pc};
 use crate::collect::shadowplay::ShadowPlay;
 use crate::collect::sonar::Sonar;
 use crate::collect::spotify::Spotify;
-use crate::collect::{audio, front, pad, process, startup, stats, weather};
+use crate::collect::{self, audio, front, offers, pad, process, program, recent, stats, weather};
 use crate::config::{Access, Config};
 use crate::hub::Hub;
 use crate::input::{self, Held};
@@ -25,10 +26,10 @@ use crate::services::Services;
 use crate::wait::until;
 use crate::{apps, keys, tray};
 use serde_json::{Value, json};
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::os::windows::process::CommandExt;
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock, RwLock};
 use std::time::Duration;
 use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::System::Power::SetSuspendState;
@@ -38,6 +39,11 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+pub struct Window {
+    pub show: Box<dyn Fn(&str) + Send + Sync>,
+    pub news: Box<dyn Fn() + Send + Sync>,
+}
 
 pub struct Actions {
     hub: Arc<Hub>,
@@ -52,13 +58,15 @@ pub struct Actions {
     pub monitors: Arc<Monitors>,
     pub network: Arc<Network>,
     pub privacy: Arc<Privacy>,
+    pub calls: Arc<Calls>,
     pub clipboard: Arc<Clipboard>,
     pub games: Arc<Games>,
     pub discord: Arc<Discord>,
     pub services: Services,
     pub mods: Mods,
-    families: HashMap<&'static str, Family>,
+    families: RwLock<HashMap<&'static str, Arc<Family>>>,
     pub streams: HashMap<&'static str, Stream>,
+    pub window: OnceLock<Window>,
 }
 
 impl Actions {
@@ -68,7 +76,7 @@ impl Actions {
             config,
             families,
             streams,
-            mut services,
+            services,
             mods,
             mut switches,
             ..
@@ -76,8 +84,9 @@ impl Actions {
         let folder = config.folder().to_owned();
         let discord = Arc::new(Discord::new(hub.clone(), config.clone()));
         let power = Arc::new(Power::new(hub.clone()));
-        let (calls, plans) = (discord.clone(), power.clone());
-        switches.push(("discord", Box::new(move |_| calls.restart())));
+        let calls = Arc::new(Calls::new(discord.clone()));
+        let (voice, plans) = (discord.clone(), power.clone());
+        switches.push(("discord", Box::new(move |_| voice.restart())));
         switches.push((
             "power",
             Box::new(move |on| {
@@ -87,8 +96,8 @@ impl Actions {
             }),
         ));
         let mods = Mods::new(hub.clone(), config.clone(), mods, switches);
-        services.owners = mods.owners();
-        let spotify = Arc::new(Spotify::with(Web::new(config.clone()), config.personal()));
+        services.own(mods.owners());
+        let spotify = Arc::new(Spotify::with(Web::new(config.clone())));
         let actions = Self {
             power,
             discord,
@@ -97,6 +106,7 @@ impl Actions {
             monitors: Arc::default(),
             network: Arc::new(Network::new(config.clone())),
             privacy: Arc::default(),
+            calls,
             clipboard: Arc::new(Clipboard::new(config.clone())),
             games: Arc::new(Games::new(config.clone())),
             config,
@@ -107,11 +117,71 @@ impl Actions {
             shadowplay: Arc::new(ShadowPlay::new()),
             services,
             mods,
-            families,
+            families: RwLock::new(shared(families)),
             streams,
+            window: OnceLock::new(),
         };
         actions.set_locked(false);
         actions
+    }
+
+    pub fn adopt(&self, registry: Registry) {
+        self.services.add(registry.services.all());
+        self.mods.adopt(registry.mods, registry.switches);
+        self.services.own(self.mods.owners());
+        self.families
+            .write()
+            .unwrap()
+            .extend(shared(registry.families));
+        for (name, run) in registry.always {
+            program::expect(&self.config, name);
+            collect::begin(&self.hub, name, run);
+        }
+        self.news();
+    }
+
+    pub fn abandon(&self, id: &str) {
+        self.families.write().unwrap().remove(id);
+        self.mods.abandon(id);
+        self.services.abandon(id);
+        self.services.own(self.mods.owners());
+        program::end(&self.hub, &self.config, id);
+        self.news();
+    }
+
+    pub fn names(&self) -> HashSet<&'static str> {
+        self.mods
+            .all()
+            .into_iter()
+            .flat_map(|one| one.actions.iter().copied().chain([one.id]))
+            .chain(self.families.read().unwrap().keys().copied())
+            .collect()
+    }
+
+    pub fn news(&self) {
+        if let Some(window) = self.window.get() {
+            (window.news)();
+        }
+    }
+
+    pub fn switch_on(&self, id: &str) -> Result<String, String> {
+        self.turn(id, true)?;
+        let one = self.mods.find(id)?;
+        if one.unfinished(&self.config) {
+            return self.show(id);
+        }
+        Ok(format!("{} is on", one.name))
+    }
+
+    pub fn show(&self, id: &str) -> Result<String, String> {
+        let name = if id.is_empty() {
+            "Mods"
+        } else {
+            self.mods.find(id)?.name
+        };
+        let window = self.window.get().ok_or("Slate is still starting")?;
+        (window.show)(id);
+        Ok(format!("Go on at the PC. Slate is open there at {name}"))
     }
 
     pub fn allows(&self, action: &str) -> bool {
@@ -120,6 +190,10 @@ impl Actions {
 
     pub fn config(&self) -> &Arc<Config> {
         &self.config
+    }
+
+    pub fn hub(&self) -> &Arc<Hub> {
+        &self.hub
     }
 
     pub fn set_locked(&self, locked: bool) {
@@ -179,6 +253,7 @@ impl Actions {
             "monitor" => then_poke("monitors", self.monitors.act(message)),
             "network" => then_poke("network", self.network.act(message)),
             "privacy" => then_poke("privacy", self.privacy.act(message)),
+            "call" => then_poke("call", self.calls.act(message)),
             "clip" => then_poke("clipboard", self.clipboard.act(message)),
             "game" => then_poke("games", self.games.act(message)),
             "discord" | "talk" => self.discord.act(message),
@@ -204,7 +279,6 @@ impl Actions {
             "command" => command(&self.config, text("name")?).map(Value::from),
             "system" => self.system(text("what")?).map(Value::from),
             "process" => then_poke("processes", process::act(message)),
-            "startup" => then_poke("startup", startup::act(message).map(Value::from)),
             "disk" => open_drive(text("drive")?).map(Value::from),
             "folder" => open_folder(text("path")?).map(Value::from),
             "place" => {
@@ -217,7 +291,11 @@ impl Actions {
                 then_poke("weather", done.map(Value::from))
             }
             "places" => weather::search(text("query")?),
-            "apps" => apps::grouped(self.games.owner()),
+            "apps" => {
+                let mut found = apps::grouped(self.games.owner())?;
+                recent::mark(&self.config, &mut found);
+                Ok(found)
+            }
             "icon" => apps::icon(message),
             "commands" => Ok(self
                 .config
@@ -225,7 +303,10 @@ impl Actions {
             other => {
                 let family = self
                     .families
+                    .read()
+                    .unwrap()
                     .get(other)
+                    .cloned()
                     .ok_or_else(|| format!("unknown action {action}"))?;
                 family
                     .topics
@@ -247,6 +328,14 @@ impl Actions {
                 self.turn(id, on)?;
                 Ok(self.mods.state(&self.services))
             }
+            "mods.on" => self
+                .switch_on(message["id"].as_str().ok_or("mods.on needs id")?)
+                .map(Value::from),
+            "mods.show" => self
+                .show(message["id"].as_str().unwrap_or_default())
+                .map(Value::from),
+            "mods.open" => Ok(offers::view(self)),
+            "mods.press" => offers::answer(self, &message["with"]),
             other => Err(format!("unknown mods action {other}")),
         }
     }
@@ -257,8 +346,10 @@ impl Actions {
             self.mods.check(self, Some(id))?;
         }
         self.now(|_| {});
-        routines::wake();
+        routines::wake_rules();
         pad::refresh();
+        offers::publish(self);
+        self.news();
         Ok(())
     }
 
@@ -283,6 +374,10 @@ impl Actions {
                 until(Duration::from_secs(4), tray::displays_off)
                     .then(|| "The displays are off".to_owned())
                     .ok_or_else(|| "The displays stayed on".to_owned())
+            }
+            "notifications" => {
+                apps::execute("ms-settings:notifications")?;
+                Ok("Windows Settings is open on the PC".to_owned())
             }
             "sleep" => {
                 std::thread::spawn(|| {
@@ -316,6 +411,13 @@ impl Actions {
             other => Err(format!("unknown system action {other}")),
         }
     }
+}
+
+fn shared(families: HashMap<&'static str, Family>) -> HashMap<&'static str, Arc<Family>> {
+    families
+        .into_iter()
+        .map(|(name, family)| (name, Arc::new(family)))
+        .collect()
 }
 
 pub fn command(config: &Config, name: &str) -> Result<String, String> {
@@ -393,23 +495,16 @@ fn looks(action: &str) -> bool {
             | "front"
             | "game.cover"
             | "game.list"
-            | "ha.dashboard"
-            | "ha.entities"
-            | "ha.history"
             | "icon"
-            | "listen"
-            | "news.article"
-            | "news.picture"
             | "obs.keys"
             | "pad.state"
             | "photos.list"
             | "photos.picture"
             | "places"
             | "process.info"
-            | "radio.keys"
-            | "radio.picture"
             | "routine.choices"
             | "senses.state"
+            | "senses.stay"
             | "rules.kinds"
             | "rules.actions"
             | "rules.power"
@@ -422,6 +517,11 @@ fn looks(action: &str) -> bool {
     )
 }
 
+fn plays_sounds(message: &Value) -> bool {
+    ["sound.toggle", "sound.play", "sound.stop", "sound.volume"]
+        .contains(&message["act"].as_str().unwrap_or_default())
+}
+
 pub fn permit(access: Access, message: &Value) -> Result<(), String> {
     match access {
         Access::Everything => Ok(()),
@@ -429,17 +529,13 @@ pub fn permit(access: Access, message: &Value) -> Result<(), String> {
         Access::Media
             if matches!(
                 family(message),
-                "media"
-                    | "spotify"
-                    | "sleeptimer"
-                    | "audio"
-                    | "sonar"
-                    | "device"
-                    | "sound"
-                    | "radio"
-            ) =>
+                "media" | "film" | "spotify" | "sleeptimer" | "audio" | "sonar" | "device"
+            ) || plays_sounds(message) =>
         {
             Ok(())
+        }
+        Access::Media if family(message) == "sound" => {
+            Err("This device may play sounds, not change them. Change that on the PC".to_owned())
         }
         Access::Media => {
             Err("This device may only control media and sound. Change that on the PC".to_owned())
@@ -481,17 +577,45 @@ mod tests {
             "command",
             "open",
             "process.end",
+            "mods.on",
+            "mods.press",
+            "mods.show",
+            "obs.open",
             "new.thing",
+            "windowpart",
+            "windowpart.picture",
+            "sound.state",
+            "sound.change",
+            "sound.before",
+            "sound.group",
+            "sound.delete",
+            "sound.undo",
+            "sound.add",
+            "sound.starters",
+            "sound.folder",
+            "sound.choose",
+            "sound.usual",
+            "sound.call",
         ] {
             assert!(may(Access::Everything, act), "{act}");
             assert!(!may(Access::Media, act), "{act}");
             assert!(!may(Access::Look, act), "{act}");
         }
-        for act in ["media.next", "audio.volume", "sonar.mute", "spotify.play"] {
+        for act in [
+            "media.next",
+            "film.press",
+            "audio.volume",
+            "sonar.mute",
+            "spotify.play",
+            "sound.toggle",
+            "sound.play",
+            "sound.stop",
+            "sound.volume",
+        ] {
             assert!(may(Access::Media, act), "{act}");
             assert!(!may(Access::Look, act), "{act}");
         }
-        for act in ["icon", "apps", "clip.picture", "game.cover"] {
+        for act in ["icon", "apps", "clip.picture", "game.cover", "sound.keys"] {
             assert!(may(Access::Look, act), "{act}");
         }
     }

@@ -67,6 +67,7 @@ struct Known {
     missed: HashMap<String, u8>,
     shown: Vec<Shown>,
     dragged: Option<Instant>,
+    told: bool,
 }
 
 #[derive(Default)]
@@ -86,7 +87,9 @@ impl Monitors {
             }
             let started = Instant::now();
             let mut known = self.known.lock().unwrap();
-            known.refresh();
+            if !std::mem::take(&mut known.told) {
+                known.refresh();
+            }
             if known.dragged.is_none_or(|dragged| dragged < started) {
                 return json!({"monitors": known.shown.iter().map(Shown::json).collect::<Vec<_>>()});
             }
@@ -199,6 +202,8 @@ impl Known {
         if message["drag"] == true {
             return Ok(Value::Null);
         }
+        self.dragged = None;
+        self.told = true;
         Ok(if said.len() == 1 {
             format!("{name} {what} is {level}%")
         } else if said.iter().all(|(_, other)| other == level) {
@@ -714,6 +719,22 @@ mod tests {
         for missing in ["contrast", "input", "on"] {
             assert!(shown.get(missing).is_none(), "{missing}");
         }
+    }
+
+    #[test]
+    fn a_change_is_told_without_reading_every_monitor_again() {
+        let monitors = Monitors::default();
+        *monitors.known.lock().unwrap() = Known {
+            shown: vec![Shown {
+                id: "made up".to_owned(),
+                brightness: Some((30, 100)),
+                ..Shown::default()
+            }],
+            told: true,
+            ..Known::default()
+        };
+        assert_eq!(monitors.state()["monitors"][0]["brightness"], 30);
+        assert!(!monitors.known.lock().unwrap().told);
     }
 
     #[test]

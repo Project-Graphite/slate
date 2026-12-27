@@ -1,11 +1,8 @@
 package com.projectgraphite.slate.ui
 
 import com.projectgraphite.slate.widgets.is24Hour
-import android.app.Activity
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
-import android.os.Build
-import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -13,7 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,8 +22,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.board.newId
-import com.projectgraphite.slate.tools.Phase
-import com.projectgraphite.slate.tools.Ring
 import com.projectgraphite.slate.tools.Until
 import com.projectgraphite.slate.tools.span
 import com.projectgraphite.slate.tools.words
@@ -36,7 +30,6 @@ import com.projectgraphite.slate.board.KeyAction
 import com.projectgraphite.slate.link.Clocks
 import com.projectgraphite.slate.link.wire
 import com.projectgraphite.slate.tools.Alarm
-import com.projectgraphite.slate.tools.Pomodoro
 import com.projectgraphite.slate.tools.Stopwatch
 import com.projectgraphite.slate.tools.runs
 import kotlinx.serialization.json.JsonArray
@@ -51,7 +44,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
 
-enum class TimeTool(val title: String) { TIMERS("Timers"), POMODORO("Pomodoro"), STOPWATCH("Stopwatch"), DATES("Dates"), ALARMS("Alarms") }
+enum class TimeTool(val title: String) { TIMERS("Timers"), FOCUS("Focus"), STOPWATCH("Stopwatch"), DATES("Dates"), ALARMS("Alarms") }
 
 fun daysLeft(day: Long, today: Long = LocalDate.now().toEpochDay()) = when (val left = day - today) {
     0L -> "Today"
@@ -75,7 +68,7 @@ class TimeSheet(start: TimeTool = TimeTool.TIMERS) : Sheet("Time") {
         val kept = clocks() ?: return Line("Waiting for the PC", color = LocalPalette.current.muted)
         when (tool) {
             TimeTool.TIMERS -> Timers(kept)
-            TimeTool.POMODORO -> PomodoroContent(kept.pomodoro)
+            TimeTool.FOCUS -> FocusContent(kept)
             TimeTool.STOPWATCH -> StopwatchContent(kept.stopwatch)
             TimeTool.DATES -> Dates(kept.dates)
             TimeTool.ALARMS -> Alarms(kept)
@@ -164,33 +157,6 @@ class TimerSheet(private val id: String) : Sheet("Timer") {
             sheets.back()
         }
     }
-}
-
-@Composable
-private fun PomodoroContent(session: Pomodoro) {
-    val slate = LocalSlate.current
-    val now = rememberPcNow(1_000)
-    Figure(span(session.remaining(now) + 999), Modifier.fillMaxWidth().height(110.dp))
-    Text(
-        if (session.phase == Phase.WORK) "${session.title}, round ${session.round} of ${session.rounds}" else session.title,
-        color = LocalPalette.current.muted,
-    )
-    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-        TextButton(if (session.running) "Pause" else "Start", Modifier.weight(1f), if (session.running) "pause" else "play", strong = true) { slate.pad("pomodoro.toggle") }
-        TextButton("Skip", Modifier.weight(1f), "next") { slate.pad("pomodoro.skip") }
-        TextButton("Reset", Modifier.weight(1f), "refresh", enabled = !session.idle || session.phase != Phase.WORK || session.round > 1 || session.step > 0) { slate.pad("pomodoro.reset") }
-    }
-    val set = { key: String, value: Int -> slate.pad("pomodoro.set") { put(key, value) } }
-    Heading("Your own sequence, used instead of the lengths below")
-    SavedText(session.sequence, "25 focus, 5 break, 25, 15 long") { typed -> slate.pad("pomodoro.set") { put("sequence", typed) } }
-    Heading("Focus")
-    Options(listOf(15, 25, 45, 50, 90), session.work, { "$it min" }) { set("work", it) }
-    Heading("Short break")
-    Options(listOf(3, 5, 10), session.pause, { "$it min" }) { set("pause", it) }
-    Heading("Long break")
-    Options(listOf(10, 15, 20, 30), session.rest, { "$it min" }) { set("rest", it) }
-    Heading("Rounds before the long break")
-    Options(listOf(2, 3, 4, 6), session.rounds, { "$it" }) { set("rounds", it) }
 }
 
 private fun precise(millis: Long) = "${span(millis)}.${millis / 100 % 10}"
@@ -320,42 +286,5 @@ class AlarmSheet(private val id: String) : Sheet("Alarm") {
             slate.on(id, "alarm.remove")
             sheets.back()
         }
-    }
-}
-
-class RingSheet(private val ring: Ring) : Sheet(ring.title) {
-    @Composable
-    override fun ColumnScope.Content() {
-        val slate = LocalSlate.current
-        val sheets = LocalSheets.current
-        val activity = LocalActivity.current
-        val ringing = clocks()?.ringing.orEmpty().any { it.id == ring.id }
-        val close = {
-            slate.hush(ring.id)
-            activity?.wake(false)
-            sheets.back()
-        }
-        LaunchedEffect(activity) { activity?.wake(true) }
-        LaunchedEffect(ringing) { if (!ringing) close() }
-        Figure(ring.text, Modifier.fillMaxWidth().height(110.dp))
-        TextButton("Stop", Modifier.fillMaxWidth(), "close", strong = true) {
-            slate.on(ring.id, "ring.stop")
-            close()
-        }
-        if (ring.from == "alarm") TextButton("Snooze for 10 minutes", Modifier.fillMaxWidth(), "moon") {
-            slate.on(ring.id, "ring.snooze")
-            close()
-        }
-        if (ring.from == "timer") TextButton("Start again", Modifier.fillMaxWidth(), "refresh") {
-            slate.on(ring.id, "ring.again")
-            close()
-        }
-    }
-}
-
-private fun Activity.wake(on: Boolean) {
-    if (Build.VERSION.SDK_INT >= 27) {
-        setShowWhenLocked(on)
-        setTurnScreenOn(on)
     }
 }

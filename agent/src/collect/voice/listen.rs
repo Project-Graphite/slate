@@ -1,7 +1,6 @@
 use super::gate::{Gate, RATE};
 use super::phrases::{Understood, calls, only_calls};
-use super::{ANSWERABLE, Ready, hear, hush, mind, model, ready, reply, tell};
-use crate::collect::library::sound::answer;
+use super::{ANSWERABLE, Ready, hear, hush, mind, model, ready, reply, tell, words};
 use crate::collect::routines;
 use crate::config::Config;
 use crate::hub::Hub;
@@ -46,8 +45,10 @@ const LONG: Duration = ms(14_000);
 const FULL: Duration = ms(28_000);
 const DEAD: f32 = 0.0001;
 
+#[derive(Clone, Copy)]
 pub enum Ask {
     Start { dictates: bool },
+    Learn,
     Stop { tap: bool },
     Drop,
 }
@@ -67,7 +68,7 @@ struct Open {
 
 struct Opening {
     device: String,
-    dictates: bool,
+    how: Ask,
     stays: bool,
     at: Instant,
 }
@@ -109,6 +110,15 @@ pub fn guarded(device: &str) -> bool {
         .is_some_and(|near| near.guarded)
 }
 
+fn begun(how: Ask) -> Value {
+    json!({
+        "t": "voice",
+        "hold": true,
+        "dictates": matches!(how, Ask::Start { dictates: true }),
+        "learns": matches!(how, Ask::Learn),
+    })
+}
+
 fn nearest(hub: &Hub) -> Option<String> {
     let near = hub.present();
     let last = CURRENT.lock().unwrap().clone();
@@ -123,7 +133,7 @@ pub fn start(
     hub: &Arc<Hub>,
     config: &Config,
     device: Option<String>,
-    dictates: bool,
+    how: Ask,
 ) -> Result<(), String> {
     if !config.allows("voice") {
         return Err("Voice commands are switched off".to_owned());
@@ -144,11 +154,11 @@ pub fn start(
             "Slate may not use the microphone of the device yet. Allow it there".to_owned(),
         );
     }
-    if !dictates {
+    if matches!(how, Ask::Start { dictates: false }) {
         mind::wake(config, &device);
     }
     if let Some(open) = OPEN.lock().unwrap().get_mut(&device)
-        && open.asks.send(Ask::Start { dictates }).is_ok()
+        && open.asks.send(how).is_ok()
         && (open.mic)(&[1]).is_ok()
     {
         return Ok(());
@@ -159,14 +169,10 @@ pub fn start(
         return Err(why.to_owned());
     }
     let at = Instant::now();
-    tell(
-        hub,
-        Some(&device),
-        &json!({"t": "voice", "hold": true, "dictates": dictates}),
-    );
+    tell(hub, Some(&device), &begun(how));
     *OPENING.lock().unwrap() = Some(Opening {
         device,
-        dictates,
+        how,
         stays: false,
         at,
     });
@@ -211,7 +217,7 @@ pub fn dictate(
         return Ok(if on { "Already typing" } else { "Not typing" });
     }
     if on {
-        start(hub, config, device, true)?;
+        start(hub, config, device, Ask::Start { dictates: true })?;
         stop(hub, None, Ask::Stop { tap: true });
         Ok("Speak, and it is typed into the window in front")
     } else {
@@ -230,6 +236,7 @@ enum Judged {
 
 struct Turn {
     dictates: bool,
+    learns: bool,
     held: bool,
     called: bool,
     alone: Option<usize>,
@@ -245,6 +252,12 @@ struct Turn {
     due: Duration,
     same: u32,
     typed: Vec<String>,
+}
+
+impl Turn {
+    fn commands(&self) -> bool {
+        !self.dictates && !self.learns
+    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -351,7 +364,7 @@ impl<'a> Listener<'a> {
             .unwrap()
             .get(self.device)
             .map_or(Value::Null, |near| near.pages.clone());
-        ready(self.config, &pages)
+        ready(self.hub, self.config, &pages)
     }
 
     fn step(&mut self, fresh: &[u8]) {
@@ -395,7 +408,7 @@ impl<'a> Listener<'a> {
             let text = self.hear(&sound);
             if only_calls(&text, &self.keyword) {
                 if first(self.device) {
-                    self.begin(false, false, true);
+                    self.begin(Ask::Start { dictates: false }, false, true);
                     if let Some(turn) = self.turn.as_mut() {
                         turn.alone = Some(self.looked);
                     }
@@ -408,7 +421,7 @@ impl<'a> Listener<'a> {
         let sound = self.gate.sound().to_vec();
         let text = self.hear(&sound);
         if self.is_called(&text) && first(self.device) {
-            self.begin(false, false, true);
+            self.begin(Ask::Start { dictates: false }, false, true);
             if self.read(&text, began.elapsed()) {
                 self.decide(self.gate.quiet());
             }
@@ -425,13 +438,16 @@ impl<'a> Listener<'a> {
         (self.looked, self.unbroken) = (0, false);
     }
 
-    fn begin(&mut self, dictates: bool, held: bool, called: bool) {
+    fn begin(&mut self, how: Ask, held: bool, called: bool) {
+        let dictates = matches!(how, Ask::Start { dictates: true });
+        let learns = matches!(how, Ask::Learn);
         if !called {
             self.gate.keep(BEFORE);
         }
         self.gate.loudest = 0.0;
         self.turn = Some(Turn {
             dictates,
+            learns,
             held,
             called,
             alone: None,
@@ -453,20 +469,25 @@ impl<'a> Listener<'a> {
         if called {
             mind::wake(self.config, self.device);
         }
-        self.tell(json!({"hold": true, "dictates": dictates}));
+        if learns {
+            words::learns(self.hub, true);
+        }
+        self.tell(begun(how));
         hush(self.config, true);
     }
 
     fn asked(&mut self, ask: Ask) {
         match (ask, self.turn.as_mut()) {
-            (Ask::Start { dictates }, Some(turn)) if !turn.held && turn.dictates == dictates => {
+            (Ask::Start { dictates }, Some(turn))
+                if !turn.held && !turn.learns && turn.dictates == dictates =>
+            {
                 turn.let_go = Some(self.clock);
             }
-            (Ask::Start { dictates }, turn) => {
+            (how @ (Ask::Start { .. } | Ask::Learn), turn) => {
                 if turn.is_some() {
                     self.finish();
                 }
-                self.begin(dictates, true, false);
+                self.begin(how, true, false);
             }
             (Ask::Stop { tap: true }, Some(turn)) => turn.held = false,
             (Ask::Stop { tap: false }, Some(turn)) => turn.let_go = Some(self.clock),
@@ -476,7 +497,9 @@ impl<'a> Listener<'a> {
     }
 
     fn end(&mut self, saying: Option<Value>) {
-        self.turn = None;
+        if self.turn.take().is_some_and(|turn| turn.learns) {
+            words::learns(self.hub, false);
+        }
         self.forget();
         DICTATING.store(false, Ordering::Relaxed);
         hush(self.config, false);
@@ -486,7 +509,7 @@ impl<'a> Listener<'a> {
     }
 
     fn judge(&self, words: &str) -> Judged {
-        let Some(turn) = self.turn.as_ref().filter(|turn| !turn.dictates) else {
+        let Some(turn) = self.turn.as_ref().filter(|turn| turn.commands()) else {
             return Judged::Unknown;
         };
         if words.is_empty() {
@@ -495,7 +518,10 @@ impl<'a> Listener<'a> {
         if reply(Some(self.device), words).is_some() {
             return Judged::Whole;
         }
-        match turn.ready.understand(&[words.to_owned()]) {
+        match turn
+            .ready
+            .understand(&turn.ready.readings(words.to_owned()))
+        {
             Understood::Sure(heard) if heard.slots.contains_key("text") => Judged::Unknown,
             Understood::Sure(heard) if heard.whole => Judged::Whole,
             Understood::Sure(_) => Judged::Close,
@@ -542,10 +568,15 @@ impl<'a> Listener<'a> {
         if let Some(judged) = judged {
             (turn.words, turn.same, turn.judged) = (words, 0, judged);
             let words = turn.words.clone();
-            if !turn.dictates && turn.judged == Judged::Unknown && !words.is_empty() {
+            if turn.commands() && turn.judged == Judged::Unknown && !words.is_empty() {
                 mind::foresee(self.config, self.device, &words);
             }
-            self.tell(json!({"words": words}));
+            let shown = if turn.dictates {
+                words::joined(&turn.ready.spelling.spelled(&words))
+            } else {
+                words
+            };
+            self.tell(json!({"words": shown}));
         } else {
             turn.same += 1;
         }
@@ -565,7 +596,7 @@ impl<'a> Listener<'a> {
         let lasts = self.clock - turn.since;
         let patience = if turn.dictates {
             RESTING
-        } else if turn.asks {
+        } else if turn.asks || turn.learns {
             ANSWERABLE
         } else {
             UNUSED
@@ -609,7 +640,7 @@ impl<'a> Listener<'a> {
             return;
         }
         let long = self.gate.long();
-        let done = if turn.dictates {
+        let done = if !turn.commands() {
             let pause = match (turn.held, long >= LONG) {
                 (true, false) => Duration::MAX,
                 (false, false) => SENTENCE,
@@ -629,7 +660,7 @@ impl<'a> Listener<'a> {
             }
         };
         if done {
-            let stays = turn.held || turn.dictates;
+            let stays = turn.held || !turn.commands();
             if self.carry_out() && !stays && !self.asks() {
                 self.end(None);
             }
@@ -656,9 +687,20 @@ impl<'a> Listener<'a> {
         };
         let words = std::mem::take(&mut turn.words);
         (turn.did, turn.since) = (true, self.clock);
-        if turn.dictates {
-            let done = match written(&words, &mut turn.typed) {
+        if turn.learns {
+            if words::sample(self.hub, &words) >= words::SAMPLES {
+                self.end(Some(json!({"hold": false})));
+                return false;
+            }
+            self.tell(json!({"words": ""}));
+        } else if turn.dictates {
+            let said = turn.ready.spelling.spelled(&words);
+            let mut told = json!({"words": ""});
+            let done = match written(&words::joined(&said), &mut turn.typed) {
                 Written::Text(text) => {
+                    if !text.trim().is_empty() {
+                        told["typed"] = json!(said);
+                    }
                     routines::ask(&json!({"act": "input.text", "text": text})).map(drop)
                 }
                 Written::Erased(count) => {
@@ -673,9 +715,12 @@ impl<'a> Listener<'a> {
                 self.end(Some(json!({"failed": why})));
                 return false;
             }
-            self.tell(json!({"words": ""}));
+            if told["typed"].is_array() {
+                words::typed(self.hub, said);
+            }
+            self.tell(told);
         } else {
-            let texts = [words];
+            let texts = turn.ready.readings(words);
             let done = hear(
                 self.hub,
                 self.config,
@@ -712,7 +757,7 @@ impl<'a> Listener<'a> {
         let Some(turn) = self.turn.as_ref() else {
             return;
         };
-        let (did, dictates) = (turn.did, turn.dictates);
+        let (did, commands) = (turn.did, turn.commands());
         if !turn.words.is_empty() {
             if !self.carry_out() {
                 return;
@@ -724,11 +769,11 @@ impl<'a> Listener<'a> {
                     }
                     (turn.held, turn.let_go) = (false, None);
                 }
-                None => self.end(dictates.then(|| json!({"hold": false}))),
+                None => self.end((!commands).then(|| json!({"hold": false}))),
             }
         } else if let Some(why) = self.broken.take() {
             self.end(Some(json!({"failed": why})));
-        } else if did || dictates {
+        } else if did || !commands {
             self.end(Some(json!({"hold": false})));
         } else if loudest < DEAD {
             self.end(Some(json!({"failed": "The microphone of this device gives no sound. Another app may be using it"})));
@@ -749,15 +794,14 @@ fn warm(config: &Arc<Config>) {
 
 pub fn listen(hub: &Hub, config: &Arc<Config>, hello: &Value, pipe: &mut dyn Pipe) {
     let device = hello["device"].as_str().unwrap_or_default();
-    if !answer(pipe, Ok("This device is the microphone for voice")) {
+    let ready = json!({"ok": true, "say": "This device is the microphone for voice"});
+    if pipe.send(format!("{ready}\n").as_bytes()).is_err() {
         return;
     }
     let (send, asks) = channel();
     let id = Instant::now();
     if let Some(one) = OPENING.lock().unwrap().take_if(|one| one.device == device) {
-        let _ = send.send(Ask::Start {
-            dictates: one.dictates,
-        });
+        let _ = send.send(one.how);
         if one.stays {
             let _ = send.send(Ask::Stop { tap: true });
         }
@@ -1130,6 +1174,58 @@ pub mod tests {
             room.told().last().unwrap(),
             "failed \"The speech engine did not start\""
         );
+    }
+
+    #[test]
+    fn a_word_is_learnt_by_saying_it_three_times() {
+        let room = Room::new("learns", "");
+        let said = RefCell::new("");
+        let mut ear = |_: &[f32]| Ok((*said.borrow()).to_owned());
+        let mut listener = Listener::new(&room.hub, &room.config, &room.device, &mut ear);
+        listener.asked(Ask::Learn);
+        listener.asked(Ask::Stop { tap: true });
+        play(&mut listener, &tone(200, 0.002));
+        for word in ["Sayaban.", "Show agents.", "When?"] {
+            assert_eq!(words::state(&room.config)["learns"], true);
+            *said.borrow_mut() = word;
+            play(&mut listener, &tone(700, 0.05));
+            play(&mut listener, &tone(900, 0.002));
+        }
+        assert!(listener.turn.is_none());
+        let told = room.told();
+        assert_eq!(told.last().unwrap(), "hold false");
+        assert!(!told.iter().any(|line| line.starts_with("did")));
+        let state = words::state(&room.config);
+        assert_eq!(state["learns"], false);
+        assert_eq!(
+            state["samples"],
+            json!([
+                {"text": "Sayaban", "everyday": false},
+                {"text": "Show agents", "everyday": false},
+                {"text": "When", "everyday": true},
+            ])
+        );
+    }
+
+    #[test]
+    fn dictation_shows_names_the_way_they_are_spelled() {
+        let room = Room::new("spelled", "");
+        room.config
+            .update(|settings| {
+                settings.voice.words = words::tests::entries(&[("Siobhan", &[])]);
+            })
+            .unwrap();
+        let mut ear = |_: &[f32]| Ok("Tell Sayaban I am late.".to_owned());
+        let mut listener = Listener::new(&room.hub, &room.config, &room.device, &mut ear);
+        listener.asked(Ask::Start { dictates: true });
+        play(&mut listener, &tone(200, 0.002));
+        play(&mut listener, &tone(1_500, 0.05));
+        assert_eq!(
+            room.told().last().unwrap(),
+            "words \"Tell Siobhan I am late.\""
+        );
+        listener.asked(Ask::Drop);
+        assert!(listener.turn.is_none());
     }
 
     #[test]

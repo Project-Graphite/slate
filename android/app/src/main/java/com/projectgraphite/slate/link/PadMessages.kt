@@ -6,6 +6,7 @@ import com.projectgraphite.slate.tools.Alarm
 import com.projectgraphite.slate.tools.Countdown
 import com.projectgraphite.slate.tools.Note
 import com.projectgraphite.slate.tools.Pomodoro
+import com.projectgraphite.slate.tools.Quiet
 import com.projectgraphite.slate.tools.Ring
 import com.projectgraphite.slate.tools.Stopwatch
 import com.projectgraphite.slate.tools.Until
@@ -20,8 +21,8 @@ import java.io.File
 data class Clocks(
     val timers: List<Countdown> = emptyList(),
     val pomodoro: Pomodoro = Pomodoro(),
+    val quiet: Quiet = Quiet(),
     val stopwatch: Stopwatch = Stopwatch(),
-    val meetings: Map<String, Stopwatch> = emptyMap(),
     val alarms: List<Alarm> = emptyList(),
     val dates: List<Until> = emptyList(),
     val ringing: List<Ring> = emptyList(),
@@ -30,24 +31,11 @@ data class Clocks(
     val wakeProblem: String? = null,
     val next: Long? = null,
 ) {
-    val timing get() = timers.any { it.running } || pomodoro.running || stopwatch.running || meetings.values.any { it.running }
+    val timing get() = timers.any { it.running } || pomodoro.running || stopwatch.running
 }
 
 @Serializable
 data class Notebook(val notes: List<Note> = emptyList())
-
-@Serializable
-data class Water(val today: Int = 0, val goal: Int = 2_000, val glass: Int = 250, val remind: Int = 0, val sound: Boolean = false, val days: List<List<Long>> = emptyList())
-
-@Serializable
-data class Habit(val id: String, val name: String, val perWeek: Int = 7, val done: Boolean = false, val thisWeek: Int = 0, val recent: List<Boolean> = emptyList())
-
-@Serializable
-data class Habits(
-    val day: Long = 0,
-    val water: Water = Water(),
-    val habits: List<Habit> = emptyList(),
-)
 
 @Serializable
 data class PrayerTime(val name: String, val at: Long)
@@ -71,17 +59,15 @@ data class KeysOn(val on: List<JsonObject> = emptyList())
 class PadTopics : TopicFamily() {
     val timers = Topic("timers", Clocks.serializer())
     val notes = Topic("notes", Notebook.serializer())
-    val habits = Topic("habits", Habits.serializer())
     val prayers = Topic("prayers", Prayers.serializer())
     val keys = Topic("keyson", KeysOn.serializer())
-    override val all: List<Topic<*>> = listOf(timers, notes, habits, prayers, keys)
+    override val all: List<Topic<*>> = listOf(timers, notes, prayers, keys)
     override val kept: Set<Topic<*>> = all.toSet()
     override val shownBy: Map<Kind, List<Topic<*>>> = mapOf(
         Kind.TIMER to listOf(timers),
+        Kind.FOCUS to listOf(timers),
         Kind.NOTE to listOf(notes),
         Kind.PRAYER to listOf(prayers),
-        Kind.WATER to listOf(habits),
-        Kind.HABITS to listOf(habits),
     )
 }
 

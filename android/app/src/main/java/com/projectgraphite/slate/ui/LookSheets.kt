@@ -7,12 +7,15 @@ import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,6 +30,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.Slate
 import com.projectgraphite.slate.board.COLUMNS
+import com.projectgraphite.slate.board.changes
 import com.projectgraphite.slate.board.homeIndex
 import com.projectgraphite.slate.board.Layout
 import com.projectgraphite.slate.board.MARK_PICTURE
@@ -37,6 +41,8 @@ import com.projectgraphite.slate.board.Page
 import com.projectgraphite.slate.board.ROWS
 import com.projectgraphite.slate.board.Refused
 import com.projectgraphite.slate.board.backupText
+import com.projectgraphite.slate.board.looking
+import com.projectgraphite.slate.board.over
 import com.projectgraphite.slate.board.restored
 import com.projectgraphite.slate.link.ActionFailed
 import kotlinx.coroutines.Dispatchers
@@ -77,22 +83,23 @@ class PinSheet(private val then: () -> Unit) : Sheet("Enter the PIN") {
     }
 }
 
-@Composable
-fun SettingsPin() {
-    val slate = LocalSlate.current
-    var pin by remember { mutableStateOf("") }
-    var set by remember { mutableStateOf(slate.kiosk.guards(SETTINGS_PIN)) }
-    Heading("PIN for settings and editing")
-    if (set) HoldButton("Hold to remove the PIN", Modifier.fillMaxWidth(), "lock") {
-        slate.kiosk.setPin("", SETTINGS_PIN)
-        set = false
-    } else {
-        TextBox(pin, "4 to 8 digits", keyboard = KeyboardType.NumberPassword) { typed -> pin = typed.filter(Char::isDigit).take(8) }
-        TextButton("Set the PIN", Modifier.fillMaxWidth(), "lock", enabled = pin.length >= 4) {
-            slate.kiosk.setPin(pin, SETTINGS_PIN)
-            slate.unlockedAt = System.currentTimeMillis()
-            pin = ""
-            set = true
+class SettingsPinSheet : Sheet("PIN for settings and editing") {
+    @Composable
+    override fun ColumnScope.Content() {
+        val slate = LocalSlate.current
+        var pin by remember { mutableStateOf("") }
+        var set by remember { mutableStateOf(slate.kiosk.guards(SETTINGS_PIN)) }
+        if (set) HoldButton("Hold to remove the PIN", Modifier.fillMaxWidth(), "lock") {
+            slate.kiosk.setPin("", SETTINGS_PIN)
+            set = false
+        } else {
+            TextBox(pin, "4 to 8 digits", keyboard = KeyboardType.NumberPassword) { typed -> pin = typed.filter(Char::isDigit).take(8) }
+            TextButton("Set the PIN", Modifier.fillMaxWidth(), "lock", enabled = pin.length >= 4) {
+                slate.kiosk.setPin(pin, SETTINGS_PIN)
+                slate.unlockedAt = System.currentTimeMillis()
+                pin = ""
+                set = true
+            }
         }
     }
 }
@@ -133,8 +140,8 @@ fun PictureSources(webAction: String, webHint: String, onChoose: (String) -> Uni
         }
     }
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
-        TextButton("From this device", Modifier.weight(1f).fillMaxHeight(), "image") { picked.launch("image/*") }
-        TextButton("From the PC", Modifier.weight(1f).fillMaxHeight(), "monitor") { sheets.open(PcPicturesSheet(onChoose)) }
+        TextButton("This device", Modifier.weight(1f).fillMaxHeight(), "image") { picked.launch("image/*") }
+        TextButton("The PC", Modifier.weight(1f).fillMaxHeight(), "monitor") { sheets.open(PcPicturesSheet(onChoose)) }
     }
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         TextBox(address, webHint, Modifier.weight(1f), keyboard = KeyboardType.Uri) { address = it }
@@ -163,8 +170,7 @@ class PcPicturesSheet(private val onChoose: (String) -> Unit) : Sheet("Pictures 
 }
 
 @Composable
-fun WallpaperChooser(chosen: String, onChoose: (String) -> Unit) {
-    Heading("Picture behind the page")
+fun WallpaperChooser(chosen: String, title: String = "Picture behind the page", onChoose: (String) -> Unit) = Titled(title) {
     PictureSources("look.web", "Address of a picture", onChoose)
     if (chosen.isNotEmpty()) TextButton("No picture", Modifier.fillMaxWidth(), "close") { onChoose("") }
 }
@@ -200,18 +206,18 @@ class PageLookSheet(private val id: String) : Sheet("Look of this page") {
         val store = LocalSlate.current.store
         val board by store.board.collectAsStateWithLifecycle()
         val page = board.pages.firstOrNull { it.id == id } ?: return
-        val set = { key: String, value: String ->
-            store.change { known ->
-                val latest = known.pages.first { it.id == id }
-                known.update(latest.copy(look = if (value.isEmpty()) latest.look - key else latest.look + (key to value)))
+        val shown = remember(board.preferences, page.look) { board.preferences.over(page.look) }
+        val set = { edit: Map<String, String>.() -> Map<String, String> ->
+            store.change { known -> known.pages.first { it.id == id }.let { known.update(it.copy(look = it.look.edit())) } }
+        }
+        Miniature(shown, Modifier.fillMaxWidth().aspectRatio(1.6f)) { SamplePage(shown) }
+        Box(Modifier.padding(top = 8.dp)) { WallpaperChooser(page.look["wallpaper"].orEmpty()) { chosen -> set { if (chosen.isEmpty()) this - "wallpaper" else this + ("wallpaper" to chosen) } } }
+        PAGE_LOOKS.filter { it.matters(shown) || page.look.changes(it) }.forEach { setting ->
+            Box(Modifier.padding(top = 8.dp)) {
+                SettingView(setting, shown, if (page.look.changes(setting)) ({ set { looking(setting, "") } }) else null) { chosen -> set { looking(setting, chosen) } }
             }
         }
-        WallpaperChooser(page.look["wallpaper"].orEmpty()) { set("wallpaper", it) }
-        PAGE_LOOKS.forEach { setting ->
-            Heading(setting.title)
-            val choices = listOf("" to "As everywhere") + setting.choices
-            Options(choices, choices.firstOrNull { it.first == page.look[setting.key].orEmpty() }, { it?.second.orEmpty() }) { if (it != null) set(setting.key, it.first) }
-        }
+        if (page.look.isNotEmpty()) TextButton("As everywhere", Modifier.fillMaxWidth(), "undo") { set { emptyMap() } }
     }
 }
 
@@ -240,7 +246,7 @@ fun PageExtras(page: Page) {
     if (page.fitted.isNotEmpty()) TextButton("Arrange other screen sizes by themselves again", Modifier.fillMaxWidth(), "refresh") { change { it.copy(fitted = emptyMap()) } }
 }
 
-class LayoutsSheet : Sheet("Layouts and backup") {
+class LayoutsSheet : Sheet("Saved pages and backup") {
     @Composable
     override fun ColumnScope.Content() {
         val slate = LocalSlate.current
@@ -275,7 +281,7 @@ class LayoutsSheet : Sheet("Layouts and backup") {
                 }
             }
         }
-        Heading("Saved layouts")
+        Heading("Saved pages")
         if (board.saved.isEmpty()) Text("Save the pages you have now under a name, and switch between them.", color = palette.muted)
         board.saved.forEach { layout ->
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {

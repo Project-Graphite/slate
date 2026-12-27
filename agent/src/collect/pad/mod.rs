@@ -1,6 +1,7 @@
 mod act;
 pub mod clock;
 mod due;
+mod focus;
 mod prayer;
 mod ring;
 mod state;
@@ -17,17 +18,18 @@ use crate::server::now_ms;
 use clock::Zone;
 use due::{Allowed, News, When};
 use serde_json::Value;
-use state::{Pad, Ring};
+use state::{Pad, Pomodoro, Ring};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::thread;
 use windows::Win32::Foundation::HANDLE;
 use windows::Win32::System::Threading::{CreateEventW, SetEvent};
 
-static MODS: [Mod; 5] = [
+static MODS: [Mod; 4] = [
     Mod::new(
         TIME,
         "timers",
         "Timers and alarms",
-        "Timers, alarms, stopwatch, Pomodoro, meeting timers and days until",
+        "Timers, alarms, stopwatch, focus sessions and days until",
         icons::CLOCK,
         &["timers"],
         &[],
@@ -39,15 +41,6 @@ static MODS: [Mod; 5] = [
         "Notes and checklists, kept on this PC",
         icons::CLIPBOARD,
         &["notes"],
-        &[],
-    ),
-    Mod::new(
-        TIME,
-        "habits",
-        "Habits and water",
-        "Habits and water",
-        icons::STAR,
-        &["habits"],
         &[],
     ),
     Mod::new(
@@ -81,11 +74,8 @@ pub struct Book {
 
 fn feature_of(part: &str) -> Option<&'static str> {
     match part {
-        "timer" | "pomodoro" | "stopwatch" | "meeting" | "alarm" | "ring" | "date" => {
-            Some("timers")
-        }
+        "timer" | "pomodoro" | "stopwatch" | "alarm" | "ring" | "date" => Some("timers"),
         "note" => Some("notes"),
-        "water" | "habit" => Some("habits"),
         "prayer" => Some("prayer"),
         "key" => Some("keyson"),
         _ => None,
@@ -99,6 +89,8 @@ impl Book {
         if pad.book.is_empty() {
             pad.book = act::fresh();
         }
+        let untouched = pad.pomodoro == Pomodoro::default();
+        pad.pomodoro.breaks.get_or_insert(!untouched);
         let book = Arc::new(Self {
             pad: Mutex::new(pad),
             changed: changed.0 as isize,
@@ -134,12 +126,11 @@ impl Book {
     fn allowed(&self) -> Allowed {
         Allowed {
             timers: self.config.allows("timers"),
-            habits: self.config.allows("habits"),
             prayer: self.config.allows("prayer"),
         }
     }
 
-    fn views(&self, pad: &Pad) -> [(&'static str, Value); 5] {
+    fn views(&self, pad: &Pad) -> [(&'static str, Value); 4] {
         let place = self.place(pad);
         view::topics(
             pad,
@@ -254,9 +245,21 @@ pub fn sounding() -> bool {
     })
 }
 
+pub fn waits(text: &str) -> bool {
+    BOOK.get().is_some_and(|book| {
+        let kept = book.change(|pad| Ok(pad.quiet.keep(text)));
+        kept.unwrap_or_else(|why| {
+            crate::log::write(&format!("focus: {why}"));
+            false
+        })
+    })
+}
+
 pub fn run(hub: &Arc<Hub>, actions: &Arc<Actions>) {
     if let Some(book) = BOOK.get() {
-        ring::run(book, hub, actions);
+        let acting = actions.clone();
+        let focus = thread::spawn(move || focus::run(book, &acting));
+        ring::run(book, hub, actions, focus.thread());
     }
 }
 
@@ -277,6 +280,28 @@ pub fn register(registry: &mut Registry) {
 mod tests {
     use super::*;
     use state::Alarm;
+
+    #[test]
+    fn breaks_stay_for_whoever_set_up_a_pomodoro_and_are_off_for_everyone_else() {
+        for (kept, breaks) in [
+            ("{}", false),
+            (r#"{"pomodoro":{"rounds":4}}"#, false),
+            (r#"{"pomodoro":{"work":45}}"#, true),
+            (r#"{"pomodoro":{"sequence":"25, 5"}}"#, true),
+            (r#"{"pomodoro":{"breaks":false,"work":45}}"#, false),
+        ] {
+            let folder = std::env::temp_dir().join(format!("slate-breaks-{}", std::process::id()));
+            let config = Arc::new(Config::at(folder.clone()).unwrap());
+            std::fs::write(folder.join("pad.json"), kept).unwrap();
+            let book = Book::open(config, Arc::default()).unwrap();
+            assert_eq!(
+                book.pad.lock().unwrap().pomodoro.breaks,
+                Some(breaks),
+                "{kept}"
+            );
+            std::fs::remove_dir_all(folder).unwrap();
+        }
+    }
 
     #[test]
     fn an_alarm_rings_even_when_it_cannot_be_saved() {

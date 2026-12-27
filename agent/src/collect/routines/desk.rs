@@ -11,6 +11,12 @@ use windows::Win32::System::Power::{
 use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_BINARY};
 use windows::core::GUID;
 
+const STRENGTHS: [u128; 4] = [
+    0xa1841308_3541_4fab_bc81_f71556f20b4a,
+    0x381b4222_f694_41f0_9685_ff5bb260df2e,
+    0x8c5e7fda_e8bf_4a96_9a85_a6e23a8c635c,
+    0xe9a42b02_d5df_448d_aa00_03f14749eb61,
+];
 const DESKTOPS: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\VirtualDesktops";
 
 fn active() -> Option<GUID> {
@@ -70,12 +76,18 @@ fn schemes() -> Vec<GUID> {
         .collect()
 }
 
+fn strength(scheme: &GUID) -> Option<usize> {
+    STRENGTHS
+        .iter()
+        .position(|known| scheme.to_u128() == *known)
+}
+
 pub fn plans() -> Vec<Value> {
     let current = active();
     schemes()
         .iter()
         .map(|scheme| {
-            json!({"id": format!("{scheme:?}"), "name": name(scheme), "active": current == Some(*scheme)})
+            json!({"id": format!("{scheme:?}"), "name": name(scheme), "active": current == Some(*scheme), "strength": strength(scheme)})
         })
         .collect()
 }
@@ -87,13 +99,13 @@ pub fn set_plan(message: &Value) -> Result<Value, String> {
         .find(|scheme| {
             Some(format!("{scheme:?}").as_str()) == wanted || Some(name(scheme).as_str()) == wanted
         })
-        .ok_or("That power plan is not on this PC")?;
+        .ok_or("That speed is not on this PC any more")?;
     let said = name(&scheme);
     let done = unsafe { PowerSetActiveScheme(None, Some(&scheme)) };
     if done != ERROR_SUCCESS || active() != Some(scheme) {
         return Err(format!("Windows did not switch to {said}"));
     }
-    Ok(format!("The power plan is {said}").into())
+    Ok(format!("{said} is on").into())
 }
 
 fn place(ids: &[u8], current: &[u8]) -> Option<(usize, usize)> {
@@ -204,6 +216,14 @@ mod tests {
         assert_eq!(place(&ids, &[9; 16]), None);
         assert_eq!(steps(3, 1), ["win+ctrl+left"; 2]);
         assert!(steps(2, 2).is_empty());
+    }
+
+    #[test]
+    fn the_plans_of_windows_are_known_from_slow_to_fast() {
+        let plan = |known: u128| strength(&GUID::from_u128(known));
+        assert_eq!(plan(0xa1841308_3541_4fab_bc81_f71556f20b4a), Some(0));
+        assert_eq!(plan(0x8c5e7fda_e8bf_4a96_9a85_a6e23a8c635c), Some(2));
+        assert_eq!(plan(7), None);
     }
 
     #[test]

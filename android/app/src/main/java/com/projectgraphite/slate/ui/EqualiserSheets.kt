@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,7 +29,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.Slate
-import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -115,21 +115,9 @@ private fun rounded(value: Float) = JsonPrimitive((value * 100).roundToInt() / 1
 
 @Composable
 private fun Setting(label: String, value: Float, from: Float, to: Float, text: (Float) -> String, onChange: (Float) -> Unit) {
-    var wanted by remember(value) { mutableStateOf<Int?>(null) }
-    val send by rememberUpdatedState(onChange)
     val at = { percent: Int -> from + (to - from) * percent / 100 }
     val shown = ((value - from) / (to - from) * 100).roundToInt().coerceIn(0, 100)
-    LaunchedEffect(wanted) {
-        wanted?.let {
-            delay(250)
-            send(at(it))
-        }
-    }
-    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-        Line(label)
-        Line(text(wanted?.let(at) ?: value), style = Type.strong)
-    }
-    Slide(shown, false, label) { wanted = it }
+    Slide(shown, false, label, label = label, reading = { text(if (it == shown) value else at(it)) }, onRelease = { onChange(at(it)) }) {}
 }
 
 @Composable
@@ -221,9 +209,11 @@ class EqualiserSheet(private val id: String, name: String) : Sheet("$name equali
         Line("${hertz(band.frequency)}, ${decibels(band.gain)}", style = Type.strong)
         Options(listOf(false, true), band.on, { if (it) "Band on" else "Band off" }) { save(band.key, JsonPrimitive(it), "enabled") }
         Options(TYPES, TYPES.firstOrNull { it.first == band.type } ?: TYPES.first(), { it.second }) { (type, _) -> save(band.key, JsonPrimitive(type), "type") }
-        if (band.tilts) Setting("Gain", band.gain, -LIMIT, LIMIT, ::decibels) { save(band.key, rounded(it), "gain") }
-        Setting("Frequency", log10(band.frequency), log10(LOWEST), log10(LOWEST) + DECADES, { hertz(10f.pow(it)) }) { save(band.key, rounded(10f.pow(it).coerceIn(LOWEST, 20_000f)), "frequency") }
-        Setting("Width (Q)", log10(band.q), log10(0.5f), 1f, { "%.2f".format(Locale.ROOT, 10f.pow(it)) }) { save(band.key, rounded(10f.pow(it).coerceIn(0.5f, 10f)), "qFactor") }
+        key(band.key) {
+            if (band.tilts) Setting("Gain", band.gain, -LIMIT, LIMIT, ::decibels) { save(band.key, rounded(it), "gain") }
+            Setting("Frequency", log10(band.frequency), log10(LOWEST), log10(LOWEST) + DECADES, { hertz(10f.pow(it)) }) { save(band.key, rounded(10f.pow(it).coerceIn(LOWEST, 20_000f)), "frequency") }
+            Setting("Width (Q)", log10(band.q), log10(0.5f), 1f, { "%.2f".format(Locale.ROOT, 10f.pow(it)) }) { save(band.key, rounded(10f.pow(it).coerceIn(0.5f, 10f)), "qFactor") }
+        }
         HoldButton("Hold to go back to the preset", Modifier.fillMaxWidth(), "refresh") { slate.act("sonar.reset") { put("channel", id) } }
     }
 }
@@ -265,7 +255,7 @@ class EffectsSheet(private val id: String, name: String) : Sheet("$name effects"
             val value = effect.field?.let { state.field(it).number() }
             if (on && effect.field != null && value != null) {
                 val text = { now: Float -> if (effect.boost) "%+.0f dB".format(Locale.ROOT, now) else "${(abs(now) * 100).roundToInt()}%" }
-                Setting("Amount", value, effect.from, effect.to, text) { slate.effect(id, rounded(it), effect.key, effect.field) }
+                key(effect.key) { Setting("Amount", value, effect.from, effect.to, text) { slate.effect(id, rounded(it), effect.key, effect.field) } }
             }
         }
         effects.field("smartVolume").field("loudness").word()?.let { loudness ->

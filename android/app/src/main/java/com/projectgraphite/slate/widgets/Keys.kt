@@ -36,6 +36,21 @@ data class Face(
     val note: String? = null,
     val since: Long? = null,
     val tap: KeyAction? = null,
+    val sheet: Sheet? = null,
+    val off: Boolean = false,
+    val live: Boolean = false,
+) {
+    val moves get() = live || on && since != null
+}
+
+fun muteFace(icon: String, muted: Boolean) = Face(
+    on = muted,
+    icon = when (icon) {
+        "mic" -> if (muted) "micOff" else icon
+        "volumeMute" -> if (muted) icon else "speaker"
+        else -> null
+    },
+    note = "Muted".takeIf { muted },
 )
 
 class Ready(
@@ -52,14 +67,14 @@ class Ready(
 
 fun does(act: String, vararg with: Pair<String, JsonPrimitive>) = KeyAction.Do(act, JsonObject(with.toMap()))
 
-fun readyFor(action: KeyAction): Ready? = catalogue.firstOrNull { it.action == action } ?: (action as? KeyAction.Do)?.let { soundReady(it) ?: routineReady(it) ?: studioReady(it) } ?: chosenDiscordKey(action) ?: houseReady(action)
+fun readyFor(action: KeyAction): Ready? = catalogue.firstOrNull { it.action == action } ?: (action as? KeyAction.Do)?.let { soundReady(it) ?: routineReady(it) ?: studioReady(it) } ?: chosenDiscordKey(action)
 
 private fun musicKey(label: String, icon: String, what: String) = Ready("Music", label, icon, KeyAction.Media(what), topics = { listOf(media) })
 
 private val musicKeys = listOf(
     Ready("Music", "Play", "play", KeyAction.Media("toggle"), topics = { listOf(media) }) {
         val media by link.topics.media.value.collectAsStateWithLifecycle()
-        if (media?.playing == true) Face(label = "Pause", icon = "pause") else null
+        if (media?.playing == true) Face(label = "Pause", icon = "pause", live = true) else null
     },
     musicKey("Next", "next", "next"),
     musicKey("Previous", "previous", "previous"),
@@ -67,12 +82,12 @@ private val musicKeys = listOf(
 
 private fun sonarMute(label: String, icon: String, channel: String) = Ready("Sound", label, icon, KeyAction.SonarMute(channel), topics = { listOf(sonar) }) {
     val sonar by link.topics.sonar.value.collectAsStateWithLifecycle()
-    if (sonar?.channels?.any { it.id == channel && it.muted } == true) Face(on = true, note = "Muted") else null
+    sonar?.channels?.firstOrNull { it.id == channel }?.let { muteFace(icon, it.muted) }
 }
 
 private fun windowsMute(label: String, icon: String, side: String) = Ready("Sound", label, icon, KeyAction.WindowsMute(side), topics = { listOf(sound) }) {
     val sound by link.topics.sound.value.collectAsStateWithLifecycle()
-    if ((if (side == "input") sound?.input else sound?.output)?.muted == true) Face(on = true, note = "Muted") else null
+    (if (side == "input") sound?.input else sound?.output)?.let { muteFace(icon, it.muted) }
 }
 
 private fun sonarSwap(label: String, icon: String, side: String) = Ready("Sound", label, icon, KeyAction.SonarSwap(side), topics = { listOf(sonar) }) {
@@ -88,7 +103,7 @@ private val soundKeys = listOf(
     windowsMute("Mute the PC", "volumeMute", "output"),
     windowsMute("Mute the microphone", "mic", "input"),
     sonarSwap("Swap Sonar output", "speaker", "output"),
-    sonarSwap("Swap Sonar microphone", "refresh", "mic"),
+    sonarSwap("Swap Sonar microphone", "swap", "mic"),
     sonarMute("Mute Sonar master", "volumeMute", "master"),
     sonarMute("Mute Sonar game", "game", "game"),
     sonarMute("Mute Sonar chat", "message", "chat"),
@@ -113,7 +128,7 @@ private val captureKeys = listOf(
     captureKey("Save clip", "download", does("capture.clip"), held = does("capture.replay")) {
         if (it.replay) Face(note = "Last ${it.seconds} s") else Face(label = "Turn clips on", icon = "power", tap = does("capture.replay", "value" to JsonPrimitive(true)))
     },
-    captureKey("Instant replay", "refresh", does("capture.replay")) { Face(on = it.replay, note = if (it.replay) "On, ${it.seconds} s" else "Off") },
+    captureKey("Instant replay", "replay", does("capture.replay")) { Face(on = it.replay, note = if (it.replay) "On, ${it.seconds} s" else "Off") },
     captureKey("Screenshot", "image", does("capture.screenshot")) { null },
     captureKey("Performance overlay", "dashboard", does("capture.stats")) { Face(on = it.stats) },
 )
@@ -131,7 +146,7 @@ private val pcKeys = listOf(
     Ready("PC", "Cancel the shutdown", "close", KeyAction.System("stay")),
 )
 
-fun Personal.offered() = keys.map { Ready(it.mod, it.title, it.icon.takeIf(Icons.names::contains) ?: "bolt", does(it.act)) }
+fun Personal.offered() = keys.map { Ready(listOf(it.mod, it.group).filter(String::isNotEmpty).joinToString(" · "), it.title, it.icon.takeIf(Icons.names::contains) ?: "bolt", does(it.act)) }
 
 fun PersonalKey.face(label: String) = on?.let { lit ->
     if (titleOn.isEmpty()) Face(on = lit, note = if (lit) "On" else "Off")
@@ -162,15 +177,15 @@ fun offeredKeys(every: Long = 0): List<Ready> {
     Watching(3_000) { listOf(personal) }
     val off by topics.off.value.collectAsStateWithLifecycle()
     val personal by topics.personal.value.collectAsStateWithLifecycle()
-    val asked = kept("discord", every) { discordChoices() } + kept("house", every) { houseChoices() }
+    val asked = kept("discord", every) { discordChoices() }
     val ready = catalogue + personal?.offered().orEmpty() + routineChoices(every) + soundChoices(every) + studioChoices(every) + playlistKeys(every) + asked
     val pc by topics.pc.value.collectAsStateWithLifecycle()
     return ready.filter { topics.offers(it, off) && (it.action != KeyAction.System("hibernate") || "hibernate" in pc?.abilities.orEmpty()) }
 }
 
 val catalogue by lazy {
-    captureKeys + musicKeys + playerKeys + soundKeys + mixingKeys + discordKeys + pcKeys + systemKeys + calendarKeys + batteryKeys + handsKeys + windowsKeys + monitorsKeys + networkKeys + privacyKeys + clipboardKeys + gamesKeys +
-        houseKeys + studioKeys + libraryKeys + webKeys + peopleKeys + routinesKeys + bridgeKeys + deskKeys
+    captureKeys + musicKeys + playerKeys + soundKeys + mixingKeys + discordKeys + pcKeys + systemKeys + calendarKeys + batteryKeys + handsKeys + windowsKeys + monitorsKeys + networkKeys + callKeys + privacyKeys + clipboardKeys + gamesKeys + downloadsKeys +
+        studioKeys + libraryKeys + peopleKeys + routinesKeys + bridgeKeys + deskKeys
 }
 
 fun Slate.run(action: KeyAction, goTo: (String) -> Unit) {

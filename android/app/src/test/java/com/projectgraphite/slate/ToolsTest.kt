@@ -43,18 +43,18 @@ class ToolsTest {
 
     @Test
     fun whatTheDeviceKeptIsOfferedToThePcOnce() {
-        val water = Tile(id = "w", kind = Kind.WATER, x = 0, y = 0, options = mapOf("goal" to "3000"))
+        val prayer = Tile(id = "p", kind = Kind.PRAYER, x = 0, y = 0, options = mapOf("method" to "egypt"))
         val timer = Countdown("t", "Tea", then = KeyAction.Steps(listOf(Step(KeyAction.System("lock"), 500))))
         val kept = buildJsonObject {
             put("timers", wire.encodeToJsonElement(ListSerializer(Countdown.serializer()), listOf(timer)))
             put("comeBack", false)
             putJsonArray("rules") { add(wire.encodeToJsonElement(Rule.serializer(), Rule("code.exe", "Code", "p"))) }
         }
-        val board = Board(listOf(Page(name = "Home", tiles = listOf(water))), tools = kept)
+        val board = Board(listOf(Page(name = "Home", tiles = listOf(prayer))), tools = kept)
         val offer = board.padOffer(5)!!
         assertEquals(setOf("timers"), offer.getValue("tools").jsonObject.keys)
         assertEquals("""{"t":[{"act":"system","with":{"what":"lock"},"wait":500}]}""", offer.getValue("runs").toString())
-        assertEquals("""{"goal":3000}""", offer.getValue("water").toString())
+        assertEquals("""{"method":"egypt"}""", offer.getValue("prayer").toString())
         val after = board.padAdopted()
         assertEquals(setOf("comeBack", "rules"), after.tools!!.keys)
         assertEquals(emptyMap<String, String>(), after.tiles.single().options)

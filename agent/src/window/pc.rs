@@ -2,11 +2,11 @@ use super::{SHARE, UNSHARE};
 use crate::collect::bridge::{firewall, shelf, updates, usb};
 use crate::collect::sensors::helper;
 use crate::collect::{
-    discord, extrascreen, looks, monitors, network, pad, program, routines, weather,
+    discord, extrascreen, looks, monitors, network, offers, pad, program, routines, weather,
 };
 use crate::config::{Command, Settings};
 use crate::server::{Server, computer_name};
-use crate::{actions, apps, tray};
+use crate::{actions, apps, clipboard, tray};
 use graphite_notifications as notifications;
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -14,7 +14,10 @@ use std::sync::Arc;
 pub fn state(server: &Server) -> Value {
     let routes = server.hub.routes();
     let settings = server.config.read(Settings::clone);
-    let asking = server.window.state.lock().unwrap().pairing.clone();
+    let (asking, wanted) = {
+        let state = server.window.state.lock().unwrap();
+        (state.pairing.clone(), state.wanted.clone())
+    };
     json!({
         "version": env!("CARGO_PKG_VERSION"),
         "computer": computer_name(),
@@ -28,6 +31,7 @@ pub fn state(server: &Server) -> Value {
         "targets": network::watched(&settings),
         "wake": settings.wake,
         "services": server.actions.services.state(&server.config),
+        "discord": server.actions.discord.told(),
         "mods": server.actions.mods.state(&server.actions.services),
         "tablets": settings
             .devices
@@ -51,6 +55,7 @@ pub fn state(server: &Server) -> Value {
             "name": asking.as_ref().map(|asking| &asking.0),
             "code": asking.as_ref().map(|asking| &asking.1),
         },
+        "wanted": wanted.map(|(id, at)| json!({"id": id, "at": at})),
         "done": server.window.state.lock().unwrap().done.clone(),
         "usb": usb::state(&server.config),
         "update": updates::state(),
@@ -92,20 +97,25 @@ pub fn act(server: &Arc<Server>, body: &Value) -> Result<Value, String> {
             }
             return Ok(Value::Null);
         }
+        "mods.later" => {
+            server.actions.mods.answered(&[text("id")?])?;
+            offers::publish(&server.actions);
+            String::new()
+        }
         "shelf.look" => {
             shelf::look();
             String::new()
         }
         "shelf.get" => {
             let telling = server.clone();
-            shelf::get(&server.config, text("id")?, move || {
+            shelf::get(&server.actions, text("id")?, move || {
                 telling.window.tablets_changed();
             })?;
             String::new()
         }
         "shelf.remove" => {
-            shelf::remove(&server.config, text("id")?)?;
-            "Slate is starting again without it".to_owned()
+            shelf::remove(&server.actions, text("id")?)?;
+            "Removed".to_owned()
         }
         "mods.get" => apps::open_link(server.actions.mods.link(text("id")?)?)?,
         "apps" => return apps::list().map_err(|error| error.message()),
@@ -115,7 +125,7 @@ pub fn act(server: &Arc<Server>, body: &Value) -> Result<Value, String> {
                 .run(&body["message"], &mut Default::default());
         }
         "places" => return weather::search(text("query")?),
-        "pad" => {
+        "pad" | "sound" => {
             return server
                 .actions
                 .run(&body["message"], &mut Default::default());
@@ -174,16 +184,19 @@ pub fn act(server: &Arc<Server>, body: &Value) -> Result<Value, String> {
             if let Some(why) = server.actions.mods.refuses("discord") {
                 return Err(why);
             }
-            let source = if discord::set_up().is_some() {
-                discord::Source::Saved
-            } else {
-                discord::from_text(text("token")?)
-                    .ok_or("Paste the client ID, a space, then the client secret")?
-            };
-            server.actions.discord.connect(source)?
+            server.actions.discord.connect(discord::Source::Saved)?
+        }
+        "discord.paste" => {
+            if let Some(why) = server.actions.mods.refuses("discord") {
+                return Err(why);
+            }
+            server
+                .actions
+                .discord
+                .take(&clipboard::text().unwrap_or_default())?
         }
         "discord.disconnect" => server.actions.discord.disconnect()?,
-        "discord.page" => apps::open_link("https://discord.com/developers/applications")?,
+        "discord.page" => discord::Discord::page()?,
         "sensors.switch" => helper::switch(body["on"] == true)?,
         "sensors.driver" => apps::open_link(helper::DRIVER_PAGE)?,
         "extrascreen.driver" => extrascreen::switch(body["on"] == true)?,

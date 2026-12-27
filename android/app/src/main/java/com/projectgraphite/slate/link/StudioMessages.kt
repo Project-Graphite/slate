@@ -30,6 +30,7 @@ data class ObsOutput(val there: Boolean = false, val on: Boolean = false)
 data class Obs(
     val connected: Boolean = false,
     val why: String? = null,
+    val fix: Fix? = null,
     val scenes: List<String> = emptyList(),
     val program: String? = null,
     val preview: String? = null,
@@ -87,14 +88,25 @@ data class Playable(
     val playing: Boolean = false,
     val since: Long? = null,
     val length: Long? = null,
-    val title: String? = null,
-    val picture: Boolean = false,
+    val group: String = "",
+    val linked: Boolean = false,
+    val bad: Boolean = false,
 ) {
     fun left(now: Long): Long? = if (since == null || length == null) null else (since + length - now).coerceAtLeast(0)
+
+    fun gone(now: Long): Float? = if (since == null || length == null) null else ((now - since).toFloat() / length.coerceAtLeast(1)).coerceIn(0f, 1f)
 }
 
 @Serializable
-data class Players(val sounds: List<Playable> = emptyList(), val radios: List<Playable> = emptyList(), val ends: Long? = null)
+data class CallSound(val on: Boolean = false, val microphone: String = "")
+
+@Serializable
+data class Players(
+    val sounds: List<Playable> = emptyList(),
+    val groups: List<String> = emptyList(),
+    val call: CallSound? = null,
+    val undo: String? = null,
+)
 
 class StudioTopics : TopicFamily() {
     val obs = Topic("obs", Obs.serializer())
@@ -109,10 +121,7 @@ class StudioTopics : TopicFamily() {
         Kind.OBS to listOf(obs, obsLevels),
         Kind.OUTPUTS to listOf(devices, devicePeaks),
         Kind.VOICE to listOf(devices, devicePeaks),
-        Kind.SPECTRUM to listOf(spectrum),
         Kind.SOUNDBOARD to listOf(players),
-        Kind.RADIO to listOf(players),
-        Kind.ON_AIR to listOf(Topic("privacy", Privacy.serializer()), obs, Topic("capture", Capture.serializer())),
     )
     override val pace = mapOf<Topic<*>, Int>(spectrum to 40, obsLevels to 100, devicePeaks to 100, obs to 300, players to 500, devices to 700)
 }

@@ -242,6 +242,27 @@ fn lock() -> Step {
     run("lock the PC", json!({"act": "system", "what": "lock"}))
 }
 
+fn rest() -> Step {
+    run("rest the device", json!({"act": "senses.rest"}))
+}
+
+pub fn away_steps(what: &str, personal: &[&'static Personal]) -> (Vec<Step>, Vec<Step>) {
+    match what {
+        "pause" => (vec![pause(true, true)], vec![pause(false, true)]),
+        "lock" => (vec![lock()], Vec::new()),
+        "screens" => (vec![displays_off(), rest()], displays_on()),
+        _ => keys(personal)
+            .find(|key| key.act == what)
+            .map(|key| {
+                (
+                    vec![switch(key, false, true)],
+                    vec![switch(key, true, true)],
+                )
+            })
+            .unwrap_or_default(),
+    }
+}
+
 fn sleep() -> Step {
     run(
         "put the PC to sleep",
@@ -372,10 +393,7 @@ pub fn automations(chosen: &Chosen, personal: &[&'static Personal]) -> Vec<Autom
                     } else {
                         gone
                     },
-                    vec![
-                        displays_off(),
-                        run("rest the device", json!({"act": "senses.rest"})),
-                    ],
+                    vec![displays_off(), rest()],
                 )
                 .after(displays_on())
                 .keep(0)
@@ -732,7 +750,7 @@ mod tests {
     static PERSONAL: LazyLock<Vec<&'static Personal>> = LazyLock::new(|| {
         let (folder, config) = helper("automations");
         std::fs::remove_dir_all(folder).unwrap();
-        config.personal().to_vec()
+        config.personal()
     });
 
     #[test]

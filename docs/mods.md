@@ -10,10 +10,12 @@ A mod is a folder with a file `mod.json` in `%LOCALAPPDATA%\Slate\mods\<folder n
   of what is said. See [A program](#a-program). The mods in [`mods/`](../mods) of this repository are
   of this kind.
 
-Slate reads the folder when it starts. A mod you put there is **off**. Switch it on in **Mods**, in the
-window on the PC. While it is off Slate asks it nothing and runs nothing of it. One that cannot work
-says there what is wrong with it. To remove a mod, press **Remove** there, or delete its folder and
-start Slate again.
+Slate looks into the folder every few seconds, so nothing has to be started again. A mod you put there
+is **off**, and Slate offers it once, on your devices and in **Mods** in the window on the PC. While it
+is off Slate asks it nothing and runs nothing of it. One that cannot work says in **Mods** what is wrong
+with it, and is read again when you change its folder. Changing `mod.json` ends a program and starts it
+again. To remove a mod, press **Remove** there, or switch it off and delete its folder. One that you put
+back later is off again.
 
 A program has all the rights of your Windows account, and Slate does not hold it back. Add one only
 if you trust who made it.
@@ -45,7 +47,7 @@ Only `name`, `about` and `address` are required. A field Slate does not know is 
 | `state` | The path that says how things are, such as `state`. Slate reads it about once a second while a device is connected |
 | `press` | The path a pressed key is sent to |
 | `keys` | The keys devices are offered while the app runs |
-| `dark` | A name in the state. While it is `true`, each device that shows Slate switches its screen off, whatever **Screen off when the PC** is set to |
+| `dark` | A name in the state. While it is `true`, each device that shows Slate switches its screen off, whatever **Off with the PC** is set to |
 | `spotify` | Lets the app control Spotify, see [below](#spotify) |
 
 The folder's name and each key's `id` have small letters, digits and hyphens. The folder's name
@@ -66,6 +68,22 @@ A key can also be the answer to a knock, a step of a routine and what a timer do
 `say` it gets three more things: the voice commands "lamp on" and "lamp off", the same two as steps
 for routines, and the automation **Lamp off when I leave** under Senses. That one switches it on
 again only if it was what switched it off.
+
+The state can hold more keys, for things only the app knows, such as looks a person made in it:
+
+```json
+{ "Lamp": true, "Away": false,
+  "Keys": [
+    { "Id": "warm", "Title": "Warm", "Icon": "flame", "Group": "Look", "On": true, "Choice": true },
+    { "Id": "party", "Title": "Party", "On": false }
+  ] }
+```
+
+They come after those of `mod.json`, in this order, and go when the app leaves them out. `Id` and
+`Title` are required and work like `id` and `title`. `On` says whether the key is lit. `Group` is a
+heading for keys that belong together. With `Choice`, it is one of several of which one is always on,
+so nothing can switch it off. They can be keys, steps of a routine and something you ask the
+Assistant for, but get no voice commands of their own.
 
 ### The screens of your devices
 
@@ -161,7 +179,7 @@ and longer pauses. What it writes to standard error goes to `slate.log`.
 | `help` | A sentence above the settings |
 | `widgets` | What can be put on a page: `id`, `name`, `about`, `icon`, the usual `width` and `height`, and `filters` |
 | `keys` | As [above](#keys) |
-| `reads`, `does` | The topics of Slate the mod reads and the actions it does, such as `["notes"]` and `["pad"]`. `["*"]` is all of them |
+| `reads`, `does` | The topics of Slate the mod reads and the actions it does, such as `["notes"]` and `["pad"]`. `["*"]` is all of them, except that no mod gets pictures of your windows |
 | `boards` | `true` to read and change the pages of a device |
 | `calendar`, `voice` | `true` to be the calendar Slate reads and writes, or to hear what is said to it. One mod can be each |
 
@@ -201,7 +219,7 @@ The mod says:
 | `check` | | How it stands, in a sentence, or what is wrong |
 | `key` | `key` | A sentence for the person who pressed, or `null` |
 | `open` | `with`, from what was tapped | The view of a sheet |
-| `press` | `with`, `text` from a `write` row, `chosen` from a `choose` row | A sentence, `null`, or `{"say": "…", "view": {…}, "close": true}` |
+| `press` | `with`, `text` from a `write` row or a reply, `chosen` from a `choose` row | A sentence, `null`, or `{"say": "…", "view": {…}, "close": true}` |
 | `off` | | The mod is being switched off or removed. Put back what it changed on this PC, within 5 seconds. An error says what is still changed: the person sees it, and the mod is not removed. After no answer at all, a second **Remove** removes it anyway |
 
 An answer to a `what` the mod does not know is an error.
@@ -216,7 +234,7 @@ sources of [Strata](../mods/strata) and the [Assistant](../mods/assistant).
 ```
 
 `title`, `note` (about all rows, so a widget with a filter hides it), `empty` (shown without rows), `problem` (shown instead of rows), `rows`, `buttons` and `now`.
-`now` is `true` while something is going on. The control centre then shows the widget, on a device that has it on a page.
+`now` is `true` while something is going on. The control centre then shows the widget.
 A sheet can also say `again`: ask for it again after so many milliseconds. A row is one of these:
 
 | Row | Fields |
@@ -233,6 +251,8 @@ A row with `"of": {"agent": "claude"}` is hidden by a filter `agent` with anothe
 `press` are any JSON, which comes back as `with`. A button has a `title`, an `icon`, `press` or `open`,
 and `strong`, `danger`, `hold` (it has to be held, so say so in the title: “Hold to allow”) or `confirm` (a question first).
 
-A notice has `id`, `title`, `text`, `icon`, `open`, `buttons`, `until` (milliseconds since 1970) and
-`quiet` (no sound). Devices show it above any page until it leaves the list, is swiped away or `until`
-has passed.
+A notice has `id`, `title`, `text`, `icon`, `open`, `buttons`, `until` (milliseconds since 1970),
+`away` (a `press` that closing the card sends) and `quiet` (no sound). Devices show it as a card above
+any page until it leaves the list, is put away or `until` has passed. A button of a notice can say
+`replies`: the card then opens a field to write in, with the `choices` of the notice, a list of texts,
+as ready answers above it. The words come back as `text`.

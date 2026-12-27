@@ -24,8 +24,8 @@ export function senses() {
   let query = "";
   let filter = "all";
   const drawn = new Map();
-  const [top, live, looks, list, more] = [0, 1, 2, 3, 4].map(() => h("div", { class: "part" }));
-  const element = h("div", { class: "sheet" }, top, live, looks, list, more);
+  const [top, first, live, looks, list, more] = [0, 1, 2, 3, 4, 5].map(() => h("div", { class: "part" }));
+  const element = h("div", { class: "sheet" }, top, first, live, looks, list, more);
 
   const mod = () => store.pc?.mods.find((one) => one.id === "senses");
   const button = (key, label, act, kind) => h("button", { type: "button", "data-key": key, class: kind, onclick: act }, label);
@@ -43,13 +43,39 @@ export function senses() {
   async function refresh() {
     if (!mod()?.on) return;
     const reply = await run({ act: "senses.state" });
-    if (reply.ok) state = reply.v;
+    if (reply.ok) state = { ...reply.v, automations: reply.v.automations.filter((one) => one.on || !one.covered) };
     draw();
   }
 
   async function send(message) {
     await run(message);
     await refresh();
+  }
+
+  function leaving() {
+    const { on, after, times, parts, blocked } = state.leaving;
+    const set = (change) => send({ act: "senses.leaving", ...change });
+    return group(
+      tr("When you leave"),
+      h(
+        "div",
+        { class: "row" },
+        words(
+          tr("Leaving"),
+          h("p", null, tr("When the camera of a device saw you go and nobody uses the PC, the device counts down from 5. A touch, a key or the mouse stops it. The screens, the music and the lights come back with you. The PC stays locked until you sign in.")),
+          blocked ? h("p", { class: "bad" }, tr(blocked)) : null,
+        ),
+        h("input", { type: "checkbox", class: "switch", role: "switch", "data-key": "leaving", "aria-label": tr("Leaving"), checked: on, onchange: (event) => set({ on: event.target.checked }) }),
+      ),
+      h(
+        "div",
+        { class: "row" },
+        words(tr("After you are gone for"), after === 10 ? h("p", null, tr("The front camera stays on for this, while Slate is on the device's screen.")) : null),
+        h("div", { class: "segments", role: "group", "aria-label": tr("After you are gone for") }, times.map((time) => h("button", { type: "button", "data-key": `after ${time.value}`, "aria-pressed": String(time.value === after), onclick: () => set({ after: time.value }) }, tr(time.title)))),
+      ),
+      h("div", { class: "entry chips", role: "group", "aria-label": tr("What happens") }, parts.map((part) => h("button", { type: "button", "data-key": `part ${part.id}`, "aria-pressed": String(part.on), onclick: () => set({ part: part.id, does: !part.on }) }, tr(part.title)))),
+      h("div", { class: "row" }, words(tr("See it first"), h("p", null, tr("The device counts down and then says what would have happened. Nothing is done."))), button("rehearse", tr("Try it now"), () => send({ act: "senses.rehearse" }))),
+    );
   }
 
   function now() {
@@ -120,7 +146,7 @@ export function senses() {
       ),
       [...new Set(shown.map((one) => one.group))].map((name) => group(tr(name), shown.filter((one) => one.group === name).map(row))),
       shown.length ? null : h("p", { class: "hint" }, tr("No automation matches.")),
-      state.automations.some((one) => one.on) ? h("div", { class: "actions" }, button("none", tr("Switch every automation off"), () => send({ act: "senses.none" }), "danger")) : null,
+      state.leaving.on || state.automations.some((one) => one.on) ? h("div", { class: "actions" }, button("none", tr("Switch every automation off"), () => send({ act: "senses.none" }), "danger")) : null,
     ];
   }
 
@@ -166,17 +192,18 @@ export function senses() {
         "p",
         { class: "hint" },
         one.on
-          ? tr("What a device sees and feels starts things on the PC, while Slate is on its screen. Every automation starts switched off. “Try” does the real thing at once, so trying “Lock the PC” locks it.")
+          ? tr("What a device sees and feels starts things on the PC, while Slate is on its screen. Every automation starts switched off. “Try” does the real thing at once.")
           : tr("Senses is switched off: no sensor or camera is used. Switch it on to choose automations."),
       ),
     ]);
     const known = one.on ? state : null;
+    part(first, known && known.leaving, () => (known ? leaving() : []));
     part(live, known && [known.now, known.devices], () => (known ? now() : []));
     part(looks, known && [known.looking, known.heard], () => (known ? look() : []));
-    part(list, known && [known.automations, query, filter], () => (known ? automations() : []));
+    part(list, known && [known.automations, known.leaving.on, query, filter], () => (known ? automations() : []));
     part(more, known && [known.sensors, known.desk, known.record, known.recorded], () => (known ? rest() : []));
   }
 
-  const timer = setInterval(() => (element.isConnected ? refresh() : clearInterval(timer)), EVERY);
+  setInterval(() => element.isConnected && refresh(), EVERY);
   return { element, draw, enter: refresh };
 }

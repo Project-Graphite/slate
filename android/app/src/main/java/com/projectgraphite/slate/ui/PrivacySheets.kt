@@ -34,7 +34,7 @@ private fun AppRow(app: String, detail: String) {
         Arrangement.spacedBy(14.dp),
         Alignment.CenterVertically,
     ) {
-        AppIcon("program", app, Modifier.size(32.dp), LocalSlate.current.store.board.collectAsStateWithLifecycle().value.preferences.colour) { Glyph("dashboard", size = 32.dp) }
+        AppIcon("program", app, Modifier.size(32.dp), LocalSlate.current.store.board.collectAsStateWithLifecycle().value.preferences.colour)
         Column(Modifier.weight(1f)) {
             Line(app, style = Type.strong)
             Line(detail, style = Type.small, color = palette.muted)

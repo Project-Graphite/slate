@@ -23,9 +23,9 @@ import com.projectgraphite.slate.board.DeckKey
 import com.projectgraphite.slate.board.KeyAction
 import com.projectgraphite.slate.board.Step
 import com.projectgraphite.slate.tools.attempt
-import com.projectgraphite.slate.tools.moved
 import com.projectgraphite.slate.tools.words
 import com.projectgraphite.slate.widgets.KeyButton
+import com.projectgraphite.slate.widgets.KeyWords
 import com.projectgraphite.slate.widgets.columnsFor
 import kotlinx.coroutines.launch
 
@@ -132,15 +132,30 @@ private fun StepsEditor(steps: List<Step>, onChange: (List<Step>) -> Unit) {
 @Composable
 private fun FolderEditor(keys: List<DeckKey>, onChange: (List<DeckKey>) -> Unit) {
     val sheets = LocalSheets.current
-    keys.forEachIndexed { index, key ->
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            TextBox(key.label, "Name", Modifier.weight(1f)) { label -> onChange(keys.map { if (it.id == key.id) it.copy(label = label) else it }) }
-            GlyphButton("arrowUp", "Move ${key.label} earlier", enabled = index > 0) { onChange(keys.moved(index, -1)) }
-            GlyphButton("arrowDown", "Move ${key.label} later", enabled = index < keys.lastIndex) { onChange(keys.moved(index, 1)) }
-            GlyphButton("trash", "Remove ${key.label}") { onChange(keys - key) }
+    KeyShelf(
+        keys,
+        { sheets.open(ActionSheet { label, icon, action -> onChange(keys + DeckKey(label = label, icon = icon, action = action)) }) },
+        { from, to -> onChange(keys.shifted(from, to)) },
+    ) { at -> sheets.open(FolderKeySheet(keys[at], { changed -> onChange(keys.toMutableList().apply { set(at, changed) }) }) { onChange(keys - keys[at]) }) }
+}
+
+private class FolderKeySheet(key: DeckKey, private val onChange: (DeckKey) -> Unit, private val onDelete: () -> Unit) : Sheet("Key in the folder") {
+    private var draft by mutableStateOf(key)
+
+    @Composable
+    override fun ColumnScope.Content() {
+        val sheets = LocalSheets.current
+        val change = { changed: DeckKey ->
+            draft = changed
+            onChange(changed)
+        }
+        TextBox(draft.label, "Name", draft = false) { change(draft.copy(label = it)) }
+        if (draft.icon != APP_ICON) IconPicker(draft.icon) { change(draft.copy(icon = it)) }
+        HoldButton("Hold to delete", Modifier.fillMaxWidth(), "trash") {
+            onDelete()
+            sheets.back()
         }
     }
-    TextButton("Add a key to the folder", Modifier.fillMaxWidth(), "plus") { sheets.open(ActionSheet { label, icon, action -> onChange(keys + DeckKey(label = label, icon = icon, action = action)) }) }
 }
 
 class FolderSheet(private val keys: List<DeckKey>) : Sheet("Folder", wide = true) {
@@ -150,7 +165,7 @@ class FolderSheet(private val keys: List<DeckKey>) : Sheet("Folder", wide = true
         val columns = columnsFor(keys.size.coerceAtLeast(1), 700f, 400f).coerceIn(2, 5)
         keys.chunked(columns).forEach { row ->
             Row(Modifier.fillMaxWidth().height(104.dp), Arrangement.spacedBy(10.dp)) {
-                row.forEach { KeyButton(it, named = true, colour = false, icon = 30.dp, modifier = Modifier.weight(1f)) }
+                row.forEach { KeyButton(it, KeyWords.FULL, colour = false, icon = 30.dp, modifier = Modifier.weight(1f)) }
                 repeat(columns - row.size) { Box(Modifier.weight(1f)) }
             }
         }

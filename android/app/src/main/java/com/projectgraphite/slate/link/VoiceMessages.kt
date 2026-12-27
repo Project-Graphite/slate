@@ -40,7 +40,10 @@ data class VoiceState(
     val dictationTrouble: String? = null,
     val model: VoiceModel = VoiceModel(),
 ) {
-    val shortcut get() = keys.takeIf { it.isNotEmpty() && trouble == null }?.split('+')?.joinToString(" + ") { it.replaceFirstChar(Char::uppercase) }
+    val shortcut get() = keys.takeIf { trouble == null }?.pressed
+    val typingShortcut get() = dictation.takeIf { dictationTrouble == null }?.pressed
+
+    private val String.pressed get() = ifEmpty { null }?.split('+')?.joinToString(" + ") { it.replaceFirstChar(Char::uppercase) }
 }
 
 @Serializable
@@ -60,6 +63,8 @@ data class VoiceAnswer(
     val maybe: List<VoiceGuess> = emptyList(),
     val others: List<VoiceGuess> = emptyList(),
     val undo: Boolean = false,
+    val unknown: Boolean = false,
+    val memory: Boolean = false,
     val speaks: Long = 0,
 ) {
     val told get() = listOfNotNull(did, answer).filter(String::isNotEmpty).joinToString(". ")
@@ -67,10 +72,32 @@ data class VoiceAnswer(
     val whole get() = answer != null || waits || undo || maybe.isNotEmpty() || others.isNotEmpty()
 }
 
+@Serializable
+data class VoiceWord(val write: String = "", val heard: List<String> = emptyList())
+
+@Serializable
+data class VoicePiece(val text: String, val heard: String? = null)
+
+@Serializable
+data class VoiceTyped(val at: Long, val said: List<VoicePiece>)
+
+@Serializable
+data class VoiceSample(val text: String, val everyday: Boolean = false)
+
+@Serializable
+data class VoiceWords(
+    val words: List<VoiceWord> = emptyList(),
+    val typed: List<VoiceTyped> = emptyList(),
+    val learns: Boolean = false,
+    val lesson: Int = 0,
+    val samples: List<VoiceSample> = emptyList(),
+)
+
 class VoiceTopics : TopicFamily() {
     val state = Topic("voice", VoiceState.serializer())
+    val words = Topic("words", VoiceWords.serializer())
 
-    override val all = listOf(state)
-    override val shownBy = mapOf(Kind.VOICE_COMMANDS to listOf(state))
+    override val all: List<Topic<*>> = listOf(state, words)
+    override val shownBy = mapOf(Kind.VOICE_COMMANDS to listOf<Topic<*>>(state), Kind.DICTATION to listOf<Topic<*>>(state))
     override val pace = mapOf<Topic<*>, Int>(state to 2_000)
 }

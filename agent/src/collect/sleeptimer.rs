@@ -206,7 +206,6 @@ impl Sound for Speakers {
         };
         pause()
             .map_err(|error| error.message())
-            .and(routines::ask(&json!({"act": "radio.stop"})))
             .and(routines::ask(&json!({"act": "sound.stop"})))
             .map(drop)
     }

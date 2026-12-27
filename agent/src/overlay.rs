@@ -1,3 +1,4 @@
+use crate::collect::pad;
 use crate::config::Config;
 use graphite_notifications::{self as notifications, Card, Event, Settings};
 use std::io;
@@ -27,6 +28,12 @@ fn share(config: &Config) -> io::Result<()> {
 
 pub fn tell(tone: Tone, text: &str) {
     notifications::show(card(tone, text));
+}
+
+pub fn tell_later(tone: Tone, text: &str) {
+    if !pad::waits(text) {
+        tell(tone, text);
+    }
 }
 
 fn card(tone: Tone, text: &str) -> Card {

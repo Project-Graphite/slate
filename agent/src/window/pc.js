@@ -1,5 +1,5 @@
 import { tr } from "/lang.js";
-import { store, h, redraw, field, toggle, picker, pc, edit, current, devicePicker, slow, failure } from "/app.js";
+import { store, h, redraw, field, toggle, pc, edit, current, devicePicker, slow, failure } from "/app.js";
 import { pictureInput } from "/board.js";
 
 function sheet(title, content) {
@@ -17,14 +17,16 @@ const words = (title, detail, bad) => [h("strong", null, title), detail ? h("p",
 const button = (key, label, act, kind) => h("button", { type: "button", "data-key": key, class: kind, onclick: act }, label);
 
 const fitting = (desk) => {
-  const values = new Map(desk.settings.map((setting) => [setting.key, setting.value]));
-  values.set("wallpaper", desk.wallpaper ?? "");
-  return (setting) =>
+  const known = new Map(desk.settings.map((setting) => [setting.key, setting]));
+  known.set("wallpaper", { value: desk.wallpaper ?? "" });
+  const fits = (setting) =>
     !setting.only ||
     setting.only.some((wish) => {
       const [, key, not, value] = wish.match(/^(\w+)(!?)=(.*)$/);
-      return (values.get(key) === value) !== Boolean(not);
+      const asked = known.get(key);
+      return (!asked || fits(asked)) && (asked?.value === value) !== Boolean(not);
     });
+  return fits;
 };
 
 const pressed = (key, label, on, act, kind, ...children) =>
@@ -36,7 +38,7 @@ function painted(tag, colour, ...children) {
   return element;
 }
 
-function steps(setting, title, set) {
+export function steps(setting, title, set) {
   const names = setting.choices.map(([, label]) => tr(label));
   const at = setting.choices.findIndex(([value]) => value === setting.value);
   const said = h("output", null, names[at] ?? "");
@@ -48,70 +50,156 @@ function steps(setting, title, set) {
   return h("div", { class: "steps", oninput: follow }, range, said);
 }
 
-function control(setting, own, set) {
-  const { key, value, choices, way, colours } = setting;
+const FONTS = { CONDENSED: "Bahnschrift SemiCondensed, Arial Narrow, sans-serif", SERIF: "Georgia, serif", MONO: "Consolas, monospace", CASUAL: "Segoe Print, Comic Sans MS, cursive" };
+
+const chip = (key, label, on, act) => pressed(key, label, on, act, "quiet", label);
+
+function tiles(setting, kind, title, set, picture) {
+  return h("div", { class: `tiles ${kind}`, role: "group", "aria-label": title }, setting.choices.map(([id, label]) => pressed(`${setting.key} ${id}`, tr(label), id === setting.value, () => set(id), "quiet", picture(id, label), h("span", null, tr(label)))));
+}
+
+const bar = (kind) => h("i", { class: `drawn ${kind.toLowerCase()}` }, h("b"), h("b"));
+
+function drawnDock(id) {
+  return h("i", { class: "docked" }, [tr("Home"), tr("Music"), tr("Games")].map((name, at) => h("b", { class: at ? null : "on" }, id === "NAMES" ? null : h("u"), id === "NAMES" || (id === "BUBBLES" && !at) ? name : null)));
+}
+
+function mini(value, options) {
+  const at = (key) => options[key] ?? value(key);
+  const setting = value.of("cards");
+  const card = setting.sets[at("cards")] ?? setting.sets.flat;
+  const [back, surface, ink, accent] = value.of("black").colours[at("black")];
+  const own = at("accent") === "OWN" ? value("ownAccent") : value.of("accent").colours[at("accent")][3];
+  const element = h(
+    "div",
+    { class: `mini ${options.small ? "small" : ""}`, "data-side": options.small ? "HIDDEN" : value("side"), "data-edges": card.edges, "aria-hidden": "true" },
+    h("div", null, h("section", null, h("u"), h("b"), h("s")), h("section", null, h("i"), h("s"))),
+    h("div", null, h("section", null, h("em"), h("div", null, h("b"), h("s"), h("i"))), h("section", null, ["", "", "", ""].map(() => h("q")))),
+    options.small || value("side") === "HIDDEN" ? null : h("nav", { class: value("dockAway") === "5" ? "away" : null }, drawnDock(value("dock"))),
+  );
+  const share = options.small ? 0.28 : 0.5;
+  const values = { back, surface, ink, accent: at("accent") === "INK" ? accent : own, corner: `${card.corners * share}px`, gap: `${card.gap * share}px`, margin: `${card.margin * share}px`, inner: `${card.inner * share}px`, solid: `${card.opacity}%` };
+  for (const [name, one] of Object.entries(values)) element.style.setProperty(`--mini-${name}`, one);
+  element.classList.toggle("coloured", value("covers") !== "grey");
+  element.classList.toggle("pictured", !options.small && value.pictured);
+  return element;
+}
+
+function sized(tag, share) {
+  const element = h(tag);
+  element.style.height = `${share}%`;
+  return element;
+}
+
+function atRest(value) {
+  if (value("aod") === "false") return h("div", { class: "resting" }, mini(value, {}));
+  const facts = value("aodPicture") === "NONE" || value("aodClock") === "true";
+  const shows = (key) => value(key) === "true";
+  const time = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" }).format(new Date());
+  const heard = h("div", { class: "heard" }, value("restBars") === "true" ? Array.from({ length: 48 }, (_, at) => sized("u", 50 + 34 * Math.cos(at * 0.55) - Math.abs(at - 24))) : null);
+  if (value("aodPicture") === "COVER") return h("div", { class: "resting aod cover", "aria-hidden": "true" }, h("i"), h("div", null, facts ? h("span", null, time) : null, h("b", null, tr("Now playing")), h("s")), heard);
+  return h(
+    "div",
+    { class: `resting aod ${value("aodPicture").toLowerCase()}`, "aria-hidden": "true" },
+    facts
+      ? [
+          h("strong", null, time),
+          h("span", null, new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "long" }).format(new Date()), shows("aodWeather") ? " · 18°" : null),
+          shows("aodMusic") ? h("small", null, tr("Now playing")) : null,
+          shows("aodEvents") ? h("small", null, tr("Next event")) : null,
+          shows("aodBatteries") ? h("small", null, tr("Low batteries")) : null,
+        ]
+      : null,
+    heard,
+  );
+}
+
+function control(setting, value, set) {
+  const { key, choices, way, colours } = setting;
   const title = tr(setting.title);
   if (way === "steps") return steps(setting, title, set);
-  if (way === "theme" || way === "accent")
-    return h("div", { class: `swatches ${way}`, role: "group", "aria-label": title }, choices.map(([id, label]) => {
-      const [back, card, ink, accent] = id === "OWN" ? [null, null, null, own] : colours[id];
-      const look = way === "theme" ? painted("i", back, painted("b", card, painted("u", accent), painted("s", ink))) : painted("i", accent);
-      return pressed(`${key} ${id}`, tr(label), id === value, () => set(id), "quiet", look, way === "theme" ? h("span", null, tr(label)) : null);
-    }));
-  if (way === "pick" && choices.length <= 4 && choices.map(([, label]) => tr(label)).join("").length <= 40)
-    return h("div", { class: "segments", role: "group", "aria-label": title }, choices.map(([id, label]) => pressed(`${key} ${id}`, tr(label), id === value, () => set(id), "quiet", tr(label))));
+  if (way === "accent")
+    return h("div", { class: "swatches accent", role: "group", "aria-label": title }, choices.map(([id, label]) => pressed(`${key} ${id}`, tr(label), id === setting.value, () => set(id), "quiet", painted("i", id === "OWN" ? value("ownAccent") : colours[id][3]))));
+  if (key === "ownAccent") return h("input", { type: "color", "data-key": key, "aria-label": title, value: setting.value, onchange: (event) => set(event.target.value) });
+  if (way === "theme") return tiles(setting, "wide", title, set, (id) => mini(value, { small: true, black: id }));
+  if (way === "style") return tiles(setting, "wide", title, set, (id) => mini(value, { small: true, cards: id }));
+  if (way === "font")
+    return tiles(setting, "", title, set, (id) => {
+      const shown = h("i", { class: "letters" }, "Aa");
+      shown.style.fontFamily = FONTS[id] ?? "inherit";
+      shown.style.fontWeight = id === "LIGHT" ? 300 : 500;
+      return shown;
+    });
+  if (way === "side") return tiles(setting, "", title, set, bar);
+  if (way === "dock") return tiles(setting, "wide", title, set, drawnDock);
+  if (way === "place")
+    return h("div", { class: "places", role: "group", "aria-label": title }, choices.map(([id, label]) => pressed(`${key} ${id}`, tr(label), id === setting.value, () => set(id), "quiet", h("i"), h("b", null, h("u"), h("s")))));
+  if (way === "devices") {
+    const here = ["BOTH", "TABLET"].includes(setting.value);
+    const there = ["BOTH", "PC"].includes(setting.value);
+    const pick = (tablet, pc) => set(tablet && pc ? "BOTH" : tablet ? "TABLET" : pc ? "PC" : "PROBLEMS");
+    return h("div", { class: "chips", role: "group", "aria-label": title }, chip(`${key} here`, tr("On the device"), here, () => pick(!here, there)), chip(`${key} there`, tr("On this PC"), there, () => pick(here, !there)));
+  }
+  if (way === "switch") return toggle(key, title, setting.value === choices[0][0], (on) => set(choices[on ? 0 : 1][0]));
+  if (way === "kept") return button(`${key} usual`, tr("Back to usual"), () => set(choices[0][0]));
   if (setting.typed !== undefined)
-    return h("input", { type: way === "time" ? "time" : "text", "data-key": key, "aria-label": title, value, placeholder: tr(setting.typed), onchange: (event) => set(event.target.value || setting.typed) });
-  return picker(key, title, choices, value, set);
+    return h("input", { type: way === "time" ? "time" : "text", "data-key": key, "aria-label": title, value: setting.value, placeholder: tr(setting.typed), onchange: (event) => set(event.target.value || setting.typed) });
+  const kind = choices.length <= 4 && choices.map(([, label]) => tr(label)).join("").length <= 40 ? "segments" : "chips";
+  return h("div", { class: kind, role: "group", "aria-label": title }, choices.map(([id, label]) => chip(`${key} ${id}`, tr(label), id === setting.value, () => set(id))));
 }
 
 export function tabletSettings() {
-  let query = "";
   let area = null;
-  const unfolded = new Set();
-  return sheet(tr("Device settings"), (draw) => {
+  const view = sheet(tr("Device settings"), (draw) => {
     const tablet = current();
     const desk = tablet?.desk;
     const chooser = store.desks.length > 1 ? h("div", { class: "chips", role: "group", "aria-label": tr("Settings for") }, h("span", null, tr("Settings for")), devicePicker()) : null;
     if (!desk) return [chooser, h("p", { class: "hint" }, tr("These appear once the phone or tablet has connected."))];
-    const text = query.trim().toLowerCase();
     const areas = [...new Set(desk.settings.map((setting) => setting.group))];
     if (!areas.includes(area)) area = areas[0];
-    const matches = (setting) => [setting.title, setting.part, setting.group, ...setting.choices.map(([, label]) => label)].some((said) => tr(said).toLowerCase().includes(text));
     const fits = fitting(desk);
-    const found = desk.settings.filter(text ? matches : (setting) => setting.group === area && fits(setting));
+    const shown = desk.settings.filter((setting) => setting.group === area && fits(setting) && (setting.way !== "kept" || setting.value !== setting.choices[0][0]));
     const set = (key, value) => edit({ op: "setting", key, value });
-    const several = (title, shown) =>
-      row(words(tr(title)), h("div", { class: "chips", role: "group", "aria-label": tr(title) }, shown.map((one) => pressed(one.key, tr(one.title), one.value === "true", () => set(one.key, String(one.value !== "true")), null, tr(one.title)))));
-    const line = (setting, at, all) => {
-      if (!setting.together) return row(words(tr(setting.title)), control(setting, desk.settings.find((one) => one.key === "ownAccent").value, (value) => set(setting.key, value)));
-      const shown = all.filter((one) => one.together === setting.together);
-      return shown[0] === setting ? several(setting.together, shown) : null;
+    const of = (key) => desk.settings.find((one) => one.key === key);
+    const value = Object.assign((key) => of(key)?.value, { of, pictured: Boolean(desk.wallpaper) || of("wallpaperPhotos")?.value === "true" });
+    const place = shown.find((setting) => setting.way === "place");
+    const picture = (op, chosen) => h("fieldset", { class: "all actions", disabled: desk.locked },
+      pictureInput(tr("Choose a picture from this PC"), 1920, (id) => edit({ op, value: id })),
+      chosen ? button(`${op} none`, tr("Remove the picture"), () => edit({ op, value: "" })) : null,
+    );
+    const pictured = ["theme", "style", "font", "side", "dock"];
+    const line = (setting) => {
+      const mixed = setting.sets && !setting.value ? tr("Your own mix") : null;
+      const kept = setting.way === "kept" ? tr(setting.choices.find(([id]) => id === setting.value)?.[1] ?? setting.value) : null;
+      return [
+        h("div", { class: pictured.includes(setting.way) ? "row tall" : "row" }, h("div", { class: "words" }, words(setting.title === setting.part ? null : tr(setting.title), mixed ?? kept)), control(setting, value, (chosen) => set(setting.key, chosen))),
+        setting.key === "aodPicture" && setting.value === "OWN" ? row(words(tr("Picture behind the clock")), picture("aodOwn", desk.aodOwn)) : null,
+        setting.key === "aodPicture" && setting.value === "FOLDER" ? row(words(null, tr("The folder of the photo frame, which you choose under Mods"))) : null,
+      ];
     };
-    const extras = {
-      Cards: () => row(words(tr("One tap looks")), h("div", { class: "actions" }, desk.styles.map((style) => button(`style ${style.title}`, tr(style.title), () => edit({ op: "settings", values: style.set }))))),
-      "Picture behind the page": () => row(words(tr("Your own picture")), h("fieldset", { class: "all actions", disabled: desk.locked },
-        pictureInput(tr("Choose a picture from this PC"), 1920, (id) => edit({ op: "wallpaper", value: id })),
-        desk.wallpaper ? button("wallpaper none", tr("Remove the picture"), () => edit({ op: "wallpaper", value: "" })) : null,
-      )),
-    };
+    const several = (chips) => row(words(tr("Shows")), h("div", { class: "chips", role: "group", "aria-label": tr("Shows") }, chips.map((one) => chip(one.key, tr(one.title), one.value === one.choices[0][0], () => set(one.key, one.choices[one.value === one.choices[0][0] ? 1 : 0][0])))));
+    const parts = [...new Set(shown.filter((setting) => setting !== place).map((setting) => setting.part))].map((name) => {
+      const mine = shown.filter((setting) => setting.part === name && setting !== place);
+      const chips = mine.filter((setting) => setting.way === "chip");
+      return group(
+        tr(name),
+        name === "Picture behind the page" ? row(words(tr("Your own picture")), picture("wallpaper", desk.wallpaper)) : null,
+        mine.map((setting) => (setting.way !== "chip" ? line(setting) : setting === chips[0] ? several(chips) : null)),
+      );
+    });
+    const aside = place ? h("div", { class: "large" }, control(place, value, (chosen) => set(place.key, chosen)), h("p", { class: "hint" }, tr(place.title))) : { "When nobody touches it": () => atRest(value), Look: () => mini(value, {}), "Dock and pages": () => mini(value, {}) }[area]?.();
     return [
       chooser,
       tablet.live ? null : h("div", { class: "notice" }, tr("{name} is not connected. Changes are kept on this PC and it gets them when it connects.", { name: tablet.name })),
-      desk.locked ? h("div", { class: "notice" }, tr("The layout is locked."), " ", button("unlock", tr("Unlock"), () => set("locked", "false"))) : null,
-      h("div", { class: "find" }, h("input", { type: "search", "data-key": "find setting", "aria-label": tr("Search settings"), placeholder: tr("Search settings"), value: query, oninput: (event) => ((query = event.target.value), draw()) }),
-        h("div", { class: "chips", role: "group", "aria-label": tr("Settings") }, areas.map((name) => pressed(`area ${name}`, tr(name), !text && name === area, () => ((area = name), (query = ""), draw()), "quiet", tr(name)))),
-      ),
-      found.length ? null : h("p", { class: "hint" }, tr("No setting is called that.")),
-      [...new Set(found.map((setting) => setting.part))].map((name) => {
-        const lines = found.filter((setting) => setting.part === name).map((setting, at, all) => [setting.fine && !text, line(setting, at, all)]);
-        const fine = lines.filter(([folded, one]) => folded && one).map(([, one]) => one);
-        const more = fine.length ? h("details", { open: unfolded.has(name), ontoggle: (event) => (event.target.open ? unfolded.add(name) : unfolded.delete(name)) }, h("summary", null, tr("More")), fine) : null;
-        return group(tr(name), extras[name]?.(), lines.filter(([folded]) => !folded).map(([, one]) => one), more);
-      }),
+      desk.locked ? h("div", { class: "notice" }, tr("The pages are locked."), " ", button("unlock", tr("Unlock"), () => set("locked", "false"))) : null,
+      h("div", { class: "actions areas", role: "tablist" }, areas.map((name) => h("button", { type: "button", role: "tab", "data-key": `area ${name}`, "aria-selected": String(name === area), onclick: () => ((area = name), draw()) }, tr(name)))),
+      h("div", { class: aside ? "beside" : null }, h("div", { class: "groups" }, parts), aside ? h("aside", null, aside) : null),
     ];
   });
+  view.element.classList.add("broad");
+  return view;
 }
+
 const access = [
   ["everything", tr("Everything")],
   ["media", tr("Media and sound only")],
@@ -342,7 +430,7 @@ export function serviceForms(ids) {
         : row(
             words(service.many ? `${tr(service.name)}: ${entry.title}` : tr(service.name), state(entry), entry.ok === false),
             h("span", { class: entry.ok === false ? "dot bad" : "dot on" }),
-            slow(`check ${entry.id}`, tr("Check"), tr("Checking"), () => pc({ do: "service.check", service: service.id, id: entry.id })),
+            slow(`check ${entry.id}`, entry.ok === false ? tr("Try again") : tr("Check"), tr("Checking"), () => pc({ do: "service.check", service: service.id, id: entry.id })),
             button(`edit ${entry.id}`, tr("Edit"), () => edit(service, entry)),
             button(`remove ${entry.id}`, tr("Remove"), () => confirm(tr('Remove "{name}"?', { name: service.many ? entry.title : tr(service.name) })) && pc({ do: "service.remove", service: service.id, id: entry.id }), "danger"),
           );
@@ -352,8 +440,10 @@ export function serviceForms(ids) {
         : service.many || !service.entries.length
           ? row(
               words(service.entries.length ? tr("Another {name}", { name: tr(service.name) }) : tr(service.name), tr(service.about)),
-              service.page ? button(`page ${service.id}`, tr("Where to get it"), () => pc({ do: "service.page", service: service.id }), "quiet") : null,
-              button(`add ${service.id}`, service.many ? tr("Add") : tr("Set up"), () => edit(service, null)),
+              service.page ? button(`page ${service.id}`, service.paste ? tr("Open the page") : tr("Where to get it"), () => pc({ do: "service.page", service: service.id }), service.paste ? null : "quiet") : null,
+              service.paste
+                ? slow(`paste ${service.id}`, tr("Paste"), tr("Waiting for you"), () => pc({ do: "service.paste", service: service.id }), "strong")
+                : button(`add ${service.id}`, service.many ? tr("Add") : tr("Set up"), () => edit(service, null)),
             )
           : null;
     const control = (service, one) => {
@@ -392,37 +482,28 @@ export function serviceForms(ids) {
 }
 
 export function discordPanel() {
-  let secret = "";
-  return () =>
-    h(
+  const paste = (key, kind, waits) =>
+    waits
+      ? h("button", { type: "button", "data-key": key, disabled: true }, tr("Paste"))
+      : slow(key, tr("Paste"), tr("Waiting for Discord"), async () => (await pc({ do: "discord.paste" })).ok && pc({ do: "mods.check", id: "discord" }), kind);
+  return () => {
+    const { app, begun, why, fix } = store.pc.discord;
+    return h(
       "div",
       { class: "list" },
-      h(
-        "div",
-        { class: "row" },
-        h(
-          "div",
-          { class: "words" },
-          h("strong", null, tr("Discord application")),
-          h("p", null, tr("Create an application and add the redirect http://127.0.0.1 under OAuth2, then paste its client ID and secret.")),
-          h(
-            "form",
-            {
-              class: "entry",
-              onsubmit: async (event) => {
-                event.preventDefault();
-                if ((await pc({ do: "discord.connect", token: secret })).ok) secret = "";
-                await pc({ do: "mods.check", id: "discord" });
-              },
-            },
-            h("input", { type: "password", "data-key": "secret", "aria-label": tr("Discord client ID and secret"), placeholder: tr("Client ID, a space, then the secret"), autocomplete: "off", value: secret, oninput: (event) => (secret = event.target.value) }),
-            h("button", { type: "submit", class: "strong", "data-key": "discord connect" }, tr("Connect")),
-          ),
-        ),
-        button("discord page", tr("Get them"), () => pc({ do: "discord.page" }), "quiet"),
-        button("discord disconnect", tr("Disconnect"), () => confirm(tr("Disconnect Discord?")) && pc({ do: "discord.disconnect" }), "danger"),
-      ),
+      app
+        ? row(
+            words("Discord", why ? tr(why) : tr("Connected"), Boolean(fix)),
+            fix ? slow("discord fix", tr(fix.title), tr("Waiting for Discord"), () => pc({ do: "routine", message: { act: fix.act } }), "strong") : null,
+            button("discord disconnect", tr("Disconnect"), () => confirm(tr("Disconnect Discord?")) && pc({ do: "discord.disconnect" }), "danger"),
+          )
+        : [
+            row(words(tr("Make an application at Discord"), tr("Discord lets a program join your call only through an application of your own. Any name will do.")), button("discord page", tr("Open the page"), () => pc({ do: "discord.page" }), begun ? null : "strong")),
+            row(words(tr("Copy its application ID"), tr("Its OAuth2 page opens then, with the redirect address on your clipboard.")), paste("discord id", null, false)),
+            row(words(tr("Paste the address as a redirect, save, and copy the client secret"), tr("Discord then asks once whether Slate may join in. Press Authorize there.")), paste("discord secret", "strong", !begun)),
+          ],
     );
+  };
 }
 
 const places = [
@@ -435,8 +516,6 @@ const places = [
 ];
 
 const home = (place) => ({ place, across: place.includes("-") ? 16 : 0, down: 16 });
-
-const lengths = [2, 4, 8, 15].map((seconds) => [String(seconds), tr("{seconds} seconds", { seconds })]);
 
 const actionNames = {
   keys: tr("Key press"),
@@ -470,10 +549,9 @@ export function actions() {
     return [
       group(
         tr("On this PC's screen, for all Graphite apps"),
-        row(words(tr("Results"), tr("Shows here whether what you did on the device really worked. The device setting “Show results” chooses which results.")), toggle("notify", tr("Results"), notify, (on) => pc({ do: "notify", on }))),
-        choice("overlay place", tr("Place"), null, places, overlay.place, home),
+        row(words(tr("Results"), tr("Shows here whether what you did on the device really worked. “Say when something worked”, in the device settings, chooses which.")), toggle("notify", tr("Results"), notify, (on) => pc({ do: "notify", on }))),
+        row(words(tr("Place")), h("div", { class: "places", role: "group", "aria-label": tr("Place") }, places.map(([id, label]) => pressed(`overlay ${id}`, label, id === overlay.place && !moved, () => change(home(id)), "quiet", h("i"), h("b", null, h("u"), h("s")))))),
         choice("overlay screen", tr("Screen"), null, known, overlay.screen, (screen) => ({ screen })),
-        choice("overlay seconds", tr("Stays for"), tr("Counts for a short result. One with something to press stays longer."), lengths, String(overlay.seconds), (seconds) => ({ seconds: Number(seconds) })),
         row(words(tr("Over full-screen games and videos")), toggle("overlay games", tr("Over full-screen games and videos"), overlay.games, (games) => change({ games }))),
         row(
           words(tr("Anywhere else"), tr("Show a message and drag it to where you want them, also to another screen.")),

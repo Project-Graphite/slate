@@ -165,20 +165,7 @@ private fun Rooms(title: String, rooms: List<DiscordRoom>, favourites: List<Disc
 @Composable
 private fun Setup(state: Discord) {
     val slate = LocalSlate.current
-    state.problem?.let { Text(it, color = LocalPalette.current.muted, style = Type.body) }
-    when {
-        !state.app -> {
-            Heading("Set up Discord")
-            Text("Keep Discord open on the PC. Then choose Connect Discord in the Slate menu next to the clock on the PC and follow the steps there.", style = Type.body)
-        }
-        state.state == "login" -> {
-            Text("Press the button, then press Authorize in Discord on the PC.", style = Type.body)
-            TextButton("Sign in", Modifier.fillMaxWidth(), strong = true) { slate.act("discord.connect") }
-        }
-        state.state == "refused" -> Text("Disconnect below, then connect again to be asked once more.", style = Type.body)
-        state.state == "connecting" || state.state == "asleep" -> Text("Connecting to Discord", style = Type.body)
-        else -> Text("Open Discord on the PC. Slate connects by itself.", style = Type.body)
-    }
+    Mending(state.why ?: "Connecting to Discord", state.fix)
     if (state.app) HoldButton("Hold to disconnect", Modifier.fillMaxWidth(), "close") { slate.act("discord.disconnect") }
 }
 
@@ -224,8 +211,7 @@ class PersonSheet(private val id: String, name: String, private val pictured: Bo
         val slate = LocalSlate.current
         val person = discordState()?.call?.people?.firstOrNull { it.id == id } ?: return Text("They left the call", style = Type.body)
         DiscordFace(person, 72.dp, pictured, colour, Modifier.align(Alignment.CenterHorizontally))
-        Heading("Volume for you: ${person.volume}%")
-        Slide(person.volume / 2, person.silenced, "Volume of ${person.name}", Modifier.fillMaxWidth()) {
+        Slide(person.volume / 2, person.silenced, "Volume of ${person.name}", label = "Volume for you", reading = { "${it * 2}%" }) {
             slate.act("discord.volume") {
                 put("side", "user")
                 put("channel", person.id)
@@ -404,8 +390,8 @@ class VoiceSheet : Sheet("Voice settings") {
     @Composable
     private fun Side(side: String, title: String, settings: DiscordSide, most: Int) {
         val slate = LocalSlate.current
-        Heading("$title: ${settings.volume}%")
-        Slide(settings.volume * 100 / most, false, "$title volume", Modifier.fillMaxWidth()) {
+        Heading(title)
+        Slide(settings.volume * 100 / most, false, "$title volume", reading = { "${it * most / 100}%" }) {
             slate.act("discord.volume") {
                 put("side", side)
                 put("value", it * most / 100)

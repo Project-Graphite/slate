@@ -11,7 +11,6 @@ import com.projectgraphite.slate.link.catalogue
 import com.projectgraphite.slate.link.hex
 import com.projectgraphite.slate.link.sha256
 import com.projectgraphite.slate.link.wire
-import com.projectgraphite.slate.link.zoneIds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -35,7 +34,7 @@ class BoardSync(private val context: Context, private val slate: Slate) {
     private var pending = 0
     private var unconfirmed: Board? = null
 
-    private val described by lazy { catalogue(zoneIds()).let { hex(sha256(it.toString().toByteArray())) to it } }
+    private val described by lazy { catalogue().let { hex(sha256(it.toString().toByteArray())) to it } }
 
     fun put(board: Board): Boolean {
         if (!slate.link.synced) {

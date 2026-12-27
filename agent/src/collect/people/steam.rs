@@ -1,53 +1,58 @@
+use super::local::{self, Kept};
+use super::public::Public;
 use super::rest::{Api, now, query};
 use super::when;
+use crate::actions::Actions;
 use crate::apps;
 use crate::config::Config;
 use crate::hub::Hub;
+use crate::mods::Health;
 use crate::overlay::{self, Tone};
 use crate::services::{Account, Ask, Field, Service};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 const STEAM: &str = "https://api.steampowered.com";
-const LIST_KEPT: Duration = Duration::from_secs(900);
+const KEYED: Duration = Duration::from_secs(60);
 const WATCH: Duration = Duration::from_secs(90);
 const OFFLINE: usize = 50;
 const ACTIVITY: usize = 20;
 
 pub static SERVICE: Service = Service {
     id: "steam",
-    name: "Steam friends",
-    about: "Who is online and what they play",
+    name: "Steam Web API key",
+    about: "Not needed. A key of your own adds away and busy, when a friend was last seen, what they played lately and joining their game. On the page paste localhost as the domain, which is on your clipboard by then. Then copy the key and press Paste here.",
     group: "Work and people",
-    help: "Get your own Web API key at steamcommunity.com/dev/apikey (write localhost as the domain). Give your Steam profile address too. Your friends list must be public, or Steam does not tell it. Friends who hide their game or status show as offline.",
+    help: "",
     page: "https://steamcommunity.com/dev/apikey",
     many: false,
-    fields: &[
-        Field {
-            key: "key",
-            title: "Web API key",
-            ask: Ask::Secret(""),
-            needed: true,
-        },
-        Field {
-            key: "profile",
-            title: "Your profile address or SteamID64",
-            ask: Ask::Text("https://steamcommunity.com/id/yourname"),
-            needed: true,
-        },
-    ],
+    fields: &[Field {
+        key: "key",
+        title: "Web API key",
+        ask: Ask::Secret(""),
+        needed: true,
+    }],
     topics: &["steam"],
     check: |account| {
-        let client = Client::of(account)?;
-        let me = client.own_id(account.text("profile"))?;
-        Ok(format!("{} friends", client.friends(&me)?.len()))
+        let kept = local::read()?;
+        Client::of(account)?.summaries(&[kept.me])?;
+        Ok(format!("{} friends", kept.friends.len()))
     },
 };
 
-fn steam_id(text: &str) -> bool {
-    text.len() == 17 && text.bytes().all(|byte| byte.is_ascii_digit())
+pub fn health(actions: &Actions) -> Health {
+    if let Some(account) = actions.config().account("steam") {
+        return Health::of((SERVICE.check)(&account));
+    }
+    match local::read() {
+        Ok(kept) => Health::Ready(format!(
+            "{} friends, from Steam on this PC",
+            kept.friends.len()
+        )),
+        Err(why) => Health::Setup(why),
+    }
 }
 
 struct Client {
@@ -76,43 +81,6 @@ impl Client {
             403 => Err("Steam did not accept the Web API key".to_owned()),
             code => Err(format!("Steam refused with code {code}")),
         }
-    }
-
-    fn own_id(&self, profile: &str) -> Result<String, String> {
-        let profile = profile.trim().trim_end_matches('/');
-        let last = profile.rsplit('/').next().unwrap_or_default();
-        if steam_id(last) {
-            return Ok(last.to_owned());
-        }
-        let found = self.get("ISteamUser/ResolveVanityURL/v1", &[("vanityurl", last)])?;
-        found["response"]["steamid"]
-            .as_str()
-            .filter(|id| steam_id(id))
-            .map(str::to_owned)
-            .ok_or_else(|| "Steam knows no profile at that address".to_owned())
-    }
-
-    fn friends(&self, me: &str) -> Result<Vec<String>, String> {
-        let found = self
-            .get(
-                "ISteamUser/GetFriendList/v1",
-                &[("steamid", me), ("relationship", "friend")],
-            )
-            .map_err(|why| {
-                if why.contains("401") || why.contains("sign-in") {
-                    "Steam does not tell your friends. Set your friends list to public".to_owned()
-                } else {
-                    why
-                }
-            })?;
-        Ok(found["friendslist"]["friends"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|friend| friend["steamid"].as_str())
-            .filter(|id| steam_id(id))
-            .map(str::to_owned)
-            .collect())
     }
 
     fn summaries(&self, ids: &[String]) -> Result<Vec<Value>, String> {
@@ -193,9 +161,7 @@ fn presence(friends: &[Value]) -> HashMap<String, (bool, Value)> {
 
 #[derive(Default)]
 struct Memory {
-    signature: String,
     me: String,
-    list: Option<(Instant, Vec<String>)>,
     seen: HashMap<String, (bool, Value)>,
     activity: VecDeque<Value>,
     players: HashMap<String, Value>,
@@ -204,6 +170,7 @@ struct Memory {
 pub struct Steam {
     config: Arc<Config>,
     memory: Mutex<Memory>,
+    public: Mutex<Public>,
     pictures: Mutex<HashMap<String, String>>,
 }
 
@@ -212,71 +179,65 @@ impl Steam {
         Self {
             config,
             memory: Mutex::default(),
+            public: Mutex::default(),
             pictures: Mutex::default(),
         }
     }
 
-    fn account(&self) -> Result<Account, String> {
-        self.config
-            .account("steam")
-            .ok_or_else(|| "Add Steam in Slate on the PC, under Mods".to_owned())
+    pub fn state(&self) -> (Value, Duration) {
+        let read = local::read().and_then(|kept| {
+            let (players, rest) = match self.config.account("steam") {
+                Some(account) => (Client::of(&account)?.summaries(&kept.friends)?, KEYED),
+                None => {
+                    let mut public = self.public.lock().unwrap();
+                    public.next(&kept.me, &kept.friends);
+                    if let Some(why) = public.trouble() {
+                        return Err(why);
+                    }
+                    (public.players(&kept.friends), public.rest(&kept.friends))
+                }
+            };
+            Ok((self.shown(kept, players), rest))
+        });
+        read.unwrap_or_else(|error| (json!({"state": "error", "error": error}), KEYED))
     }
 
-    pub fn state(&self) -> Value {
-        let Ok(account) = self.account() else {
-            return json!({"state": "off"});
-        };
-        Client::of(&account)
-            .and_then(|client| self.read(&client, &account))
-            .unwrap_or_else(|error| json!({"state": "error", "error": error}))
-    }
-
-    fn read(&self, client: &Client, account: &Account) -> Result<Value, String> {
+    fn shown(&self, kept: Kept, players: Vec<Value>) -> Value {
         let mut memory = self.memory.lock().unwrap();
-        let signature = format!("{} {}", account.text("profile"), client.key);
-        if memory.signature != signature {
+        if memory.me != kept.me {
             *memory = Memory {
-                me: client.own_id(account.text("profile"))?,
-                signature,
-                ..Default::default()
+                me: kept.me,
+                ..Memory::default()
             };
         }
-        if memory
-            .list
-            .as_ref()
-            .is_none_or(|(at, _)| at.elapsed() >= LIST_KEPT)
-        {
-            memory.list = Some((Instant::now(), client.friends(&memory.me)?));
-        }
-        let ids = memory
-            .list
-            .as_ref()
-            .map_or_else(Vec::new, |list| list.1.clone());
-        let players = client.summaries(&ids)?;
         let mut friends = players.iter().map(friend).collect::<Vec<_>>();
         for found in news(&memory.seen, &friends) {
             memory.activity.push_front(found);
         }
         memory.activity.truncate(ACTIVITY);
         memory.seen = presence(&friends);
+        let asking = players.len() < kept.friends.len();
         memory.players = players
             .into_iter()
             .filter_map(|player| Some((player["steamid"].as_str()?.to_owned(), player)))
             .collect();
         order(&mut friends);
-        let told = account.lines("tell");
-        for friend in &mut friends {
-            friend["tell"] = told
-                .contains(&friend["id"].as_str().unwrap_or_default())
-                .into();
-        }
-        Ok(json!({
+        self.config.read(|settings| {
+            for friend in &mut friends {
+                friend["tell"] = settings
+                    .steam_tell
+                    .contains(friend["id"].as_str().unwrap_or_default())
+                    .into();
+            }
+        });
+        json!({
             "state": "ok",
-            "total": ids.len(),
+            "asking": asking,
+            "total": kept.friends.len(),
             "online": friends.iter().filter(|friend| friend["state"] != 0).count(),
             "friends": friends,
             "activity": memory.activity,
-        }))
+        })
     }
 
     fn player(&self, message: &Value) -> Result<(String, Value), String> {
@@ -306,13 +267,15 @@ impl Steam {
             }
             "steam.tell" => {
                 let on = message["value"].as_bool().ok_or("a choice is needed")?;
-                let account = self.account()?;
-                let mut told = account.lines("tell");
-                told.retain(|known| *known != id);
-                if on {
-                    told.push(&id);
-                }
-                self.config.remember(&account, "tell", &told.join("\n"))?;
+                self.config
+                    .update(|settings| {
+                        if on {
+                            settings.steam_tell.insert(id);
+                        } else {
+                            settings.steam_tell.remove(&id);
+                        }
+                    })
+                    .map_err(|error| format!("The settings were not saved: {error}"))?;
                 Ok(if on {
                     format!("You will hear when {name} comes online")
                 } else {
@@ -328,8 +291,10 @@ impl Steam {
         let (id, player) = self.player(message)?;
         match message["act"].as_str().unwrap_or_default() {
             "steammore.games" => {
-                let client = Client::of(&self.account()?)?;
-                let found = client.get(
+                let Some(account) = self.config.account("steam") else {
+                    return Ok(json!([]));
+                };
+                let found = Client::of(&account)?.get(
                     "IPlayerService/GetRecentlyPlayedGames/v1",
                     &[("steamid", &id), ("count", "5")],
                 )?;
@@ -380,28 +345,32 @@ impl Steam {
         Ok(picture.into())
     }
 
+    fn players(&self, ids: &[String]) -> Result<Vec<Value>, String> {
+        if let Some(account) = self.config.account("steam") {
+            return Client::of(&account)?.summaries(ids);
+        }
+        for id in ids {
+            self.public.lock().unwrap().refresh(id);
+        }
+        Ok(self.public.lock().unwrap().players(ids))
+    }
+
     pub fn watch(&self, hub: &Hub) -> ! {
         let mut before = HashMap::<String, bool>::new();
         loop {
             self.config.pause("steam", WATCH);
-            let Some(account) = self.account().ok().filter(|_| self.config.allows("steam")) else {
-                before.clear();
-                continue;
-            };
-            let told = account
-                .lines("tell")
-                .into_iter()
-                .map(str::to_owned)
-                .collect::<Vec<_>>();
-            if told.is_empty() {
+            let told = self
+                .config
+                .read(|settings| settings.steam_tell.iter().cloned().collect::<Vec<_>>());
+            if told.is_empty() || !self.config.allows("steam") {
                 before.clear();
                 continue;
             }
-            match Client::of(&account).and_then(|client| client.summaries(&told)) {
+            match self.players(&told) {
                 Ok(players) => {
                     for name in arrived(&mut before, &players) {
                         let text = format!("{name} is online on Steam");
-                        overlay::tell(Tone::News, &text);
+                        overlay::tell_later(Tone::News, &text);
                         hub.broadcast(format!("{}\n", json!({"t": "banner", "text": text})).into());
                     }
                 }
@@ -446,6 +415,25 @@ fn join_link(id: &str, player: &Value) -> Option<String> {
         .map(|server| format!("steam://connect/{server}"))
 }
 
+pub fn bring_told(config: &Config) -> Result<(), String> {
+    let Some(account) = config.account("steam") else {
+        return Ok(());
+    };
+    if account.values().is_empty() {
+        return Ok(());
+    }
+    config
+        .update(|settings| {
+            for entry in settings.services.entry("steam".to_owned()).or_default() {
+                entry.values.clear();
+            }
+            settings
+                .steam_tell
+                .extend(account.lines("tell").into_iter().map(str::to_owned));
+        })
+        .map_err(|error| format!("The settings were not saved: {error}"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -461,6 +449,26 @@ mod tests {
         assert!(arrived(&mut before, &[player(0, None)]).is_empty());
         assert_eq!(arrived(&mut before, &[player(1, None)]), ["Ann"]);
         assert!(arrived(&mut before, &[player(3, None)]).is_empty());
+    }
+
+    #[test]
+    fn whom_to_tell_about_outlives_the_profile_address_of_before() {
+        let folder = std::env::temp_dir().join(format!("slate-told-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(
+            folder.join("config.json"),
+            r#"{"services":{"steam":[{"id":"a","values":{"profile":"x","tell":"1\n2"}}]}}"#,
+        )
+        .unwrap();
+        let config = Config::at(folder.clone()).unwrap();
+        bring_told(&config).unwrap();
+        bring_told(&config).unwrap();
+        assert!(config.account("steam").unwrap().values().is_empty());
+        assert_eq!(
+            config.read(|settings| settings.steam_tell.iter().cloned().collect::<Vec<_>>()),
+            ["1", "2"]
+        );
+        std::fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]

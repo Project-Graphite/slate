@@ -14,7 +14,6 @@ import com.projectgraphite.slate.board.CLOCK_HOURS
 import com.projectgraphite.slate.board.CLOCK_DATE_STYLE
 import com.projectgraphite.slate.board.CLOCK_ALIGN
 import com.projectgraphite.slate.board.CLOCK_BLINK
-import com.projectgraphite.slate.board.CITY_NAMES
 import com.projectgraphite.slate.link.LinkState
 import com.projectgraphite.slate.Power
 import com.projectgraphite.slate.LocalSlate
@@ -39,9 +38,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -57,19 +54,15 @@ import com.projectgraphite.slate.ui.LocalSheets
 import com.projectgraphite.slate.ui.MonthSheet
 import com.projectgraphite.slate.ui.Card
 import com.projectgraphite.slate.ui.Figure
-import com.projectgraphite.slate.ui.Hint
 import com.projectgraphite.slate.ui.Line
 import com.projectgraphite.slate.ui.LocalPalette
 import com.projectgraphite.slate.ui.Type
-import com.projectgraphite.slate.ui.WorldSheet
 import com.projectgraphite.slate.ui.rememberTick
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
-import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 fun Units.is24Hour(context: Context) = when (hours) {
@@ -142,45 +135,6 @@ private fun ClockStatus(tablet: Power) {
         style = Type.small,
         color = LocalPalette.current.muted,
     )
-}
-
-fun cityNames(typed: String) = typed.split(',').mapNotNull { pair ->
-    val (city, name) = pair.split('=', limit = 2).takeIf { it.size == 2 } ?: return@mapNotNull null
-    city.trim().lowercase() to name.trim()
-}.filter { it.second.isNotEmpty() }.toMap()
-
-@Composable
-fun WorldClockWidget(tile: Tile) {
-    val here = Instant.ofEpochMilli(rememberTick(60_000)).atZone(ZoneId.systemDefault())
-    val clock = clockFormat()
-    val names = cityNames(tile[CITY_NAMES])
-    Card(title = "World clock", detail = WorldSheet(tile.id)) {
-        if (tile.zones.isEmpty()) Hint("Add cities in edit mode")
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-            tile.zones.forEach { zone ->
-                val there = here.withZoneSameInstant(ZoneId.of(zone))
-                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
-                    Line(names[cityName(zone).lowercase()] ?: cityName(zone), Modifier.weight(1f).alignByBaseline())
-                    Line(offsetText(here, there), Modifier.alignByBaseline(), Type.small, LocalPalette.current.muted)
-                    Line(clock.format(there), Modifier.alignByBaseline(), Type.headline)
-                }
-            }
-        }
-    }
-}
-
-fun cityName(zone: String) = zone.substringAfterLast('/').replace('_', ' ')
-
-fun offsetText(here: ZonedDateTime, there: ZonedDateTime): String {
-    val minutes = (there.offset.totalSeconds - here.offset.totalSeconds) / 60
-    val sign = if (minutes < 0) "−" else "+"
-    val size = kotlin.math.abs(minutes)
-    val hours = if (size % 60 == 0) "$sign${size / 60} h" else "$sign${size / 60}:${"%02d".format(Locale.ROOT, size % 60)} h"
-    return when (ChronoUnit.DAYS.between(here.toLocalDate(), there.toLocalDate())) {
-        1L -> "$hours, tomorrow"
-        -1L -> "$hours, yesterday"
-        else -> hours
-    }
 }
 
 @Composable

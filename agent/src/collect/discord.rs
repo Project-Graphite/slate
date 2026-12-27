@@ -2,9 +2,11 @@ mod login;
 mod picker;
 mod rpc;
 
+use crate::collect::clipboard::copy;
 use crate::collect::{monitors, openwindows};
 use crate::config::{Config, Room};
 use crate::hub::Hub;
+use crate::mods::on_the_pc;
 use crate::overlay::{self, Tone};
 use crate::wait::until;
 use crate::{apps, credentials};
@@ -44,6 +46,8 @@ const HELD: Duration = Duration::from_secs(3);
 const CONFIRM: Duration = Duration::from_secs(4);
 const LINGER: Duration = Duration::from_secs(10 * 60);
 const RECENT: usize = 5;
+const APPLICATIONS: &str = "https://discord.com/developers/applications";
+const REDIRECT: &str = "http://127.0.0.1";
 const NOTIFICATIONS: usize = 20;
 
 pub enum Source {
@@ -236,6 +240,36 @@ pub struct Discord {
     app: AtomicBool,
     talking: Mutex<()>,
     pictures: Mutex<HashMap<String, String>>,
+    begun: Mutex<Option<String>>,
+}
+
+fn mending(status: &str, app: bool, problem: Option<&str>) -> (Option<String>, Value) {
+    let fix = |title: &str, act: &str| json!({"title": title, "act": act});
+    let why = |usual: &str| Some(problem.unwrap_or(usual).to_owned());
+    match status {
+        "ready" => (None, Value::Null),
+        _ if !app => (
+            Some("Discord is not set up".to_owned()),
+            on_the_pc("discord"),
+        ),
+        "login" => (
+            Some("Sign in, then press Authorize in Discord on the PC".to_owned()),
+            fix("Sign in", "discord.connect"),
+        ),
+        "refused" => (
+            why("Discord refused the sign-in"),
+            fix("Try again", "discord.connect"),
+        ),
+        "off" if problem == Some(Failure::Gone.to_string().as_str()) => (
+            Some("Discord is closed".to_owned()),
+            fix("Open Discord", "discord.open"),
+        ),
+        "off" if problem.is_some() => (
+            problem.map(str::to_owned),
+            fix("Try again", "discord.connect"),
+        ),
+        _ => (why("Connecting to Discord"), Value::Null),
+    }
 }
 
 impl Discord {
@@ -255,12 +289,28 @@ impl Discord {
             app: AtomicBool::new(saved().is_some()),
             talking: Mutex::new(()),
             pictures: Mutex::default(),
+            begun: Mutex::default(),
         }
+    }
+
+    pub fn told(&self) -> Value {
+        let live = self.live.lock().unwrap();
+        let app = self.app.load(Ordering::SeqCst);
+        let (why, fix) = mending(live.status, app, live.problem.as_deref());
+        json!({
+            "app": app,
+            "begun": self.begun.lock().unwrap().is_some(),
+            "why": why,
+            "fix": fix,
+        })
     }
 
     fn publish(&self) {
         let mut state = self.live.lock().unwrap().state();
-        state["app"] = self.app.load(Ordering::SeqCst).into();
+        let told = self.told();
+        for key in ["app", "why", "fix"] {
+            state[key] = told[key].clone();
+        }
         self.config.read(|settings| {
             state["favourites"] = json!(settings.discord_favourites);
             state["recent"] = json!(settings.discord_recent);
@@ -294,6 +344,22 @@ impl Discord {
 
     fn status(&self) -> &'static str {
         self.live.lock().unwrap().status
+    }
+
+    pub fn call(&self) -> Option<Option<String>> {
+        let live = self.live.lock().unwrap();
+        (live.status == "ready").then(|| live.call.as_ref().map(|call| call.name.clone()))
+    }
+
+    pub fn deafened(&self) -> Option<bool> {
+        let live = self.live.lock().unwrap();
+        (live.status == "ready").then(|| live.voice["deaf"] == true)
+    }
+
+    pub fn asked_deafened(&self) -> Result<bool, String> {
+        self.rpc()?;
+        self.deafened()
+            .ok_or_else(|| "Discord is not connected".to_owned())
     }
 
     fn problem(&self) -> Option<String> {
@@ -330,11 +396,7 @@ impl Discord {
             };
             match login::step(&app, asked) {
                 Step::Refused => {
-                    self.idle(
-                        "refused",
-                        Some("Discord refused the sign-in. Disconnect, then connect again."),
-                        version,
-                    );
+                    self.idle("refused", Some("Discord refused the sign-in"), version);
                     continue;
                 }
                 Step::NeedsLogin => {
@@ -619,14 +681,15 @@ impl Discord {
         if !snowflake(&app.id) || app.secret.is_empty() {
             return Err("The application id or secret does not look right".to_owned());
         }
-        match old.filter(|old| old.id == app.id && old.secret == app.secret) {
-            Some(old) if old.refused => {
-                return Err("Discord refused this sign-in. Disconnect, then connect again".into());
-            }
-            Some(_) if self.status() == "ready" => return Ok("Discord is connected".to_owned()),
-            Some(_) => {}
-            None if store(&app) => {}
-            None => return Err("Windows would not save the Discord app".to_owned()),
+        let same = old.filter(|old| old.id == app.id && old.secret == app.secret);
+        if same.is_some() && self.status() == "ready" {
+            return Ok("Discord is connected".to_owned());
+        }
+        if !store(&Saved {
+            refused: false,
+            ..same.unwrap_or(app)
+        }) {
+            return Err("Windows would not save the Discord app".to_owned());
         }
         self.app.store(true, Ordering::SeqCst);
         self.update(|live| {
@@ -647,6 +710,36 @@ impl Discord {
                 .problem()
                 .unwrap_or_else(|| "Discord did not connect".to_owned())),
         }
+    }
+
+    pub fn take(&self, text: &str) -> Result<String, String> {
+        let text = text.trim();
+        if let Some(both) = from_text(text) {
+            return self.connect(both);
+        }
+        if is_application(text) {
+            copy(REDIRECT)?;
+            apps::open_link(&format!("{APPLICATIONS}/{text}/oauth2"))?;
+            *self.begun.lock().unwrap() = Some(text.to_owned());
+            return Ok(format!(
+                "{REDIRECT} is on the clipboard. Add it as a redirect"
+            ));
+        }
+        let begun = self.begun.lock().unwrap().clone();
+        let id = begun.ok_or("The clipboard holds no application ID. Copy it on the page first")?;
+        if !is_secret(text) {
+            return Err("The clipboard holds no client secret. Copy it on the page first".into());
+        }
+        let done = self.connect(Source::Typed {
+            id,
+            secret: text.to_owned(),
+        })?;
+        *self.begun.lock().unwrap() = None;
+        Ok(done)
+    }
+
+    pub fn page() -> Result<String, String> {
+        apps::open_link(&format!("{APPLICATIONS}?new_application=true"))
     }
 
     pub fn disconnect(&self) -> Result<String, String> {
@@ -671,8 +764,12 @@ impl Discord {
     fn rpc(&self) -> Result<Arc<Rpc>, String> {
         self.wake();
         let link = self.link.lock().unwrap().clone();
-        link.filter(|_| self.status() == "ready")
-            .ok_or_else(|| "Discord is not connected".to_owned())
+        link.filter(|_| self.status() == "ready").ok_or_else(|| {
+            self.told()["why"]
+                .as_str()
+                .unwrap_or("Discord is not connected")
+                .to_owned()
+        })
     }
 
     fn set_voice(&self, rpc: &Rpc, wanted: Value) -> Result<Value, String> {
@@ -798,6 +895,11 @@ impl Discord {
         }
         match action {
             "discord.connect" => self.connect(Source::Saved).map(Value::from),
+            "discord.open" => {
+                apps::execute("discord://")?;
+                self.hub.poke("discord");
+                Ok("Discord is opening".into())
+            }
             "discord.clear" => {
                 self.update(|live| live.notifications.clear());
                 Ok("Notifications cleared".into())
@@ -1501,14 +1603,23 @@ pub fn set_up() -> Option<bool> {
     saved().map(|app| login::step(&app, false) == Step::Resume)
 }
 
-pub fn from_text(text: &str) -> Option<Source> {
+fn is_application(text: &str) -> bool {
+    snowflake(text) && text.len() >= 15
+}
+
+fn is_secret(text: &str) -> bool {
+    text.len() >= 20
+        && text
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"-_".contains(&byte))
+}
+
+fn from_text(text: &str) -> Option<Source> {
     let mut words = text.split_whitespace();
     let (id, secret) = (words.next()?, words.next()?);
-    (words.next().is_none() && snowflake(id) && id.len() >= 15 && secret.len() >= 20).then(|| {
-        Source::Typed {
-            id: id.to_owned(),
-            secret: secret.to_owned(),
-        }
+    (words.next().is_none() && is_application(id) && is_secret(secret)).then(|| Source::Typed {
+        id: id.to_owned(),
+        secret: secret.to_owned(),
     })
 }
 
@@ -1542,6 +1653,28 @@ mod tests {
         .state();
         assert_eq!(state["input"]["volume"].to_string(), "100");
         assert_eq!(state["output"]["volume"].to_string(), "169");
+    }
+
+    #[test]
+    fn whatever_keeps_discord_away_comes_with_its_way_out() {
+        let act = |status, app, problem| {
+            let (why, fix) = mending(status, app, problem);
+            assert!(why.is_some(), "{status}");
+            fix["act"].as_str().map(str::to_owned)
+        };
+        assert_eq!(act("off", false, None).as_deref(), Some("mods.show"));
+        assert_eq!(act("login", true, None).as_deref(), Some("discord.connect"));
+        assert_eq!(
+            act("refused", true, None).as_deref(),
+            Some("discord.connect")
+        );
+        let gone = Failure::Gone.to_string();
+        assert_eq!(
+            act("off", true, Some(&gone)).as_deref(),
+            Some("discord.open")
+        );
+        assert_eq!(act("connecting", true, None), None);
+        assert_eq!(mending("ready", true, None), (None, Value::Null));
     }
 
     #[test]

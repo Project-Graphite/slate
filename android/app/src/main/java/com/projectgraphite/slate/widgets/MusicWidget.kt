@@ -1,6 +1,5 @@
 package com.projectgraphite.slate.widgets
 
-import com.projectgraphite.slate.board.get
 import com.projectgraphite.slate.ui.expecting
 import android.graphics.BitmapFactory
 import android.util.LruCache
@@ -24,6 +23,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -33,6 +33,7 @@ import com.projectgraphite.slate.ui.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -57,13 +58,17 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.board.coverSize
+import com.projectgraphite.slate.board.get
 import com.projectgraphite.slate.board.lyricSize
+import com.projectgraphite.slate.board.playerBars
 import com.projectgraphite.slate.board.playerLike
 import com.projectgraphite.slate.board.playerName
 import com.projectgraphite.slate.board.playerQueue
@@ -87,7 +92,9 @@ import com.projectgraphite.slate.ui.Line
 import com.projectgraphite.slate.ui.LocalPalette
 import com.projectgraphite.slate.ui.MuteButton
 import com.projectgraphite.slate.ui.LocalSheets
+import com.projectgraphite.slate.ui.LocalStyle
 import com.projectgraphite.slate.ui.LyricsSheet
+import com.projectgraphite.slate.ui.MendRow
 import com.projectgraphite.slate.ui.NowPlayingSheet
 import com.projectgraphite.slate.ui.SavedSheet
 import com.projectgraphite.slate.ui.Slide
@@ -106,31 +113,39 @@ import java.util.Locale
 fun MediaWidget(tile: Tile, colour: Boolean) {
     val slate = LocalSlate.current
     val palette = LocalPalette.current
+    val sheets = LocalSheets.current
     val media by slate.link.topics.media.value.collectAsStateWithLifecycle()
     val spotify by slate.link.topics.spotify.value.collectAsStateWithLifecycle()
     val playing = media?.takeIf { it.title.isNotEmpty() }
     Card(detail = NowPlayingSheet(colour)) {
         if (playing == null) return@Card Hint("Nothing is playing on the PC")
-        val mine = spotify?.takeIf { playing.app == "Spotify" }
+        val here = spotify?.takeIf { playing.app == "Spotify" }
+        val mine = here?.takeIf { it.reached }
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val height = maxHeight
+            val (width, height) = maxWidth to maxHeight
             val tall = height > 210.dp
             val named = tile.shows(playerName)
             val volume = tile.shows(playerVolume) && height > 270.dp
             val picker = named && height > 330.dp && playing.players.size > 1
             val queued = mine?.takeIf { tile.shows(playerQueue) && height > 440.dp }?.queue.orEmpty()
             val rows = (((height - 440.dp) / 52.dp).toInt() + 1).coerceAtLeast(0)
+            val sound = coverColour(playing.art, colour)
+            if (tile.shows(playerBars) && queued.isEmpty()) SoundBars(sound, 0.24f, Modifier.align(Alignment.BottomCenter).fillMaxHeight(0.42f).toTheEdge())
             Column(Modifier.fillMaxSize(), Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.weight(1f).fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
                     val cover = tile[coverSize]
                     if (cover != "none") {
-                        Cover(playing.art, colour, Modifier.fillMaxHeight(if (cover == "small") 0.6f else 1f).wrapContentSize().aspectRatio(1f, matchHeightConstraintsFirst = cover != "large").weight(if (cover == "large") 1.2f else 1f, fill = false))
+                        Cover(playing.art, colour, Modifier.widthIn(max = width * if (cover == "large") 0.5f else 0.4f).fillMaxHeight(if (cover == "small") 0.6f else 1f).wrapContentSize().aspectRatio(1f, matchHeightConstraintsFirst = cover != "large"))
                     }
-                    Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
-                        Text(playing.title, style = Type.title, maxLines = if (tall && height < 280.dp) 1 else 2, overflow = TextOverflow.Ellipsis)
-                        Line(playing.artist, color = palette.muted)
-                        if (height > 300.dp && named) Line(playing.app, Modifier.padding(top = 4.dp), Type.small, palette.muted)
+                    Box(Modifier.weight(1f).fillMaxHeight(), Alignment.CenterStart) {
+                        if (tile.shows(playerBars) && queued.isNotEmpty()) SoundBars(sound, 0.4f, Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.28f))
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(playing.title, style = Type.title, maxLines = if (tall && height < 280.dp) 1 else 2, overflow = TextOverflow.Ellipsis)
+                            Line(playing.artist, color = palette.muted)
+                            if (height > 300.dp && named) Line(playing.app, Modifier.padding(top = 4.dp), Type.small, palette.muted)
+                        }
                     }
+                    if (here?.reached == false && height <= 330.dp) GlyphButton("info", withoutSpotify(here.why.orEmpty())) { sheets.open(NowPlayingSheet(colour)) }
                     if (mine != null) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             if (tile.shows(playerLike)) LikeButton(mine.liked)
@@ -142,6 +157,7 @@ fun MediaWidget(tile: Tile, colour: Boolean) {
                 if (tall && playing.duration > 0) Position(playing)
                 Transport(playing)
                 if (volume) PlayerVolume(playing.app)
+                here?.why?.takeIf { height > 330.dp }?.let { MendRow(withoutSpotify(it), here.fix) }
                 queued.take(rows).forEach { entry ->
                     EntryRow(entry, colour, onClick = if (entry.uri.isEmpty()) null else ({ slate.act("spotify.skip") { put("uri", entry.uri); put("uid", entry.uid) } }))
                 }
@@ -151,17 +167,26 @@ fun MediaWidget(tile: Tile, colour: Boolean) {
 }
 
 @Composable
-fun Transport(playing: Media) {
+private fun Modifier.toTheEdge() = LocalStyle.current.inner.let { inner ->
+    layout { measurable, constraints ->
+        val beyond = inner.roundToPx()
+        val laid = measurable.measure(Constraints.fixed(constraints.maxWidth + 2 * beyond, constraints.maxHeight + beyond))
+        layout(constraints.maxWidth, constraints.maxHeight) { laid.place(-beyond, 0) }
+    }
+}
+
+@Composable
+fun Transport(playing: Media, whole: Boolean = true) {
     val slate = LocalSlate.current
     val (shuffled, shuffling) = expecting(playing.shuffle == true)
     val (going, toggling) = expecting(playing.playing)
     val (repeat, repeating) = expecting(playing.repeat.orEmpty())
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-        GlyphButton("shuffle", "Shuffle", enabled = playing.shuffle != null, active = shuffled) { shuffling(!shuffled) { slate.perform("media.shuffle") } }
-        GlyphButton("previous", "Previous", enabled = playing.canPrevious) { slate.act("media.previous") }
+        if (whole || playing.shuffle != null) GlyphButton("shuffle", "Shuffle", enabled = playing.shuffle != null, active = shuffled) { shuffling(!shuffled) { slate.perform("media.shuffle") } }
+        if (whole || playing.canPrevious) GlyphButton("previous", "Previous", enabled = playing.canPrevious) { slate.act("media.previous") }
         GlyphButton(if (going) "pause" else "play", if (going) "Pause" else "Play", size = 60.dp, glyph = 34.dp) { toggling(!going) { slate.perform("media.toggle") } }
-        GlyphButton("next", "Next", enabled = playing.canNext) { slate.act("media.next") }
-        GlyphButton(if (repeat == "track") "repeatOne" else "repeat", "Repeat", enabled = playing.repeat != null, active = repeat == "track" || repeat == "list") {
+        if (whole || playing.canNext) GlyphButton("next", "Next", enabled = playing.canNext) { slate.act("media.next") }
+        if (whole || playing.repeat != null) GlyphButton(if (repeat == "track") "repeatOne" else "repeat", "Repeat", enabled = playing.repeat != null, active = repeat == "track" || repeat == "list") {
             repeating(if (repeat == "none") "list" else if (repeat == "list") "track" else "none") { slate.perform("media.repeat") }
         }
     }
@@ -191,6 +216,8 @@ fun SavedButton(spotify: Spotify, colour: Boolean) {
     }
 }
 
+fun withoutSpotify(why: String) = "$why. Likes, playlists and Spotify's own volume are missing"
+
 @Composable
 fun PlayerVolume(app: String) {
     val slate = LocalSlate.current
@@ -203,10 +230,14 @@ fun PlayerVolume(app: String) {
             val (muted, expect) = expecting(own.muted, own.name)
             MuteButton(app, muted) { expect(!muted) { slate.perform("audio.mute") { put("app", own.name) } } }
         }
-        Slide(volume, own?.muted == true, "$app volume", Modifier.weight(1f)) {
-            if (spotify?.full == true && app == "Spotify") slate.act("spotify.volume") { put("value", it) }
-            else if (own != null) slate.act("audio.volume") { put("app", own.name); put("value", it) }
+        val inside = spotify?.full == true && app == "Spotify"
+        key(inside) {
+            Slide(volume, own?.muted == true, "$app volume", Modifier.weight(1f)) {
+                if (inside) slate.act("spotify.volume") { put("value", it) }
+                else if (own != null) slate.act("audio.volume") { put("app", own.name); put("value", it) }
+            }
         }
+        if (app == "Spotify" && !inside) Line("In Windows", style = Type.small, color = LocalPalette.current.muted)
     }
 }
 
@@ -296,26 +327,38 @@ fun Cover(key: String, colour: Boolean, modifier: Modifier) {
 }
 
 private val covers = LruCache<String, ImageBitmap>(80)
+private const val SMALL = 160
+private const val LARGE = 640
+
+private suspend fun fetched(url: String, side: Int): ImageBitmap? = if (!url.startsWith("https://")) null else withContext(Dispatchers.IO) {
+    try {
+        val bytes = URL(url).openConnection().apply {
+            connectTimeout = 4_000
+            readTimeout = 4_000
+            setRequestProperty("User-Agent", "Slate")
+        }.getInputStream().use { it.readBytes() }
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = maxOf(bounds.outWidth / side, 1) })?.asImageBitmap()
+    } catch (_: IOException) {
+        null
+    }
+}
+
+@Composable
+fun rememberLargeCover(url: String): ImageBitmap? {
+    val image by produceState<ImageBitmap?>(null, url) {
+        value = null
+        value = fetched(url, LARGE)
+    }
+    return image
+}
 
 @Composable
 fun RemoteCover(url: String, colour: Boolean, modifier: Modifier) {
     val image by produceState(covers[url], url) {
         value = covers[url]
-        if (value == null && url.startsWith("https://")) value = withContext(Dispatchers.IO) {
-            try {
-                val bytes = URL(url).openConnection().apply {
-                    connectTimeout = 4_000
-                    readTimeout = 4_000
-                    setRequestProperty("User-Agent", "Slate")
-                }.getInputStream().use { it.readBytes() }
-                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = maxOf(bounds.outWidth / 160, 1) })
-                    ?.asImageBitmap()?.also { covers.put(url, it) }
-            } catch (_: IOException) {
-                null
-            }
-        }
+        if (value == null) value = fetched(url, SMALL)?.also { covers.put(url, it) }
     }
     Picture(image, colour, modifier, 20.dp)
 }

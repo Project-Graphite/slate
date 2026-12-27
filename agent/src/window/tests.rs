@@ -662,6 +662,48 @@ fn senses_start_off_and_show_what_a_device_notices() {
 }
 
 #[test]
+fn leaving_is_one_switch_that_needs_the_camera_only_while_it_is_on() {
+    let bench = Bench::with("leaving", senses::register);
+    let server = &bench.server;
+    let ask = |message: Value| server.actions.run(&message, &mut Held::default());
+    let leaving = || ask(json!({"act": "senses.state"})).unwrap()["leaving"].clone();
+    let wants = || senses::wanted(&server.config, &[], 0)["wants"].clone();
+
+    pc::act(server, &json!({"do": "mod", "id": "senses", "on": true})).unwrap();
+    assert_eq!(
+        (&leaving()["on"], &leaving()["after"]),
+        (&json!(false), &json!(30))
+    );
+    assert_eq!(leaving()["blocked"], Value::Null);
+    assert_eq!(wants(), json!([]));
+    assert!(ask(json!({"act": "senses.leaving", "after": 7})).is_err());
+    ask(json!({"act": "senses.leaving", "on": true, "after": 60})).unwrap();
+    ask(json!({"act": "senses.leaving", "part": "lock", "does": false})).unwrap();
+    assert_eq!(
+        (&leaving()["on"], &leaving()["after"]),
+        (&json!(true), &json!(60))
+    );
+    let lock = leaving()["parts"].as_array().unwrap().clone();
+    let lock = lock.iter().find(|part| part["id"] == "lock").unwrap();
+    assert_eq!(lock["on"], false);
+    assert_eq!(wants(), json!(["camera"]));
+
+    assert!(ask(json!({"act": "senses.rehearse"})).is_err());
+    let _lines = bench.connect();
+    ask(json!({"act": "senses.rehearse"})).unwrap();
+    let stay = json!({"act": "senses.stay"});
+    assert!(crate::actions::permit(crate::config::Access::Look, &stay).is_ok());
+    ask(stay).unwrap();
+
+    ask(json!({"act": "senses.none"})).unwrap();
+    assert_eq!(leaving()["on"], false);
+    assert_eq!(wants(), json!([]));
+    ask(json!({"act": "senses.leaving", "on": true})).unwrap();
+    pc::act(server, &json!({"do": "mod", "id": "senses", "on": false})).unwrap();
+    assert_eq!(wants(), json!([]));
+}
+
+#[test]
 fn a_voice_command_can_be_changed_added_and_switched_off() {
     let bench = Bench::with("voice", voice::register);
     let server = &bench.server;
@@ -757,6 +799,50 @@ fn a_voice_command_can_be_changed_added_and_switched_off() {
 
     pc::act(server, &json!({"do": "mod", "id": "voice", "on": false})).unwrap();
     assert!(hear("show agents").is_err());
+}
+
+#[test]
+fn a_word_is_added_corrected_and_removed() {
+    let bench = Bench::with("words", voice::register);
+    let ask = |message: Value| bench.server.actions.run(&message, &mut Held::default());
+    let kept = || ask(json!({"act": "dictation.words"})).unwrap()["words"].clone();
+    let save = |write: &str, heard: Value, was: &str, sure: bool| {
+        ask(
+            json!({"act": "dictation.word", "write": write, "heard": heard, "was": was, "sure": sure}),
+        )
+    };
+    assert_eq!(kept(), json!([]));
+    assert_eq!(save(" Siobhan ", Value::Null, "", false), Ok(Value::Null));
+    assert_eq!(kept(), json!([{"write": "Siobhan", "heard": []}]));
+    save(
+        "Siobhan",
+        json!(["\u{201c}Sayaban's,\u{201d}", " "]),
+        "",
+        false,
+    )
+    .unwrap();
+    assert_eq!(kept(), json!([{"write": "Siobhan", "heard": ["Sayaban"]}]));
+    save("Siobh\u{e1}n", json!(["Sayaban"]), "Siobhan", false).unwrap();
+    assert_eq!(
+        kept(),
+        json!([{"write": "Siobh\u{e1}n", "heard": ["Sayaban"]}])
+    );
+
+    assert_eq!(
+        save("Nguyen", json!(["when"]), "", false).unwrap()["everyday"],
+        true
+    );
+    assert_eq!(kept().as_array().unwrap().len(), 1);
+    save("Nguyen", json!(["when"]), "", true).unwrap();
+    assert_eq!(kept()[0]["heard"], json!(["when"]));
+    assert!(save(" .", json!([]), "", false).is_err());
+    assert!(save(&"a".repeat(101), json!([]), "", false).is_err());
+
+    ask(json!({"act": "dictation.remove", "write": "Nguyen"})).unwrap();
+    assert_eq!(kept().as_array().unwrap().len(), 1);
+    let done = bench.server.window.state.lock().unwrap().done.clone();
+    assert!(!json!(done).to_string().contains("Siobh"));
+    assert!(ask(json!({"act": "dictation.learn"})).is_err());
 }
 
 #[test]
@@ -856,7 +942,7 @@ fn serve_made_up_data() {
         let watched = std::mem::take(&mut registry.watched);
         for (_, run) in watched
             .into_iter()
-            .filter(|(topic, _)| ["voice", "dictation"].contains(topic))
+            .filter(|(topic, _)| ["voice", "dictation", "words"].contains(topic))
         {
             let hub = registry.hub.clone();
             thread::spawn(move || run(hub));
@@ -1032,7 +1118,7 @@ fn every_service_belongs_to_one_mod_and_a_mod_that_is_off_offers_nothing() {
     crate::collect::register(&mut registry);
     let actions = Actions::new(registry);
     assert!(!config.allows("spotify") && config.allows("weather") && !config.allows("usb"));
-    for service in &actions.services.all {
+    for service in actions.services.all() {
         let owners = actions
             .mods
             .all()
@@ -1048,7 +1134,7 @@ fn every_service_belongs_to_one_mod_and_a_mod_that_is_off_offers_nothing() {
         assert_eq!(
             actions
                 .services
-                .all
+                .all()
                 .iter()
                 .filter(|other| other.id == service.id)
                 .count(),
@@ -1113,7 +1199,7 @@ fn restarted(folder: &std::path::Path) -> (Actions, Arc<Hub>) {
     (Actions::new(registry), hub)
 }
 
-const WELL_KNOWN: [&str; 6] = ["spotify", "sonar", "discord", "obs", "home", "steam"];
+const WELL_KNOWN: [&str; 5] = ["spotify", "sonar", "discord", "obs", "steam"];
 
 #[test]
 fn well_known_apps_are_off_on_a_new_install_and_stay_as_they_were_on_an_old_one() {
@@ -1123,11 +1209,23 @@ fn well_known_apps_are_off_on_a_new_install_and_stay_as_they_were_on_an_old_one(
     ] {
         let (folder, actions, _) = started(name, kept);
         let allowed = |actions: &Actions| WELL_KNOWN.map(|id| actions.config().allows(id));
-        assert_eq!(allowed(&actions), [on; 6], "{name}");
+        assert_eq!(allowed(&actions), [on; 5], "{name}");
         drop(actions);
-        assert_eq!(allowed(&restarted(&folder).0), [on; 6], "{name}");
+        assert_eq!(allowed(&restarted(&folder).0), [on; 5], "{name}");
         fs::remove_dir_all(folder).unwrap();
     }
+}
+
+#[test]
+fn an_offer_is_short_enough_for_a_phone() {
+    let (folder, actions, _) = started("offers-fit", None);
+    let mods = actions.mods.all();
+    for id in WELL_KNOWN {
+        let one = mods.iter().find(|one| one.id == id).unwrap();
+        let offer = one.known.unwrap().offer;
+        assert!((1..=95).contains(&offer.len()), "{offer}");
+    }
+    fs::remove_dir_all(folder).unwrap();
 }
 
 static LATER: Mod = Mod::new("Test", "later-mod", "Later mod", "", "", &[], &[]).off_at_first();

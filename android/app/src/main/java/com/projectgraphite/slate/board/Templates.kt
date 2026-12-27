@@ -38,8 +38,8 @@ class Template(val id: String, val title: String, val about: String, val icon: S
     else Page(name = title, icon = icon, tiles = tiles.map { it.copy(id = newId(), keys = it.keys.map { key -> key.copy(id = newId()) }) }).suitedTo(has)
 }
 
-private fun at(kind: Kind, x: Int, y: Int, w: Int, h: Int, reading: Reading = Reading.CPU, keys: List<DeckKey> = emptyList()) =
-    Tile(kind = kind, x = x, y = y, w = w, h = h, reading = reading, keys = keys)
+private fun at(kind: Kind, x: Int, y: Int, w: Int, h: Int, reading: Reading = Reading.CPU, keys: List<DeckKey> = emptyList(), options: Map<String, String> = emptyMap()) =
+    Tile(kind = kind, x = x, y = y, w = w, h = h, reading = reading, keys = keys, options = options)
 
 private fun does(label: String, icon: String, act: String) = DeckKey(label = label, icon = icon, action = KeyAction.Do(act))
 
@@ -70,25 +70,24 @@ private val everyday
 val templates by lazy {
     listOf(
         Template("home", "Home", "Clock, weather, music and the PC at a glance", "home", listOf(at(Kind.CLOCK, 0, 0, 6, 4), at(Kind.MEDIA, 6, 0, 6, 6), at(Kind.WEATHER, 0, 4, 6, 4), at(Kind.STAT, 6, 6, 3, 2, Reading.CPU), at(Kind.STAT, 9, 6, 3, 2, Reading.RAM))),
-        Template("system", "System", "Processor, graphics, memory and network over time", "dashboard", listOf(at(Kind.GRAPH, 0, 0, 6, 3, Reading.CPU), at(Kind.GRAPH, 6, 0, 6, 3, Reading.GPU), at(Kind.GRAPH, 0, 3, 6, 3, Reading.RAM), at(Kind.GRAPH, 6, 3, 6, 3, Reading.NETWORK), at(Kind.DRIVES, 0, 6, 8, 2), at(Kind.MACHINE, 8, 6, 4, 2))),
-        Template("processes", "Processes", "What uses the PC, with a way to end it", "dashboard", listOf(at(Kind.PROCESSES, 0, 0, 8, 8), at(Kind.STARTUP, 8, 0, 4, 8))),
+        Template("system", "System", "Processor, graphics, memory and network over time", "dashboard", listOf(at(Kind.GRAPH, 0, 0, 6, 3, Reading.CPU), at(Kind.GRAPH, 6, 0, 6, 3, Reading.GPU), at(Kind.GRAPH, 0, 3, 6, 3, Reading.RAM), at(Kind.GRAPH, 6, 3, 6, 3, Reading.NETWORK), at(Kind.DRIVES, 0, 6, 8, 2), at(Kind.POWER, 8, 6, 4, 2))),
+        Template("processes", "Processes", "What uses the PC, with a way to end it", "dashboard", listOf(at(Kind.PROCESSES, 0, 0, 8, 8), at(Kind.GRAPH, 8, 0, 4, 4, Reading.CPU), at(Kind.GRAPH, 8, 4, 4, 4, Reading.RAM))),
         Template("keys", "Shortcuts", "A page of keys", "keyboard", listOf(at(Kind.KEYS, 0, 0, 12, 8, keys = everyday))),
         Template("controls", "Computer controls", "Power, screens, trackpad and typing", "power", listOf(at(Kind.TRACKPAD, 0, 0, 7, 6), at(Kind.TYPING, 0, 6, 7, 2), at(Kind.MONITORS, 7, 0, 5, 4), at(Kind.POWER, 7, 4, 5, 4))),
         Template("extrascreen", "Extra screen", "This device as one more screen of the PC, with touch", "monitor", listOf(at(Kind.EXTRA_SCREEN, 0, 0, 12, 8))),
         Template("windows", "Windows and apps", "Open windows and what was copied", "windows", listOf(at(Kind.WINDOWS, 0, 0, 7, 8), at(Kind.CLIPBOARD, 7, 0, 5, 8))),
-        Template("music", "Music", "Big now playing with lyrics", "music", listOf(at(Kind.MEDIA, 0, 0, 7, 6), at(Kind.SPECTRUM, 0, 6, 7, 2), at(Kind.LYRICS, 7, 0, 5, 8))),
+        Template("music", "Music", "Big now playing with lyrics", "music", listOf(at(Kind.MEDIA, 0, 0, 7, 8), at(Kind.LYRICS, 7, 0, 5, 8))),
         Template("sound", "Audio", "A fader for every app, devices and microphone", "mixer", listOf(at(Kind.MIXER, 0, 0, 7, 8), at(Kind.OUTPUTS, 7, 0, 5, 5), at(Kind.VOICE, 7, 5, 5, 3))),
         Template("sonar", "Sonar", "SteelSeries Sonar channels and routing", "headphones", listOf(at(Kind.SONAR, 0, 0, 8, 8), at(Kind.ROUTING, 8, 0, 4, 8)), setOf("sonar")),
-        Template("stream", "Streaming", "OBS, the microphone and the on air light", "record", listOf(at(Kind.OBS, 0, 0, 7, 8), at(Kind.ON_AIR, 7, 0, 5, 2), at(Kind.MIXER, 7, 2, 5, 6)), setOf("obs")),
-        Template("meeting", "Meeting", "Mute, camera watch, timer and the next event", "mic", listOf(at(Kind.VOICE, 0, 0, 4, 4), at(Kind.PRIVACY, 4, 0, 4, 4), at(Kind.TIMER, 8, 0, 4, 4), at(Kind.AGENDA, 0, 4, 6, 4), at(Kind.ON_AIR, 6, 4, 6, 4))),
+        Template("stream", "Streaming", "OBS, the microphone and the mixer", "record", listOf(at(Kind.OBS, 0, 0, 7, 8), at(Kind.VOICE, 7, 0, 5, 3), at(Kind.MIXER, 7, 3, 5, 5)), setOf("obs")),
+        Template("meeting", "Meeting", "Mute, camera watch, timer and the next event", "mic", listOf(at(Kind.VOICE, 0, 0, 4, 4), at(Kind.PRIVACY, 4, 0, 4, 4), at(Kind.TIMER, 0, 4, 8, 4), at(Kind.AGENDA, 8, 0, 4, 8))),
         Template("capture", "Recording", "NVIDIA recording and clips", "record", listOf(at(Kind.KEYS, 0, 0, 12, 4, keys = recordingKeys), at(Kind.MIXER, 0, 4, 12, 4)), setOf("nvidia")),
         Template("games", "Games", "Your games and who is online", "game", listOf(at(Kind.GAMES, 0, 0, 8, 8), at(Kind.FRIENDS, 8, 0, 4, 8))),
-        Template("discord", "Discord", "Your call and channels", "message", listOf(at(Kind.DISCORD, 0, 0, 6, 8), at(Kind.VOICE, 6, 0, 6, 4), at(Kind.ON_AIR, 6, 4, 6, 4)), setOf("discord")),
-        Template("planner", "Planner", "Next event, the month and your agenda", "calendar", listOf(at(Kind.NEXT_UP, 0, 0, 4, 3), at(Kind.CALENDAR, 0, 3, 4, 5), at(Kind.AGENDA, 4, 0, 4, 8), at(Kind.NOTE, 8, 0, 4, 8))),
-        Template("clock", "Clock", "A large clock with other cities", "clock", listOf(at(Kind.CLOCK, 0, 0, 12, 5), at(Kind.WORLD_CLOCK, 0, 5, 12, 3))),
+        Template("discord", "Discord", "Your call and channels", "message", listOf(at(Kind.DISCORD, 0, 0, 8, 8), at(Kind.VOICE, 8, 0, 4, 8)), setOf("discord")),
+        Template("planner", "Planner", "Next event, the month and your agenda", "calendar", listOf(at(Kind.AGENDA, 0, 0, 4, 3, options = mapOf(agendaShows.key to "next")), at(Kind.CALENDAR, 0, 3, 4, 5), at(Kind.AGENDA, 4, 0, 4, 8), at(Kind.NOTE, 8, 0, 4, 8))),
+        Template("clock", "Clock", "A large clock", "clock", listOf(at(Kind.CLOCK, 0, 0, 12, 8))),
         Template("photos", "Photo frame", "Your pictures with a clock", "image", listOf(at(Kind.PHOTOS, 0, 0, 9, 8), at(Kind.CLOCK, 9, 0, 3, 4), at(Kind.WEATHER, 9, 4, 3, 4))),
-        Template("automation", "Automation", "Rules, on air, PC notifications and batteries", "refresh", listOf(at(Kind.RULES, 0, 0, 4, 8), at(Kind.ON_AIR, 4, 0, 4, 3), at(Kind.BATTERIES, 4, 3, 4, 5), at(Kind.PC_NOTICES, 8, 0, 4, 8))),
-        Template("smarthome", "Smart home", "Home Assistant and one of its dashboards", "home", listOf(at(Kind.HOME_ASSISTANT, 0, 0, 6, 8), at(Kind.HOME_DASHBOARD, 6, 0, 6, 8))),
+        Template("automation", "Automation", "Rules and batteries", "refresh", listOf(at(Kind.RULES, 0, 0, 7, 8), at(Kind.BATTERIES, 7, 0, 5, 8))),
         Template("remote", "Phone as remote", "Voice typing, typing and keys that follow the app", "cursor", listOf(at(Kind.APP_KEYS, 0, 0, 8, 6), at(Kind.DICTATION, 8, 0, 4, 6), at(Kind.TYPING, 0, 6, 12, 2))),
     )
 }

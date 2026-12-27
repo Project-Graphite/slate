@@ -133,6 +133,22 @@ impl Room {
             .any(|off| off == family || off == act)
     }
 
+    pub fn refuses(&self, act: &str) -> Option<String> {
+        if self.allows(act) {
+            return None;
+        }
+        let family = act.split('.').next().unwrap_or_default();
+        let off = self.last("off");
+        let holds = |one: &&Value| {
+            let mut held = one["actions"].as_array().into_iter().flatten();
+            held.any(|held| held == family || held == act)
+        };
+        let name = off["mods"].as_array()?.iter().find(holds)?["name"].as_str()?;
+        Some(format!(
+            "That needs {name}, which is switched off in Slate on the PC"
+        ))
+    }
+
     pub fn learned(&self) -> BTreeMap<String, String> {
         self.learned.lock().unwrap().clone()
     }

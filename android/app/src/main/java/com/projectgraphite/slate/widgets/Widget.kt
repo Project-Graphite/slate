@@ -1,6 +1,5 @@
 package com.projectgraphite.slate.widgets
 
-import com.projectgraphite.slate.board.get
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -17,10 +16,13 @@ import com.projectgraphite.slate.board.WIDGET_LOOKS
 import com.projectgraphite.slate.board.over
 import com.projectgraphite.slate.ui.Looked
 import com.projectgraphite.slate.board.Tile
+import com.projectgraphite.slate.board.get
 import com.projectgraphite.slate.board.offers
+import com.projectgraphite.slate.board.uses
 import com.projectgraphite.slate.ui.Card
-import com.projectgraphite.slate.ui.Hint
+import com.projectgraphite.slate.ui.Mend
 import com.projectgraphite.slate.ui.LocalTile
+import com.projectgraphite.slate.ui.switchOn
 
 @Composable
 fun Widget(tile: Tile, preferences: Preferences, tablet: Power) {
@@ -32,7 +34,10 @@ fun Widget(tile: Tile, preferences: Preferences, tablet: Power) {
             val topics = LocalSlate.current.link.topics
             val off by topics.off.value.collectAsStateWithLifecycle()
             if (topics.offers(tile.kind, off)) Content(tile, shown, tablet)
-            else Card(title = tile.kind.title) { Hint("Switched off in Slate on the PC") }
+            else Card(title = tile.kind.title) {
+                val mod = off?.behind(topics.uses(tile.kind))
+                Mend(if (mod == null || mod.name == tile.kind.title) "Switched off" else "${mod.name} is off", mod?.let(::switchOn))
+            }
         }
     }
     if (own.isEmpty()) body() else Looked(shown, body)
@@ -41,10 +46,10 @@ fun Widget(tile: Tile, preferences: Preferences, tablet: Power) {
 @Composable
 private fun Content(tile: Tile, preferences: Preferences, tablet: Power) = when (tile.kind) {
     Kind.CLOCK -> ClockWidget(tile, tablet)
-    Kind.WORLD_CLOCK -> WorldClockWidget(tile)
     Kind.CALENDAR -> CalendarWidget(tile)
     Kind.AGENDA -> AgendaWidget(tile)
     Kind.TIMER -> TimerWidget(tile)
+    Kind.FOCUS -> FocusWidget()
     Kind.NOTE -> NoteWidget(tile)
     Kind.WEATHER -> WeatherWidget(tile)
     Kind.MEDIA -> MediaWidget(tile, preferences.colour)
@@ -64,23 +69,23 @@ private fun Content(tile: Tile, preferences: Preferences, tablet: Power) = when 
     Kind.PRIVACY -> PrivacyWidget(tile)
     Kind.CLIPBOARD -> ClipboardWidget(tile)
     Kind.GAMES -> GamesWidget(tile)
+    Kind.DOWNLOADS -> DownloadsWidget()
     Kind.DISCORD -> DiscordWidget(tile, preferences.colour)
-    Kind.STARTUP -> StartupWidget(tile)
-    Kind.MACHINE -> MachineWidget()
     Kind.TRACKPAD -> TrackpadWidget(tile)
+    Kind.COUCH -> CouchWidget()
     Kind.TYPING -> TypingWidget()
     Kind.EXTRA_SCREEN -> ExtraScreenWidget()
-    Kind.POWER -> PowerWidget()
-    Kind.HOME_ASSISTANT, Kind.HOME_DASHBOARD -> HouseWidgets(tile)
-    Kind.OBS, Kind.OUTPUTS, Kind.VOICE, Kind.SPECTRUM, Kind.SOUNDBOARD, Kind.RADIO, Kind.ON_AIR -> StudioWidgets(tile, preferences)
-    Kind.PHOTOS, Kind.LISTEN -> LibraryWidgets(tile, preferences)
-    Kind.NEWS -> NewsWidget(tile)
+    Kind.WINDOW_PART -> WindowPartWidget(tile, preferences.colour)
+    Kind.POWER -> PowerWidget(tile)
+    Kind.OBS, Kind.OUTPUTS, Kind.VOICE, Kind.SOUNDBOARD -> StudioWidgets(tile)
+    Kind.PHOTOS -> PhotosWidget(tile, preferences.colour)
     Kind.WEB_PAGE -> WebPageWidget(tile)
     Kind.FRIENDS -> FriendsWidget(tile)
     Kind.MOD -> ModWidget(tile)
-    Kind.RULES, Kind.SCREEN_TIME -> RoutinesWidgets(tile, preferences)
+    Kind.RULES -> RulesWidget()
     Kind.SENSES -> SensesWidget()
     Kind.VOICE_COMMANDS -> VoiceCommandsWidget()
-    Kind.DICTATION, Kind.APP_KEYS, Kind.PC_NOTICES -> BridgeWidgets(tile, preferences)
-    Kind.DIAL, Kind.NEXT_UP, Kind.PRAYER, Kind.WATER, Kind.HABITS, Kind.PET, Kind.TITLE, Kind.STACK, Kind.IN_USE, Kind.PAGES, Kind.COMPUTERS -> DeskWidgets(tile, preferences, tablet)
+    Kind.DICTATION -> DictationWidget()
+    Kind.APP_KEYS -> AppKeysWidget(tile, preferences.colour)
+    Kind.PRAYER, Kind.PET, Kind.TITLE, Kind.STACK, Kind.IN_USE, Kind.PAGES -> DeskWidgets(tile, preferences, tablet)
 }

@@ -13,12 +13,13 @@ pub fn topics(name: &str) -> &'static [&'static str] {
         "position" | "seek" => &["media"],
         "lyrics" => &["lyrics"],
         "note" | "items" => &["notes"],
-        "timers" | "alarms" | "meetings" | "alarmtime" | "countdowndate" | "timerlength"
-        | "timermore" | "timerless" => &["timers"],
+        "timers" | "alarms" | "alarmtime" | "countdowndate" | "timerlength" | "timermore"
+        | "timerless" => &["timers"],
         "days" => &["weather"],
+        "devices" => &["batteries", "monitors", "audio"],
+        "state" => &["stats", "processes", "drives", "health", "machine"],
         "holding" | "rules" => &["rules"],
         "events" | "tasks" | "event" | "taskdate" | "tasktime" => &["calendar"],
-        "without" | "with" => &["screentime"],
         "dayafter" => &["calendar"],
         _ => &[],
     }
@@ -67,6 +68,75 @@ fn route(live: &Live, channel: &str) -> Vec<Value> {
     } else {
         output(live)
     }
+}
+
+fn devices(live: &Live) -> Vec<Value> {
+    let batteries = live.topic("batteries");
+    let mut found = batteries
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|one| one["away"] != true && one["hidden"] != true)
+        .map(|one| json!({"name": one["name"], "level": one["level"]}))
+        .collect::<Vec<_>>();
+    let monitors = live.list("monitors.monitors", &Given::new());
+    for one in output(live).iter().chain(&monitors) {
+        let name = text(&one["name"]);
+        if !found
+            .iter()
+            .any(|known| name.contains(&text(&known["name"])))
+        {
+            found.push(json!({"name": name}));
+        }
+    }
+    found
+}
+
+fn state(live: &Live) -> Vec<Value> {
+    let mut stats = Value::clone(&live.topic("stats"));
+    if stats.is_null() {
+        return Vec::new();
+    }
+    let over = |value: &Value, most: f64| value.as_f64().is_some_and(|value| value >= most);
+    let share = |one: &Value| Some(one["used"].as_f64()? / one["total"].as_f64()?);
+    let mut wrong = [
+        (over(&stats["cpu"], 90.), "The processor is at its limit"),
+        (over(&stats["cpuTemp"], 95.), "The processor is very hot"),
+        (
+            over(&stats["gpu"]["load"], 95.),
+            "The graphics card is at its limit",
+        ),
+        (
+            over(&stats["gpu"]["temp"], 87.),
+            "The graphics card is very hot",
+        ),
+        (share(&stats) >= Some(0.9), "The memory is almost full"),
+        (
+            live.topic("machine")["restart"].is_string(),
+            "Windows waits for a restart",
+        ),
+    ]
+    .into_iter()
+    .filter(|(is_wrong, _)| *is_wrong)
+    .map(|(_, what)| what.to_owned())
+    .collect::<Vec<_>>();
+    let drives = live.list("drives", &Given::new());
+    let full = drives.iter().filter(|one| share(one) >= Some(0.95));
+    wrong.extend(full.map(|one| format!("{} is almost full", text(&one["name"]))));
+    let failing = live.list("health.disks[healthy=false]", &Given::new());
+    wrong.extend(
+        failing
+            .iter()
+            .map(|one| format!("{} reports a problem", text(&one["name"]))),
+    );
+    let processes = live.list("processes", &Given::new());
+    let busiest = processes
+        .iter()
+        .filter(|one| over(&one["cpu"], 1.))
+        .max_by_key(|one| one["cpu"].as_f64().unwrap_or_default() as i64);
+    stats["problem"] = wrong.join(". ").into();
+    stats["busiest"] = busiest.map_or(Value::Null, |one| one["name"].clone());
+    vec![stats]
 }
 
 fn next_output(live: &Live) -> Vec<Value> {
@@ -274,25 +344,10 @@ fn rounded(number: f64) -> Value {
     }
 }
 
-fn listed(live: &Live, path: &str, given_to: &Given, app: &str, with: bool) -> Value {
-    let app = given(given_to, app);
-    let mut all = live.list(path, given_to);
-    all.retain(|one| !same(one, app));
-    if with {
-        all.push(app.clone());
-    }
-    all.into()
-}
-
 pub fn read(live: &Live, special: &str, given_to: &Given) -> Vec<Value> {
-    let (name, filter) = special
-        .find('[')
-        .map_or((special, ""), |at| special.split_at(at));
-    let (name, arguments) = name.split_once(':').unwrap_or((name, ""));
+    let (name, first) = special.split_once(':').unwrap_or((special, ""));
     let whole = |value: Value| (!value.is_null()).then_some(value).into_iter().collect();
     let value = |key: &str| given(given_to, key).clone();
-    let (first, path) = arguments.split_once(':').unwrap_or((arguments, ""));
-    let path = &format!("{path}{filter}");
     match name {
         "output" => output(live),
         "input" => route(live, "mic"),
@@ -341,7 +396,9 @@ pub fn read(live: &Live, special: &str, given_to: &Given) -> Vec<Value> {
                 json!({"text": lines.join("\n")})
             })
         }
-        "examples" => super::examples(live).into_iter().map(Value::from).collect(),
+        "can" => vec![super::can::said(live).into()],
+        "devices" => devices(live),
+        "state" => state(live),
         "note" => note(live, given_to),
         "items" => notes(live, given_to)
             .iter()
@@ -350,7 +407,6 @@ pub fn read(live: &Live, special: &str, given_to: &Given) -> Vec<Value> {
             .filter(|item| item["done"] != true)
             .collect(),
         "timers" => titled_all(live, &live.topic("timers")["timers"], "timer"),
-        "meetings" => titled_all(live, &live.topic("timers")["meetings"], "meeting"),
         "alarms" => alarms(live),
         "desk" => {
             let day = live.day.unwrap_or_else(|| live.today());
@@ -363,7 +419,7 @@ pub fn read(live: &Live, special: &str, given_to: &Given) -> Vec<Value> {
                 .cloned()
                 .collect()
         }
-        "days" if arguments.is_empty() => weather_days(live),
+        "days" if first.is_empty() => weather_days(live),
         "holding" => {
             let rules = live.topic("rules");
             rules["holding"]
@@ -466,8 +522,6 @@ pub fn read(live: &Live, special: &str, given_to: &Given) -> Vec<Value> {
             }))
         }
         "millis" => whole(number(&value(first)).map_or(Value::Null, |one| rounded(one * 1_000.))),
-        "number" => whole(number(&value(first)).map_or(Value::Null, rounded)),
-        "minus" => whole(number(&value(first)).map_or(Value::Null, |one| rounded(-one.abs()))),
         "hour" | "minute" => whole(
             value(first)
                 .as_str()
@@ -490,14 +544,6 @@ pub fn read(live: &Live, special: &str, given_to: &Given) -> Vec<Value> {
             None => json!([]),
         }),
         "epochday" => whole(value(first).as_str().and_then(when::day_of).into()),
-        "habitday" => {
-            let day = value(first).as_str().and_then(when::day_of);
-            let today = live.topic("habits")["day"]
-                .as_i64()
-                .unwrap_or_else(|| live.today());
-            let yesterday = value(first) == "yesterday";
-            whole(day.unwrap_or(today - i64::from(yesterday)).into())
-        }
         "dayafter" => whole(
             [value("to"), value("from")]
                 .iter()
@@ -507,18 +553,6 @@ pub fn read(live: &Live, special: &str, given_to: &Given) -> Vec<Value> {
         ),
         "zone" => whole(live.tablet["zone"].clone()),
         "event" => whole(event(live, given_to, first)),
-        "with" | "without" => vec![listed(live, path, given_to, first, name == "with")],
-        "step" | "plus" => {
-            let now = live.first(path, given_to).as_f64();
-            let next = now.zip(number(&value(first))).map(|(now, by)| now + by);
-            whole(next.map_or(Value::Null, |next| {
-                rounded(if name == "step" {
-                    next.clamp(0., 100.)
-                } else {
-                    next
-                })
-            }))
-        }
         "screen" => {
             let wanted = number(&value(first)).unwrap_or(1.);
             live.ask(&json!({"act": "browse.screens"}))

@@ -58,11 +58,9 @@ import com.projectgraphite.slate.link.read
 import com.projectgraphite.slate.calendar.dated
 import com.projectgraphite.slate.widgets.CalendarSources
 import com.projectgraphite.slate.widgets.clockFormat
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.put
-import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -551,28 +549,4 @@ class CalendarSettingsSheet : Sheet("Calendars and reminders") {
 
     @Composable
     override fun ColumnScope.Content() = CalendarSources()
-}
-
-@Composable
-fun ReminderBanner() {
-    val slate = LocalSlate.current
-    val palette = LocalPalette.current
-    val clock = clockFormat()
-    val ringing by slate.reminders.ringing.collectAsStateWithLifecycle()
-    val event = ringing.firstOrNull() ?: return
-    val now = Instant.ofEpochMilli(rememberTick(15_000)).atZone(ZoneId.systemDefault())
-    val call = event.callLink(rememberDetails(event))
-    LaunchedEffect(event) {
-        delay(Duration.between(Instant.now(), event.starts.toInstant()).toMillis() + 300_000)
-        slate.reminders.dismiss()
-    }
-    Row(Modifier.fillMaxWidth().background(palette.ink).padding(horizontal = 24.dp, vertical = 16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-        Glyph("bell", tint = palette.onInk, size = 32.dp)
-        Column(Modifier.weight(1f)) {
-            Line(event.title, style = Type.title, color = palette.onInk)
-            Line(listOfNotNull("${countdown(event, now)}, ${clock.format(event.starts)}", event.location).joinToString(", "), style = Type.strong, color = palette.onInk)
-        }
-        call?.let { link -> TextButton("Join on the PC", icon = "camera") { slate.act("link") { put("url", link) } } }
-        TextButton("Dismiss", onClick = slate.reminders::dismiss)
-    }
 }

@@ -2,7 +2,9 @@ package com.projectgraphite.slate
 
 import com.projectgraphite.slate.board.Kind
 import com.projectgraphite.slate.board.offers
+import com.projectgraphite.slate.board.uses
 import com.projectgraphite.slate.link.Off
+import com.projectgraphite.slate.link.OffMod
 import com.projectgraphite.slate.link.Topics
 import com.projectgraphite.slate.widgets.catalogue
 import org.junit.Assert.assertEquals
@@ -27,6 +29,15 @@ class OffTest {
         assertEquals(listOf(Kind.LYRICS), missingKinds(Off(topics = setOf("lyrics"), actions = emptySet())))
         assertEquals(emptyList<Kind>(), missingKinds(Off(topics = setOf("spotify"), actions = setOf("spotify"))))
         assertEquals(listOf(Kind.TRACKPAD, Kind.TYPING, Kind.DICTATION, Kind.APP_KEYS), missingKinds(Off(actions = setOf("input", "keys"))))
+    }
+
+    @Test
+    fun aWidgetOfAModThatIsOffKnowsWhichOneToSwitchOn() {
+        val off = Off(setOf("steam", "discord"), setOf("discord"), listOf(OffMod("steam", "Steam friends", setOf("steam"), setOf("steam")), OffMod("discord", "Discord", setOf("discord"), setOf("discord"))))
+        val behind = { kind: Kind -> off.behind(topics.uses(kind))?.id }
+        assertEquals("steam", behind(Kind.FRIENDS))
+        assertEquals("discord", behind(Kind.DISCORD))
+        assertEquals(null, behind(Kind.OBS))
     }
 
     @Test

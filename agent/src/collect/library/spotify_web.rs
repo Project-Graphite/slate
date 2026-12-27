@@ -1,13 +1,12 @@
 use super::{in_background, text};
-use crate::apps::{base64, open_link};
+use crate::apps::open_link;
+use crate::collect::consent::{self, Consent};
+use crate::collect::personal::Personal;
 use crate::config::Config;
-use crate::server::random;
 use crate::services::{Account, Ask, Field, Service};
 use ring::digest::{SHA256, digest};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
-use std::io::{Read, Write};
-use std::net::TcpListener;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -16,7 +15,6 @@ use std::time::{Duration, Instant};
 const API: &str = "https://api.spotify.com/v1";
 const ACCOUNTS: &str = "https://accounts.spotify.com";
 const PORT: u16 = 47833;
-const SIGN_IN: Duration = Duration::from_secs(300);
 const SCOPES: &str = "user-read-playback-state user-read-currently-playing user-modify-playback-state user-library-read user-library-modify user-read-recently-played user-follow-read playlist-read-private playlist-read-collaborative playlist-modify-private playlist-modify-public";
 const PLAYER_FRESH: Duration = Duration::from_secs(4);
 const TAKES_EFFECT: Duration = Duration::from_millis(700);
@@ -28,15 +26,13 @@ const MOST_PLAYLISTS: usize = 200;
 const MOST_SONGS: usize = 5_000;
 const MOST_SKIPS: usize = 20;
 
-static SIGNING_IN: AtomicBool = AtomicBool::new(false);
-
 pub static SERVICE: Service = Service {
     id: "spotify",
     name: "Spotify",
-    about: "Queue, playlists and search from your own Spotify app",
+    about: "Spotify lets a program in only through an app of your own, made by an account with Premium. On the page any name will do. Tick Web API and paste the redirect address, which is on your clipboard by then. Then copy the client ID and press Paste here, and Spotify's own page opens to sign in.",
     group: "Media",
-    help: "Create an app on the Spotify developer page and add http://127.0.0.1:47833/spotify as a redirect address. Save its client ID here, sign in on the page that opens, then press Check. Changing playback needs Spotify Premium.",
-    page: "https://developer.spotify.com/dashboard",
+    help: "",
+    page: "https://developer.spotify.com/dashboard/create",
     many: false,
     fields: &[
         Field {
@@ -58,19 +54,11 @@ pub static SERVICE: Service = Service {
 
 fn check(account: &Account) -> Result<String, String> {
     if account.secret("refresh").is_none() {
-        sign_in(account.clone())?;
-        return Err("Sign in on the page that just opened on this PC, then press Check".to_owned());
+        sign_in(account)?;
     }
     let session = Session::new(API, ACCOUNTS);
     let me = session.request(account, "GET", "/me", None)?;
     Ok(format!("Signed in as {}", text(&me["display_name"])))
-}
-
-fn url_safe(bytes: &[u8]) -> String {
-    base64(bytes)
-        .trim_end_matches('=')
-        .replace('+', "-")
-        .replace('/', "_")
 }
 
 fn escaped(value: &str) -> String {
@@ -86,100 +74,32 @@ fn escaped(value: &str) -> String {
         .collect()
 }
 
-fn redirect() -> String {
+pub fn redirect() -> String {
     format!("http://127.0.0.1:{PORT}/spotify")
 }
 
-pub fn abandon_sign_in() {
-    SIGNING_IN.store(false, Ordering::Relaxed);
-}
-
-fn sign_in(account: Account) -> Result<(), String> {
-    if SIGNING_IN.swap(true, Ordering::Relaxed) {
-        return Ok(());
-    }
-    let started = (|| {
-        let random = |()| random::<32>().map_err(|error| error.to_string());
-        let verifier = url_safe(&random(())?);
-        let state = url_safe(&random(())?);
-        let listener = TcpListener::bind(("127.0.0.1", PORT))
-            .and_then(|listener| listener.set_nonblocking(true).map(|()| listener))
-            .map_err(|error| format!("Slate could not wait for Spotify: {error}"))?;
-        open_link(&format!(
-            "{ACCOUNTS}/authorize?client_id={}&response_type=code&redirect_uri={}&state={state}&code_challenge_method=S256&code_challenge={}&scope={}",
-            escaped(account.text("client")),
-            escaped(&redirect()),
-            url_safe(digest(&SHA256, verifier.as_bytes()).as_ref()),
-            escaped(SCOPES),
-        ))?;
-        Ok::<_, String>((listener, verifier, state))
-    })();
-    let (listener, verifier, state) =
-        started.inspect_err(|_| SIGNING_IN.store(false, Ordering::Relaxed))?;
-    in_background("spotify sign in", move || {
-        if let Some(code) = code(&listener, &state) {
-            let done = token(
-                ACCOUNTS,
-                &[
-                    ("grant_type", "authorization_code"),
-                    ("code", &code),
-                    ("redirect_uri", &redirect()),
-                    ("client_id", account.text("client")),
-                    ("code_verifier", &verifier),
-                ],
-            )
-            .and_then(|reply| account.keep_secret("refresh", &text(&reply["refresh_token"])));
-            if let Err(why) = done {
-                crate::log::write(&format!("Spotify sign in: {why}"));
-            }
-        }
-        SIGNING_IN.store(false, Ordering::Relaxed);
-    });
-    Ok(())
-}
-
-fn answered(request: &str, state: &str) -> Option<String> {
-    let query = request
-        .split_whitespace()
-        .nth(1)?
-        .strip_prefix("/spotify?")?;
-    let value = |name: &str| {
-        query
-            .split('&')
-            .find_map(|part| part.strip_prefix(name)?.strip_prefix('='))
-    };
-    (value("state")? == state).then(|| value("code").map(str::to_owned))?
-}
-
-fn code(listener: &TcpListener, state: &str) -> Option<String> {
-    let until = Instant::now() + SIGN_IN;
-    while Instant::now() < until && SIGNING_IN.load(Ordering::Relaxed) {
-        let Ok((mut socket, _)) = listener.accept() else {
-            thread::sleep(Duration::from_millis(200));
-            continue;
-        };
-        let mut request = [0; 4096];
-        let read = socket
-            .set_nonblocking(false)
-            .and_then(|()| socket.set_read_timeout(Some(Duration::from_secs(2))))
-            .and_then(|()| socket.read(&mut request))
-            .unwrap_or(0);
-        let found = answered(&String::from_utf8_lossy(&request[..read]), state);
-        let say = if found.is_some() {
-            "You can close this page and go back to Slate."
-        } else {
-            "Slate did not get a sign-in here."
-        };
-        let _ = write!(
-            socket,
-            "HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{say}",
-            say.len()
-        );
-        if found.is_some() {
-            return found;
-        }
-    }
-    None
+fn sign_in(account: &Account) -> Result<(), String> {
+    let consent = Consent::on(PORT)?;
+    let verifier = consent::secret()?;
+    open_link(&format!(
+        "{ACCOUNTS}/authorize?client_id={}&response_type=code&redirect_uri={}&state={}&code_challenge_method=S256&code_challenge={}&scope={}",
+        escaped(account.text("client")),
+        escaped(&redirect()),
+        consent.state,
+        consent::url_safe(digest(&SHA256, verifier.as_bytes()).as_ref()),
+        escaped(SCOPES),
+    ))?;
+    let reply = token(
+        ACCOUNTS,
+        &[
+            ("grant_type", "authorization_code"),
+            ("code", &consent.code()?),
+            ("redirect_uri", &redirect()),
+            ("client_id", account.text("client")),
+            ("code_verifier", &verifier),
+        ],
+    )?;
+    account.keep_secret("refresh", &text(&reply["refresh_token"]))
 }
 
 fn token(accounts: &str, fields: &[(&str, &str)]) -> Result<Value, String> {
@@ -363,11 +283,21 @@ fn song(uri: &str) -> Result<&str, String> {
         .map(|_| uri)
 }
 
-fn cover(found: &Value) -> String {
-    let images = found["album"]["images"]
+fn images(found: &Value) -> Option<&Vec<Value>> {
+    found["album"]["images"]
         .as_array()
-        .or_else(|| found["images"].as_array());
-    images
+        .or_else(|| found["images"].as_array())
+}
+
+fn large_cover(found: &Value) -> String {
+    images(found)
+        .and_then(|list| list.iter().max_by_key(|image| image["width"].as_u64()))
+        .map(|image| text(&image["url"]))
+        .unwrap_or_default()
+}
+
+fn cover(found: &Value) -> String {
+    images(found)
         .and_then(|list| {
             list.iter()
                 .rev()
@@ -434,6 +364,10 @@ impl Web {
         })
     }
 
+    pub fn personal(&self) -> Vec<&'static Personal> {
+        self.config.personal()
+    }
+
     pub fn allows(&self, id: &str) -> bool {
         self.config.allows(id)
     }
@@ -458,6 +392,10 @@ impl Web {
 
     fn me(&self) -> Result<String, String> {
         Ok(text(&self.get("/me")?["id"]))
+    }
+
+    pub fn trouble(&self) -> String {
+        self.player.lock().unwrap().trouble.clone()
     }
 
     pub fn state(self: &Arc<Self>) -> Value {
@@ -526,6 +464,7 @@ impl Web {
             "full": true,
             "own": true,
             "title": text(&now["item"]["name"]),
+            "cover": large_cover(&now["item"]),
             "liked": player.liked.as_ref().is_some_and(|(_, liked)| *liked),
             "uri": uri,
             "volume": now["device"]["volume_percent"].as_u64().unwrap_or_default(),
@@ -931,16 +870,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_the_sign_in_slate_started_is_taken() {
-        assert_eq!(
-            answered("GET /spotify?code=abc&state=s1 HTTP/1.1", "s1").unwrap(),
-            "abc"
-        );
-        assert!(answered("GET /spotify?code=abc&state=other HTTP/1.1", "s1").is_none());
-        assert!(answered("GET /favicon.ico HTTP/1.1", "s1").is_none());
-    }
-
-    #[test]
     fn no_network_is_not_taken_for_a_refused_sign_in() {
         assert_eq!(
             token("http://127.0.0.1:1", &[]),
@@ -958,6 +887,15 @@ mod tests {
             listed[0],
             json!({"Kind": "track", "Uri": "spotify:track:a", "Title": "One", "Sub": "A, B", "Cover": "small"})
         );
+    }
+
+    #[test]
+    fn the_wall_gets_the_largest_cover() {
+        let song = json!({"album": {"images": [{"url": "small", "width": 64}, {"url": "big", "width": 640}]}});
+        assert_eq!(large_cover(&song), "big");
+        let episode = json!({"images": [{"url": "only", "width": 300}]});
+        assert_eq!(large_cover(&episode), "only");
+        assert_eq!(large_cover(&json!({})), "");
     }
 
     #[test]

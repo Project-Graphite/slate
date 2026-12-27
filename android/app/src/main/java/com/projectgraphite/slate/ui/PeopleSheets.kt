@@ -52,7 +52,6 @@ class FriendsSheet : Sheet("Steam friends", wide = true) {
         val now = rememberTick(60_000)
         val steam by slate.link.topics.people.steam.value.collectAsStateWithLifecycle()
         val known = steam ?: return Quiet("Asking Steam.")
-        if (known.state == "off") return Quiet("Add your Steam Web API key in Slate on the PC, under Mods.")
         known.error?.let { Problem(it) }
         if (known.activity.isNotEmpty()) {
             Heading("Lately")
@@ -65,7 +64,7 @@ class FriendsSheet : Sheet("Steam friends", wide = true) {
                 Quiet("${event.name} $what, ${since(event.at, now)}")
             }
         }
-        Heading("${known.online} of ${known.total} online")
+        Heading(if (known.asking) "${known.online} online, still asking Steam" else "${known.online} of ${known.total} online")
         known.friends.forEach { FriendRow(it, true, now) }
     }
 }

@@ -3,7 +3,6 @@ package com.projectgraphite.slate.tools
 import com.projectgraphite.slate.board.Board
 import com.projectgraphite.slate.board.KeyAction
 import com.projectgraphite.slate.board.Kind
-import com.projectgraphite.slate.board.TIMER_SHOWS
 import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.board.get
 import com.projectgraphite.slate.link.wire
@@ -20,13 +19,12 @@ import kotlinx.serialization.json.putJsonObject
 private val RULES = setOf("rules", "comeBack")
 
 private val MOVED = mapOf(
-    Kind.WATER to setOf("goal", "glass", "remind", "sound"),
     Kind.PRAYER to setOf("method", "asr", "highLat", "notice", "at", "seen"),
 )
 
 private val Tile.moved get() = MOVED[kind].orEmpty().filter { it in options }
 
-private val ON_PC = mapOf("pomodoro.toggle" to "pad.pomodoro.toggle", "stopwatch.toggle" to "pad.stopwatch.toggle", "water.add" to "pad.water.drink")
+private val ON_PC = mapOf("pomodoro.toggle" to "pad.pomodoro.switch", "stopwatch.toggle" to "pad.stopwatch.toggle")
 
 fun KeyAction.runs(wait: Int = 0): List<JsonObject>? = if (this is KeyAction.Steps) {
     steps.map { it.action.runs(it.wait) ?: return null }.flatten()
@@ -51,14 +49,6 @@ fun Board.padOffer(now: Long): JsonObject? {
                 then.runs()?.let { put((timer.getValue("id") as JsonPrimitive).content, JsonArray(it)) }
             }
         }
-        chosen(Kind.WATER)?.let { options ->
-            putJsonObject("water") {
-                options["goal"]?.toIntOrNull()?.let { put("goal", it) }
-                options["glass"]?.toIntOrNull()?.let { put("glass", it) }
-                options["remind"]?.toIntOrNull()?.let { put("remind", it) }
-                options["sound"]?.let { put("sound", it == "yes") }
-            }
-        }
         chosen(Kind.PRAYER)?.let { options ->
             putJsonObject("prayer") {
                 options["method"]?.let { put("method", it) }
@@ -66,14 +56,6 @@ fun Board.padOffer(now: Long): JsonObject? {
                 options["highLat"]?.let { put("high", it) }
                 options["notice"]?.let { put("notice", it) }
                 options["at"]?.let { put("place", it) }
-            }
-        }
-        putJsonObject("meetings") {
-            tiles.filter { it.kind == Kind.TIMER && it[TIMER_SHOWS] == "meeting" }.forEach {
-                putJsonObject(it.id) {
-                    put("minutes", it.minutes)
-                    put("name", it.name)
-                }
             }
         }
     }

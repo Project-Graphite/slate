@@ -26,9 +26,6 @@ fun <T : Any> pcData(topic: Topic<T>): T? = topic.value.collectAsStateWithLifecy
 fun clocks() = pcData(LocalSlate.current.link.topics.pad.timers)
 
 @Composable
-fun habitsKept() = pcData(LocalSlate.current.link.topics.pad.habits)
-
-@Composable
 fun rememberPcNow(step: Long): Long {
     rememberTick(step)
     return LocalSlate.current.link.pcNow()

@@ -2,6 +2,7 @@ use crate::collect::audio;
 use crate::collect::lyrics::Song;
 use crate::collect::spotify::Spotify;
 use crate::hub::Hub;
+use crate::server::now_ms;
 use crate::wait::until;
 use serde_json::{Value, json};
 use std::sync::Mutex;
@@ -21,6 +22,17 @@ use windows::core::Result;
 const TICKS_PER_MS: i64 = 10_000;
 const PATIENCE: Duration = Duration::from_millis(2_500);
 const ART_LIMIT: u64 = 3 * 1024 * 1024;
+
+pub struct Shown {
+    pub id: String,
+    pub app: String,
+    pub title: String,
+    pub playing: bool,
+    pub position: i64,
+    pub length: i64,
+    pub seeks: bool,
+    pub nexts: bool,
+}
 
 #[derive(Default)]
 pub struct Media {
@@ -95,6 +107,40 @@ impl Media {
             }
         }
         Ok(manager.GetCurrentSession().ok())
+    }
+
+    pub fn playing(&self) -> Vec<String> {
+        let found = || -> Result<Vec<String>> {
+            Ok(self
+                .manager()?
+                .GetSessions()?
+                .into_iter()
+                .filter(plays)
+                .filter_map(|session| Some(session.SourceAppUserModelId().ok()?.to_string()))
+                .collect())
+        };
+        found().unwrap_or_default()
+    }
+
+    pub fn of(&self, program: &str) -> Option<Shown> {
+        let sessions = self.manager().ok()?.GetSessions().ok()?;
+        let of_program = sessions
+            .into_iter()
+            .filter(|session| {
+                session
+                    .SourceAppUserModelId()
+                    .is_ok_and(|id| belongs(&id.to_string(), program))
+            })
+            .collect::<Vec<_>>();
+        let session = of_program
+            .iter()
+            .find(|session| plays(session))
+            .or(of_program.first())?;
+        shown(session)
+    }
+
+    pub fn current(&self) -> Option<Shown> {
+        shown(&self.session().ok()??)
     }
 
     pub fn song(&self) -> Option<Song> {
@@ -314,6 +360,46 @@ impl Media {
             .to_owned(),
         })
     }
+}
+
+fn shown(session: &Session) -> Option<Shown> {
+    let (state, _) = describe(session).ok()?;
+    let text = |key: &str| state[key].as_str().unwrap_or_default().to_owned();
+    let number = |key: &str| state[key].as_i64().unwrap_or_default();
+    let playing = state["playing"] == true;
+    let since = if playing && number("updated") > 0 {
+        now_ms() as i64 - number("updated")
+    } else {
+        0
+    };
+    Some(Shown {
+        id: session.SourceAppUserModelId().ok()?.to_string(),
+        app: text("app"),
+        title: text("title"),
+        playing,
+        position: number("position") + since.max(0),
+        length: number("duration"),
+        seeks: state["canSeek"] == true,
+        nexts: state["canNext"] == true,
+    })
+}
+
+fn belongs(id: &str, program: &str) -> bool {
+    let id = id.to_lowercase();
+    let stem = program.trim_end_matches(".exe");
+    id.contains(stem)
+        || match stem {
+            "firefox" => id == "308046b0af4a39cb",
+            "microsoft.media.player" => id.contains("zunemusic"),
+            _ => false,
+        }
+}
+
+fn plays(session: &Session) -> bool {
+    session
+        .GetPlaybackInfo()
+        .and_then(|playback| playback.PlaybackStatus())
+        .is_ok_and(|status| status == Status::Playing)
 }
 
 fn describe(session: &Session) -> Result<(Value, String)> {

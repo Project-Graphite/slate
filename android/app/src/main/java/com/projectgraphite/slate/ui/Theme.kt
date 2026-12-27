@@ -138,6 +138,12 @@ object Type {
     val small: TextStyle @Composable @ReadOnlyComposable get() = fine.faced
 }
 
+val Preferences.worn get() = when (theme) {
+    Theme.CONTRAST, Theme.EINK, Theme.GLASS, Theme.TERMINAL -> Edges.BORDER
+    Theme.SOFT, Theme.DEEP -> Edges.SHADOW
+    else -> edges
+}
+
 @Composable
 fun Looked(preferences: Preferences, content: @Composable () -> Unit) {
     val palette = remember(preferences) { paletteFor(preferences) }
@@ -149,11 +155,7 @@ fun Looked(preferences: Preferences, content: @Composable () -> Unit) {
         LocalCorners provides preferences.corners.dp,
         LocalGap provides preferences.gap.dp,
         LocalStyle provides Style(
-            when (preferences.theme) {
-                Theme.CONTRAST, Theme.EINK, Theme.GLASS, Theme.TERMINAL -> Edges.BORDER
-                Theme.SOFT, Theme.DEEP -> Edges.SHADOW
-                else -> preferences.edges
-            },
+            preferences.worn,
             preferences.inner.dp,
             if (preferences.theme == Theme.EINK) 1f else preferences.opacity / 100f * if (preferences.wallpaper.isEmpty() && !preferences.wallpaperPhotos) 1f else 0.9f,
         ),

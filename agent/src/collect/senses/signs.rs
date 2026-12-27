@@ -23,9 +23,11 @@ const fn lasting(name: &'static str, title: &'static str, sensor: &'static str) 
     }
 }
 
+pub const CAMERA: &str = "camera";
 pub const SIGHT: &str = "sight";
+pub const LOOKING_AT: &str = "looking";
 pub const SENSORS: [(&str, &str); 3] = [
-    ("camera", "Front camera"),
+    (CAMERA, "Front camera"),
     ("motion", "Motion sensor"),
     (SIGHT, "What the camera recognises"),
 ];
@@ -37,7 +39,7 @@ pub const SIGNS: &[Sign] = &[
     moment("moved", "The device was moved", "motion"),
     lasting("face down", "The device lies face down", "motion"),
     lasting("held", "The device is in your hands", "motion"),
-    lasting("looking", "You look at the device", "camera"),
+    lasting(LOOKING_AT, "You look at the device", CAMERA),
     lasting(SEES, "The camera sees something", SIGHT),
 ];
 
@@ -75,9 +77,22 @@ pub fn unknown(condition: &Condition) -> Option<String> {
     ))
 }
 
+pub fn here(condition: &Condition) -> bool {
+    ["here", "gone", "back", "seated"].contains(&condition.kind.as_str())
+}
+
+pub fn awaited(conditions: &[&Condition], wanted: &str) -> bool {
+    conditions
+        .iter()
+        .filter(|condition| ["sense", "state"].contains(&condition.kind.as_str()))
+        .flat_map(|condition| names(&condition.name))
+        .filter_map(sign)
+        .any(|sign| sign.name == wanted)
+}
+
 pub fn sensors(condition: &Condition) -> Vec<&'static str> {
     match condition.kind.as_str() {
-        "here" | "gone" | "back" | "seated" => vec!["camera"],
+        _ if here(condition) => vec![CAMERA],
         "sense" | "state" => names(&condition.name)
             .filter_map(sign)
             .map(|sign| sign.sensor)

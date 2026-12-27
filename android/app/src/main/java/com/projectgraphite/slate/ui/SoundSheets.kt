@@ -1,16 +1,15 @@
 package com.projectgraphite.slate.ui
 
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,10 +37,9 @@ private val ON_OFF = listOf(false, true)
 private fun onOff(on: Boolean) = if (on) "On" else "Off"
 
 @Composable
-private fun VolumeRow(volume: Int, muted: Boolean, name: String, onMute: () -> Unit, microphone: Boolean = false, enabled: Boolean = true, onVolume: (Int) -> Unit) =
+private fun VolumeRow(volume: Int, muted: Boolean, name: String, onMute: () -> Unit, microphone: Boolean = false, enabled: Boolean = true, peak: () -> Int? = { null }, onVolume: (Int) -> Unit) =
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        Slide(volume, muted, name, Modifier.weight(1f), enabled = enabled, onChange = onVolume)
-        Line("$volume", Modifier.widthIn(min = 36.dp), Type.strong)
+        Slide(volume, muted, name, Modifier.weight(1f), reading = Int::toString, peak = peak, enabled = enabled, onChange = onVolume)
         MuteButton(name, muted, microphone, enabled, onMute)
     }
 
@@ -60,7 +58,7 @@ private fun WithSonar(content: @Composable (Sonar) -> Unit) {
     val sonar by LocalSlate.current.link.topics.sonar.value.collectAsStateWithLifecycle()
     val known = sonar
     if (known == null) Line("Waiting for the PC", color = LocalPalette.current.muted)
-    else if (!known.running) Line("Sonar is not running on the PC", color = LocalPalette.current.muted)
+    else if (!known.running) Mending(known.why, known.fix)
     else content(known)
 }
 
@@ -154,7 +152,7 @@ class ChannelSheet(private val id: String, name: String) : Sheet(name) {
             channel.apps.forEach { app ->
                 val level = sound?.apps?.firstOrNull { it.name == app.name }
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                    AppIcon("program", app.name, Modifier.size(28.dp), false) { Glyph("volumeUp", size = 28.dp) }
+                    AppIcon("program", app.name, Modifier.size(28.dp), false)
                     TextButton(app.name, Modifier.weight(1f)) { sheets.open(AppSheet(app.name)) }
                     if (level != null) MuteButton(app.name, level.muted) { slate.act("audio.mute") { put("app", app.name); put("on", !level.muted) } }
                 }
@@ -209,11 +207,10 @@ class AppSheet(private val app: String, private val tile: String? = null) : Shee
         val palette = LocalPalette.current
         val sound by slate.link.topics.sound.value.collectAsStateWithLifecycle()
         val sonar by slate.link.topics.sonar.value.collectAsStateWithLifecycle()
-        val peaks by slate.link.topics.peaks.value.collectAsStateWithLifecycle()
+        val peaks = slate.link.topics.peaks.value.collectAsStateWithLifecycle()
         val known = sound?.apps?.firstOrNull { it.name == app }
         if (known == null) return Line("$app makes no sound now", color = palette.muted)
-        VolumeRow(known.volume, known.muted, app, { slate.act("audio.mute") { put("app", app) } }) { slate.act("audio.volume") { put("app", app); put("value", it) } }
-        peaks?.let { Bar((it.apps[app] ?: 0) / 100f, Modifier.fillMaxWidth().height(6.dp)) }
+        VolumeRow(known.volume, known.muted, app, { slate.act("audio.mute") { put("app", app) } }, peak = { peaks.value?.of(app) }) { slate.act("audio.volume") { put("app", app); put("value", it) } }
         Choice("Play only this app", sound?.solo == app, Modifier.fillMaxWidth()) { slate.act("audio.solo") { put("app", app) } }
         val channels = sonar?.channels.orEmpty()
         val on = channels.firstOrNull { channel -> channel.apps.any { it.name == app } }
@@ -246,10 +243,11 @@ class DeviceSheet(private val side: String) : Sheet(if (side == "output") "Outpu
     override fun ColumnScope.Content() {
         val slate = LocalSlate.current
         val sound by slate.link.topics.sound.value.collectAsStateWithLifecycle()
-        val peaks by slate.link.topics.peaks.value.collectAsStateWithLifecycle()
+        val peaks = slate.link.topics.peaks.value.collectAsStateWithLifecycle()
         val known = (if (side == "output") sound?.output else sound?.input) ?: return Line("The PC has no such device", color = LocalPalette.current.muted)
-        VolumeRow(known.volume, known.muted, title, { slate.act("audio.mute") { put("side", side) } }) { slate.act("audio.volume") { put("side", side); put("value", it) } }
-        peaks?.let { Bar(((if (side == "output") it.output else it.input ?: 0)) / 100f, Modifier.fillMaxWidth().height(6.dp)) }
+        key(known.id) {
+            VolumeRow(known.volume, known.muted, title, { slate.act("audio.mute") { put("side", side); put("id", known.id) } }, peak = { peaks.value?.on(side) }) { slate.act("audio.volume") { put("side", side); put("id", known.id); put("value", it) } }
+        }
         Heading("Use")
         DeviceChoices(known.devices, known.id) { slate.act("audio.device") { put("side", side); put("id", it) } }
     }

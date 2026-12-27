@@ -23,10 +23,12 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -41,12 +43,18 @@ import kotlinx.serialization.json.add
 import java.util.Base64
 
 private const val REPORT_EVERY = 5_000L
-private const val WATCH_WIDTH = 640
+private const val WATCH_WIDTH = 320
+private const val SHARP_WIDTH = 640
 private const val PHOTO_WIDTH = 1_280
 private const val SETTLE = 12
 private const val SENT_EVERY = 60
 private const val LOOK_EVERY = 3_000L
+private const val LOOK_AGAIN = 30_000L
 private const val PICTURES = 10
+private const val LEARNING = 60_000L
+private const val MET = 120_000L
+private const val HANDS_EVERY = 150L
+private const val KNOCK = "knock"
 private val READ = setOf(
     Sensor.TYPE_GYROSCOPE,
     Sensor.TYPE_LIGHT,
@@ -60,13 +68,24 @@ private val READ = setOf(
 private data class Wanted(
     val wants: Set<String>,
     val missing: Map<String, String>,
+    val signs: Set<String>,
+    val glance: Boolean,
+    val leaving: Boolean,
     val tuned: Map<String, Int>,
     val record: Boolean,
-)
+) {
+    val able get() = wants - missing.keys
+    val knocks get() = record || signs.any { KNOCK in it }
+
+    fun sharp(sensor: String) = tuned[sensor] ?: STANDARD
+}
 
 private data class Sensed(
     val states: Map<String, Set<String>> = emptyMap(),
     val present: Boolean? = null,
+    val left: Long? = null,
+    val unseen: Boolean = false,
+    val knows: Boolean = false,
 ) {
     val all get() = states.values.flatten().toSet()
 }
@@ -80,13 +99,21 @@ class Senses(private val context: Context, private val slate: Slate) {
     private var trackpad: Sheet? = null
     private var rotation = { 0 }
     private var elsewhere = { false }
+    private var sight = Sight(STANDARD)
+    private var said = ""
+    val unlit = MutableStateFlow(false)
 
     @Volatile private var photo: CompletableDeferred<ByteArray>? = null
-    @Volatile private var watching = false
+    @Volatile private var watching = 0
     @Volatile private var touchedElsewhere = false
     @Volatile private var recording: Recording? = null
 
     fun allowed() = asked.update { it + 1 }
+
+    fun stay() {
+        sight.stay(SystemClock.elapsedRealtime())
+        slate.act("senses.stay")
+    }
 
     private fun may(permission: String) = context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
 
@@ -103,9 +130,12 @@ class Senses(private val context: Context, private val slate: Slate) {
         combine(slate.link.topics.senses.sensing.value, slate.link.state, scanning, teaching, asked) { sensing, link, busy, taught, _ ->
             val asked = sensing?.wants.orEmpty() + if (taught) setOf("camera") else emptySet()
             val wants = asked.takeIf { link is LinkState.Connected }.orEmpty() - if (busy) setOf("camera", "sight") else emptySet()
-            Wanted(wants, wants.mapNotNull { sensor -> lacks(sensor)?.let { sensor to it } }.toMap(), sensing?.tuned.orEmpty(), sensing?.record == true)
+            val missing = wants.mapNotNull { sensor -> lacks(sensor)?.let { sensor to it } }.toMap()
+            Wanted(wants, missing, sensing?.signs.orEmpty(), sensing?.glance == true, sensing?.leaving == true, sensing?.tuned.orEmpty(), sensing?.record == true)
         }.distinctUntilChanged().collectLatest { wanted ->
-            sensed.value = Sensed()
+            if (sight.sensitivity != wanted.sharp("camera")) sight = Sight(wanted.sharp("camera"))
+            sensed.value = Sensed(knows = sight.knows)
+            said = ""
             if (wanted.wants.isEmpty()) return@collectLatest
             val thread = HandlerThread("senses").apply { start() }
             recording = if (wanted.record) Recording() else null
@@ -118,24 +148,55 @@ class Senses(private val context: Context, private val slate: Slate) {
     }
 
     private suspend fun sense(wanted: Wanted, handler: Handler) = coroutineScope {
-        val able = wanted.wants - wanted.missing.keys
-        val sharp = { sensor: String -> wanted.tuned[sensor] ?: STANDARD }
-        launch { report(able, wanted.missing) }
-        if (able.isNotEmpty()) launch { motion("motion" in able, sharp("motion"), handler) }
-        if ("camera" in able || "sight" in able) launch { failing { look(sharp("camera"), least(sharp("sight")).takeIf { "sight" in able }) } }
+        launch { report(wanted) }
+        if (wanted.knocks) launch { hands() }
+        if ("motion" in wanted.able) launch { motion(wanted, handler) }
+        if ("camera" in wanted.able || "sight" in wanted.able) launch {
+            opening(wanted).collectLatest { wide ->
+                if (wide != 0) failing {
+                    coroutineScope {
+                        if ("motion" !in wanted.able) launch { motion(wanted, handler) }
+                        look(wide, wanted)
+                    }
+                }
+            }
+        }
         recording?.let {
             launch { read(it, handler) }
             launch { record(it) }
         }
     }
 
-    private suspend fun sample(wanted: Map<Sensor, Int>, handler: Handler, feel: (SensorEvent) -> Unit) {
+    private fun CoroutineScope.opening(wanted: Wanted): Flow<Int> {
+        val learning = MutableStateFlow(wanted.leaving && !sight.knows)
+        if (learning.value) launch {
+            withTimeoutOrNull(LEARNING) { sensed.first { it.knows } }
+            learning.value = false
+        }
+        return combine(slate.link.topics.senses.sensing.value, unlit, learning, teaching) { sensing, unlit, learns, taught ->
+            when {
+                taught -> SHARP_WIDTH
+                sensing?.open != true && !learns && !(wanted.glance && unlit) -> 0
+                "sight" in wanted.able -> SHARP_WIDTH
+                else -> WATCH_WIDTH
+            }
+        }.distinctUntilChanged()
+    }
+
+    private suspend fun hands() {
+        while (true) {
+            touchedElsewhere = elsewhere()
+            delay(HANDS_EVERY)
+        }
+    }
+
+    private suspend fun sample(wanted: Map<Sensor, Int>, handler: Handler, wait: Int = 0, feel: (SensorEvent) -> Unit) {
         val listener = object : SensorEventListener {
             override fun onSensorChanged(event: SensorEvent) = feel(event)
 
             override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) = Unit
         }
-        wanted.forEach { (sensor, every) -> sensors.registerListener(listener, sensor, every, handler) }
+        wanted.forEach { (sensor, every) -> sensors.registerListener(listener, sensor, every, wait, handler) }
         try {
             awaitCancellation()
         } finally {
@@ -170,12 +231,10 @@ class Senses(private val context: Context, private val slate: Slate) {
     }
 
     private suspend fun failing(work: suspend () -> Unit) {
-        var said = ""
         while (true) {
             try {
                 work()
             } catch (error: ActionFailed) {
-                sensed.update { it.copy(states = it.states - "camera" - "sight", present = null) }
                 if (error.message != said) slate.note("Senses: ${error.message}", false)
                 said = error.message.orEmpty()
             }
@@ -192,100 +251,129 @@ class Senses(private val context: Context, private val slate: Slate) {
 
     private fun hidden() = sensed.value.all.let { "face down" in it || "held" in it }
 
-    private suspend fun report(able: Set<String>, missing: Map<String, String>) {
-        var told: Sensed? = null
-        var at = 0L
+    private suspend fun report(wanted: Wanted): Nothing = sensed.collectLatest { now ->
         while (true) {
-            touchedElsewhere = elsewhere()
-            val now = sensed.value
-            val since = SystemClock.elapsedRealtime() - at
-            if (told == null || now.states != told.states || now.present != told.present || since >= REPORT_EVERY) {
-                told = now
-                at = SystemClock.elapsedRealtime()
-                slate.link.send("senses.report") {
-                    putJsonArray("states") { now.all.forEach { add(it) } }
-                    putJsonArray("watching") { able.forEach { add(it) } }
-                    putJsonObject("missing") { missing.forEach { (sensor, why) -> put(sensor, why) } }
-                    now.present?.let { put("present", it) }
-                    if (slate.pressedAt != 0L) put("touched", SystemClock.uptimeMillis() - slate.pressedAt)
-                }
+            slate.link.send("senses.report") {
+                putJsonArray("states") { now.all.forEach { add(it) } }
+                putJsonArray("watching") { wanted.able.forEach { add(it) } }
+                putJsonObject("missing") { wanted.missing.forEach { (sensor, why) -> put(sensor, why) } }
+                now.present?.let { put("present", it) }
+                now.left?.let { put("left", SystemClock.elapsedRealtime() - it) }
+                put("unseen", now.unseen)
+                put("knows", now.knows)
+                if (slate.pressedAt != 0L) put("touched", SystemClock.uptimeMillis() - slate.pressedAt)
             }
-            delay(150)
+            delay(REPORT_EVERY)
         }
     }
 
-    private suspend fun motion(wanted: Boolean, sensitivity: Int, handler: Handler) {
-        val knocks = Knocks(sensitivity, ::tell)
-        val posture = Posture { if (wanted) tell(it) }
-        sample(listOfNotNull(sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)).associateWith { 5_000 }, handler) { event ->
-            val at = event.timestamp / 1_000_000
-            val force = Force(event.values[0], event.values[1], event.values[2])
-            recording?.feel(at, force)
-            posture.feel(at, force)
-            states("motion", posture.states)
-            if (wanted) {
-                if (touchedElsewhere || SystemClock.uptimeMillis() - slate.pressedAt < 400 || "held" in posture.states) knocks.touched(at)
-                knocks.feel(at, force)
+    private suspend fun motion(wanted: Wanted, handler: Handler) {
+        val told = "motion" in wanted.able
+        val knocks = if (told && wanted.knocks) Knocks(wanted.sharp("motion"), ::tell) else null
+        val posture = Posture { if (told) tell(it) }
+        var shown = posture.states
+        states("motion", shown)
+        val force = Force(0f, 0f, 0f)
+        val (every, wait) = if (knocks != null) 5_000 to 50_000 else 50_000 to 0
+        try {
+            sample(listOfNotNull(sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)).associateWith { every }, handler, wait) { event ->
+                val at = event.timestamp / 1_000_000
+                force.set(event.values[0], event.values[1], event.values[2])
+                recording?.feel(at, force)
+                posture.feel(at, force)
+                if (posture.states !== shown) {
+                    shown = posture.states
+                    states("motion", shown)
+                }
+                if (knocks != null) {
+                    if (touchedElsewhere || SystemClock.uptimeMillis() - slate.pressedAt < 400 || "held" in shown) knocks.touched(at)
+                    knocks.feel(at, force)
+                }
             }
+        } finally {
+            sensed.update { it.copy(states = it.states - "motion") }
         }
     }
 
     private fun least(sensitivity: Int) = 0.9f - sensitivity * 0.1f
 
-    private suspend fun look(sensitivity: Int, least: Float?) = coroutineScope {
-        val sight = Sight(sensitivity)
-        var known = emptySet<String>()
+    private fun met(): Boolean {
+        val used = slate.link.topics.senses.sensing.value.value?.used ?: 0
+        return slate.link.pcNow() - used < MET || slate.pressedAt != 0L && SystemClock.uptimeMillis() - slate.pressedAt < MET
+    }
+
+    private suspend fun look(wide: Int, wanted: Wanted) = coroutineScope {
+        val glimpse = Glimpse()
+        val faces = Faces()
+        val recognised = Recognised()
         var recognising: Job? = null
         var recognisedAt = 0L
-        watching = true
+        var changed = true
+        sight.open(SystemClock.elapsedRealtime(), met())
+        watching = wide
         try {
-            context.watch(WATCH_WIDTH, rotation) { image, degrees ->
+            context.watch(wide, rotation, sight::every) { image, degrees ->
                 photo?.let {
                     photo = null
                     it.complete(image.jpeg(degrees))
                 }
-                val picture = image.brightness().turned(degrees)
-                sight.see(SystemClock.elapsedRealtime(), picture, hidden()) { image.face(degrees).also { recording?.search(it) } }
+                val at = SystemClock.elapsedRealtime()
+                val picture = glimpse.of(image, degrees)
+                sight.see(at, picture, hidden()) {
+                    "looking" in wanted.signs && (!wanted.glance || unlit.value) && faces.any(image, degrees).also { recording?.search(it) }
+                }
                 recording?.see(picture, sight.moving)
-                states("camera", setOfNotNull("looking".takeIf { sight.looking }))
-                sensed.update { it.copy(present = sight.present) }
-                val now = SystemClock.elapsedRealtime()
-                if (least != null && recognising?.isActive != true && now - recognisedAt >= LOOK_EVERY) {
-                    recognisedAt = now
+                sensed.update {
+                    if (watching == 0) it
+                    else it.copy(
+                        states = it.states + ("camera" to if (sight.looking) setOf("looking") else emptySet()),
+                        present = if (sight.left != null) false else true.takeIf { sight.present == true },
+                        left = sight.left, unseen = sight.unseen, knows = sight.knows,
+                    )
+                }
+                if (sight.moving) changed = true
+                if ("sight" in wanted.able && recognising?.isActive != true && at - recognisedAt >= if (changed || recognised.unsure) LOOK_EVERY else LOOK_AGAIN) {
+                    recognisedAt = at
+                    changed = sight.moving
                     val jpeg = image.jpeg(degrees)
                     recognising = launch {
-                        val seen = try {
-                            slate.understanding.look(jpeg).names(least)
-                        } catch (_: ActionFailed) {
-                            emptySet()
-                        }
-                        states("sight", (seen + known).map { "sees $it" }.toSet())
-                        known = seen
+                        recognised.see(
+                            try {
+                                slate.understanding.look(jpeg).names(least(wanted.sharp("sight")))
+                            } catch (_: ActionFailed) {
+                                emptySet()
+                            },
+                        )
+                        states("sight", recognised.names.map { "sees $it" }.toSet())
                     }
                 }
             }
         } finally {
-            watching = false
+            watching = 0
+            sensed.update { it.copy(states = it.states - "camera" - "sight", present = null, left = null, unseen = false) }
         }
     }
 
-    suspend fun scan(surface: Surface, shots: ReceiveChannel<CompletableDeferred<ByteArray>>) {
+    private suspend fun alone(use: suspend () -> Unit) {
         scanning.value = true
         try {
-            while (watching) delay(50)
-            context.preview(surface, rotation, shots)
+            while (watching != 0) delay(50)
+            use()
         } finally {
             scanning.value = false
         }
     }
 
+    suspend fun scan(surface: Surface, shots: ReceiveChannel<CompletableDeferred<ByteArray>>) = alone { context.preview(surface, rotation, shots) }
+
     private suspend fun shoot(): ByteArray = coroutineScope {
-        if (scanning.value) throw ActionFailed("The camera is busy scanning")
+        if (scanning.value) throw ActionFailed("The camera is busy")
         val taken = CompletableDeferred<ByteArray>()
-        if (watching) photo = taken
-        val opened = if (watching) null else launch {
+        val sharp = watching == SHARP_WIDTH
+        if (sharp) photo = taken
+        val opened = if (sharp) null else launch {
             var frames = 0
-            context.watch(PHOTO_WIDTH, rotation) { image, degrees -> if (++frames == SETTLE) taken.complete(image.jpeg(degrees)) }
+            alone { context.watch(PHOTO_WIDTH, rotation) { image, degrees -> if (++frames == SETTLE) taken.complete(image.jpeg(degrees)) } }
         }
         try {
             withTimeoutOrNull(8_000) { taken.await() } ?: throw ActionFailed("The camera gave no picture")
@@ -298,7 +386,7 @@ class Senses(private val context: Context, private val slate: Slate) {
         lacks("sight")?.let { throw ActionFailed(it) }
         teaching.value = true
         try {
-            withTimeoutOrNull(8_000) { while (!watching) delay(50) } ?: throw ActionFailed("The camera gave no picture")
+            withTimeoutOrNull(8_000) { while (watching != SHARP_WIDTH) delay(50) } ?: throw ActionFailed("The camera gave no picture")
             repeat(PICTURES) {
                 slate.understanding.show(name, shoot())
                 delay(700)
@@ -320,7 +408,7 @@ class Senses(private val context: Context, private val slate: Slate) {
 
     private suspend fun perform(call: JsonObject) {
         when (call["do"]?.jsonPrimitive?.contentOrNull) {
-            "say" -> slate.notify(call["text"]?.jsonPrimitive?.contentOrNull.orEmpty())
+            "say" -> slate.news(call["text"]?.jsonPrimitive?.contentOrNull.orEmpty())
             "photo" -> {
                 lacks("camera")?.let { throw ActionFailed(it) }
                 val taken = shoot()

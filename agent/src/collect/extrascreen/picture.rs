@@ -4,13 +4,13 @@ use std::thread;
 use std::time::Instant;
 use windows::Foundation::{TimeSpan, TypedEventHandler};
 use windows::Graphics::Capture::{
-    Direct3D11CaptureFramePool, GraphicsCaptureItem, GraphicsCaptureSession,
+    Direct3D11CaptureFrame, Direct3D11CaptureFramePool, GraphicsCaptureItem, GraphicsCaptureSession,
 };
 use windows::Graphics::DirectX::Direct3D11::IDirect3DDevice;
 use windows::Graphics::DirectX::DirectXPixelFormat;
 use windows::Graphics::SizeInt32;
 use windows::Win32::Foundation::{HMODULE, LUID};
-use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_UNKNOWN;
+use windows::Win32::Graphics::Direct3D::{D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_UNKNOWN};
 use windows::Win32::Graphics::Direct3D11::{
     D3D11_BIND_RENDER_TARGET, D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_CREATE_DEVICE_VIDEO_SUPPORT,
     D3D11_SDK_VERSION, D3D11_TEXTURE2D_DESC, D3D11_USAGE_DEFAULT,
@@ -470,14 +470,21 @@ fn adapters(name: &str) -> windows::core::Result<Vec<IDXGIAdapter1>> {
     Ok(adapters)
 }
 
-fn device_on(adapter: &IDXGIAdapter1) -> windows::core::Result<ID3D11Device> {
+pub fn device_on(adapter: Option<&IDXGIAdapter1>) -> windows::core::Result<ID3D11Device> {
+    let (kind, flags) = match adapter {
+        Some(_) => (
+            D3D_DRIVER_TYPE_UNKNOWN,
+            D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_VIDEO_SUPPORT,
+        ),
+        None => (D3D_DRIVER_TYPE_HARDWARE, D3D11_CREATE_DEVICE_BGRA_SUPPORT),
+    };
     let mut device = None;
     unsafe {
         D3D11CreateDevice(
-            adapter,
-            D3D_DRIVER_TYPE_UNKNOWN,
+            adapter.map(|adapter| &**adapter),
+            kind,
             HMODULE::default(),
-            D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_VIDEO_SUPPORT,
+            flags,
             None,
             D3D11_SDK_VERSION,
             Some(&mut device),
@@ -492,6 +499,19 @@ fn device_on(adapter: &IDXGIAdapter1) -> windows::core::Result<ID3D11Device> {
             .SetMultithreadProtected(true)
     };
     Ok(device)
+}
+
+pub fn winrt_of(device: &ID3D11Device) -> windows::core::Result<IDirect3DDevice> {
+    unsafe { CreateDirect3D11DeviceFromDXGIDevice(&device.cast::<IDXGIDevice>()?)?.cast() }
+}
+
+pub fn surface_of(frame: &Direct3D11CaptureFrame) -> windows::core::Result<ID3D11Texture2D> {
+    unsafe {
+        frame
+            .Surface()?
+            .cast::<IDirect3DDxgiInterfaceAccess>()?
+            .GetInterface()
+    }
 }
 
 pub struct Film {
@@ -528,7 +548,7 @@ impl Film {
         shown: &Shown,
         events: &Sender<Event>,
     ) -> windows::core::Result<Self> {
-        let device = device_on(adapter)?;
+        let device = device_on(Some(adapter))?;
         let timers = ExactTimers::start();
         let encoder = Encoder::new(encoder, &device, shown.size)?;
         let converter = Converter::new(&device, shown.size)?;
@@ -536,11 +556,8 @@ impl Film {
             factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>()?
                 .CreateForMonitor(shown.monitor)?
         };
-        let winrt: IDirect3DDevice = unsafe {
-            CreateDirect3D11DeviceFromDXGIDevice(&device.cast::<IDXGIDevice>()?)?.cast()?
-        };
         let pool = Direct3D11CaptureFramePool::CreateFreeThreaded(
-            &winrt,
+            &winrt_of(&device)?,
             DirectXPixelFormat::B8G8R8A8UIntNormalized,
             2,
             SizeInt32 {
@@ -586,10 +603,7 @@ impl Film {
         if (size.Width as u32, size.Height as u32) != (self.size.width, self.size.height) {
             return Err("the size changed".to_owned());
         }
-        frame
-            .Surface()
-            .and_then(|surface| surface.cast::<IDirect3DDxgiInterfaceAccess>())
-            .and_then(|access| unsafe { access.GetInterface::<ID3D11Texture2D>() })
+        surface_of(&frame)
             .and_then(|texture| self.converter.convert(&texture))
             .map_err(failed)?;
         Ok(true)

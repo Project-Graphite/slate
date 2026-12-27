@@ -29,12 +29,17 @@ data class Spotify(
     val full: Boolean = false,
     val own: Boolean = false,
     val title: String = "",
+    val cover: String = "",
     val liked: Boolean = false,
     val uri: String = "",
     val volume: Int = 0,
     val savedIn: List<String>? = null,
     val queue: List<Entry> = emptyList(),
-)
+    val why: String? = null,
+    val fix: Fix? = null,
+) {
+    val reached get() = why == null
+}
 
 @Serializable
 data class LyricLine(val text: String = "", val at: Long = 0)

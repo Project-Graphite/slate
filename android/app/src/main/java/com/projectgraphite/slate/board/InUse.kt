@@ -23,16 +23,16 @@ private fun Topics.clock(board: Board): Tile? {
     val timer = clocks.timers.firstOrNull { it.running }
     return when {
         timer != null -> board.tileOf(timer.id) ?: Tile(id = timer.id, kind = Kind.TIMER, x = 0, y = 0)
-        clocks.pomodoro.running -> board.own(Kind.TIMER, mapOf(TIMER_SHOWS.key to "pomodoro"))
+        clocks.pomodoro.running -> board.own(Kind.FOCUS)
         clocks.stopwatch.running -> board.own(Kind.TIMER, mapOf(TIMER_SHOWS.key to "stopwatch"))
-        else -> clocks.meetings.entries.firstOrNull { it.value.running }?.let { board.tileOf(it.key) }
+        else -> null
     }
 }
 
 private val Board.ofMods get() = tiles.filter { it.kind == Kind.MOD && '/' in it[MOD_WIDGET] }.distinctBy { it[MOD_WIDGET] }
 
 fun Topics.deciding(board: Board): List<Topic<*>> =
-    listOf(off, discord, studio.obs, pad.timers, capture, games, privacy, studio.players, media, front, sound, house.home) + board.ofMods.map { view(it[MOD_WIDGET]) }
+    listOf(off, discord, studio.obs, pad.timers, capture, games, downloads, privacy, media, front, sound) + board.ofMods.map { view(it[MOD_WIDGET]) }
 
 fun Topics.decides(board: Board, shown: List<Tile>, dropped: Page, slow: Boolean): Map<String, Int> = when {
     shown.any { it.visible().kind == Kind.IN_USE } -> deciding(board).associate { it.key to if (slow) 10_000 else 2_000 }
@@ -59,10 +59,9 @@ fun Topics.candidates(board: Board): List<Candidate> = buildList {
     offer(board.own(Kind.VOICE), discord?.call == null && privacy.value.value?.listening(board.preferences.quietApps).orEmpty().isNotEmpty())
     board.ofMods.forEach { offer(it, view(it[MOD_WIDGET]).value.value?.now == true) }
     offer(board.own(Kind.MEDIA), media?.playing == true, media != null)
-    offer(board.own(Kind.RADIO), studio.players.value.value?.radios.orEmpty().any { it.playing })
+    offer(board.own(Kind.DOWNLOADS), downloads.value.value?.moving.orEmpty().isNotEmpty())
     offer(keys, false, keySetOf(program, keys.keys).let { it.isNotEmpty() && (it != "discord" || discord == null) })
     offer(board.own(Kind.MIXER) { it[ONE_APP].isBlank() }.let { it.copy(options = it.options + (COMPACT.key to "yes")) }, false, apps.count { it.recent && it.name != "System sounds" } > 1, true)
-    board.tiles.firstOrNull { it.kind == Kind.HOME_ASSISTANT }?.let { offer(it, false, house.home.value.value?.entities.orEmpty().isNotEmpty()) }
     offer(board.own(Kind.WINDOWS), false, spare = true)
 }
 

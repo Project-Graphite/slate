@@ -1,6 +1,6 @@
 use super::paths::tests::{given as made, live};
 use super::*;
-use crate::engine::skills::{Mind, Told};
+use crate::engine::skills::{Exchange, Mind, Talks, Told};
 use slate_mod::Slate;
 use std::collections::BTreeSet;
 use std::io::Write;
@@ -52,16 +52,10 @@ fn sonar(mode: &str) -> Value {
 
 #[test]
 fn every_task_is_whole() {
-    assert!(KNOWN.tasks.len() > 500 && KNOWN.facts.len() > 200);
+    assert!(KNOWN.tasks.len() > 400 && KNOWN.facts.len() > 200);
     for (id, task) in &KNOWN.tasks {
         assert!(!task.routes.is_empty() && !task.said.is_empty(), "{id}");
-        let asks = task
-            .routes
-            .iter()
-            .filter_map(|route| route.risk)
-            .chain([task.risk])
-            .any(|risk| matches!(risk, Risk::Lasting | Risk::Sends | Risk::Session));
-        assert_eq!(asks, task.ask.is_some(), "{id}");
+        assert_eq!(task.risk.asks(), task.ask.is_some(), "{id}");
         assert_eq!(task.answer.is_some(), task.done.is_empty(), "{id}");
         for back in task.backs() {
             let to = KNOWN
@@ -195,19 +189,29 @@ fn every_setting_and_panel_a_task_uses_is_on_the_tablet() {
             match (run["act"].as_str(), run["op"].as_str()) {
                 (Some("board"), Some("setting")) => {
                     for key in choices(&run["key"]) {
-                        let known = catalogue["settings"]
-                            .as_array()
-                            .unwrap()
+                        let settings = catalogue["settings"].as_array().unwrap();
+                        let pieces = settings
                             .iter()
-                            .find(|one| one["key"] == *key);
-                        let can = known.map(|one| one["choices"].as_array().unwrap());
+                            .filter_map(|one| one["sets"].as_object())
+                            .flat_map(|sets| sets.values())
+                            .filter_map(|set| set[&*key].as_str())
+                            .collect::<Vec<_>>();
+                        let known = settings
+                            .iter()
+                            .find(|one| one["key"] == *key)
+                            .map(|one| {
+                                let choices = one["choices"].as_array().unwrap();
+                                choices.iter().filter_map(|one| one[0].as_str()).collect()
+                            })
+                            .or((!pieces.is_empty()).then_some(pieces));
+                        lost.extend(known.is_none().then(|| format!("{id}: {key}")));
                         let fits = |value: &String| {
-                            can.is_some_and(|can| {
-                                can.is_empty() || can.iter().any(|one| one[0] == **value)
+                            known.as_ref().is_some_and(|known| {
+                                known.is_empty() || known.contains(&value.as_str())
                             })
                         };
                         let values = match run["value"].as_str() {
-                            Some("{on}" | "{from}" | "{to}") if known.is_some() => Vec::new(),
+                            Some("{on}" | "{from}" | "{to}") => Vec::new(),
                             _ => choices(&run["value"]),
                         };
                         lost.extend(
@@ -223,7 +227,6 @@ fn every_setting_and_panel_a_task_uses_is_on_the_tablet() {
                     let (code, names) = match step {
                         "openSheet" => (app, choices(&run["sheet"])),
                         "toolSheet" => (tools, choices(&run["what"])),
-                        "key" => (app, choices(&run["what"])),
                         _ => (app, Vec::new()),
                     };
                     let missing = |name: &String| !does(code, name) && name != "timers";
@@ -559,6 +562,29 @@ impl Mind for Quiet {
 }
 
 #[derive(Default)]
+struct Talker(Mutex<Vec<(String, Vec<Exchange>, String)>>);
+
+impl Mind for Arc<Talker> {
+    fn read(&self, sentences: &[&str]) -> Result<Vec<Vec<f32>>, String> {
+        Quiet.read(sentences)
+    }
+
+    fn answer(&self, prompt: &str, grammar: &str) -> Result<Told, String> {
+        Quiet.answer(prompt, grammar)
+    }
+
+    fn talks(&self) -> Talks {
+        Talks::Ready
+    }
+
+    fn talk(&self, system: &str, before: &[Exchange], said: &str) -> Result<String, String> {
+        let mut heard = self.0.lock().unwrap();
+        heard.push((system.to_owned(), before.to_vec(), said.to_owned()));
+        Ok("**Because** of the air.\n\nIt scatters blue light. And then it goes on and".to_owned())
+    }
+}
+
+#[derive(Default)]
 struct Pc {
     topics: Value,
     boards: Value,
@@ -622,6 +648,15 @@ impl Drop for Folder {
 }
 
 fn room(name: &str, topics: Value, boards: Value) -> (Arc<Pc>, Arc<Room>, Folder) {
+    room_with(name, topics, boards, Box::new(Quiet))
+}
+
+fn room_with(
+    name: &str,
+    topics: Value,
+    boards: Value,
+    mind: Box<dyn Mind>,
+) -> (Arc<Pc>, Arc<Room>, Folder) {
     let folder =
         std::env::temp_dir().join(format!("slate-assistant-{name}-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
@@ -633,7 +668,7 @@ fn room(name: &str, topics: Value, boards: Value) -> (Arc<Pc>, Arc<Room>, Folder
     let hello = json!({"folder": folder});
     let slate = Arc::new(Slate::new(&hello, Box::new(Line(pc.clone()))));
     let _ = pc.slate.set(slate.clone());
-    let room = Arc::new(Room::new(slate, Box::new(Quiet)));
+    let room = Arc::new(Room::new(slate, mind));
     room.silence(true).unwrap();
     (pc, room, Folder(folder))
 }
@@ -652,7 +687,7 @@ fn a_doubtful_task_is_asked_about_and_not_done() {
     understood(
         &room,
         json!({"text": "make it cosy in here"}),
-        json!({"steps": [{"id": "lock-pc"}], "near": ["displays-off", "lock-pc", "mic-mute"], "sure": 0.3}),
+        json!({"steps": [{"id": "lock-pc"}], "near": ["displays-off", "lock-pc", "mic-mute"], "sure": 0.3, "like": 0.8}),
     );
     let said = json!({"device": "doubtful", "text": "make it cosy in here"});
     let answer = super::heard(&room, &said).unwrap();
@@ -664,6 +699,501 @@ fn a_doubtful_task_is_asked_about_and_not_done() {
     );
     assert_eq!(*pc.done.lock().unwrap(), Vec::<Value>::new());
     assert_eq!(foresees(&room, &said).unwrap()["sure"], false);
+}
+
+#[test]
+fn a_suggestion_names_what_was_said() {
+    let said = |id, values| super::said_with(id, &with(values));
+    let game = said("launch-game", &[("game", "Call of Duty")]);
+    assert_eq!(game.as_deref(), Some("Play Call of Duty"));
+    assert_eq!(said("launch-game", &[]), None);
+    assert_eq!(said("brightness-change", &[("by", "-25")]), None);
+    assert_eq!(said("lock-pc", &[]), None);
+}
+
+#[test]
+fn everything_it_can_do_has_a_place_in_the_list() {
+    let lost = KNOWN
+        .tasks
+        .values()
+        .filter(|task| can::of_task(task).is_none());
+    assert_eq!(
+        lost.map(|task| &task.task).collect::<Vec<_>>(),
+        Vec::<&String>::new()
+    );
+    let about_itself = KNOWN
+        .facts
+        .values()
+        .filter(|fact| can::of_fact(fact).is_none());
+    assert_eq!(
+        about_itself
+            .map(|fact| fact.fact.as_str())
+            .filter(|fact| !fact.starts_with("cannot-"))
+            .collect::<Vec<_>>(),
+        [
+            "about-language",
+            "about-you",
+            "can-do",
+            "goodbye",
+            "greeting",
+            "how-are-you",
+            "nothing-needed",
+            "talk",
+            "thanked",
+            "told-off",
+            "when-listening",
+        ]
+    );
+}
+
+#[test]
+fn help_points_the_way_and_shows_how_things_are() {
+    let sonar = json!({"running": false});
+    let audio = json!({"output": {"id": "a", "volume": 30, "muted": false, "devices": [{"id": "a", "name": "Headset"}]}});
+    let (_, room, _folder) = room(
+        "list",
+        json!({
+            "off": {"topics": [], "actions": ["discord", "browse"], "mods": [{"name": "Discord", "actions": ["discord"]}]},
+            "sonar": sonar,
+            "audio": audio,
+        }),
+        json!({}),
+    );
+    let all = super::opened(&room, &Value::Null)["rows"].clone();
+    let rows = all.as_array().unwrap();
+    let row = |title: &str| rows.iter().find(|row| row["title"] == title).unwrap();
+    assert_eq!(row("Discord")["note"], "Off");
+    assert_eq!(row("Sound")["note"], Value::Null);
+    assert_eq!(
+        row("Ask me anything")["buttons"][0]["press"],
+        json!({"talk": true})
+    );
+    assert!(!rows.iter().any(|row| row["head"] == "What you taught me"));
+    let area = |area: &str| super::opened(&room, &json!({"area": area}));
+    let sound = area("sound")["rows"].to_string();
+    assert!(
+        sound.contains("Right now") && sound.contains("Headset"),
+        "{sound}"
+    );
+    assert!(
+        area("discord")["rows"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("switched off")
+    );
+    for one in can::AREAS.iter() {
+        let view = area(&one.area);
+        assert_eq!(view["title"], one.name.as_str());
+        assert!(!view["rows"].to_string().contains('“'), "{}", one.name);
+    }
+}
+
+#[test]
+fn what_it_cannot_do_is_not_done_and_a_question_needs_the_language_model() {
+    let (pc, room, _folder) = room("lost", json!({}), json!({}));
+    let hear = |text: &str, answer: Value| {
+        understood(&room, json!({"text": text}), answer);
+        super::heard(&room, &json!({"device": "lost", "text": text})).unwrap()
+    };
+    let order = hear(
+        "please feed the cat",
+        json!({"steps": [{"id": "lock-pc"}], "near": ["lock-pc"], "sure": 0.99, "like": 0.4}),
+    );
+    assert_eq!(order["unknown"], true);
+    assert_eq!(order["answer"], "I cannot do that");
+    assert_eq!(order["maybe"], Value::Null);
+    let question = hear(
+        "how far is the moon from my house",
+        json!({"steps": [{"id": "?wifi-signal"}], "near": ["?wifi-signal"], "sure": 0.4, "like": 0.7}),
+    );
+    assert!(
+        question["sure"]
+            .as_str()
+            .unwrap()
+            .contains("language model")
+    );
+    let agreed = json!({"device": "lost", "text": "yes", "agreed": true});
+    let gets = super::heard(&room, &agreed).unwrap();
+    assert!(gets["did"].as_str().unwrap().starts_with("Getting it"));
+    let itself = hear(
+        "cheers for that pal",
+        json!({"steps": [], "near": ["?thanked", "lock-pc"], "sure": 0.99, "like": 0.8}),
+    );
+    assert_eq!(itself["answer"], "You are welcome");
+    assert_eq!(*pc.done.lock().unwrap(), Vec::<Value>::new());
+}
+
+#[test]
+fn a_question_is_answered_from_memory_and_goes_on() {
+    let talker = Arc::new(Talker::default());
+    let (pc, room, _folder) = room_with("talk", json!({}), json!({}), Box::new(talker.clone()));
+    let hear = |text: &str, near: Value| {
+        understood(&room, json!({"text": text}), near);
+        super::heard(&room, &json!({"device": "talk", "text": text})).unwrap()
+    };
+    let nothing = json!({"steps": [], "near": [], "sure": 0.9, "like": 0.2});
+    let sky = hear("why is the sky blue", nothing.clone());
+    assert_eq!(sky["answer"], "Because of the air. It scatters blue light");
+    assert_eq!(sky["memory"], true);
+    assert_eq!(sky["choices"], json!(["Look it up"]));
+    let red =
+        json!({"steps": [{"id": "?gpu-temp"}], "near": ["?gpu-temp"], "sure": 0.9, "like": 0.7});
+    hear("and why is it red at night", red);
+    let heard = talker.0.lock().unwrap().clone();
+    assert_eq!(heard[1].1.len(), 1);
+    assert_eq!(heard[1].1[0].0, "why is the sky blue");
+    assert_eq!(heard[1].2, "and why is it red at night");
+    let hot =
+        json!({"steps": [{"id": "?gpu-temp"}], "near": ["?gpu-temp"], "sure": 0.9, "like": 0.9});
+    let good = hear("what's a good temperature for a graphics card", hot);
+    assert_eq!(good["memory"], true);
+    let look = json!({"device": "talk", "text": "why is the sky blue"});
+    super::heard(&room, &look).unwrap();
+    hear("Look it up.", nothing);
+    assert_eq!(
+        pc.done.lock().unwrap()[0]["url"],
+        "https://www.google.com/search?q=why%20is%20the%20sky%20blue"
+    );
+}
+
+#[test]
+fn it_never_pretends_to_know_or_to_have_done_something() {
+    let talker = Arc::new(Talker::default());
+    let topics =
+        json!({"notes": {"notes": [{"id": "n", "title": "Trip", "text": "", "items": []}]}});
+    let (_, room, _folder) = room_with("honest", topics, json!({}), Box::new(talker.clone()));
+    let hear = |text: &str| {
+        let nothing = json!({"steps": [], "near": [], "sure": 0.9, "like": 0.2});
+        understood(&room, json!({"text": text}), nothing);
+        super::heard(&room, &json!({"device": "honest", "text": text})).unwrap()
+    };
+    for (said, answer) in [
+        ("is my sister at home", "I cannot see that"),
+        ("where did that invoice go", "I cannot see that"),
+        ("how many hours did I sleep", "I cannot see that"),
+        ("water the plants", "I did not get that"),
+        ("could you water the plants?", "I did not get that"),
+        ("book me a haircut", "I cannot do that"),
+        ("the green one not the other", "I did not get that"),
+    ] {
+        assert_eq!(hear(said)["answer"], answer, "{said}");
+    }
+    assert!(talker.0.lock().unwrap().is_empty());
+    for said in [
+        "can cats eat cheese",
+        "could you recommend a film",
+        "what should I cook for my mum",
+        "I'm so tired today",
+    ] {
+        assert_eq!(hear(said)["memory"], true, "{said}");
+    }
+}
+
+#[test]
+fn a_sum_needs_no_model() {
+    let (_, room, _folder) = room("sum", json!({}), json!({}));
+    let sum = json!({"device": "sum", "text": "What's seventeen times twenty three?"});
+    let answer = super::heard(&room, &sum).unwrap();
+    assert_eq!(answer["answer"], "That is 391");
+    assert_eq!(answer["memory"], Value::Null);
+}
+
+#[test]
+fn what_is_switched_off_is_named() {
+    let (pc, room, _folder) = room(
+        "off",
+        json!({"off": {"topics": [], "actions": ["obs"], "mods": [{"name": "OBS Studio", "actions": ["obs"]}]}}),
+        json!({}),
+    );
+    understood(
+        &room,
+        json!({"text": "go live now"}),
+        json!({"steps": [{"id": "obs-stream"}], "near": ["obs-stream"], "sure": 0.99, "like": 0.9}),
+    );
+    assert_eq!(
+        super::heard(&room, &json!({"device": "off", "text": "go live now"})),
+        Err("That needs OBS Studio, which is switched off in Slate on the PC".to_owned())
+    );
+    assert_eq!(*pc.done.lock().unwrap(), Vec::<Value>::new());
+}
+
+#[test]
+fn help_from_slate_shows_what_it_can_do() {
+    let (_, room, _folder) = room("help", json!({}), json!({}));
+    let asked = json!({"device": "help", "text": "help", "command": {"id": "help", "slots": {}}});
+    let answer = super::heard(&room, &asked).unwrap();
+    assert!(
+        answer["answer"]
+            .as_str()
+            .unwrap()
+            .contains("in your own words")
+    );
+    assert_eq!(
+        answer["then"][0]["run"],
+        json!({"act": "tablet", "do": "modSheet", "mod": "assistant", "with": {"area": null}})
+    );
+}
+
+#[test]
+fn its_own_examples_need_no_model() {
+    let known = |said: &str| super::by_heart(said).map(|known| known.steps[0].clone());
+    let louder = known("Could you turn it up, please?").unwrap();
+    assert_eq!(
+        (louder.id.as_str(), &louder.with["by"]),
+        ("volume-change", &"10".to_owned())
+    );
+    assert_eq!(known("How are you?").unwrap().id, "?how-are-you");
+    assert_eq!(known("open the pod bay doors"), None);
+}
+
+#[test]
+fn taking_back_is_understood_in_other_words() {
+    for said in [
+        "undo the past action.",
+        "Can you undo that?",
+        "undo",
+        "please undo what you did",
+    ] {
+        assert!(super::undoes(said), "{said}");
+    }
+    for said in [
+        "undo in Word",
+        "what did you do",
+        "undo the mute on Discord",
+    ] {
+        assert!(!super::undoes(said), "{said}");
+    }
+}
+
+#[test]
+fn a_note_is_not_written_from_the_order_to_write_one() {
+    let mut live = live(json!({}));
+    for (said, text) in [
+        ("can you write a memo", "memo"),
+        ("take a note", "take a note"),
+    ] {
+        live.said = said.to_owned();
+        assert!(matches!(
+            super::given(task("note-new"), &with(&[("text", text)]), &live),
+            Err(super::Trouble::Missing(key, _)) if key == "text"
+        ));
+    }
+}
+
+#[test]
+fn louder_never_makes_it_quieter() {
+    for (id, said, number, wanted) in [
+        (
+            "volume-change",
+            "I cannot hear it, make it higher",
+            -25.,
+            25.,
+        ),
+        ("volume-change", "bring it down", 10., -10.),
+        ("brightness-change", "the screens are too dim, up", 10., 10.),
+        ("item-move", "move milk up", -1., -1.),
+    ] {
+        assert_eq!(super::as_turned(number, id, said), wanted, "{said}");
+    }
+}
+
+#[test]
+fn a_length_that_was_said_is_not_read_as_none() {
+    let mut live = live(json!({}));
+    for (said, read, wanted) in [
+        ("remind me an hour before events", "0 minutes", 60),
+        ("remind me when events start", "0 minutes", 0),
+        ("remind me when events start", "0", 0),
+    ] {
+        said.clone_into(&mut live.said);
+        assert_eq!(
+            sent("reminder-lead", &[("minutes", read)], &live)[0]["minutes"],
+            wanted,
+            "{said}"
+        );
+    }
+}
+
+#[test]
+fn a_meeting_at_four_is_in_the_afternoon_and_has_no_day_in_its_name() {
+    let live = live(json!({"calendar": {"state": "on", "writable": true}}));
+    for (time, wanted) in [
+        ("four", "16:00"),
+        ("4 am", "04:00"),
+        ("04:00", "04:00"),
+        ("nine", "09:00"),
+    ] {
+        let said = [
+            ("title", "meeting tomorrow"),
+            ("date", "tomorrow"),
+            ("time", time),
+        ];
+        let event = &sent("event-add", &said, &live)[0];
+        assert_eq!(
+            (&event["title"], &event["time"]),
+            (&json!("meeting"), &json!(wanted))
+        );
+    }
+}
+
+#[test]
+fn a_note_keeps_the_day_that_was_said() {
+    let mut live = live(json!({}));
+    for (said, what, wanted) in [
+        (
+            "take a note call the landlord on Monday",
+            "call the landlord",
+            "call the landlord on Monday",
+        ),
+        ("note buy milk in my notes", "buy milk", "buy milk"),
+        ("note buy milk and open Spotify", "buy milk", "buy milk"),
+    ] {
+        said.clone_into(&mut live.said);
+        assert_eq!(
+            sent("note-new", &[("text", what)], &live)[0]["text"],
+            wanted,
+            "{said}"
+        );
+    }
+}
+
+#[test]
+fn the_headset_is_known_by_its_kind() {
+    let live = live(json!({
+        "batteries": [{"name": "PRO X 2", "kind": "headset"}, {"name": "DeathAdder", "kind": "mouse"}],
+        "audio": {"output": {"id": "a", "devices": [
+            {"id": "a", "name": "Realtek Speakers"},
+            {"id": "b", "name": "Speakers (PRO X 2)"},
+        ]}},
+    }));
+    let chosen = |said| sent("output-choose", &[("device", said)], &live)[0]["id"].clone();
+    assert_eq!(chosen("my headset"), "b");
+    assert_eq!(chosen("headphones"), "b");
+    assert_eq!(chosen("realtek"), "a");
+}
+
+#[test]
+fn what_is_out_of_reach_is_told_instead_of_guessed() {
+    let liked = |spotify: Value| {
+        tell::tell(
+            &KNOWN.facts["song-liked"].tells,
+            &live(json!({"spotify": spotify})),
+            &Given::new(),
+        )
+    };
+    assert_eq!(
+        liked(json!({"liked": true})),
+        "Yes, it is in your liked songs"
+    );
+    assert_eq!(
+        liked(json!({"why": "Stagehand is off"})),
+        "Stagehand is off"
+    );
+    assert_eq!(liked(Value::Null), "I cannot read that now");
+}
+
+#[test]
+fn the_game_is_the_one_that_runs() {
+    let read = |said: &str, topics: Value| {
+        let live = live(topics);
+        super::naming_the_game(said, &live)
+    };
+    let plays = json!({"games": {"running": {"name": "Call of Duty"}}});
+    for (said, wanted) in [
+        (
+            "switch back to the game",
+            Some("switch back to Call of Duty"),
+        ),
+        (
+            "turn the game volume up",
+            Some("turn the Call of Duty volume up"),
+        ),
+        ("close the game", None),
+        ("turn on the game mode", None),
+        ("what a game", None),
+    ] {
+        assert_eq!(read(said, plays.clone()).as_deref(), wanted, "{said}");
+    }
+    assert_eq!(read("switch back to the game", json!({})), None);
+    let mixes = json!({"sonar": {"running": true}, "games": plays["games"]});
+    assert_eq!(read("turn the game volume up", mixes.clone()), None);
+    assert!(read("switch back to the game", mixes).is_some());
+}
+
+#[test]
+fn down_to_ten_is_not_down_by_ten() {
+    let set = |id: &str, said: &str| {
+        let by = with(&[("by", "-10")]);
+        super::set_to(
+            &Meant {
+                id: id.to_owned(),
+                with: by,
+            },
+            said,
+        )
+        .map(|step| (step.id, step.with))
+    };
+    let level = |level| with(&[("level", level)]);
+    assert_eq!(
+        set("volume-change", "take the volume down to ten"),
+        Some(("volume-set".to_owned(), level("10")))
+    );
+    assert_eq!(
+        set("brightness-change", "brightness up to 80"),
+        Some(("brightness-set".to_owned(), level("80")))
+    );
+    assert_eq!(set("volume-change", "take the volume down by ten"), None);
+    assert_eq!(set("countdown-change", "change the trip to 3"), None);
+}
+
+#[test]
+fn a_program_that_is_no_game_is_opened_as_one() {
+    let live = Live::new(
+        1_766_678_400_000,
+        |_| json!({"games": [{"id": "rl", "name": "Rocket League"}]}),
+        |_| Ok(json!([{"id": "s", "name": "Spotify"}])),
+    );
+    let opened = |name| {
+        let step = Meant {
+            id: "launch-game".to_owned(),
+            with: with(&[("game", name)]),
+        };
+        super::as_program(&step, &live).map(|step| step.id)
+    };
+    assert_eq!(opened("Spotify").as_deref(), Some("open-app"));
+    assert_eq!(opened("Rocket League"), None);
+    assert_eq!(opened("Tetris"), None);
+}
+
+#[test]
+fn an_item_is_found_without_naming_its_list() {
+    let notes = json!({"notes": [
+        {"id": "a", "name": "Shopping", "checklist": true, "items": [{"id": "1", "text": "bread"}]},
+        {"id": "b", "name": "Chores", "checklist": true, "items": [{"id": "2", "text": "laundry"}]},
+    ]});
+    let mut live = live(json!({"notes": notes}));
+    live.said = "tick off laundry".to_owned();
+    for values in [
+        with(&[("item", "laundry"), ("note", "laundry")]),
+        with(&[("item", "laundry")]),
+    ] {
+        let given = super::given(task("item-tick"), &values, &live).unwrap();
+        assert_eq!(
+            (&given["note"].of["id"], &given["item"].of["id"]),
+            (&json!("b"), &json!("2"))
+        );
+    }
+}
+
+#[test]
+fn a_window_that_is_not_there_does_not_close_another() {
+    let open = json!({"windows": [{"id": 1, "app": "Notepad", "front": true}]});
+    let mut live = live(json!({"windows": open}));
+    live.said = "close chrome".to_owned();
+    assert!(matches!(
+        super::given(task("window-close"), &with(&[("window", "chrome")]), &live),
+        Err(super::Trouble::Unknown(why)) if why == "Chrome is not open"
+    ));
 }
 
 #[test]
@@ -743,7 +1273,7 @@ fn something_new_is_taken_back_only_while_it_is_as_it_was_made() {
 }
 
 #[test]
-fn a_new_timer_or_habit_can_be_taken_back_until_a_day_is_ticked() {
+fn a_new_timer_or_alarm_can_be_taken_back() {
     let (_, room, _folder) = room("fresh", json!({}), json!({}));
     let live = looking(&room, "fresh", "");
     let grown = |id: &str, given: Value, topic: &str, list: &str, mut one: Value| {
@@ -768,32 +1298,6 @@ fn a_new_timer_or_habit_can_be_taken_back_until_a_day_is_ticked() {
         "alarms",
         alarm
     ));
-    let habit = |days: u8, ticked: bool| {
-        let one = json!({"name": "Read", "perWeek": days, "recent": [false, ticked]});
-        let given = json!({"name": "Read", "times": 7});
-        grown("habit-add", given, "habits", "habits", one)
-    };
-    assert!(!habit(7, false));
-    assert!(habit(7, true));
-    assert!(habit(3, false));
-}
-
-#[test]
-fn a_script_is_confirmed_and_a_scene_is_not() {
-    let live = live(json!({}));
-    let risk = |id: &str| {
-        let given = Given::from([(
-            "device".to_owned(),
-            Held {
-                of: json!({"id": id}),
-                ..Held::plain("Movie night".into())
-            },
-        )]);
-        ["home-run", "home-on", "home-toggle"].map(|id| task(id).route(&live, &given).unwrap().risk)
-    };
-    assert_eq!(risk("script.movie_night"), [Some(Risk::Lasting); 3]);
-    assert_eq!(risk("scene.movie_night"), [None; 3]);
-    assert_eq!(risk("input_button.gate")[2], Some(Risk::Lasting));
 }
 
 #[test]
@@ -900,8 +1404,8 @@ fn what_an_action_reads_is_the_answer() {
         "Kira: line 3. Kira: line 4. Kira: line 5. Kira: line 6. Kira: line 7"
     );
     let long = said(
-        "news-article",
-        json!({"title": "News", "paragraphs": ["A sentence of words. ".repeat(60)]}),
+        "event-details",
+        json!({"title": "Trip", "description": "A sentence of words. ".repeat(60)}),
     );
     assert!(long.ends_with("words. …") && long.chars().count() < 610);
     assert_eq!(

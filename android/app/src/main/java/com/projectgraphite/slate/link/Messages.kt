@@ -37,13 +37,21 @@ data class PcState(
 }
 
 @Serializable
-data class Off(val topics: Set<String> = emptySet(), val actions: Set<String> = emptySet())
+data class Fix(val title: String, val act: String, val id: String? = null)
+
+@Serializable
+data class OffMod(val id: String, val name: String = "", val topics: Set<String> = emptySet(), val actions: Set<String> = emptySet())
+
+@Serializable
+data class Off(val topics: Set<String> = emptySet(), val actions: Set<String> = emptySet(), val mods: List<OffMod> = emptyList()) {
+    fun behind(uses: List<String>) = mods.firstOrNull { one -> uses.any { it in one.topics || it in one.actions } }
+}
 
 @Serializable
 data class ModListed(val id: String, val group: String = "", val name: String = "", val on: Boolean = true, val state: String = "ready", val words: String = "")
 
 @Serializable
-data class PersonalKey(val act: String, val mod: String = "", val title: String = "", val titleOn: String = "", val icon: String = "", val on: Boolean? = null)
+data class PersonalKey(val act: String, val mod: String = "", val title: String = "", val titleOn: String = "", val icon: String = "", val group: String = "", val on: Boolean? = null)
 
 @Serializable
 data class Personal(val keys: List<PersonalKey> = emptyList(), val dark: Boolean = false)
@@ -83,6 +91,9 @@ data class Stats(
 data class Drive(val name: String, val used: Double, val total: Double)
 
 @Serializable
+data class PluggedDrive(val id: String, val name: String, val at: Long)
+
+@Serializable
 data class PcProcess(val name: String, val cpu: Double, val mb: Long, val count: Int, val pid: Long, val born: String, val safe: Boolean, val io: Long = 0)
 
 @Serializable
@@ -104,6 +115,22 @@ data class Media(
     val players: List<Player> = emptyList(),
     val followed: Boolean = true,
 )
+
+@Serializable
+data class Film(
+    val app: String = "",
+    val full: Boolean = false,
+    val screen: Int = 0,
+    val playing: Boolean? = null,
+    val title: String = "",
+    val back: Int? = null,
+    val forward: Int? = null,
+    val subtitles: Boolean = false,
+    val next: Boolean = false,
+    val timed: Boolean = false,
+) {
+    val lacks get() = listOfNotNull("jumping back and forward".takeIf { back == null && forward == null }, "subtitles".takeIf { !subtitles }, "the next episode".takeIf { !next })
+}
 
 @Serializable
 data class Art(val key: String = "", val image: String? = null)
@@ -243,7 +270,7 @@ data class EventDetails(
 )
 
 @Serializable
-data class PcApp(val name: String, val id: String, val group: String = "app")
+data class PcApp(val name: String, val id: String, val group: String = "app", val used: Long = 0, val likely: Int = 0, val game: Boolean = false)
 
 @Serializable
 data class FoundPlace(val name: String, val region: String = "", val latitude: Double, val longitude: Double)

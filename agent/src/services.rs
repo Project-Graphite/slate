@@ -1,10 +1,14 @@
+use crate::clipboard;
+use crate::collect::clipboard::copy;
+use crate::collect::library::spotify_web;
 use crate::config::Config;
 use crate::credentials;
 use crate::mods::Mod;
+use crate::removed;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, HashMap};
-use std::sync::Mutex;
+use std::sync::{Mutex, RwLock};
 
 pub enum Ask {
     Text(&'static str),
@@ -97,11 +101,14 @@ impl Account {
     }
 }
 
-const REMOVED: [&str; 17] = [
+const REMOVED: [&str; 23] = [
     "camera",
     "charger",
+    "feed",
     "gitea",
+    "hackernews",
     "hermes",
+    "homeassistant",
     "jellyfin",
     "llama-swap",
     "lmstudio",
@@ -109,10 +116,13 @@ const REMOVED: [&str; 17] = [
     "mqtt",
     "mqttaction",
     "mqttvalue",
+    "notices",
     "ollama-server",
     "plex",
     "printer",
+    "radio",
     "slack",
+    "tabletsound",
     "trello",
     "webhooks",
 ];
@@ -120,6 +130,26 @@ const REMOVED: [&str; 17] = [
 impl Config {
     pub fn forget_removed(&self) {
         REMOVED.iter().for_each(|service| self.forget(service));
+        let (mut routines, mut voice) =
+            self.read(|settings| (settings.routines.clone(), settings.voice.clone()));
+        let before = json!([routines, voice]);
+        routines.forget_removed();
+        voice.forget_removed();
+        if json!([routines, voice]) != before
+            && let Err(error) = self.update(|settings| {
+                settings.routines = routines;
+                settings.voice = voice;
+            })
+        {
+            crate::log::write(&format!("the settings were not saved: {error}"));
+        }
+        for file in removed::FILES {
+            if let Err(error) = std::fs::remove_file(self.folder().join(file))
+                && error.kind() != std::io::ErrorKind::NotFound
+            {
+                crate::log::write(&format!("{file} stays: {error}"));
+            }
+        }
     }
 
     pub fn bring_strata(&self) {
@@ -151,31 +181,23 @@ impl Config {
             .ok()
             .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
             .unwrap_or_default();
-        let linked = |kind: &str| {
-            pad[kind]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter(|one| one["strata"].is_object())
-                .filter_map(|one| Some((one["id"].as_str()?.to_owned(), one["strata"].clone())))
-                .collect::<Map<_, _>>()
-        };
-        let (mut notes, habits) = (linked("notes"), linked("habits"));
+        let mut notes = pad["notes"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|one| one["strata"].is_object())
+            .filter_map(|one| Some((one["id"].as_str()?.to_owned(), one["strata"].clone())))
+            .collect::<Map<_, _>>();
         let place = self.folder().join("mods-data").join("strata");
         let links = place.join("links.json");
-        if notes.is_empty() && habits.is_empty() || links.exists() {
+        if notes.is_empty() || links.exists() {
             return;
         }
         for link in notes.values_mut() {
             (link["name"], link["body"]) = (link["title"].clone(), link["text"].clone());
         }
         if let Err(error) = std::fs::create_dir_all(place).and_then(|()| {
-            crate::config::write(
-                &links,
-                json!({"notes": notes, "habits": habits})
-                    .to_string()
-                    .as_bytes(),
-            )
+            crate::config::write(&links, json!({"notes": notes}).to_string().as_bytes())
         }) {
             crate::log::write(&format!("the links to Strata were not kept: {error}"));
             return;
@@ -238,17 +260,32 @@ impl Config {
 
 #[derive(Default)]
 pub struct Services {
-    pub all: Vec<&'static Service>,
+    all: RwLock<Vec<&'static Service>>,
     checked: Mutex<HashMap<String, Result<String, String>>>,
-    pub owners: HashMap<&'static str, &'static Mod>,
+    owners: RwLock<HashMap<&'static str, &'static Mod>>,
 }
 
 impl Services {
+    pub fn add(&self, more: impl IntoIterator<Item = &'static Service>) {
+        self.all.write().unwrap().extend(more);
+    }
+
+    pub fn abandon(&self, id: &str) {
+        self.all.write().unwrap().retain(|service| service.id != id);
+    }
+
+    pub fn own(&self, owners: HashMap<&'static str, &'static Mod>) {
+        *self.owners.write().unwrap() = owners;
+    }
+
+    pub fn all(&self) -> Vec<&'static Service> {
+        self.all.read().unwrap().clone()
+    }
+
     fn find(&self, id: &str) -> Result<&'static Service, String> {
-        self.all
-            .iter()
+        self.all()
+            .into_iter()
             .find(|service| service.id == id)
-            .copied()
             .ok_or_else(|| format!("unknown service {id}"))
     }
 
@@ -258,6 +295,8 @@ impl Services {
 
     fn off(&self, config: &Config, service: &str) -> Option<&'static Mod> {
         self.owners
+            .read()
+            .unwrap()
             .get(service)
             .copied()
             .filter(|one| !config.allows(one.id))
@@ -286,8 +325,8 @@ impl Services {
 
     pub fn state(&self, config: &Config) -> Value {
         let checked = self.checked.lock().unwrap();
-        self.all
-            .iter()
+        self.all()
+            .into_iter()
             .map(|service| {
                 json!({
                     "id": service.id,
@@ -296,6 +335,7 @@ impl Services {
                     "group": service.group,
                     "help": service.help,
                     "page": !service.page.is_empty(),
+                    "paste": pasted(service.id).is_some(),
                     "many": service.many,
                     "fields": service.fields.iter().map(shown).collect::<Vec<_>>(),
                     "entries": config
@@ -342,7 +382,30 @@ impl Services {
                 self.checked.lock().unwrap().remove(&account.id);
                 Ok(format!("{} is removed", title(service, &account)))
             }
-            "service.page" => crate::apps::open_link(service.page),
+            "service.page" => {
+                let carried = carried(service.id);
+                if let Some(text) = &carried {
+                    copy(text)?;
+                }
+                let said = crate::apps::open_link(service.page)?;
+                Ok(carried.map_or(said, |text| format!("{text} is on the clipboard")))
+            }
+            "service.paste" => {
+                let key = pasted(service.id).ok_or("Nothing is pasted there")?;
+                let text = clipboard::text().unwrap_or_default();
+                let text = text.trim();
+                if !is_key(text) {
+                    return Err(format!(
+                        "The clipboard holds no {}. Copy it on the page first",
+                        service
+                            .fields
+                            .iter()
+                            .find(|field| field.key == key)
+                            .map_or("key", |field| field.title)
+                    ));
+                }
+                self.save(config, service, known, &json!({ key: text }))
+            }
             other => Err(format!("unknown request {other}")),
         }
     }
@@ -429,6 +492,26 @@ fn fresh() -> Entry {
         id: bytes.iter().map(|byte| format!("{byte:02x}")).collect(),
         values: BTreeMap::new(),
     }
+}
+
+fn pasted(service: &str) -> Option<&'static str> {
+    match service {
+        "steam" => Some("key"),
+        "spotify" => Some("client"),
+        _ => None,
+    }
+}
+
+fn carried(service: &str) -> Option<String> {
+    match service {
+        "steam" => Some("localhost".to_owned()),
+        "spotify" => Some(spotify_web::redirect()),
+        _ => None,
+    }
+}
+
+fn is_key(text: &str) -> bool {
+    text.len() == 32 && text.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
 fn title(service: &Service, account: &Account) -> String {
@@ -523,7 +606,7 @@ mod tests {
         let read = || serde_json::from_slice::<Value>(&std::fs::read(&links).unwrap()).unwrap();
         assert_eq!(
             read(),
-            json!({"notes": {"a": {"id": "ra", "title": "T", "text": "x", "name": "T", "body": "x"}}, "habits": {}})
+            json!({"notes": {"a": {"id": "ra", "title": "T", "text": "x", "name": "T", "body": "x"}}})
         );
         std::fs::write(&links, "{}").unwrap();
         config.bring_strata_links();
@@ -532,13 +615,72 @@ mod tests {
     }
 
     #[test]
+    fn rules_commands_and_files_of_removed_parts_go_and_the_rest_stays() {
+        let folder = std::env::temp_dir().join(format!("slate-forgotten-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let run = |act: &str| json!({"kind": "run", "run": {"act": act}});
+        let lock = run("pc.lock");
+        let app = json!({"kind": "app", "name": "Code"});
+        let at_home = json!({"kind": "home", "arg": "light.desk", "op": "on"});
+        let hours = json!({"kind": "screentime", "op": ">", "value": 4.0});
+        let either = json!({"kind": "any", "of": [at_home, app]});
+        let old = json!({
+            "off": ["news"],
+            "routines": {
+                "time": {"on": true, "idle": 5},
+                "rules": [
+                    {"id": "keep", "name": "Keep", "when": app, "then": [run("radio.stop"), lock]},
+                    {"id": "part", "name": "Part", "when": either, "then": [lock], "after": [run("ha.toggle")]},
+                    {"id": "home", "name": "Home", "when": at_home, "then": [lock]},
+                    {"id": "both", "name": "Both", "when": {"kind": "all", "of": [app, hours]}, "then": [lock]},
+                    {"id": "empty", "name": "Empty", "when": app, "then": [run("pad.water.drink")]},
+                ],
+            },
+            "voice": {"own": [
+                {"id": "gone", "name": "Radio", "say": ["radio"], "then": [run("radio.play")]},
+                {"id": "lock", "name": "Lock", "say": ["lock"], "then": [lock]},
+            ]},
+        });
+        std::fs::write(folder.join("config.json"), old.to_string()).unwrap();
+        for file in removed::FILES {
+            std::fs::write(folder.join(file), "{}").unwrap();
+        }
+        Config::at(folder.clone()).unwrap().forget_removed();
+        let left = json!(
+            Config::at(folder.clone())
+                .unwrap()
+                .read(crate::config::Settings::clone)
+        );
+        let names = |list: &Value| {
+            list.as_array()
+                .unwrap()
+                .iter()
+                .map(|one| one["id"].clone())
+                .collect::<Vec<_>>()
+        };
+        let rules = &left["routines"]["rules"];
+        assert_eq!(names(rules), ["keep", "part"]);
+        assert_eq!(rules[0]["then"].as_array().unwrap().len(), 1);
+        assert_eq!(rules[1]["when"]["of"].as_array().unwrap().len(), 1);
+        assert_eq!(rules[1]["after"], json!([]));
+        assert_eq!(names(&left["voice"]["own"]), ["lock"]);
+        assert!(!removed::FILES.iter().any(|file| folder.join(file).exists()));
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn only_something_shaped_like_a_key_is_taken_from_the_clipboard() {
+        assert!(is_key("0123456789abcdef0123456789ABCDEF"));
+        assert!(!is_key("0123456789abcdef"));
+        assert!(!is_key("a private note of exactly 32 cha"));
+    }
+
+    #[test]
     fn a_service_is_saved_checked_and_forgotten_without_its_secret_in_the_settings() {
         let folder = std::env::temp_dir().join(format!("slate-services-{}", std::process::id()));
         let config = Config::at(folder.clone()).unwrap();
-        let services = Services {
-            all: vec![&PRINTER],
-            ..Services::default()
-        };
+        let services = Services::default();
+        services.add([&PRINTER]);
         let save = |id: Value, values: Value| {
             services.act(
                 &config,

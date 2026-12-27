@@ -2,6 +2,7 @@ package com.projectgraphite.slate.link
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
+import kotlin.math.roundToInt
 
 @Serializable
 data class SoundDevice(val id: String, val name: String, val excluded: Boolean = false)
@@ -24,7 +25,17 @@ data class SoundApp(
 data class Sound(val output: SoundSide? = null, val input: SoundSide? = null, val apps: List<SoundApp> = emptyList(), val solo: String? = null)
 
 @Serializable
-data class Peaks(val output: Int = 0, val input: Int? = null, val apps: Map<String, Int> = emptyMap())
+data class Peaks(val output: Int = 0, val input: Int? = null, val apps: Map<String, Int> = emptyMap()) {
+    fun of(app: String) = apps[app] ?: 0
+
+    fun on(side: String) = if (side == "output") output else input ?: 0
+
+    fun through(channel: SonarChannel, all: List<SonarChannel>, mixer: List<SoundApp>): Int = when (channel.id) {
+        "mic" -> input ?: 0
+        "master" -> all.filter { it.takesApps && !it.muted }.maxOfOrNull { (through(it, all, mixer) * it.volume / 100).roundToInt() } ?: 0
+        else -> channel.apps.maxOfOrNull { app -> mixer.firstOrNull { it.name == app.name }?.takeIf { !it.muted }?.let { of(it.name) * it.volume / 100 } ?: 0 } ?: 0
+    }
+}
 
 @Serializable
 data class SonarPreset(val id: String, val name: String, val favorite: Boolean = false)
@@ -58,6 +69,8 @@ data class ChatMix(val balance: Double = 0.0, val enabled: Boolean = false)
 @Serializable
 data class Sonar(
     val running: Boolean = false,
+    val why: String = "Sonar is not running on the PC",
+    val fix: Fix? = null,
     val mode: String = "classic",
     val mix: ChatMix = ChatMix(),
     val solo: String? = null,
