@@ -8,8 +8,10 @@ use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use windows::Win32::Devices::Properties::DEVPKEY_Device_FriendlyName;
-use windows::Win32::Foundation::{PROPERTYKEY, S_OK};
+use windows::Win32::Devices::Properties::{
+    DEVPKEY_Device_EnumeratorName, DEVPKEY_Device_FriendlyName,
+};
+use windows::Win32::Foundation::{DEVPROPKEY, PROPERTYKEY, S_OK};
 use windows::Win32::Media::Audio::Endpoints::{IAudioEndpointVolume, IAudioMeterInformation};
 use windows::Win32::Media::Audio::{
     AudioSessionStateActive, EDataFlow, ERole, IAudioSessionControl2, IAudioSessionManager2,
@@ -26,6 +28,7 @@ const SPOKEN: Duration = Duration::from_secs(45);
 const LONGEST_HOLD: Duration = Duration::from_secs(60);
 const CENTRE: u32 = 50;
 const DRIFT: u32 = 3;
+const MADE_BY_SOFTWARE: [&str; 2] = ["ROOT", "SWD"];
 
 static BALANCES: Mutex<BTreeMap<String, u32>> = Mutex::new(BTreeMap::new());
 
@@ -33,24 +36,28 @@ pub struct Endpoint {
     pub id: String,
     pub name: String,
     pub input: bool,
+    software: bool,
     volume: IAudioEndpointVolume,
     meter: IAudioMeterInformation,
 }
 
 impl Endpoint {
     fn new(device: &IMMDevice, input: bool) -> Windows<Self> {
-        let key = PROPERTYKEY {
-            fmtid: DEVPKEY_Device_FriendlyName.fmtid,
-            pid: DEVPKEY_Device_FriendlyName.pid,
-        };
         unsafe {
+            let about = device.OpenPropertyStore(STGM_READ)?;
+            let read = |key: DEVPROPKEY| {
+                about
+                    .GetValue(&PROPERTYKEY {
+                        fmtid: key.fmtid,
+                        pid: key.pid,
+                    })
+                    .map(|value| value.to_string())
+            };
             Ok(Self {
                 id: take(device.GetId()?),
-                name: device
-                    .OpenPropertyStore(STGM_READ)?
-                    .GetValue(&key)?
-                    .to_string(),
+                name: read(DEVPKEY_Device_FriendlyName)?,
                 input,
+                software: MADE_BY_SOFTWARE.contains(&read(DEVPKEY_Device_EnumeratorName)?.as_str()),
                 volume: device.Activate(CLSCTX_ALL, None)?,
                 meter: device.Activate(CLSCTX_ALL, None)?,
             })
@@ -179,6 +186,68 @@ fn found(id: &str) -> Result<Endpoint, String> {
         .into_iter()
         .find(|endpoint| endpoint.id == wanted)
         .ok_or_else(|| "That device is gone".to_owned())
+}
+
+fn is_heard(name: &str, software: bool, microphones: &[String]) -> bool {
+    !(software && microphones.iter().any(|microphone| microphone == name))
+}
+
+fn heard() -> Result<Vec<Endpoint>, String> {
+    let microphones = endpoints(eCapture)
+        .map_err(failed)?
+        .into_iter()
+        .map(|microphone| microphone.name)
+        .collect::<Vec<_>>();
+    let mut outputs = endpoints(eRender).map_err(failed)?;
+    outputs.retain(|output| is_heard(&output.name, output.software, &microphones));
+    Ok(outputs)
+}
+
+pub fn mute_outputs(store: &Store, wanted: Option<bool>) -> Result<bool, String> {
+    let usual = found(&default_id(eRender, eConsole).ok_or("There is no speaker")?)?;
+    let muted = match wanted {
+        Some(muted) => muted,
+        None => !usual.muted().map_err(failed)?,
+    };
+    if muted {
+        silence(store, &heard()?)?;
+    } else {
+        usual.set_muted(false)?;
+        let silenced = store.read(|kept| kept.silenced.clone());
+        for output in endpoints(eRender).map_err(failed)? {
+            if silenced.contains(&output.id) {
+                output.set_muted(false)?;
+                store.update(|kept| {
+                    kept.silenced.remove(&output.id);
+                })?;
+            }
+        }
+    }
+    Ok(muted)
+}
+
+fn silence(store: &Store, devices: &[Endpoint]) -> Result<(), String> {
+    if devices.is_empty() {
+        return Err("There is no device to mute".to_owned());
+    }
+    let mut refused = Vec::new();
+    let mut silenced = Vec::new();
+    for device in devices {
+        let was = device.muted();
+        match device.set_muted(true) {
+            Ok(()) if was.is_ok_and(|was| !was) => {
+                silenced.push(device.id.clone());
+            }
+            Ok(()) => {}
+            Err(_) => refused.push(device.name.clone()),
+        }
+    }
+    store.update(|kept| kept.silenced.extend(silenced))?;
+    if refused.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("Not muted: {}", refused.join(", ")))
+    }
 }
 
 fn described(flow: EDataFlow) -> Windows<Vec<Value>> {
@@ -372,7 +441,7 @@ impl Devices {
             }
             "device.panic" => {
                 self.drop_hold();
-                self.silence(&all()?)?;
+                silence(&self.store, &all()?)?;
                 Ok("Every speaker and microphone is muted".into())
             }
             "device.dark" => self.dark(),
@@ -421,33 +490,9 @@ impl Devices {
         Ok(profiles.into_iter().chain(devices).collect())
     }
 
-    fn silence(&self, devices: &[Endpoint]) -> Result<(), String> {
-        if devices.is_empty() {
-            return Err("There is no device to mute".to_owned());
-        }
-        let mut refused = Vec::new();
-        let mut silenced = Vec::new();
-        for device in devices {
-            let was = device.muted();
-            match device.set_muted(true) {
-                Ok(()) if was.is_ok_and(|was| !was) => {
-                    silenced.push(device.id.clone());
-                }
-                Ok(()) => {}
-                Err(_) => refused.push(device.name.clone()),
-            }
-        }
-        self.store.update(|kept| kept.silenced.extend(silenced))?;
-        if refused.is_empty() {
-            Ok(())
-        } else {
-            Err(format!("Not muted: {}", refused.join(", ")))
-        }
-    }
-
     fn dark(&self) -> Result<Value, String> {
         self.drop_hold();
-        let microphones = self.silence(&endpoints(eCapture).map_err(failed)?);
+        let microphones = silence(&self.store, &endpoints(eCapture).map_err(failed)?);
         let camera = self.obs.stop_camera();
         match (microphones, camera) {
             (Ok(()), Ok(camera)) => Ok(format!("Microphones muted. {camera}").into()),
@@ -855,6 +900,15 @@ mod tests {
 
     fn session(name: &str, volume: u32) -> (String, String, u32) {
         (format!("id-{name}"), name.to_owned(), volume)
+    }
+
+    #[test]
+    fn muting_the_pc_reaches_every_output_but_one_that_is_a_microphone_for_others() {
+        let microphones = ["Sonar - Microphone", "Headset (Hands-Free)"].map(str::to_owned);
+        assert!(!is_heard("Sonar - Microphone", true, &microphones));
+        assert!(is_heard("Sonar - Media", true, &microphones));
+        assert!(is_heard("Headset (Hands-Free)", false, &microphones));
+        assert!(is_heard("Speakers", false, &microphones));
     }
 
     #[test]

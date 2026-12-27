@@ -2,7 +2,7 @@ mod can;
 mod commands;
 mod names;
 mod paths;
-mod speak;
+pub mod speak;
 mod special;
 mod sums;
 mod talk;
@@ -292,7 +292,7 @@ pub fn wake(room: &Arc<Room>, device: &str) {
             eprintln!("{why}");
         }
         if !room.silent() {
-            speak::prepare();
+            speak::prepare(room.voice());
         }
     });
 }
@@ -1336,7 +1336,7 @@ impl Conversation<'_> {
                 .as_array()
                 .is_some_and(|ringing| !ringing.is_empty())
         {
-            made["speaks"] = speak::say(&tell::spoken(&aloud)).into();
+            made["speaks"] = speak::say(&tell::spoken(&aloud), self.room.voice()).into();
         }
         let kept = self.made(&out.steps);
         let mut back = out
@@ -2016,17 +2016,10 @@ pub fn opened(room: &Room, with: &Value) -> Value {
         rows.push(json!({"head": "What you taught me"}));
         rows.extend(taught);
     }
-    let silent = room.silent();
-    let answers = if silent {
-        "Read answers aloud"
-    } else {
-        "Only write answers"
-    };
     json!({
         "title": "Assistant",
         "rows": rows,
         "again": matches!(room.mind.talks(), Talks::Coming(_)).then_some(2_000),
-        "buttons": [{"title": answers, "press": {"silent": !silent}}],
     })
 }
 

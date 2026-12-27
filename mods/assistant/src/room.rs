@@ -1,4 +1,4 @@
-use crate::conversation;
+use crate::conversation::{self, speak};
 use crate::engine::skills::{Mind, Request, Skill, Skills, Understood, Views};
 use serde_json::{Value, json};
 use slate_mod::Slate;
@@ -11,6 +11,7 @@ const RECENT: Duration = Duration::from_millis(1_500);
 const REMEMBERED: usize = 24;
 const LEARNED: &str = "learned.json";
 const SILENT: &str = "silent";
+const VOICE: &str = "voice";
 
 #[derive(Default)]
 struct Taught {
@@ -72,6 +73,9 @@ impl Room {
     }
 
     pub fn silence(&self, silent: bool) -> Result<(), String> {
+        if silent {
+            speak::hush();
+        }
         let place = self.slate.folder.join(SILENT);
         let done = match (silent, place.exists()) {
             (true, false) => fs::write(place, ""),
@@ -81,9 +85,46 @@ impl Room {
         done.map_err(|error| format!("That was not kept: {error}"))
     }
 
+    pub fn voice(&self) -> &'static str {
+        let chosen = fs::read_to_string(self.slate.folder.join(VOICE)).unwrap_or_default();
+        let mut names = speak::VOICES.iter().map(|(name, _)| *name);
+        names
+            .find(|name| *name == chosen)
+            .unwrap_or(speak::VOICES[0].0)
+    }
+
+    pub fn choose_voice(&self, name: &str) -> Result<(), String> {
+        fs::write(self.slate.folder.join(VOICE), name)
+            .map_err(|error| format!("That was not kept: {error}"))?;
+        self.silence(false)?;
+        speak::say("This is how I sound.", name);
+        Ok(())
+    }
+
+    fn change_voice(&self, wanted: &str) -> Result<(), String> {
+        let now = self.voice();
+        let mut others = speak::VOICES
+            .iter()
+            .cycle()
+            .skip_while(|(name, _)| *name != now)
+            .skip(1)
+            .take(speak::VOICES.len());
+        let (name, _) = others
+            .find(|(_, about)| {
+                let kind = about.split(',').next().unwrap_or_default();
+                wanted == "another" || kind.eq_ignore_ascii_case(wanted)
+            })
+            .ok_or("There is no such voice")?;
+        self.choose_voice(name)
+    }
+
     pub fn act(&self, message: &Value) -> Result<Value, String> {
         if message["act"] == "assistant.silent" {
             return self.silence(message["on"] == true).map(|()| Value::Null);
+        }
+        if message["act"] == "assistant.voice" {
+            let wanted = message["voice"].as_str().unwrap_or_default();
+            return self.change_voice(wanted).map(|()| Value::Null);
         }
         self.slate.act(message)
     }

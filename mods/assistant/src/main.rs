@@ -3,6 +3,7 @@ mod conversation;
 mod engine;
 mod room;
 
+use conversation::speak;
 use engine::Models;
 use engine::skills::Mind;
 use room::Room;
@@ -19,7 +20,7 @@ const WIDGET: &str = "ask";
 
 struct Assistant(Arc<Room>);
 
-fn models() -> PathBuf {
+pub fn models() -> PathBuf {
     std::env::current_exe()
         .ok()
         .and_then(|program| Some(program.parent()?.join("models")))
@@ -44,8 +45,10 @@ impl Mod for Assistant {
             "open" => Ok(conversation::opened(room, &message["with"])),
             "press" => {
                 let with = &message["with"];
-                if let Some(silent) = with["silent"].as_bool() {
-                    room.silence(silent)?;
+                if with["silent"] == true {
+                    room.silence(true)?;
+                } else if let Some(voice) = with["voice"].as_str() {
+                    room.choose_voice(voice)?;
                 } else if let Some(said) = with["forget"].as_str() {
                     room.learn(|learned| drop(learned.remove(said)))?;
                 } else if with["talk"] == false {
@@ -75,6 +78,7 @@ fn start(slate: Arc<Slate>) -> Arc<dyn Mod> {
         loop {
             thread::sleep(IDLE / 10);
             resting.mind.rest(IDLE);
+            speak::rest(IDLE);
         }
     });
     let showing = room.clone();

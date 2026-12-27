@@ -13,10 +13,11 @@ slate-mod.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 ureq.workspace = true
+ptts = { version = "0.10.2", features = ["hf"] }
+xn = "0.2.16"
 windows = { version = "0.62.2", features = [
     "Foundation",
     "Media_Core",
-    "Media_SpeechSynthesis",
     "Security_Cryptography",
     "Security_Cryptography_Core",
     "Storage_Streams",

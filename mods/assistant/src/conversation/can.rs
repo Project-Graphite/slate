@@ -1,6 +1,6 @@
 use super::paths::{Given, Live};
 use super::tasks::{Fact, KNOWN};
-use super::{capital, looking, talk, tell};
+use super::{capital, looking, speak, talk, tell};
 use crate::collect::voice::phrases::words;
 use crate::room::Room;
 use serde::Deserialize;
@@ -113,6 +113,25 @@ pub fn now(facts: &[impl AsRef<str>], room: &Room, device: &str) -> Vec<String> 
         .collect()
 }
 
+fn voices(room: &Room) -> Vec<Value> {
+    let used = (!room.silent()).then(|| room.voice());
+    let mut rows = vec![json!({
+        "title": "No voice",
+        "sub": "Answers are only written",
+        "note": used.is_none().then_some("In use"),
+        "press": {"silent": true},
+    })];
+    rows.extend(speak::VOICES.map(|(name, about)| {
+        json!({
+            "title": name,
+            "sub": about,
+            "note": (used == Some(name)).then_some("In use"),
+            "press": {"voice": name},
+        })
+    }));
+    rows
+}
+
 pub fn list(room: &Room) -> Vec<Value> {
     let live = looking(room, "", "");
     let areas = AREAS.iter().map(|area| {
@@ -127,8 +146,10 @@ pub fn list(room: &Room) -> Vec<Value> {
     let mut rows = vec![
         json!({"text": "Say it the way you would to a person. There are no commands to learn.", "as": "plain"}),
         talk::row(&*room.mind),
-        json!({"head": "Where I can help"}),
+        json!({"head": "My voice"}),
     ];
+    rows.extend(voices(room));
+    rows.push(json!({"head": "Where I can help"}));
     rows.extend(areas);
     rows.push(json!({"text": NOT_YET, "as": "quiet"}));
     rows

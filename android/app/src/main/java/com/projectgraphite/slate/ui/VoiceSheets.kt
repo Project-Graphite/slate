@@ -131,7 +131,7 @@ class VoiceCommandsSheet : Sheet("Voice commands", wide = true) {
         }
         val mods by slate.link.topics.mods.value.collectAsStateWithLifecycle()
         mods?.of("assistant")?.let { assistant ->
-            TextButton("What the ${assistant.name} can do", Modifier.fillMaxWidth(), assistant.icon.ifEmpty { "sparkle" }) { sheets.open(ViewSheet(assistant.id, JsonObject(emptyMap()), assistant.name)) }
+            TextButton("${assistant.name}: its voice and what it can do", Modifier.fillMaxWidth(), assistant.icon.ifEmpty { "sparkle" }) { sheets.open(ViewSheet(assistant.id, JsonObject(emptyMap()), assistant.name)) }
         }
         val suggestions by slate.voice.suggestions.collectAsStateWithLifecycle()
         LaunchedEffect(Unit) { slate.voice.suggest() }

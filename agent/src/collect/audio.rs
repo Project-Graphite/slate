@@ -1,6 +1,7 @@
 use crate::collect::policy::Policy;
 use crate::collect::processes::guarded_path;
 use crate::collect::soundevents::{self, FollowedSession, FollowedVolume, SoundEvents};
+use crate::collect::studio::devices::mute_outputs;
 use crate::collect::studio::store::Store;
 use crate::hub::Hub;
 use serde_json::{Value, json};
@@ -40,7 +41,7 @@ const RECENT: Duration = Duration::from_secs(600);
 static SOLO: Mutex<Option<Solo>> = Mutex::new(None);
 static HEARD: Mutex<BTreeMap<String, Instant>> = Mutex::new(BTreeMap::new());
 static SHOWN: Mutex<BTreeMap<String, String>> = Mutex::new(BTreeMap::new());
-static LOWERED: OnceLock<Arc<Store>> = OnceLock::new();
+static STUDIO: OnceLock<Arc<Store>> = OnceLock::new();
 
 struct Solo {
     app: String,
@@ -91,14 +92,14 @@ pub fn prepare() {
     }
 }
 
-pub fn lowered_in(store: Arc<Store>) {
-    let _ = LOWERED.set(store);
+pub fn remembers_in(store: Arc<Store>) {
+    let _ = STUDIO.set(store);
 }
 
 impl AppSession {
     pub fn level(&self) -> Result<u32> {
         let now = percent(unsafe { self.volume.GetMasterVolume() }?);
-        Ok(LOWERED.get().map_or(now, |store| {
+        Ok(STUDIO.get().map_or(now, |store| {
             store.read(|kept| kept.usual(&self.instance, now))
         }))
     }
@@ -485,6 +486,11 @@ pub fn act(message: &Value) -> std::result::Result<Value, String> {
                     muted.set(Some(volume.GetMute()?.as_bool()));
                     Ok(())
                 }),
+                None if flow == eRender && id.is_none() => {
+                    let store = STUDIO.get().ok_or("Slate is still starting")?;
+                    muted.set(Some(mute_outputs(store, message["on"].as_bool())?));
+                    Ok(())
+                }
                 None => endpoint(flow, id).and_then(|endpoint| unsafe {
                     let next = message["on"]
                         .as_bool()
@@ -536,7 +542,7 @@ fn failed(error: windows::core::Error) -> String {
 }
 
 fn set_app(app: &str, level: f32) -> std::result::Result<(), String> {
-    if let Some(store) = LOWERED.get() {
+    if let Some(store) = STUDIO.get() {
         store.moved(app)?;
     }
     each_session(app, |volume| unsafe {
