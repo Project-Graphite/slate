@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -133,11 +134,10 @@ private fun Curve(bands: List<Band>, on: Boolean, picked: Int, onPick: (Int) -> 
             val upward = { gain: Float -> size.height / 2 * (1 - gain / PLOTTED) }
             awaitEachGesture {
                 val down = awaitFirstDown()
+                val away = { index: Int -> latest[index].let { (Offset(across(it.frequency), upward(if (it.tilts) it.gain else 0f)) - down.position).getDistance() } }
+                val nearest = latest.indices.filter { latest[it].on }.minByOrNull(away) ?: return@awaitEachGesture
+                if (away(nearest) > HANDLE_REACH.toPx()) return@awaitEachGesture waitForUpOrCancellation()?.let { pick(nearest) } ?: Unit
                 down.consume()
-                val nearest = latest.indices.filter { latest[it].on }.minByOrNull {
-                    val band = latest[it]
-                    (Offset(across(band.frequency), upward(if (band.tilts) band.gain else 0f)) - down.position).getDistance()
-                } ?: return@awaitEachGesture
                 pick(nearest)
                 var moved = false
                 drag(down.id) { change ->

@@ -50,6 +50,7 @@ fun ChatMixSlide(balance: Double) {
         Glyph("game", size = 20.dp, description = "Towards game")
         Slide(((balance + 1) * 50).roundToInt(), false, "Chat mix", Modifier.weight(1f)) { slate.act("sonar.mix") { put("value", it * 2 - 100) } }
         Glyph("message", size = 20.dp, description = "Towards chat")
+        GlyphButton("centre", "Centre the chat mix", enabled = balance != 0.0) { slate.act("sonar.mix") { put("value", 0) } }
     }
 }
 
@@ -79,7 +80,6 @@ class SonarSheet : Sheet("Sonar") {
         if (sonar.mix.enabled) {
             Heading("Chat mix")
             ChatMixSlide(sonar.mix.balance)
-            TextButton("Centre", Modifier.fillMaxWidth(), enabled = sonar.mix.balance != 0.0) { slate.act("sonar.mix") { put("by", -sonar.mix.balance * 100) } }
         }
         sonar.solo?.let { solo -> TextButton("Bring the other channels back", Modifier.fillMaxWidth(), "volumeUp") { slate.act("sonar.solo") { put("channel", solo) } } }
         Heading("Channels")

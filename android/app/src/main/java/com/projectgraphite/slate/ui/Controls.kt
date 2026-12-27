@@ -1,6 +1,9 @@
 package com.projectgraphite.slate.ui
 
 import android.view.HapticFeedbackConstants
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.runtime.MutableState
 import androidx.compose.animation.animateColorAsState
@@ -62,6 +65,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.positionChangeIgnoreConsumed
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.board.Edges
 import androidx.compose.ui.draw.drawBehind
@@ -76,7 +82,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -119,6 +124,8 @@ val ControlShape @Composable get() = RoundedCornerShape(LocalCorners.current * 0
 val LocalRound = compositionLocalOf { 0 }
 val LocalShown = compositionLocalOf { true }
 val LocalInView = compositionLocalOf { false }
+val LocalScrolls = compositionLocalOf { emptySet<Orientation>() }
+val LocalSettle = compositionLocalOf { {} }
 
 @Composable
 fun onScreen(): Boolean {
@@ -135,6 +142,7 @@ private val ROLL_SPEED = 40.dp
 private const val AT_REST = 60_000L
 private const val MARK_SIDE = 384
 private val CAP = 28.dp
+val HANDLE_REACH = 28.dp
 private const val ECHO = 300L
 private const val ANSWER = 2_000L
 
@@ -387,39 +395,53 @@ fun Modifier.touches(touched: MutableState<Boolean>) = pointerInput(touched) {
     }
 }
 
-private fun Modifier.moves(grip: Grip, upright: Boolean, feel: () -> Unit, send: (Int) -> Unit) = pointerInput(Unit) {
+suspend fun AwaitPointerEventScope.claim(first: PointerInputChange, upright: Boolean, onHandle: Boolean, scrolls: Boolean): PointerInputChange? {
+    if (scrolls && !onHandle) return null
+    while (true) {
+        val change = awaitPointerEvent().changes.firstOrNull { it.id == first.id }
+        if (change == null || change.isConsumed && !(first.isConsumed && onHandle && !scrolls)) return null
+        if (!change.pressed) {
+            if (onHandle) change.consume()
+            return null
+        }
+        val moved = change.position - first.position
+        when (if (upright) follows(moved.y, moved.x, viewConfiguration.touchSlop, onHandle) else follows(moved.x, moved.y, viewConfiguration.touchSlop, onHandle)) {
+            true -> return change.also { it.consume() }
+            false -> return null
+            null -> if (!onHandle && awaitPointerEvent(PointerEventPass.Final).changes.any { it.id == first.id && it.isConsumed }) return null
+        }
+    }
+}
+
+fun Modifier.picks(key: Any, pick: PointerInputScope.(Float) -> Unit) = pointerInput(key) { detectTapGestures { pick(it.x) } }.pointerInput(key) {
+    awaitEachGesture {
+        val taken = claim(awaitFirstDown(requireUnconsumed = false), upright = false, onHandle = false, scrolls = false) ?: return@awaitEachGesture
+        pick(taken.position.x)
+        drag(taken.id) {
+            it.consume()
+            pick(it.position.x)
+        }
+    }
+}
+
+private fun Modifier.moves(grip: Grip, upright: Boolean, scrolls: Boolean, settle: () -> Unit, feel: () -> Unit, send: (Int) -> Unit) = pointerInput(scrolls) {
     val travel = { (if (upright) size.height else size.width) - CAP.toPx() }
     val along = { moved: Offset -> if (upright) -moved.y else moved.x }
-    val across = { moved: Offset -> if (upright) moved.x else moved.y }
     awaitEachGesture {
         val first = awaitFirstDown(requireUnconsumed = false)
         val start = if (upright) size.height - first.position.y else first.position.x
         val aside = if (upright) first.position.x - size.width / 2f else first.position.y - size.height / 2f
-        val onHandle = abs(start - CAP.toPx() / 2 - travel() * grip.now / 100f) <= 28.dp.toPx() && abs(aside) <= 36.dp.toPx()
-        val slop = viewConfiguration.touchSlop
-        while (!grip.held) {
-            val change = awaitPointerEvent().changes.firstOrNull { it.id == first.id }
-            if (change == null || change.isConsumed) return@awaitEachGesture
-            if (!change.pressed) {
-                if (onHandle) change.consume()
-                return@awaitEachGesture
-            }
-            val moved = change.position - first.position
-            when (follows(along(moved), across(moved), slop, onHandle)) {
-                true -> {
-                    grip.take()
-                    grip.drag((abs(along(moved)) - slop).coerceAtLeast(0f) * along(moved).sign * 100f / travel())
-                    feel()
-                    change.consume()
-                }
-                false -> return@awaitEachGesture
-                null -> if (awaitPointerEvent(PointerEventPass.Final).changes.any { it.id == first.id && it.isConsumed }) return@awaitEachGesture
-            }
-        }
+        val taken = claim(first, upright, abs(start - CAP.toPx() / 2 - travel() * grip.now / 100f) <= HANDLE_REACH.toPx() && abs(aside) <= 36.dp.toPx(), scrolls) ?: return@awaitEachGesture
+        if (first.isConsumed) settle()
+        val moved = along(taken.position - first.position)
+        grip.take()
+        grip.drag((abs(moved) - viewConfiguration.touchSlop).coerceAtLeast(0f) * moved.sign * 100f / travel())
+        feel()
         try {
-            drag(first.id) {
-                if (grip.drag(along(it.positionChange()) * 100f / travel())) feel()
-                it.consume()
+            while (true) {
+                val change = awaitPointerEvent().changes.firstOrNull { it.id == first.id && it.pressed } ?: break
+                if (grip.drag(along(change.positionChangeIgnoreConsumed()) * 100f / travel())) feel()
+                change.consume()
             }
         } finally {
             send(grip.leave())
@@ -485,11 +507,12 @@ private fun Track(grip: Grip, pulse: Pulse, upright: Boolean, muted: Boolean, en
     val view = LocalView.current
     val round = LocalCorners.current * 0.75f
     val leave by rememberUpdatedState(send)
+    val settle by rememberUpdatedState(LocalSettle.current)
     val lift by animateFloatAsState(if (grip.held) 1f else 0f, spring(stiffness = Spring.StiffnessMedium))
     val hollow by animateFloatAsState(if (muted || !enabled) 1f else 0f, tween(150))
     Box(
         modifier
-            .then(if (enabled) Modifier.moves(grip, upright, { view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }) { leave(it) } else Modifier)
+            .then(if (enabled) Modifier.moves(grip, upright, (if (upright) Orientation.Vertical else Orientation.Horizontal) in LocalScrolls.current, { settle() }, { view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }) { leave(it) } else Modifier)
             .graphicsLayer()
             .drawBehind {
                 val (length, breadth) = if (upright) size.height to size.width else size.width to size.height

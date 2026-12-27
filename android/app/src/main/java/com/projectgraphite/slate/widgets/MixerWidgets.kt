@@ -1,5 +1,11 @@
 package com.projectgraphite.slate.widgets
 
+import androidx.compose.foundation.MutatePriority
+import androidx.compose.foundation.gestures.ScrollableState
+import androidx.compose.foundation.gestures.stopScroll
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.rememberCoroutineScope
+import com.projectgraphite.slate.ui.LocalSettle
 import com.projectgraphite.slate.ui.Mend
 import com.projectgraphite.slate.ui.touches
 import com.projectgraphite.slate.ui.expecting
@@ -104,6 +110,7 @@ import com.projectgraphite.slate.ui.SonarSheet
 import com.projectgraphite.slate.ui.Type
 import com.projectgraphite.slate.ui.rememberPulse
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.put
 import kotlin.math.roundToInt
 
@@ -181,6 +188,16 @@ private fun FaderColumn(strip: Strip, plain: Boolean, modifier: Modifier, below:
         MuteButton(strip.name, muted, strip.microphone, strip.enabled) { expect(!muted) { strip.onMute(!muted) } }
         if (strip.detail != null) Line(strip.detail, style = Type.small, color = LocalPalette.current.muted)
         below()
+    }
+}
+
+@Composable
+private fun settling(scroll: ScrollableState): () -> Unit {
+    val scope = rememberCoroutineScope()
+    val whole = LocalSettle.current
+    return {
+        whole()
+        scope.launch { scroll.stopScroll(MutatePriority.PreventUserInput) }
     }
 }
 
@@ -266,6 +283,7 @@ fun MixerWidget(colour: Boolean) {
             val width = columnWidth(maxWidth - if (quiet > 0) 56.dp else 0.dp, strips.size, compact)
             val plain = compact || maxHeight < 300.dp
             val scroll = rememberLazyListState()
+            val settle = settling(scroll)
             DisposableEffect(strips.map(Strip::key)) {
                 if (loud || scroll.firstVisibleItemIndex == 0) scroll.requestScrollToItem(scroll.firstVisibleItemIndex, scroll.firstVisibleItemScrollOffset)
                 onDispose {}
@@ -276,7 +294,9 @@ fun MixerWidget(colour: Boolean) {
             ) {
                 key(strips.first().key) { FaderColumn(strips.first(), plain, Modifier.width(width)) }
                 LazyRow(Modifier.weight(1f).fillMaxHeight(), scroll, horizontalArrangement = Arrangement.spacedBy(8.dp), flingBehavior = rememberSnapFlingBehavior(scroll, SnapPosition.Start)) {
-                    items(strips.drop(1), Strip::key) { FaderColumn(it, plain, Modifier.width(width).animateItem()) }
+                    items(strips.drop(1), Strip::key) {
+                        CompositionLocalProvider(LocalSettle provides settle) { FaderColumn(it, plain, Modifier.width(width).animateItem()) }
+                    }
                     if (quiet > 0) item("quiet") {
                         Box(Modifier.width(48.dp).fillMaxHeight().clip(ControlShape).clickable(onClickLabel = "All apps") { sheets.open(MixerSheet(tile.id)) }.animateItem(), Alignment.Center) {
                             Line("+$quiet", style = Type.strong, color = LocalPalette.current.muted)
@@ -453,7 +473,7 @@ private fun SonarBoard(known: Sonar, channels: List<SonarChannel>, tile: Tile, c
                 Row(
                     Modifier.weight(1f).fillMaxHeight().onGloballyPositioned { row = it.boundsInRoot() }.horizontalScroll(scroll),
                     Arrangement.spacedBy(8.dp),
-                ) { channels.drop(1).forEach { key(it.id) { column(it) } } }
+                ) { CompositionLocalProvider(LocalSettle provides settling(scroll)) { channels.drop(1).forEach { key(it.id) { column(it) } } } }
             }
             if (mixing) ChatMixSlide(known.mix.balance)
         }

@@ -1,5 +1,11 @@
 package com.projectgraphite.slate.widgets
 
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.drag
+import com.projectgraphite.slate.ui.LocalScrolls
+import com.projectgraphite.slate.ui.HANDLE_REACH
+import com.projectgraphite.slate.ui.claim
 import com.projectgraphite.slate.ui.expecting
 import android.graphics.BitmapFactory
 import android.util.Base64
@@ -104,6 +110,7 @@ import com.projectgraphite.slate.ui.Slide
 import com.projectgraphite.slate.ui.Type
 import com.projectgraphite.slate.ui.pictureFilter
 import com.projectgraphite.slate.ui.rememberTick
+import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -275,6 +282,8 @@ fun Position(media: Media) {
     val seek = { fraction: Float -> slate.act("media.seek") { put("value", (length * fraction).toLong()) } }
     val position = (dragged ?: sent)?.let { (it * media.duration).toLong() } ?: livePosition(media, slate.link.pcNow())
     val fraction = if (media.duration > 0) position.toFloat() / media.duration else 0f
+    val at by rememberUpdatedState(fraction)
+    val turns = Orientation.Horizontal in LocalScrolls.current
     Column {
         Box(
             Modifier.fillMaxWidth().height(48.dp)
@@ -284,21 +293,25 @@ fun Position(media: Media) {
                     setProgress { seek(it.coerceIn(0f, 1f)); true }
                 }
                 .pointerInput(Unit) {
+                    detectTapGestures {
+                        if (canSeek) {
+                            sent = it.x / size.width
+                            seek(it.x / size.width)
+                        }
+                    }
+                }
+                .pointerInput(turns) {
                     awaitEachGesture {
-                        val down = awaitFirstDown()
+                        val first = awaitFirstDown(requireUnconsumed = false)
                         if (!canSeek) return@awaitEachGesture
-                        down.consume()
-                        dragged = (down.position.x / size.width).coerceIn(0f, 1f)
+                        val taken = claim(first, upright = false, abs(first.position.x - size.width * at) <= HANDLE_REACH.toPx(), turns) ?: return@awaitEachGesture
+                        dragged = (taken.position.x / size.width).coerceIn(0f, 1f)
                         try {
-                            while (true) {
-                                val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                                change.consume()
-                                if (!change.pressed) {
-                                    dragged?.let { sent = it; seek(it) }
-                                    break
-                                }
-                                dragged = (change.position.x / size.width).coerceIn(0f, 1f)
+                            val finished = drag(first.id) {
+                                it.consume()
+                                dragged = (it.position.x / size.width).coerceIn(0f, 1f)
                             }
+                            if (finished) dragged?.let { sent = it; seek(it) }
                         } finally {
                             dragged = null
                         }

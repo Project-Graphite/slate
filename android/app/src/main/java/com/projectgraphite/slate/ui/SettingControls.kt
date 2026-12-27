@@ -2,8 +2,6 @@ package com.projectgraphite.slate.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,7 +37,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
@@ -159,15 +156,7 @@ fun Steps(name: String, choices: List<Pair<String, String>>, at: Int, modifier: 
                 progressBarRangeInfo = ProgressBarRangeInfo(at.coerceAtLeast(0).toFloat(), 0f..last.toFloat(), last - 1)
                 setProgress { pick(it.roundToInt().coerceIn(0, last)); true }
             }
-            .pointerInput(last) {
-                detectTapGestures { pick(stop(it.x, size.width, 12.dp.toPx(), last)) }
-            }
-            .pointerInput(last) {
-                detectHorizontalDragGestures { change, _ ->
-                    change.consume()
-                    pick(stop(change.position.x, size.width, 12.dp.toPx(), last))
-                }
-            }
+            .picks(last) { pick(stop(it, size.width, 12.dp.toPx(), last)) }
             .drawBehind {
                 val edge = 12.dp.toPx()
                 val y = size.height / 2
@@ -216,13 +205,7 @@ private fun OwnColour(value: String, hint: String, choose: (String) -> Unit) = R
     Box(
         Modifier.weight(1f).height(48.dp)
             .semantics { contentDescription = said }
-            .pointerInput(Unit) { detectTapGestures { pick(coloured(it.x / size.width)) } }
-            .pointerInput(Unit) {
-                detectHorizontalDragGestures { change, _ ->
-                    change.consume()
-                    pick(coloured(change.position.x / size.width))
-                }
-            }
+            .picks(Unit) { pick(coloured(it / size.width)) }
             .drawBehind {
                 val thick = 20.dp.toPx()
                 drawRoundRect(Brush.horizontalGradient(hues), Offset(0f, (size.height - thick) / 2), Size(size.width, thick), CornerRadius(thick / 2))
