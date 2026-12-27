@@ -753,6 +753,39 @@ fn a_suggestion_names_what_was_said() {
 }
 
 #[test]
+fn the_voice_is_chosen_or_switched_off_in_the_list() {
+    let (_, room, _folder) = room("voice", json!({}), json!({}));
+    let used = || {
+        let all = super::opened(&room, &Value::Null)["rows"].clone();
+        let rows = all.as_array().unwrap().iter();
+        rows.filter(|row| row["note"] == "In use")
+            .map(|row| row["press"].clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(used(), [json!({"silent": true})]);
+    room.silence(false).unwrap();
+    assert_eq!(used(), [json!({"voice": super::speak::VOICES[0].0})]);
+    for (voice, _) in super::speak::VOICES {
+        room.choose_voice(voice).unwrap();
+        assert_eq!(used(), [json!({"voice": voice})]);
+        assert!(!room.silent());
+    }
+    for (wanted, voice) in [
+        ("woman", "Zoey"),
+        ("man", "Easton"),
+        ("man", "Hugh"),
+        ("another", "Zoey"),
+        ("another", "Harper"),
+    ] {
+        let wanted = json!({"act": "assistant.voice", "voice": wanted});
+        room.act(&wanted).unwrap();
+        assert_eq!(used(), [json!({"voice": voice})]);
+    }
+    room.silence(true).unwrap();
+    assert_eq!(used(), [json!({"silent": true})]);
+}
+
+#[test]
 fn everything_it_can_do_has_a_place_in_the_list() {
     let lost = KNOWN
         .tasks

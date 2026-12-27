@@ -36,15 +36,20 @@ media or to looking cannot use it.
 
 ## What it keeps
 
-In the mod's data folder: `learned.json`, what you chose under **No, I meant…**, and `silent`, when it was told only to write. The widget
-**Assistant** lists what you taught it, to forget it, and has the switch for reading aloud. A sentence you correct is kept word for word, on
+In the mod's data folder: `learned.json`, what you chose under **No, I meant…**, `voice`, the voice you chose, and `silent`, when it was told only to
+write. The widget **Assistant** lists what you taught it, to forget it, and under **My voice** its six voices and **No voice**. A sentence you correct is kept word for word, on
 this PC, until you forget it there. Nothing else you say is kept.
 
 ## Memory
 
-The two models that understand are loaded when somebody first speaks to Slate, take about 500 MB and leave the memory ten minutes after the
+The two models that understand and the one that speaks are loaded when somebody first speaks to Slate, take about 700 MB and leave the memory ten minutes after the
 last sentence. The one for general questions takes about 700 MB and leaves two minutes after the last of them. It is not part of the mod: it
 is kept in the mod's data folder, so an update of the mod does not download it again, and **Delete the language model** in the list removes it.
+
+## Its voice
+
+A small speech model (`models/voice`) turns the answer into sound on the processor. The sound starts while the rest of the sentence is still being
+made, so an answer is heard at once, and a new sentence of yours stops it.
 
 ## Building
 

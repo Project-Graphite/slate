@@ -40,7 +40,9 @@ $list = foreach ($file in Get-ChildItem (Join-Path $mods '*\*\mod.json') | Where
                 & $tar -xf $pinned -C $models.FullName llama-server.exe llama-server-impl.dll llama-common.dll llama.dll mtmd.dll ggml.dll ggml-base.dll libomp.dll 'ggml-cpu-*.dll'
                 if ($LASTEXITCODE) { throw 'llama.cpp was not unpacked.' }
             } else {
-                Copy-Item $pinned $models.FullName
+                $place = Join-Path $models.FullName $name
+                New-Item -ItemType Directory -Force (Split-Path $place) | Out-Null
+                Copy-Item $pinned $place
             }
         }
         & (Join-Path $folder $about.run) learn
