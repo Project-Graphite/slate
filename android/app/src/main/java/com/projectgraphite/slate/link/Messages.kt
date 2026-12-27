@@ -51,7 +51,7 @@ data class Off(val topics: Set<String> = emptySet(), val actions: Set<String> = 
 data class ModListed(val id: String, val group: String = "", val name: String = "", val on: Boolean = true, val state: String = "ready", val words: String = "")
 
 @Serializable
-data class PersonalKey(val act: String, val mod: String = "", val title: String = "", val titleOn: String = "", val icon: String = "", val group: String = "", val on: Boolean? = null)
+data class PersonalKey(val act: String, val mod: String = "", val title: String = "", val titleOn: String = "", val icon: String = "", val group: String = "", val on: Boolean? = null, val monitor: String = "")
 
 @Serializable
 data class Personal(val keys: List<PersonalKey> = emptyList(), val dark: Boolean = false)

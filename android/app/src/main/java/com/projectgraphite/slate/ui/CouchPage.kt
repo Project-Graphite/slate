@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.LocalContentColor
@@ -129,11 +130,11 @@ private fun Light(film: Film?) {
     val sheets = LocalSheets.current
     val screens = pcData(LocalSlate.current.link.topics.monitors)?.monitors
     val screen = screens?.run { firstOrNull { it.number == film?.screen } ?: firstOrNull { it.primary } ?: firstOrNull() }
-    Row(Modifier.fillMaxWidth().height(48.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         GlyphButton("sun", "Every screen") { sheets.open(MonitorsSheet()) }
         val level = screen?.brightness
         if (screens == null) Slide(0, false, "Brightness", Modifier.weight(1f), enabled = false) {}
-        else if (screen == null || level == null) Text("${screen?.name?.ifEmpty { null } ?: "This screen"} does not let the PC change its brightness", Modifier.weight(1f), LocalPalette.current.muted, Type.small, maxLines = 2)
+        else if (screen == null || level == null) Text("The PC cannot read the brightness of ${screen?.name?.ifEmpty { null } ?: "this screen"}", Modifier.weight(1f), LocalPalette.current.muted, Type.small, maxLines = 3)
         else key(screen.id) {
             val (busy, send) = rememberMonitorLevel(screen, "brightness")
             Slide(level, false, "Brightness of ${screen.name}", Modifier.weight(1f), busy = busy, onRelease = { send(it, false) }) { send(it, true) }

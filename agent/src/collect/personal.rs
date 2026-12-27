@@ -89,6 +89,7 @@ struct Offered {
     on: Option<bool>,
     #[serde(default)]
     choice: bool,
+    monitor: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -559,14 +560,18 @@ fn shown(config: &Config) -> Value {
             })
         }));
         keys.extend(one.offered(&state).into_iter().map(|key| {
-            json!({
+            let mut shown = json!({
                 "act": format!("{}.{}", one.id, key.id),
                 "mod": one.name(),
                 "title": key.title,
                 "icon": key.icon,
                 "group": key.group,
                 "on": key.on,
-            })
+            });
+            if let Some(monitor) = key.monitor {
+                shown["monitor"] = monitor.into();
+            }
+            shown
         }));
     }
     json!({"keys": keys, "dark": dark})
@@ -863,7 +868,7 @@ pub mod tests {
         let state = r#"{"Lights":true,"Keys":[
             {"Id":"blue","Title":"Blue lights","Icon":"droplet","Group":"Look","On":true,"Choice":true},
             {"Id":"red","Title":"Red lights","On":false,"Choice":true},
-            {"Id":"music","Title":"Follow the music","On":false},
+            {"Id":"music","Title":"Follow the music","On":false,"Monitor":"a screen"},
             {"Id":"lights","Title":"Something else","On":false},
             {"Id":"Not plain","Title":"No"},
             {"Title":"No id"}
@@ -898,6 +903,7 @@ pub mod tests {
             told[3],
             json!({"act": "helper.blue", "mod": "Helper", "title": "Blue lights", "icon": "droplet", "group": "Look", "on": true})
         );
+        assert_eq!(told[5]["monitor"], "a screen");
         let press =
             |key: &str, on: Value| helper.act(&json!({"act": format!("helper.{key}"), "on": on}));
         assert_eq!(press("red", Value::Null), Ok(json!("Done")));

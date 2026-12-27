@@ -18,7 +18,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
-import com.projectgraphite.slate.board.KeyAction
 import com.projectgraphite.slate.board.MONITOR_CONTRAST
 import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.board.shows
@@ -31,8 +30,6 @@ import com.projectgraphite.slate.ui.Slide
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.put
 
-private val nowhere = KeyAction.Page("")
-
 private fun stepKey(label: String, icon: String, step: Int) = Ready("Monitors", label, icon, does("monitor.brightness", "step" to JsonPrimitive(step)), topics = { listOf(monitors) }) {
     val state by link.topics.monitors.value.collectAsStateWithLifecycle()
     state?.monitors?.shared { it.brightness }?.let { Face(note = "$it%") }
@@ -44,27 +41,11 @@ private fun levelKey(label: String, icon: String, level: Int) = Ready("Monitors"
     Face(on = levels.isNotEmpty() && levels.all { it == level }, note = "$level%")
 }
 
-private fun screenKey(label: String, icon: String, action: String, pick: (List<Monitor>) -> Monitor?, face: (Monitor) -> Face?) =
-    Ready("Monitors", label, icon, does(action), topics = { listOf(monitors) }) {
-        val state by link.topics.monitors.value.collectAsStateWithLifecycle()
-        val known = state ?: return@Ready Face(note = "Waiting for the PC", tap = nowhere)
-        pick(known.monitors)?.let(face) ?: Face(note = "Not supported", tap = nowhere)
-    }
-
 val monitorsKeys = listOf(
     stepKey("Brighter", "sun", 10),
     stepKey("Dimmer", "moon", -10),
     levelKey("Full brightness", "sun", 100),
     levelKey("Night brightness", "moon", 20),
-    screenKey("Next input on the main screen", "monitor", "monitor.input", { all -> all.firstOrNull { it.primary && it.input?.next() != null } }) { screen ->
-        screen.input?.next()?.let { next ->
-            Face(note = screen.input.name, tap = does("monitor.input", "monitor" to JsonPrimitive(screen.id), "value" to JsonPrimitive(next.value)))
-        }
-    },
-    screenKey("Second screen power", "power", "monitor.off", { all -> all.firstOrNull { !it.primary && it.on != null } }) { screen ->
-        val off = screen.on == false
-        Face(on = off, note = if (off) "Off" else "On", tap = does(if (off) "monitor.on" else "monitor.off", "monitor" to JsonPrimitive(screen.id)))
-    },
 )
 
 @Composable

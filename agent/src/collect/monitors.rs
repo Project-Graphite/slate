@@ -1,7 +1,7 @@
 use crate::hub::Hub;
 use crate::wait::until;
 use serde_json::{Map, Value, json};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use windows::Win32::Devices::Display::{
@@ -27,13 +27,10 @@ use windows::core::BOOL;
 
 const BRIGHTNESS: u8 = 0x10;
 const CONTRAST: u8 = 0x12;
-const INPUT: u8 = 0x60;
-const POWER: u8 = 0xd6;
-const ON: u32 = 1;
 const SETTLE: Duration = Duration::from_millis(700);
 const PATIENCE: Duration = Duration::from_secs(3);
 
-type Features = HashMap<u8, Vec<u8>>;
+type Features = HashSet<u8>;
 
 struct Screen {
     id: String,
@@ -57,8 +54,6 @@ struct Shown {
     primary: bool,
     brightness: Option<(u32, u32)>,
     contrast: Option<(u32, u32)>,
-    input: Option<(u8, Vec<u8>)>,
-    power: Option<(u32, Vec<u8>)>,
 }
 
 #[derive(Default)]
@@ -112,21 +107,6 @@ impl Monitors {
         match action {
             "monitor.brightness" => known.level(message, BRIGHTNESS, "brightness"),
             "monitor.contrast" => known.level(message, CONTRAST, "contrast"),
-            "monitor.input" | "monitor.on" | "monitor.off" => {
-                let id = message["monitor"]
-                    .as_str()
-                    .ok_or_else(|| format!("{action} needs monitor"))?;
-                match action {
-                    "monitor.input" => {
-                        let wanted = message["value"]
-                            .as_u64()
-                            .ok_or("monitor.input needs value")?;
-                        known.input(id, wanted)
-                    }
-                    _ => known.power(id, action == "monitor.on"),
-                }
-                .map(Value::from)
-            }
             _ => Err(format!("unknown action {action}")),
         }
     }
@@ -213,80 +193,6 @@ impl Known {
         }
         .into())
     }
-
-    fn input(&mut self, id: &str, wanted: u64) -> Result<String, String> {
-        let screens = screens();
-        let (screen, shown) = find(&screens, &mut self.shown, id)?;
-        let Some((current, choices)) = &mut shown.input else {
-            return Err(format!("{} does not let the PC pick its input", shown.name));
-        };
-        let wanted = u8::try_from(wanted)
-            .ok()
-            .filter(|wanted| choices.contains(wanted))
-            .ok_or_else(|| format!("{} does not have that input", shown.name))?;
-        let (name, source) = (&shown.name, input_name(wanted));
-        set(screen.handle, INPUT, wanted.into())
-            .then_some(())
-            .ok_or_else(|| format!("{name} did not take the input. Try again"))?;
-        let mut seen = None;
-        until(PATIENCE, || {
-            seen = read(screen.handle, INPUT).map(|(now, _)| now as u8);
-            seen == Some(wanted)
-        });
-        match seen {
-            Some(now) if now != wanted => Err(format!(
-                "{name} stayed on {}. Check that {source} has a signal",
-                input_name(now)
-            )),
-            seen => {
-                *current = wanted;
-                Ok(match seen {
-                    Some(_) => format!("{name} shows {source}"),
-                    None => format!("{name} was told to show {source}"),
-                })
-            }
-        }
-    }
-
-    fn power(&mut self, id: &str, on: bool) -> Result<String, String> {
-        let screens = screens();
-        let (screen, shown) = find(&screens, &mut self.shown, id)?;
-        let name = &shown.name;
-        let Some((state, choices)) = &mut shown.power else {
-            return Err(format!("{name} does not let the PC turn it off"));
-        };
-        let wanted = if on { ON } else { off_value(choices) };
-        set(screen.handle, POWER, wanted)
-            .then_some(())
-            .ok_or_else(|| format!("{name} did not answer. Use its power button"))?;
-        let mut seen = None;
-        until(PATIENCE, || {
-            seen = read(screen.handle, POWER).map(|(now, _)| now & 0xff);
-            seen.is_some_and(|now| (now == ON) == on)
-        });
-        match seen {
-            Some(now) if (now == ON) != on => {
-                Err(format!("{name} stayed {}", if on { "off" } else { "on" }))
-            }
-            None if on => Err(format!("{name} did not answer. Use its power button")),
-            _ => {
-                *state = wanted;
-                Ok(format!("{name} is {}", if on { "on" } else { "off" }))
-            }
-        }
-    }
-}
-
-fn find<'a>(
-    screens: &'a [Screen],
-    shown: &'a mut [Shown],
-    id: &str,
-) -> Result<(&'a Screen, &'a mut Shown), String> {
-    screens
-        .iter()
-        .find(|screen| screen.id == id)
-        .zip(shown.iter_mut().find(|shown| shown.id == id))
-        .ok_or_else(|| "That monitor is not connected".to_owned())
 }
 
 impl Shown {
@@ -302,35 +208,17 @@ impl Shown {
                 shown.insert(key.to_owned(), percent(current, max).into());
             }
         }
-        if let Some((current, choices)) = &self.input {
-            let choices = choices
-                .iter()
-                .map(|value| json!({"value": value, "name": input_name(*value)}))
-                .collect::<Vec<_>>();
-            shown.insert(
-                "input".to_owned(),
-                json!({"value": current, "name": input_name(*current), "choices": choices}),
-            );
-        }
-        if let Some((state, _)) = self.power {
-            shown.insert("on".to_owned(), (state == ON).into());
-        }
         shown.into()
     }
 }
 
 fn probe(screen: &Screen, features: Option<&Features>) -> Shown {
-    let listed = |code| features.and_then(|features| features.get(&code));
     let level = |code| {
-        (features.is_none() || listed(code).is_some())
+        features
+            .is_none_or(|features| features.contains(&code))
             .then(|| read(screen.handle, code))
             .flatten()
             .filter(|(_, max)| *max > 0)
-    };
-    let choice = |code, mask: u32| {
-        let choices = listed(code).filter(|choices| !choices.is_empty())?;
-        let (current, _) = read(screen.handle, code)?;
-        Some((current & mask, choices.clone()))
     };
     Shown {
         id: screen.id.clone(),
@@ -339,17 +227,11 @@ fn probe(screen: &Screen, features: Option<&Features>) -> Shown {
         primary: screen.primary,
         brightness: level(BRIGHTNESS),
         contrast: level(CONTRAST),
-        input: choice(INPUT, 0xff).map(|(current, choices)| (current as u8, choices)),
-        power: choice(POWER, 0xff),
     }
 }
 
 fn percent(current: u32, max: u32) -> u32 {
     (current.min(max) * 100 + max / 2) / max
-}
-
-fn off_value(choices: &[u8]) -> u32 {
-    if choices.contains(&4) { 4 } else { 5 }
 }
 
 pub fn capital(word: &str) -> String {
@@ -360,25 +242,12 @@ pub fn capital(word: &str) -> String {
         .unwrap_or_default()
 }
 
-fn input_name(value: u8) -> String {
-    let (kind, number) = match value {
-        0x01 | 0x02 => ("VGA", value),
-        0x03 | 0x04 => ("DVI", value - 2),
-        0x0f | 0x10 => ("DisplayPort", value - 0x0e),
-        0x11 | 0x12 => ("HDMI", value - 0x10),
-        0x1b => return "USB-C".to_owned(),
-        _ => return format!("Input {value}"),
-    };
-    format!("{kind} {number}")
-}
-
 fn features(capabilities: &str) -> Features {
     let mut found = Features::new();
     let Some(start) = capabilities.find("vcp(") else {
         return found;
     };
     let mut depth = 0;
-    let mut code = None;
     let mut word = String::new();
     for letter in capabilities[start + 4..].chars() {
         if letter.is_ascii_hexdigit() {
@@ -387,15 +256,10 @@ fn features(capabilities: &str) -> Features {
                 continue;
             }
         }
-        if let Ok(value) = u8::from_str_radix(&word, 16) {
-            if depth == 0 {
-                found.entry(value).or_default();
-                code = Some(value);
-            } else if depth == 1
-                && let Some(choices) = code.and_then(|code| found.get_mut(&code))
-            {
-                choices.push(value);
-            }
+        if depth == 0
+            && let Ok(code) = u8::from_str_radix(&word, 16)
+        {
+            found.insert(code);
         }
         word.clear();
         match letter {
@@ -684,26 +548,19 @@ mod tests {
     }
 
     #[test]
-    fn capabilities_list_the_features_and_their_values() {
+    fn capabilities_list_the_features_without_their_values() {
         let found = features(
             "(prot(monitor)type(lcd)model(X)cmds(01 02 03)vcp(02 04 10 12 14(05 08 0B) 60(0F 1112) D6(01 04 05) E0(00(01) 02))mccs_ver(2.1))",
         );
-        assert_eq!(found[&BRIGHTNESS], Vec::<u8>::new());
-        assert_eq!(found[&INPUT], [0x0f, 0x11, 0x12]);
-        assert_eq!(found[&POWER], [1, 4, 5]);
-        assert_eq!(found[&0xe0], [0, 2]);
-        assert!(!found.contains_key(&0x01));
+        assert_eq!(
+            found,
+            Features::from([0x02, 0x04, BRIGHTNESS, CONTRAST, 0x14, 0x60, 0xd6, 0xe0])
+        );
         assert!(features("(prot(monitor))").is_empty());
     }
 
     #[test]
-    fn inputs_read_like_the_ports_and_off_uses_what_the_monitor_lists() {
-        assert_eq!(input_name(0x0f), "DisplayPort 1");
-        assert_eq!(input_name(0x12), "HDMI 2");
-        assert_eq!(input_name(0x04), "DVI 2");
-        assert_eq!(input_name(0x42), "Input 66");
-        assert_eq!(off_value(&[1, 4, 5]), 4);
-        assert_eq!(off_value(&[1, 5]), 5);
+    fn a_level_is_told_in_percent_of_what_the_monitor_can_do() {
         assert_eq!(percent(128, 255), 50);
         assert_eq!(percent(300, 100), 100);
     }
@@ -716,9 +573,7 @@ mod tests {
         }
         .json();
         assert_eq!(shown["brightness"], 50);
-        for missing in ["contrast", "input", "on"] {
-            assert!(shown.get(missing).is_none(), "{missing}");
-        }
+        assert!(shown.get("contrast").is_none());
     }
 
     #[test]

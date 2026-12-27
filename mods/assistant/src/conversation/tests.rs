@@ -270,6 +270,47 @@ fn the_volume_is_the_one_that_is_heard() {
 }
 
 #[test]
+fn a_monitor_goes_off_through_the_mod_that_has_a_key_for_it() {
+    let live = |keys: Value| {
+        live(json!({
+            "monitors": {"monitors": [{"id": "{0.1}", "name": "U2723QE"}, {"id": "{0.2}", "name": "24G2SP"}]},
+            "personal": {"keys": keys},
+        }))
+    };
+    let known = live(json!([
+        {"act": "case.lights", "title": "Lights", "on": true},
+        {"act": "case.left", "title": "U2723QE", "on": true, "monitor": "{0.1}"},
+        {"act": "case.right", "title": "24G2SP", "on": false, "monitor": "{0.2}"},
+    ]));
+    let named = |live: &Live, name: &str| {
+        let Pick::One(held) =
+            names::pick(&task("monitor-off").values[0], name, live, &Given::new())
+        else {
+            panic!("{name}")
+        };
+        Given::from([("monitor".to_owned(), *held)])
+    };
+    let run = |id: &str, name: &str| {
+        let given = named(&known, name);
+        task(id)
+            .route(&known, &given)
+            .map(|route| known.message(&route.run[0], &given))
+    };
+    assert_eq!(
+        run("monitor-off", "U2723QE"),
+        Some(json!({"act": "case.left", "on": false}))
+    );
+    assert_eq!(
+        run("monitor-on", "24G2SP"),
+        Some(json!({"act": "case.right", "on": true}))
+    );
+    assert_eq!(run("monitor-off", "24G2SP"), None);
+    let without = live(json!([{"act": "case.lights", "title": "Lights", "on": true}]));
+    let given = named(&without, "U2723QE");
+    assert!(task("monitor-off").route(&without, &given).is_none());
+}
+
+#[test]
 fn a_device_is_found_by_part_of_its_name() {
     let live = sound(sonar("stream"));
     assert_eq!(
