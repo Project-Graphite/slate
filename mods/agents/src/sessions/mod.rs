@@ -258,12 +258,12 @@ pub fn listed(found: Vec<(&'static str, Vec<Session>)>) -> Vec<Session> {
 
 pub fn messages(found: &[Session], id: &str, titles: bool) -> Result<Value, String> {
     if !titles {
-        return Err("Chat text stays on the PC. To read it here, switch on Show chat titles and last words in the settings of Coding agents".to_owned());
+        return Err("Chat text stays on the PC. To view it here, enable Show chat titles and recent text in Coding agents settings".to_owned());
     }
     let session = found
         .iter()
         .find(|session| format!("{}:{}", session.provider, session.id) == id)
-        .ok_or("That session is no longer listed")?;
+        .ok_or("Session no longer listed")?;
     let path = session.transcript.as_ref().and_then(|path| path.to_str());
     Ok(json!({"messages": transcript::recent(path, &json!(session.words))}))
 }

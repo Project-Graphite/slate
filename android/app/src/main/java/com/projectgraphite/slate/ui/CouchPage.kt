@@ -98,12 +98,12 @@ private fun CouchHead(film: Film?) {
     }
 }
 
-private val Film.missing get() = "Slate knows no key for ${lacks.joinToString(" or ")} in $app"
+private val Film.missing get() = "No shortcut for ${lacks.joinToString(" or ")} in $app"
 
 @Composable
 private fun OpensItself(preferences: Preferences) {
     val slate = LocalSlate.current
-    SwitchRow("Opens by itself", "On this device, when a film fills the PC's screen", preferences.couchOpens, Modifier.fillMaxWidth()) { on ->
+    SwitchRow("Auto-open", "When a film plays full screen on the PC", preferences.couchOpens, Modifier.fillMaxWidth()) { on ->
         slate.store.change { it.copy(preferences = it.preferences.copy(couchOpens = on)) }
     }
 }
@@ -152,7 +152,7 @@ class CouchSheet : Sheet("Couch remote") {
         OpensItself(board.preferences)
         Heading("Pointer speed")
         Options(PAD_SPEED.choices.map { it.first.toInt() }.sorted(), board.preferences.couchSpeed, { speed -> PAD_SPEED.choices.first { it.first == "$speed" }.second }) { change { copy(couchSpeed = it) } }
-        Heading("Held sideways, the keys are")
+        Heading("Key position in landscape")
         Options(listOf(true, false), board.preferences.couchLeft, { if (it) "On the left" else "On the right" }) { change { copy(couchLeft = it) } }
         if (film?.full == true && film.lacks.isNotEmpty()) Text(film.missing, Modifier.padding(top = 12.dp), LocalPalette.current.muted, Type.small)
     }

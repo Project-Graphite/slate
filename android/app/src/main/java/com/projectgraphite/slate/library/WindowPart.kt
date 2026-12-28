@@ -67,7 +67,7 @@ suspend fun Link.windowPicture(window: Long, width: Int, height: Int): WindowPic
 
 fun DataInputStream.packet(): ByteArray {
     val length = readInt()
-    if (length !in 0..MOST) throw IOException("The PC sent a picture that is too large")
+    if (length !in 0..MOST) throw IOException("Picture from PC too large")
     return ByteArray(length).also(::readFully)
 }
 

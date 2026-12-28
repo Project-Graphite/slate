@@ -7,7 +7,7 @@ const MOST_WORDS: usize = 3;
 
 fn proper(typed: &str) -> Result<String, String> {
     if typed.contains(['{', '}']) {
-        return Err("A keyword is plain words, without braces".to_owned());
+        return Err("Enter a keyword without braces".to_owned());
     }
     let words = typed
         .split(|letter: char| !letter.is_alphanumeric() && letter != '\'')
@@ -23,9 +23,7 @@ fn proper(typed: &str) -> Result<String, String> {
         .map(|word| word.chars().count())
         .sum::<usize>();
     if !words.is_empty() && letters < SHORTEST {
-        return Err(
-            "Choose a longer word. Short ones are heard by mistake in ordinary talk".to_owned(),
-        );
+        return Err("Choose a longer keyword to avoid accidental activation".to_owned());
     }
     Ok(words.join(" "))
 }

@@ -50,7 +50,7 @@ impl Presence {
         };
         self.kept = last;
         config::write(path, last.to_string().as_bytes())
-            .map_err(|error| format!("When you were last here was not saved: {error}"))
+            .map_err(|error| format!("Couldn't save your last visit: {error}"))
     }
 
     pub fn step(&mut self, now: u64, camera: Option<bool>, used: u64) -> Found {
@@ -136,7 +136,7 @@ impl Desk {
             path,
             &serde_json::to_vec(&self.days).map_err(|error| error.to_string())?,
         )
-        .map_err(|error| format!("The desk time was not saved: {error}"))
+        .map_err(|error| format!("Desk time not saved: {error}"))
     }
 
     pub fn keep(&mut self, day: u32, now: u64, path: &Path) -> Result<(), String> {

@@ -72,7 +72,7 @@ fun Titled(title: String, words: String = "", modifier: Modifier = Modifier, und
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Text(title, Modifier.weight(1f), style = Type.strong)
         if (words.isNotEmpty()) Text(words, color = palette.muted, style = Type.small)
-        if (undo != null) GlyphButton("undo", "$title as everywhere", size = 32.dp, glyph = 16.dp, onClick = undo)
+        if (undo != null) GlyphButton("undo", "Use default for $title", size = 32.dp, glyph = 16.dp, onClick = undo)
     }
     content()
 }
@@ -239,7 +239,7 @@ private fun Devices(now: Results, choose: (Results) -> Unit) {
         Device("On this device", "tablet", here) { pick(!here, there) }
         Device("On the PC", "monitor", there) { pick(here, !there) }
     }
-    if (now == Results.PROBLEMS) Text("Only problems show.", color = LocalPalette.current.muted, style = Type.small)
+    if (now == Results.PROBLEMS) Text("Only problems appear.", color = LocalPalette.current.muted, style = Type.small)
 }
 
 @Composable

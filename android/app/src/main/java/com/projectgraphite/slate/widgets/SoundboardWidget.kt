@@ -128,7 +128,7 @@ fun SoundboardWidget(tile: Tile) {
 private fun Corner(players: Players) {
     val slate = LocalSlate.current
     val (busy, expect) = expecting(players.sounds.any(Playable::playing))
-    if (players.call?.on == true) Glyph("mic", tint = LocalPalette.current.muted, size = 18.dp, description = "The call hears the sounds")
+    if (players.call?.on == true) Glyph("mic", tint = LocalPalette.current.muted, size = 18.dp, description = "Others in the call can hear the sounds")
     GlyphButton("close", "Stop all sounds", enabled = busy) { expect(false) { slate.quietly("sound.stop") } }
 }
 
@@ -146,7 +146,7 @@ private fun FirstSounds(players: Players) = BoxWithConstraints(Modifier.fillMaxS
     val slate = LocalSlate.current
     val roomy = maxHeight >= 160.dp
     Column(Modifier.widthIn(max = 320.dp).verticalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
-        Text("Big keys that play your own sounds on the PC.", Modifier.padding(bottom = if (roomy) 6.dp else 0.dp), LocalPalette.current.muted, Type.small, textAlign = TextAlign.Center)
+        Text("Tap a key to play a sound on the PC.", Modifier.padding(bottom = if (roomy) 6.dp else 0.dp), LocalPalette.current.muted, Type.small, textAlign = TextAlign.Center)
         TextButton("Add five sounds", Modifier.fillMaxWidth(), "plus", strong = true) { slate.act("sound.starters") }
         if (roomy) TextButton("Open the folder on the PC", Modifier.fillMaxWidth(), "folder") { slate.act("sound.folder") }
         if (players.undo != null) Undo(players.undo)
@@ -182,7 +182,7 @@ private fun Pad(sound: Playable, again: Boolean, height: Dp, roomy: Boolean, mod
     Box(
         modifier.fillMaxWidth().height(height).clip(ControlShape).background(back)
             .drawBehind { drawRect(ink.copy(alpha = 0.18f), size = Size(size.width * gone, size.height)) }
-            .combinedClickable(role = Role.Button, onLongClickLabel = "Change this sound", onLongClick = hold, onClick = press)
+            .combinedClickable(role = Role.Button, onLongClickLabel = "Change sound", onLongClick = hold, onClick = press)
             .padding(horizontal = 8.dp, vertical = 6.dp),
     ) {
         Column(Modifier.fillMaxSize(), Arrangement.spacedBy(if (height < 100.dp) 4.dp else 8.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {

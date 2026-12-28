@@ -36,14 +36,14 @@ static FOUND: Mutex<Option<Release>> = Mutex::new(None);
 pub static UPDATES: Service = Service {
     id: "updates",
     name: "Updates",
-    about: "Says when a newer Slate is published",
+    about: "Notifies you when a new version of Slate is available",
     group: "Device and PC",
-    help: "Once a day Slate asks GitHub for the newest release. Nothing is installed until you choose it under This PC.",
+    help: "Checks GitHub daily. Select Install under This PC to update.",
     page: "",
     many: false,
     fields: &[Field {
         key: "on",
-        title: "Look for updates",
+        title: "Automatic update checks",
         ask: Ask::Switch,
         needed: false,
     }],
@@ -83,14 +83,13 @@ pub fn asset(release: &Value, name: &str) -> Option<Asset> {
 
 fn newer(release: &Value, current: &str) -> Result<Option<Release>, String> {
     let version = release["tag_name"].as_str().unwrap_or_default();
-    let found = numbers(version).ok_or("The newest release has no version number")?;
+    let found = numbers(version).ok_or("Latest release missing version number")?;
     if Some(found) <= numbers(current) {
         return Ok(None);
     }
     Ok(Some(Release {
         version: version.trim_start_matches('v').to_owned(),
-        program: asset(release, PROGRAM)
-            .ok_or("The newest release has no program with a checksum")?,
+        program: asset(release, PROGRAM).ok_or("Latest release missing Slate.exe with checksum")?,
         package: asset(release, PACKAGE),
     }))
 }
@@ -111,10 +110,10 @@ pub fn release(which: &str) -> Result<Option<Value>, String> {
             .body_mut()
             .read_json()
             .map(Some)
-            .map_err(|_| "GitHub sent something Slate does not understand".to_owned()),
+            .map_err(|_| "Couldn't read response from GitHub".to_owned()),
         Err(ureq::Error::StatusCode(404)) => Ok(None),
-        Err(ureq::Error::StatusCode(code)) => Err(format!("GitHub answered {code}")),
-        Err(_) => Err("GitHub could not be reached".to_owned()),
+        Err(ureq::Error::StatusCode(code)) => Err(format!("GitHub returned error {code}")),
+        Err(_) => Err("GitHub unavailable".to_owned()),
     }
 }
 
@@ -145,7 +144,7 @@ pub fn newer_app(installed: u64) -> Option<&'static str> {
 
 fn hand_over(pipe: &mut dyn Pipe) -> io::Result<()> {
     let Some(app) = package().map(fs::read).transpose()? else {
-        let why = "The app is not beside Slate on the PC";
+        let why = "Android app missing from Slate’s PC folder";
         return pipe.send(format!("{}\n", json!({"ok": false, "say": why})).as_bytes());
     };
     pipe.send(format!("{}\n", json!({"ok": true, "size": app.len()})).as_bytes())?;
@@ -155,12 +154,7 @@ fn hand_over(pipe: &mut dyn Pipe) -> io::Result<()> {
 pub fn check() -> Result<String, String> {
     let release = look()?;
     let said = release.as_ref().map_or_else(
-        || {
-            format!(
-                "Nothing newer than {} is published",
-                env!("CARGO_PKG_VERSION")
-            )
-        },
+        || format!("Slate {} is up to date", env!("CARGO_PKG_VERSION")),
         |release| format!("Slate {} is available", release.version),
     );
     *FOUND.lock().unwrap() = release;
@@ -190,10 +184,7 @@ fn verified(bytes: &[u8], sha256: &str) -> Result<(), String> {
     hex(digest.as_ref())
         .eq_ignore_ascii_case(sha256)
         .then_some(())
-        .ok_or_else(|| {
-            "The download does not match its published checksum, so nothing was installed"
-                .to_owned()
-        })
+        .ok_or_else(|| "Download checksum mismatch. Nothing installed".to_owned())
 }
 
 pub fn fetch(asset: &Asset) -> Result<Vec<u8>, String> {
@@ -241,7 +232,7 @@ pub fn install() -> Result<String, String> {
         .lock()
         .unwrap()
         .clone()
-        .ok_or("There is nothing newer to install")?;
+        .ok_or("No update ready. Check for updates first")?;
     let program = env::current_exe().map_err(|error| error.to_string())?;
     let folder = program.parent().ok_or("Slate's folder was not found")?;
     let name = program
@@ -251,7 +242,7 @@ pub fn install() -> Result<String, String> {
     let bytes = fetch(&release.program)?;
     let package = release.package.as_ref().map(fetch).transpose()?;
     save(folder, name, &bytes, package.as_deref())
-        .map_err(|error| format!("The new version was not saved: {error}"))?;
+        .map_err(|error| format!("New version not saved: {error}"))?;
     start_again()?;
     Ok(format!("Slate {} is starting", release.version))
 }
@@ -269,7 +260,7 @@ pub fn start_again() -> Result<(), String> {
                 .creation_flags(DETACHED)
                 .spawn()
         })
-        .map_err(|error| format!("Slate did not start again: {error}"))?;
+        .map_err(|error| format!("Couldn't restart Slate: {error}"))?;
     thread::spawn(|| {
         thread::sleep(Duration::from_millis(500));
         tray::quit();
@@ -290,7 +281,7 @@ pub fn register(registry: &mut Registry) {
     registry.service(&UPDATES);
     registry.stream("app", |_, pipe| {
         if let Err(error) = hand_over(pipe) {
-            crate::log::write(&format!("The app was not handed over: {error}"));
+            crate::log::write(&format!("App not handed over: {error}"));
         }
     });
     let config = registry.config.clone();

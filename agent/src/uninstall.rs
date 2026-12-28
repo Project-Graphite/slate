@@ -36,14 +36,14 @@ fn remove_what_needs_an_administrator(program: &Path) -> Vec<String> {
     helper::uninstall();
     let mut left = Vec::new();
     if helper::installed() {
-        left.push("The CPU temperature helper stays, because removing it needs administrator permission. In a terminal opened as administrator, delete the scheduled task whose name starts with \"Slate sensors\" and the folder Slate in Program Files.".to_owned());
+        left.push("Removing the CPU temperature helper requires administrator permission. In an administrator terminal, delete the scheduled task starting with \"Slate sensors\" and the Slate folder in Program Files.".to_owned());
     }
     if driver::ours() {
-        left.push("The screen driver stays, because removing it needs administrator permission. In Device Manager, under Display adapters, uninstall Virtual Display Driver, then delete the folder Slate in Program Files.".to_owned());
+        left.push("Removing the screen driver requires administrator permission. In Device Manager > Display adapters, uninstall Virtual Display Driver, then delete the Slate folder in Program Files.".to_owned());
     }
     if allowed_through_the_firewall(program) {
         left.push(format!(
-            "The firewall rules for Slate stay, because removing them needs administrator permission. In a terminal opened as administrator, run: netsh advfirewall firewall delete rule name=all program=\"{}\"",
+            "Slate firewall rules remain (removing them needs administrator permission). In an administrator terminal, run: netsh advfirewall firewall delete rule name=all program=\"{}\"",
             program.display()
         ));
     }

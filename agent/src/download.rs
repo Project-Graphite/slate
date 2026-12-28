@@ -27,7 +27,7 @@ fn piece(wanted: &Wanted, from: u64) -> Result<Vec<u8>, String> {
         .and_then(|mut answer| answer.body_mut().with_config().limit(PIECE).read_to_vec())
         .map_err(|_| {
             format!(
-                "{} could not be downloaded. Check the internet connection",
+                "{} download failed. Check the internet connection",
                 wanted.name
             )
         })
@@ -81,7 +81,7 @@ pub fn download(wanted: &Wanted, place: &Path, told: impl Fn(u64)) -> Result<(),
     {
         fs::remove_file(&draft).map_err(unsaved)?;
         return Err(format!(
-            "{} did not arrive as it was published. Download it again",
+            "{} failed verification. Download it again",
             wanted.name
         ));
     }

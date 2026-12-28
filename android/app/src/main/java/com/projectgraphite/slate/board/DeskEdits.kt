@@ -18,7 +18,7 @@ fun importedBoard(text: String): Board {
     }
     val ids = board.pages.map { it.id } + board.tiles.map { it.id }
     if (board.pages.isEmpty() || ids.size != ids.toSet().size || board.pages.any { page -> !page.tiles.all(page::accepts) }) {
-        throw Refused("That layout has widgets that do not fit the grid")
+        throw Refused("Some widgets don’t fit the grid")
     }
     return board
 }

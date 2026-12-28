@@ -22,14 +22,14 @@ fun sameSubnet(one: ByteArray, other: ByteArray, prefix: Int) =
 
 suspend fun wakePc(macs: List<String>, host: String): String = withContext(Dispatchers.IO) {
     val packets = macs.mapNotNull(::macBytes).map(::magicPacket)
-    if (packets.isEmpty()) throw ActionFailed("Connect to the PC once so the device learns how to wake it")
+    if (packets.isEmpty()) throw ActionFailed("Connect to the PC once to set up remote wake")
     try {
         val pc = InetAddress.getByName(host).address
         val link = NetworkInterface.getNetworkInterfaces().toList()
             .filter { it.isUp && !it.isLoopback }
             .flatMap { it.interfaceAddresses }
             .firstOrNull { it.address is Inet4Address && it.broadcast != null && sameSubnet(it.address.address, pc, it.networkPrefixLength.toInt()) }
-            ?: throw ActionFailed("The device is not on the PC's network")
+            ?: throw ActionFailed("Device not on PC's network")
         DatagramSocket(0, link.address).use { socket ->
             socket.broadcast = true
             repeat(3) {
@@ -41,6 +41,6 @@ suspend fun wakePc(macs: List<String>, host: String): String = withContext(Dispa
         }
         "Sent the wake signal to the PC"
     } catch (error: IOException) {
-        throw ActionFailed("The wake signal was not sent: ${error.message}")
+        throw ActionFailed("Wake signal not sent: ${error.message}")
     }
 }

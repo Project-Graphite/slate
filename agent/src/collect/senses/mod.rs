@@ -42,7 +42,7 @@ const LINGER: u64 = 4_000;
 const REPORTED: u64 = 8_000;
 const ROUNDED: u64 = 10_000;
 const LOOK: &str = "look";
-const ABSENT: &str = "No device is sensing. Open Slate on one";
+const ABSENT: &str = "No sensors active. Open Slate on a device";
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -108,7 +108,7 @@ static MOD: Mod = Mod::new(
     DEVICES,
     "senses",
     "Senses",
-    "What a device sees and feels starts things on the PC",
+    "Use device sensors to trigger actions on the PC",
     icons::SPARKLE,
     &["senses", "sensing", leaving::TOPIC],
     &["senses"],
@@ -214,7 +214,7 @@ fn known(config: &Config, id: &str) -> Result<Automation, String> {
     all(config)
         .into_iter()
         .find(|one| one.id == id)
-        .ok_or_else(|| "That automation is gone".to_owned())
+        .ok_or_else(|| "Automation not found".to_owned())
 }
 
 pub fn rules(config: &Config) -> Vec<Rule> {
@@ -338,7 +338,7 @@ fn unseeing() -> Option<String> {
         .iter()
         .any(|report| report.watching.contains(CAMERA))
     {
-        return Some("The camera has not seen you yet. Turn it to your seat".to_owned());
+        return Some("Point the camera at your seat so Slate can detect you".to_owned());
     }
     reports
         .iter()
@@ -628,7 +628,7 @@ fn act(hub: &Hub, config: &Config, message: &Value) -> Result<Value, String> {
                 .settings
                 .iter()
                 .find(|setting| setting.id == text("setting"))
-                .ok_or("That automation has no such setting")?;
+                .ok_or("Automation setting not found")?;
             let (value, title) = setting
                 .choices
                 .iter()
@@ -654,7 +654,7 @@ fn act(hub: &Hub, config: &Config, message: &Value) -> Result<Value, String> {
                 return Err("Open Slate on a device to see it there".to_owned());
             }
             SHARED.watch.lock().unwrap().rehearse(now_ms())?;
-            Ok("Look at your device. Nothing is really done".into())
+            Ok("Check the preview on your device. No actions will run".into())
         }
         "senses.stay" => {
             SHARED.room.lock().unwrap().stayed = now_ms();
@@ -666,7 +666,7 @@ fn act(hub: &Hub, config: &Config, message: &Value) -> Result<Value, String> {
                 kept.on.clear();
                 kept.leaving.on = false;
             })?;
-            Ok("Every automation is off".into())
+            Ok("All automations are off".into())
         }
         "senses.tune" => {
             let sensor = text("sensor");
@@ -675,7 +675,7 @@ fn act(hub: &Hub, config: &Config, message: &Value) -> Result<Value, String> {
                 .filter(|value| (1..=5).contains(value))
                 .ok_or("The sensitivity goes from 1 to 5")? as u8;
             if !SENSORS.iter().any(|(id, _)| *id == sensor) {
-                return Err("There is no such sensor".to_owned());
+                return Err("Sensor not found".to_owned());
             }
             change(config, |kept| {
                 kept.tuned.insert(sensor.to_owned(), value);
@@ -685,14 +685,14 @@ fn act(hub: &Hub, config: &Config, message: &Value) -> Result<Value, String> {
         "senses.look" => look(message),
         "senses.record" => {
             if config.read(|settings| settings.senses.record.is_none()) {
-                return Err("This PC does not record what the sensors read".to_owned());
+                return Err("PC not recording sensor data".to_owned());
             }
             let on = message["on"] == true;
             change(config, |kept| kept.record = Some(on))?;
             Ok(if on {
-                "What the sensors read is kept on the PC"
+                "Sensor data now saved on this PC"
             } else {
-                "What the sensors read is no longer kept"
+                "Sensor recording stopped"
             }
             .into())
         }
@@ -711,7 +711,7 @@ fn act(hub: &Hub, config: &Config, message: &Value) -> Result<Value, String> {
         }
         "senses.forget" => {
             record::forget(&config.folder().join(RECORD))?;
-            Ok("The record is deleted".into())
+            Ok("Sensor data deleted".into())
         }
         "senses.report" => {
             let device = message["client"]
@@ -719,7 +719,7 @@ fn act(hub: &Hub, config: &Config, message: &Value) -> Result<Value, String> {
                 .and_then(|client| hub.who(client))
                 .ok_or("Only a device can report what it senses")?;
             let report = serde_json::from_value::<Report>(message.clone())
-                .map_err(|_| "That report is not complete".to_owned())?;
+                .map_err(|_| "Incomplete report".to_owned())?;
             let news = {
                 let mut room = SHARED.room.lock().unwrap();
                 let before = room.reports.insert(device, (now_ms(), report.clone()));
@@ -774,9 +774,7 @@ fn health(actions: &Actions) -> Health {
         .count()
         + usize::from(leaving::watches(actions.config()))
     {
-        0 if recording(actions.config()) => {
-            Health::Ready("What the sensors read is kept".to_owned())
-        }
+        0 if recording(actions.config()) => Health::Ready("Recording sensor data".to_owned()),
         0 => Health::Setup("Nothing is switched on yet".to_owned()),
         1 => Health::Ready("1 automation is on".to_owned()),
         count => Health::Ready(format!("{count} automations are on")),

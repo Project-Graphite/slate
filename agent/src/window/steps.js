@@ -32,7 +32,7 @@ export function startAdding(path) {
   query = "";
 }
 
-const titled = { page: tr("Turn to a page"), message: tr("Show a message"), dim: tr("Dim"), sound: tr("Play a sound"), key: tr("Press a key"), notify: tr("Notify on the PC"), run: tr("Run") };
+const titled = { page: tr("Go to a page"), message: tr("Show a message"), dim: tr("Dim"), sound: tr("Play a sound"), key: tr("Press a key"), notify: tr("Notify on the PC"), run: tr("Run") };
 const run = (label, does) => ({ kind: "run", label, run: does });
 
 function everything() {
@@ -43,7 +43,7 @@ function everything() {
     one(APPS, tr("Open a folder"), run(tr("Open a folder"), { act: "folder", path: "" })),
     one(KEYS, tr("Press keys"), run(tr("Press keys"), { act: "keys", keys: "" })),
     one(KEYS, tr("Type text"), run(tr("Type text"), { act: "input.text", text: "" })),
-    one(DEVICES, tr("Turn to a page"), { kind: "page", page: page?.id ?? "", label: page?.name }),
+    one(DEVICES, tr("Go to a page"), { kind: "page", page: page?.id ?? "", label: page?.name }),
     one(DEVICES, tr("Show a message"), { kind: "message", text: "" }),
     one(DEVICES, tr("Show a message on the PC"), { kind: "notify", text: "" }),
     one(DEVICES, tr("Play a sound"), { kind: "sound" }),
@@ -95,7 +95,7 @@ export function steps(list, path, change) {
   const devices = store.pc.rules?.devices ?? [];
   const on = (step, key, own) => {
     const options = [["", tr("Every device")], ...own, ...devices.map((device) => [device.id, device.name])];
-    if (step.device && options.every(([id]) => id !== step.device)) options.push([step.device, tr("A device that is not paired")]);
+    if (step.device && options.every(([id]) => id !== step.device)) options.push([step.device, tr("Unpaired device")]);
     return select(`${key} device`, tr("Where"), step.device ?? "", options, (id) => (step.device = id));
   };
   const text = (key, label, holder, part, placeholder) => input(`${key} ${part}`, label, holder[part], (typed) => (holder[part] = typed), placeholder);
@@ -111,17 +111,17 @@ export function steps(list, path, change) {
         }),
         on(step, key, []),
       ];
-    if (step.kind === "message") return [text(key, voiced ? tr("Message") : tr("Message, {detail} says why"), step, "text"), select(`${key} level`, tr("How loud"), step.level ?? "", [["quiet", tr("Quiet")], ["", tr("Normal")], ["urgent", tr("Urgent")]], (level) => (step.level = level)), on(step, key, [])];
-    if (step.kind === "notify") return text(key, voiced ? tr("Message") : tr("Message, {detail} says why"), step, "text");
+    if (step.kind === "message") return [text(key, voiced ? tr("Message") : tr("Message, use {detail} for the reason"), step, "text"), select(`${key} level`, tr("Volume"), step.level ?? "", [["quiet", tr("Quiet")], ["", tr("Normal")], ["urgent", tr("Urgent")]], (level) => (step.level = level)), on(step, key, [])];
+    if (step.kind === "notify") return text(key, voiced ? tr("Message") : tr("Message, use {detail} for the reason"), step, "text");
     if (step.kind === "sound") return on(step, key, [["pc", tr("This PC")]]);
     if (step.kind === "dim" || step.kind === "key") return on(step, key, []);
     if (step.run?.act === "keys") return text(key, tr("Keys"), step.run, "keys", "ctrl+shift+m");
     if (step.run?.act === "link") return lines(key, tr("Web pages, one on each line"), step.run, "url", tr("One address on each line. They all open together."));
     if (step.run?.act === "folder") return text(key, tr("Folder"), step.run, "path", "C:\\Projects");
-    if (step.run?.act === "input.text") return lines(key, tr("Text"), step.run, "text", tr("What to type into the app in front"));
+    if (step.run?.act === "input.text") return lines(key, tr("Text"), step.run, "text", tr("Text to type in the active app"));
     if (["audio.volume", "monitor.brightness"].includes(step.run?.act))
       return input(`${key} value`, tr("Percent"), step.run.value, (typed) => (step.run.value = typed.trim() === "" || Number.isNaN(Number(typed)) ? typed : Number(typed)), voiced ? tr("50, or {number}") : "50");
-    if (step.run?.act === "callout.send") return text(key, tr("What to send, empty sends the reason"), step.run, "text");
+    if (step.run?.act === "callout.send") return text(key, tr("Leave blank to send the reason"), step.run, "text");
     return null;
   };
   return h(

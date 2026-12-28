@@ -37,7 +37,7 @@ fn notice(offers: &[Offer]) -> Option<Value> {
         [] => return None,
         [one] => (one.about, accept(one, true)),
         _ => (
-            "Choose what your devices may show. Nothing is on until you switch it on",
+            "Choose what your devices can show. All options are off by default",
             json!({"title": "Choose", "open": {"offers": true}, "strong": true}),
         ),
     };
@@ -80,7 +80,7 @@ pub fn answer(actions: &Actions, with: &Value) -> Result<Value, String> {
     let id = with["on"].as_str().ok_or("Nothing was chosen")?;
     let offers = actions.mods.offers();
     if offers.iter().all(|one| one.id != id) {
-        return Err("That was answered already".to_owned());
+        return Err("Already answered".to_owned());
     }
     Ok(json!({"say": actions.switch_on(id)?, "close": offers.len() == 1}))
 }

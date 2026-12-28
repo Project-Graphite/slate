@@ -1,59 +1,47 @@
 # Assistant
 
-A Slate mod that understands what you say in your own words, does it, answers questions about your PC and asks back when something
-is missing. It needs **Voice commands** in Slate with its speech model. `assistant/mod.json`, the built `slate-assistant.exe` and the
-folder `models` make the mod's folder.
+Ask about your PC or give instructions in your own words. Enable **Voice commands** in Slate and download its speech model first.
 
-Everything runs on the processor of this PC. Nothing you say leaves it. The mod opens one connection to the internet, to download the language model for general questions, and only after you said yes to it.
+To package the mod, include `assistant/mod.json`, `slate-assistant.exe` and the `models` folder.
+
+The Assistant processes speech locally on your PC’s CPU. It doesn’t send your speech to an online service. It connects to the internet only with your permission to download the optional model for general questions.
 
 ## How it works
 
-1. Slate turns speech into words. A sentence that is one of Slate's own voice commands is done by Slate at once.
-2. Every other sentence goes to this mod while you still speak. One that is word for word among its examples is understood at once. For the others, a small model of sentence meanings (`words.gguf`) picks the likeliest of
-   about 450 things to do and 220 things to ask, and a language model (`language.gguf`) chooses among them and takes the names,
-   numbers and times out of the sentence. On a Ryzen desktop that takes about 0.1 seconds.
-3. The mod reads from Slate how things are, does what was asked through Slate's own actions, and says what it did.
+1. Slate transcribes your speech and runs matching built-in voice commands immediately.
+2. The Assistant checks other requests against its examples. For an unfamiliar phrase, `words.gguf` finds likely matches and `language.gguf` selects one and extracts names, numbers and times.
+3. The Assistant checks Slate’s current readings, runs the selected action through Slate and reports the result.
 
-That language model only ever chooses from the list. Answers about the PC are sentences filled with what Slate reads, so it cannot make up a
-temperature. It answers or acts only when the language model is sure and the sentence is like one of the examples. Otherwise it shows what
-you may have meant.
+   For PC questions, the Assistant fills in answers using Slate’s readings. If the match is uncertain, it suggests alternatives.
 
-4. A sentence that is none of these and asks for nothing to be done goes to a second, larger language model (`talk.gguf`), which answers in
-   one or two sentences. It knows the last three questions, and the game and the state of the PC when the question is about those. It can do
-   nothing: its words are only shown and read aloud, marked as from memory. A sum is worked out by the mod itself (`sums.rs`).
+4. The optional `talk.gguf` model answers general questions. It can use the last three questions and relevant game or PC details. Answers are marked as coming from memory and can be wrong. This model can’t run actions. The mod calculates arithmetic locally (`sums.rs`).
 
-What it cannot do is among the things to ask: messages, shopping, files, text inside windows, frame rates, and the lights in the PC when no
-mod brings keys for them. That way it says so instead of picking something else. `areas.json` sorts everything into the areas that “what can
-you do” opens, and a test makes sure that nothing is left out.
+Say “what can you do” to browse supported requests. `areas.json` groups them by topic. A test checks that every request appears in a group.
 
-What can be done and asked is in `src/conversation/tasks`, one line each, with the examples both models learned from. `src/slate.json`
-lists the topics and actions of Slate, and a test compares the two.
+`src/conversation/tasks` lists requests and examples. A test checks them against the Slate topics and actions in `src/slate.json`.
 
-## What it asks before
+## Permissions and confirmation
 
-Anything that cannot be undone, is sent to somebody or ends your Windows session needs a yes, spoken or tapped. So does an undo that would do such a thing, such as deleting a note you have added to since. A device that is limited to
-media or to looking cannot use it.
+The Assistant requires full device access. Confirm by voice or tap before it takes an irreversible action, sends something to another person or ends your Windows session. The same checks apply to undoing an action, such as deleting a note you’ve edited.
 
 ## What it keeps
 
-In the mod's data folder: `learned.json`, what you chose under **No, I meant…**, `voice`, the voice you chose, and `silent`, when it was told only to
-write. The widget **Assistant** lists what you taught it, to forget it, and under **My voice** its six voices and **No voice**. A sentence you correct is kept word for word, on
-this PC, until you forget it there. Nothing else you say is kept.
+When you choose **No, I meant…**, the Assistant saves the exact phrase and your correction in `learned.json` on the PC. Remove saved corrections in the **Assistant** widget. The mod saves no other speech history.
+
+Under **My voice**, choose one of six voices or **No voice**. The mod stores your choice in `voice` and uses `silent` for text-only replies.
 
 ## Memory
 
-The two models that understand and the one that speaks are loaded when somebody first speaks to Slate, take about 700 MB and leave the memory ten minutes after the
-last sentence. The one for general questions takes about 700 MB and leaves two minutes after the last of them. It is not part of the mod: it
-is kept in the mod's data folder, so an update of the mod does not download it again, and **Delete the language model** in the list removes it.
+The models for understanding speech and reading answers use about 700 MB of memory. Slate unloads them after about ten minutes of inactivity.
 
-## Its voice
+The optional model for general questions uses about 700 MB more and unloads after about two idle minutes. Its download stays in the mod’s data folder across updates. Choose **Delete the language model** to remove it.
 
-A small speech model (`models/voice`) turns the answer into sound on the processor. The sound starts while the rest of the sentence is still being
-made, so an answer is heard at once, and a new sentence of yours stops it.
+## Spoken answers
+
+The speech model (`models/voice`) starts reading while it generates the rest of the audio. Speak again to interrupt it.
 
 ## Building
 
-`scripts/mods.ps1` builds the mod, downloads the files listed in `files.txt`, checks their SHA-256 and lets the mod learn its examples once, which
-writes `models/views.bin`.
+`scripts/mods.ps1` builds the mod, downloads the files in `files.txt` and checks their SHA-256 checksums. It processes the examples once and saves the result in `models/views.bin`.
 
-[NOTICE.md](NOTICE.md) lists the models and programs it is built from.
+[NOTICE.md](NOTICE.md) lists the models and software the Assistant uses.

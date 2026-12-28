@@ -65,7 +65,7 @@ class SoundDevicesSheet : Sheet("Sound devices") {
                 Choice(profile, null, Modifier.weight(1f)) { slate.act("device.profile") { put("name", profile) } }
             }
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-                HoldButton("Hold to save over it", Modifier.weight(1f), "refresh") { slate.act("device.profile-save") { put("name", profile) } }
+                HoldButton("Hold to overwrite", Modifier.weight(1f), "refresh") { slate.act("device.profile-save") { put("name", profile) } }
                 HoldButton("Hold to delete", Modifier.weight(1f), "trash") { slate.act("device.profile-delete") { put("name", profile) } }
             }
         }
@@ -76,7 +76,7 @@ class SoundDevicesSheet : Sheet("Sound devices") {
                 name = ""
             }
         }
-        Heading("Lower other apps while you talk")
+        Heading("Lower app volume while you talk")
         Options(listOf(false, true), devices.duck.on, { if (it) "On" else "Off" }) { slate.act("device.duck") { put("on", it) } }
         Options((listOf(0, 10, 20, 30, 50, 70) + devices.duck.percent).distinct().sorted(), devices.duck.percent, { "To $it%" }) { slate.act("device.duck") { put("percent", it) } }
         Choice("Every other app", devices.duck.apps.isEmpty(), Modifier.fillMaxWidth()) { slate.act("device.duck") { put("every", true) } }
@@ -95,7 +95,7 @@ class SoundDeviceSheet(private val id: String, name: String) : Sheet(name) {
         val slate = LocalSlate.current
         val devices by slate.link.topics.studio.devices.value.collectAsStateWithLifecycle()
         val input = devices?.inputs?.any { it.id == id } == true
-        val device = devices?.run { outputs + inputs }?.firstOrNull { it.id == id } ?: return Text("This device is gone.", color = LocalPalette.current.muted)
+        val device = devices?.run { outputs + inputs }?.firstOrNull { it.id == id } ?: return Text("Device no longer available", color = LocalPalette.current.muted)
         LevelRow(device, input)
         device.balance?.let { balance ->
             Heading("Balance, left to right")

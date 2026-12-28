@@ -75,9 +75,8 @@ pub fn alert(text: &str) {
 }
 
 pub fn confirm_pairing(name: &str, code: &str) -> bool {
-    let text = format!(
-        "“{name}” wants to control this PC.\n\nPair it only if the device shows this code:\n\n{code}"
-    );
+    let text =
+        format!("“{name}” wants to control this PC.\n\nPair only if the device shows:\n\n{code}");
     unsafe {
         MessageBoxW(
             None,
@@ -324,7 +323,7 @@ unsafe fn show_menu(window: HWND) {
         }
         add(MF_STRING, WINDOW_ITEM, "Open Slate");
         add(MF_STRING, PAIR, "Pair a device");
-        add(MF_STRING, REST, "Rest the device screens");
+        add(MF_STRING, REST, "Dim device screens");
         if let Ok(forget) = CreatePopupMenu() {
             let devices = server.config.read(|settings| settings.devices.clone());
             for (index, device) in devices.iter().enumerate() {
@@ -426,7 +425,7 @@ fn choose(window: HWND, item: usize) {
             else {
                 return;
             };
-            let question = format!("Forget \"{}\"? It has to be paired again.", device.name);
+            let question = format!("Forget \"{}\"? You’ll need to pair it again.", device.name);
             if unsafe {
                 MessageBoxW(
                     None,

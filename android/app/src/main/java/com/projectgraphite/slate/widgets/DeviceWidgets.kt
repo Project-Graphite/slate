@@ -100,7 +100,7 @@ fun VoiceWidget(tile: Tile) {
     val wanted = tile[VOICE_DEVICE]
     Card(padding = 10.dp) {
         val known = devices ?: return@Card Hint("Waiting for the PC")
-        val microphone = known.microphone(wanted) ?: return@Card Hint(if (wanted.isBlank()) "This PC has no microphone" else "No microphone is called $wanted")
+        val microphone = known.microphone(wanted) ?: return@Card Hint(if (wanted.isBlank()) "PC has no microphone" else "No microphone is called $wanted")
         val (muted, expect) = expecting(microphone.muted, microphone.id)
         val mute = rememberPress { expect(!muted) { slate.perform("device.mute") { put("id", microphone.id) } } }
         if (tile[VOICE_LOOK] == "mute") return@Card MuteKey(muted, Modifier.fillMaxSize(), mute)

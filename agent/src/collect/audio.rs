@@ -504,8 +504,8 @@ pub fn act(message: &Value) -> std::result::Result<Value, String> {
             let name = app.unwrap_or(side);
             match muted.get() {
                 Some(true) => Ok(format!("{name} is muted").into()),
-                Some(false) => Ok(format!("{name} is on").into()),
-                None => Err(format!("{name} makes no sound now")),
+                Some(false) => Ok(format!("{name} is unmuted").into()),
+                None => Err(format!("No audio from {name} right now")),
             }
         }
         "audio.apps" => Ok(all_sessions()
@@ -524,7 +524,7 @@ pub fn act(message: &Value) -> std::result::Result<Value, String> {
         "audio.swap" => {
             let list = devices(flow).map_err(failed)?;
             if list.len() < 2 {
-                return Err("Windows has no other device to swap to".to_owned());
+                return Err("No other audio device is available".to_owned());
             }
             let now = current(flow).map_err(failed)?;
             let next = list
@@ -562,7 +562,7 @@ fn choose(flow: EDataFlow, id: &str) -> std::result::Result<Value, String> {
         .find(|device| device["id"] == id)
         .and_then(|device| device["name"].as_str())
         .map(str::to_owned)
-        .ok_or("That device is gone")?;
+        .ok_or("Device no longer available")?;
     set_default(id, &[eConsole, eMultimedia, eCommunications]).map_err(failed)?;
     if current(flow).is_ok_and(|now| now == id) {
         Ok(format!(
@@ -575,7 +575,7 @@ fn choose(flow: EDataFlow, id: &str) -> std::result::Result<Value, String> {
         )
         .into())
     } else {
-        Err("Windows kept the old device".to_owned())
+        Err("Couldn't switch audio devices".to_owned())
     }
 }
 
@@ -598,7 +598,7 @@ fn step(
             }))),
         }
     };
-    let gone = || format!("{name} makes no sound now");
+    let gone = || format!("No audio from {name} right now");
     let before = read().map_err(failed)?.ok_or_else(gone)?;
     let level = scalar(f64::from(before) + by);
     match app {
@@ -625,7 +625,7 @@ fn solo(app: &str) -> std::result::Result<Value, String> {
         }
     }
     if before.is_some_and(|before| before.app == app) {
-        return Ok("The other apps are back".into());
+        return Ok("Restored previous mute settings".into());
     }
     let mut apps = BTreeMap::new();
     for session in all_sessions().map_err(failed)? {
@@ -633,7 +633,7 @@ fn solo(app: &str) -> std::result::Result<Value, String> {
         apps.entry(session.name).or_insert(muted.as_bool());
     }
     if !apps.contains_key(app) {
-        return Err(format!("{app} makes no sound now"));
+        return Err(format!("No audio from {app} right now"));
     }
     let mut changed = Vec::new();
     for (name, was) in apps {
@@ -647,7 +647,7 @@ fn solo(app: &str) -> std::result::Result<Value, String> {
         app: app.to_owned(),
         before: changed,
     });
-    Ok(format!("Only {app} plays").into())
+    Ok(format!("Only {app} is audible").into())
 }
 
 fn set_muted(app: &str, muted: bool) -> Result<()> {
@@ -667,7 +667,7 @@ fn move_app(app: &str, device: &str) -> std::result::Result<Value, String> {
                 .find(|known| known["id"] == device)
                 .and_then(|known| known["name"].as_str())
                 .map(str::to_owned)
-                .ok_or("That device is gone")?,
+                .ok_or("Device no longer available")?,
         )
     };
     let processes = all_sessions()
@@ -677,13 +677,13 @@ fn move_app(app: &str, device: &str) -> std::result::Result<Value, String> {
         .map(|session| session.process)
         .collect::<BTreeSet<_>>();
     if processes.is_empty() {
-        return Err(format!("{app} makes no sound now"));
+        return Err(format!("No audio from {app} right now"));
     }
     let policy = Policy::new().map_err(failed)?;
     for process in processes {
         policy.set_output(process, device).map_err(failed)?;
         if policy.output(process).as_deref() != Some(device).filter(|device| !device.is_empty()) {
-            return Err(format!("Windows left {app} where it was"));
+            return Err(format!("Couldn't switch audio output for {app}"));
         }
     }
     Ok(match name {
@@ -720,7 +720,7 @@ pub fn nudge(app: &str, step: i64) -> std::result::Result<String, String> {
         }
     }
     now.map(|level| format!("{app} volume is {level}%"))
-        .ok_or_else(|| format!("{app} makes no sound now"))
+        .ok_or_else(|| format!("No audio from {app} right now"))
 }
 
 pub fn each_session(app: &str, change: impl Fn(&ISimpleAudioVolume) -> Result<()>) -> Result<()> {

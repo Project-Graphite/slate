@@ -45,7 +45,7 @@ class WindowSheet(private val window: Long, app: String) : Sheet(app) {
         val open by slate.link.topics.openWindows.value.collectAsStateWithLifecycle()
         val off by slate.link.topics.off.value.collectAsStateWithLifecycle()
         val state = open ?: return Text("Waiting for the PC", color = palette.muted)
-        val found = state.windows.firstOrNull { it.id == window } ?: return Text("This window is closed", color = palette.muted)
+        val found = state.windows.firstOrNull { it.id == window } ?: return Text("Window closed", color = palette.muted)
         val send = { action: String, build: JsonObjectBuilder.() -> Unit ->
             slate.act(action) {
                 put("window", window)
@@ -71,7 +71,7 @@ class WindowSheet(private val window: Long, app: String) : Sheet(app) {
         if (!found.minimised && slate.link.topics.offers(Kind.WINDOW_PART, off)) {
             val page = LocalPage.current
             val sheets = LocalSheets.current
-            TextButton("Keep a part of it on this page", Modifier.fillMaxWidth(), "windowPart") { sheets.open(FrameSheet(found, state.alone(found), PartPlace.New(page))) }
+            TextButton("Show part of this window here", Modifier.fillMaxWidth(), "windowPart") { sheets.open(FrameSheet(found, state.alone(found), PartPlace.New(page))) }
         }
         Choice("Keep on top", found.top, Modifier.fillMaxWidth()) { send("window.top") { put("value", !found.top) } }
         HoldButton("Hold to close", Modifier.fillMaxWidth(), "close") { send("window.close") {} }

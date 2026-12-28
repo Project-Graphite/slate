@@ -81,7 +81,7 @@ class SonarSheet : Sheet("Sonar") {
             Heading("Chat mix")
             ChatMixSlide(sonar.mix.balance)
         }
-        sonar.solo?.let { solo -> TextButton("Bring the other channels back", Modifier.fillMaxWidth(), "volumeUp") { slate.act("sonar.solo") { put("channel", solo) } } }
+        sonar.solo?.let { solo -> TextButton("Restore channel settings", Modifier.fillMaxWidth(), "volumeUp") { slate.act("sonar.solo") { put("channel", solo) } } }
         Heading("Channels")
         sonar.channels.forEach { channel ->
             Choice(channel.name, null, Modifier.fillMaxWidth(), listOfNotNull("${channel.volume.roundToInt()}%", "Muted".takeIf { channel.muted }, channel.preset).joinToString(", ") { tr(it) }) {
@@ -148,7 +148,7 @@ class ChannelSheet(private val id: String, name: String) : Sheet(name) {
         }
         if (channel.takesApps) {
             Heading("Apps")
-            if (channel.apps.isEmpty()) Line("No app plays here", color = LocalPalette.current.muted)
+            if (channel.apps.isEmpty()) Line("No apps playing on this channel", color = LocalPalette.current.muted)
             channel.apps.forEach { app ->
                 val level = sound?.apps?.firstOrNull { it.name == app.name }
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
@@ -177,7 +177,7 @@ class PresetsSheet(private val id: String, name: String) : Sheet("$name presets"
         var query by remember { mutableStateOf("") }
         var starred by remember { mutableIntStateOf(0) }
         TextBox(query, "Search presets", draft = false) { query = it }
-        val shown = asked("No preset has that name", query to starred) {
+        val shown = asked("Preset not found", query to starred) {
             delay(250)
             slate.listed<SonarPreset>("sonar.presets") { put("channel", id); put("query", query.trim()) }
         } ?: return
@@ -209,7 +209,7 @@ class AppSheet(private val app: String, private val tile: String? = null) : Shee
         val sonar by slate.link.topics.sonar.value.collectAsStateWithLifecycle()
         val peaks = slate.link.topics.peaks.value.collectAsStateWithLifecycle()
         val known = sound?.apps?.firstOrNull { it.name == app }
-        if (known == null) return Line("$app makes no sound now", color = palette.muted)
+        if (known == null) return Line("No audio from $app right now", color = palette.muted)
         VolumeRow(known.volume, known.muted, app, { slate.act("audio.mute") { put("app", app) } }, peak = { peaks.value?.of(app) }) { slate.act("audio.volume") { put("app", app); put("value", it) } }
         Choice("Play only this app", sound?.solo == app, Modifier.fillMaxWidth()) { slate.act("audio.solo") { put("app", app) } }
         val channels = sonar?.channels.orEmpty()
@@ -229,7 +229,7 @@ class AppSheet(private val app: String, private val tile: String? = null) : Shee
             Choice("Default", known.output == null, Modifier.fillMaxWidth()) { route("") }
             DeviceChoices(sound?.output?.devices.orEmpty(), known.output, route)
         }
-        if (tile != null && slate.store.board.value.tileOf(tile) != null) TextButton("Hide from this mixer", Modifier.fillMaxWidth(), "close") {
+        if (tile != null && slate.store.board.value.tileOf(tile) != null) TextButton("Hide from mixer", Modifier.fillMaxWidth(), "close") {
             slate.store.changeTile(tile) { it.hiding(it.hiddenApps + app) }
             sheets.back()
         }
@@ -244,7 +244,7 @@ class DeviceSheet(private val side: String) : Sheet(if (side == "output") "Outpu
         val slate = LocalSlate.current
         val sound by slate.link.topics.sound.value.collectAsStateWithLifecycle()
         val peaks = slate.link.topics.peaks.value.collectAsStateWithLifecycle()
-        val known = (if (side == "output") sound?.output else sound?.input) ?: return Line("The PC has no such device", color = LocalPalette.current.muted)
+        val known = (if (side == "output") sound?.output else sound?.input) ?: return Line("Device unavailable on the PC", color = LocalPalette.current.muted)
         key(known.id) {
             VolumeRow(known.volume, known.muted, title, { slate.act("audio.mute") { put("side", side); put("id", known.id) } }, peak = { peaks.value?.on(side) }) { slate.act("audio.volume") { put("side", side); put("id", known.id); put("value", it) } }
         }
@@ -269,7 +269,7 @@ class MixerSheet(private val tile: String) : Sheet("Windows sound") {
                 sheets.open(DeviceSheet(side))
             }
         }
-        known.solo?.let { solo -> TextButton("Bring the other apps back", Modifier.fillMaxWidth(), "volumeUp") { slate.act("audio.solo") { put("app", solo) } } }
+        known.solo?.let { solo -> TextButton("Restore previous mute settings", Modifier.fillMaxWidth(), "volumeUp") { slate.act("audio.solo") { put("app", solo) } } }
         Heading("Apps")
         known.apps.forEach { app ->
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {

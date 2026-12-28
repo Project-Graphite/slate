@@ -280,7 +280,7 @@ pub fn elevate(mode: &str) -> Result<u32, String> {
     unsafe {
         ShellExecuteExW(&mut asked).map_err(|error| {
             if error.code() == ERROR_CANCELLED.to_hresult() {
-                "Windows was not allowed to, so nothing changed".to_owned()
+                "Permission denied. No changes were made".to_owned()
             } else {
                 error.message()
             }
@@ -309,7 +309,7 @@ pub fn switch(on: bool) -> Result<String, String> {
     match elevate("--sensor-install")? as i32 {
         0 => {}
         NOT_ADMINISTRATOR => {
-            return Err("This only works when your own account is an administrator".to_owned());
+            return Err("Use a Windows administrator account".to_owned());
         }
         NO_DRIVER => {
             return Err(format!(
@@ -324,11 +324,11 @@ pub fn switch(on: bool) -> Result<String, String> {
         reading = ask(&user().unwrap_or_default());
         reading.is_some()
     });
-    let reading = reading.ok_or("The helper is installed but did not answer")?;
+    let reading = reading.ok_or("Helper installed, no response")?;
     match (reading["temp"].as_u64(), reading["error"].as_str()) {
         (Some(temp), _) => Ok(format!("CPU temperature is on: {temp} °C")),
         (None, Some(error)) => Err(error.to_owned()),
-        (None, None) => Err("The helper answered without a temperature".to_owned()),
+        (None, None) => Err("The helper did not report a temperature".to_owned()),
     }
 }
 
@@ -359,7 +359,7 @@ pub fn read() -> Option<Result<Value, String>> {
             return Some(Err(format!("The sensor helper did not start: {error}")));
         }
     }
-    Some(Err("The sensor helper is starting".to_owned()))
+    Some(Err("Sensor helper starting".to_owned()))
 }
 
 fn ask(user: &str) -> Option<Value> {

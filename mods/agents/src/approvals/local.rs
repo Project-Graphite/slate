@@ -86,10 +86,8 @@ impl Service {
             .send_json(body)
             .map(drop)
             .map_err(|error| match error {
-                ureq::Error::StatusCode(404 | 409) => {
-                    "It was already answered on the PC".to_owned()
-                }
-                error => format!("OpenCode did not take the answer: {error}"),
+                ureq::Error::StatusCode(404 | 409) => "Already answered on the PC".to_owned(),
+                error => format!("OpenCode rejected the response: {error}"),
             })
     }
 }
@@ -442,7 +440,7 @@ fn callback(peer: &Peer, entry: &Value) -> Option<Offer> {
             if reply["answered"] == true {
                 Ok(())
             } else {
-                Err("It was already answered on the PC".to_owned())
+                Err("Already answered on the PC".to_owned())
             }
         }),
     })

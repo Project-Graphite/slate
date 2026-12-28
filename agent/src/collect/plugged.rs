@@ -250,7 +250,7 @@ fn eject(drive: &str) -> Result<String, String> {
         }
     }
     Err(format!(
-        "{name} is still in use. Close what uses it, then eject it again"
+        "{name} is in use. Close any apps using it and try ejecting again"
     ))
 }
 

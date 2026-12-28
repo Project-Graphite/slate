@@ -153,7 +153,7 @@ impl Chip {
                     .msr(0x1a2)
                     .map(tj_max)
                     .filter(|target| *target > 0)
-                    .ok_or("This processor does not say its temperature limit")?;
+                    .ok_or("Processor does not report temperature limit")?;
                 Ok(Self {
                     driver,
                     maker: Maker::Intel { target },
@@ -178,7 +178,7 @@ impl Chip {
                     cores_age: 0,
                 })
             }
-            _ => Err("This processor is not one Slate can read".to_owned()),
+            _ => Err("Couldn't read processor sensors".to_owned()),
         }
     }
 

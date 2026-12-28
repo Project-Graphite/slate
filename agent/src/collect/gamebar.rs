@@ -68,13 +68,13 @@ pub fn act(message: &Value) -> Result<Value, String> {
         }
         "capture.replay" => {
             return Err(
-                "Game Bar cannot be asked to do this. Set background recording in Windows Settings, Gaming, Captures"
+                "Change background recording in Windows Settings under Gaming > Captures"
                     .to_owned(),
             );
         }
         "capture.stats" => {
             return Err(
-                "The performance overlay needs the NVIDIA app. Game Bar has its own under Win + G"
+                "Performance overlay needs the NVIDIA app. Game Bar has its own under Win + G"
                     .to_owned(),
             );
         }
@@ -92,7 +92,7 @@ fn saved(keys: &str, kind: &str) -> Result<String, String> {
         now != before
     })
     .then(|| named(now))
-    .ok_or_else(|| "Game Bar made no new file. Open the game or app first".to_owned())
+    .ok_or_else(|| "Game Bar did not save a file. Open a game or app and try again".to_owned())
 }
 
 fn named(file: Option<(PathBuf, u64)>) -> String {

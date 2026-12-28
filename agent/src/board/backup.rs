@@ -65,7 +65,7 @@ pub fn restored(text: &str, current: &Board, catalog: &Catalog) -> Result<Restor
             data.as_str()
                 .and_then(unbase64)
                 .map(|bytes| (id.clone(), bytes))
-                .ok_or_else(|| "That file is damaged".to_owned())
+                .ok_or_else(|| "Damaged file".to_owned())
         })
         .collect::<Result<_, _>>()?;
     match current.preferences.get("kiosk") {

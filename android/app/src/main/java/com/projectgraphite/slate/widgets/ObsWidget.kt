@@ -64,7 +64,7 @@ fun ObsParts(obs: Obs, shows: String) {
     if (wanted("sound")) Inputs(obs)
     if (shows == "transition") Transitions(obs)
     when {
-        shows == "sources" && obs.sources.isEmpty() -> "This scene has no sources"
+        shows == "sources" && obs.sources.isEmpty() -> "Scene has no sources"
         shows == "sound" && obs.inputs.isEmpty() -> "OBS has no sound sources"
         shows == "transition" && obs.transitions.isEmpty() -> "OBS has no transitions"
         else -> null
@@ -93,7 +93,7 @@ private fun Running(obs: Obs) {
             "record",
             strong = recording,
         ) { record(!recording) { slate.perform("obs.record") } }
-        if (recording) GlyphButton(if (paused) "play" else "pause", if (paused) "Carry on recording" else "Pause recording", active = paused) { pause(!paused) { slate.perform("obs.pause") } }
+        if (recording) GlyphButton(if (paused) "play" else "pause", if (paused) "Resume recording" else "Pause recording", active = paused) { pause(!paused) { slate.perform("obs.pause") } }
         HoldButton(if (live) "Hold to stop ${obs.stream.time(now)}" else "Hold to stream", Modifier.weight(1f), "send") { stream(!live) { slate.perform("obs.stream") { put("value", !live) } } }
     }
     if (obs.stream.on) obs.stream.health()?.let { Line(it, style = Type.small, color = LocalPalette.current.muted) }
@@ -113,7 +113,7 @@ private fun Replay(obs: Obs) {
 @Composable
 private fun Camera(obs: Obs) {
     val slate = LocalSlate.current
-    if (!obs.camera.there) return Line("This OBS has no virtual camera", style = Type.small, color = LocalPalette.current.muted)
+    if (!obs.camera.there) return Line("OBS virtual camera unavailable", style = Type.small, color = LocalPalette.current.muted)
     val (on, expect) = expecting(obs.camera.on)
     TextButton(if (on) "Virtual camera on" else "Start virtual camera", Modifier.fillMaxWidth(), "camera", strong = on) { expect(!on) { slate.perform("obs.camera") } }
 }

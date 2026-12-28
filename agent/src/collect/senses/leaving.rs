@@ -123,7 +123,7 @@ impl Leaving {
         }
         if let Some(part) = message["part"].as_str() {
             if !parts.iter().any(|known| known == part) {
-                return Err("Leaving cannot do that".to_owned());
+                return Err("Unsupported Leaving action".to_owned());
             }
             if message["does"] == false {
                 self.without.insert(part.to_owned());
@@ -210,7 +210,7 @@ impl Watch {
 
     pub fn rehearse(&mut self, now: u64) -> Result<(), String> {
         if self.away() {
-            return Err("You are away right now".to_owned());
+            return Err("Away now".to_owned());
         }
         self.stage = Stage::Soon {
             ends: now + COUNT,

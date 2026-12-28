@@ -40,11 +40,11 @@ class BatteriesSheet : Sheet("Batteries") {
         val batteries by slate.link.topics.batteries.value.collectAsStateWithLifecycle()
         val board by slate.store.board.collectAsStateWithLifecycle()
         val (hidden, shown) = batteries.orEmpty().partition { it.hidden }
-        if (batteries.isNullOrEmpty()) Line("No device has reported a level", color = LocalPalette.current.muted)
+        if (batteries.isNullOrEmpty()) Line("No battery levels reported yet", color = LocalPalette.current.muted)
         shown.forEach { BatteryRow(it, board.preferences.lowBattery, Modifier.clip(ControlShape).clickable { sheets.open(BatterySheet(it.name)) }) }
         if (hidden.isNotEmpty()) Heading("Hidden")
         hidden.forEach { BatteryRow(it, board.preferences.lowBattery, Modifier.clip(ControlShape).clickable { sheets.open(BatterySheet(it.name)) }) }
-        Heading("A battery is low at")
+        Heading("Low battery threshold")
         Options(listOf(10, 20, 30), nearest(listOf(10, 20, 30), board.preferences.lowBattery), { "$it%" }) { level -> slate.store.change { it.copy(preferences = it.preferences.copy(lowBattery = level)) } }
     }
 }
@@ -56,7 +56,7 @@ class BatterySheet(private val device: String) : Sheet("Battery") {
         val palette = LocalPalette.current
         val batteries by slate.link.topics.batteries.value.collectAsStateWithLifecycle()
         val board by slate.store.board.collectAsStateWithLifecycle()
-        val battery = batteries?.firstOrNull { it.name == device } ?: return Line("The PC no longer reports this device", color = palette.muted)
+        val battery = batteries?.firstOrNull { it.name == device } ?: return Line("Device no longer reported by PC", color = palette.muted)
         val now = rememberTick(60_000)
         val history by produceState(emptyList<BatteryPoint>(), battery.level, battery.charging) {
             try {
@@ -72,7 +72,7 @@ class BatterySheet(private val device: String) : Sheet("Battery") {
             }
         }
         BatteryRow(battery, board.preferences.lowBattery)
-        Line(battery.left?.let { "About ${lasting(it)} left" } ?: "Time left shows after the level has dropped for a while", style = Type.small, color = palette.muted)
+        Line(battery.left?.let { "About ${lasting(it)} left" } ?: "An estimate appears after the battery level starts to drop", style = Type.small, color = palette.muted)
         Line(
             when {
                 battery.charging == true -> "Charging now"
@@ -103,7 +103,7 @@ class BatterySheet(private val device: String) : Sheet("Battery") {
             }
         }
         Heading("Warn at or below")
-        Options(listOf(0, 10, 20, 30, 50), battery.warn ?: 0, { if (it == 0) "Usual" else "$it%" }) { set { put("warn", it) } }
+        Options(listOf(0, 10, 20, 30, 50), battery.warn ?: 0, { if (it == 0) "Default" else "$it%" }) { set { put("warn", it) } }
         Heading("In the list")
         Choice("Pinned", battery.pinned, Modifier.fillMaxWidth()) { set { put("pinned", !battery.pinned) } }
         Choice("Hidden", battery.hidden, Modifier.fillMaxWidth()) { set { put("hidden", !battery.hidden) } }

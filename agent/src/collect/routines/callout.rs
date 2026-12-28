@@ -5,10 +5,10 @@ use std::time::Duration;
 
 pub static SERVICE: Service = Service {
     id: "callout",
-    name: "Web address to call",
-    about: "A webhook of another program or service that a rule or a key can call",
+    name: "Webhook URL",
+    about: "Send a webhook request from a rule or key",
     group: "Control the PC",
-    help: "Slate sends a POST with a JSON body such as {\"text\": \"the message\"}. Checking sends one",
+    help: "Slate sends a POST request with JSON such as {\"text\": \"the message\"}. Check sends a test request.",
     page: "",
     many: true,
     fields: &[
@@ -34,7 +34,7 @@ fn send(account: &Account, text: &str) -> Result<String, String> {
     let address = account
         .secret("address")
         .filter(|address| address.starts_with("http://") || address.starts_with("https://"))
-        .ok_or("Give an address that starts with http:// or https://")?;
+        .ok_or("Enter an http:// or https:// address")?;
     post(name, &address, text)
 }
 
@@ -48,7 +48,7 @@ fn post(name: &str, address: &str, text: &str) -> Result<String, String> {
         .map(|_| format!("{name} answered"))
         .map_err(|error| match error {
             ureq::Error::StatusCode(code) => format!("{name} answered {code}"),
-            _ => format!("{name} could not be reached"),
+            _ => format!("{name} unavailable"),
         })
 }
 
@@ -60,7 +60,7 @@ pub fn act(config: &Config, message: &Value) -> Result<Value, String> {
         .accounts(SERVICE.id)
         .into_iter()
         .find(|account| message["id"] == account.id.as_str())
-        .ok_or("That web address is no longer set up on the PC")?;
+        .ok_or("Web address no longer set up on PC")?;
     send(&account, message["text"].as_str().unwrap_or_default()).map(Value::from)
 }
 

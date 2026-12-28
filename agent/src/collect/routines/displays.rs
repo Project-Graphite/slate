@@ -252,12 +252,12 @@ fn renumber(saved: &Screens, now: &[(u64, String)], id: LUID) -> Result<LUID, St
         .iter()
         .find(|(old, _)| *old == luid(id))
         .map(|(_, path)| path)
-        .ok_or("The saved screens are not complete. Save them again")?;
+        .ok_or("Incomplete screen profile. Save it again")?;
     let new = now
         .iter()
         .find(|(_, known)| known == path)
         .map(|(id, _)| *id)
-        .ok_or("A graphics card these screens were on is not there")?;
+        .ok_or("Profile graphics card missing")?;
     Ok(LUID {
         LowPart: new as u32,
         HighPart: (new >> 32) as i32,
@@ -265,7 +265,7 @@ fn renumber(saved: &Screens, now: &[(u64, String)], id: LUID) -> Result<LUID, St
 }
 
 fn restored(saved: &Screens, adapters: &[(u64, String)]) -> Result<Layout, String> {
-    let broken = "The saved screens are unreadable. Save them again";
+    let broken = "Couldn't read screen profile. Save it again";
     let mut paths: Vec<DISPLAYCONFIG_PATH_INFO> = items(&saved.paths).ok_or(broken)?;
     let mut modes: Vec<DISPLAYCONFIG_MODE_INFO> = items(&saved.modes).ok_or(broken)?;
     for path in &mut paths {
@@ -288,7 +288,7 @@ fn set(layout: &Layout, how: SET_DISPLAY_CONFIG_FLAGS) -> Result<(), String> {
     } {
         0 => Ok(()),
         code => Err(format!(
-            "Windows did not accept these screen settings (error {code}). Check that every screen is connected"
+            "Screen settings rejected by Windows (error {code}). Check every screen is connected"
         )),
     }
 }
@@ -356,7 +356,7 @@ fn apply(saved: &Screens) -> Result<(), String> {
         });
     matches
         .then_some(())
-        .ok_or_else(|| "Windows changed the screens, but not all as saved".to_owned())
+        .ok_or_else(|| "Windows applied only some of the saved screen settings".to_owned())
 }
 
 struct Trial {
@@ -385,8 +385,8 @@ fn try_out(saved: Screens) -> Result<String, String> {
     let before = current("")?;
     if let Err(why) = apply(&saved) {
         return Err(match apply(&before) {
-            Ok(()) => format!("{why}. The screens are back as they were"),
-            Err(back) => format!("{why}. Going back failed too: {back}"),
+            Ok(()) => format!("{why}. Previous screen settings restored"),
+            Err(back) => format!("{why}. Previous settings not restored: {back}"),
         });
     }
     let (keep, answer) = channel();
@@ -403,7 +403,7 @@ fn try_out(saved: Screens) -> Result<String, String> {
         }
     });
     Ok(format!(
-        "{} is applied. Keep it within {} seconds",
+        "Applied {}. Select Keep within {} seconds",
         saved.name,
         KEEP_WITHIN.as_secs()
     ))
@@ -415,7 +415,7 @@ pub fn act(config: &Config, message: &Value) -> Result<Value, String> {
             .as_str()
             .map(str::trim)
             .filter(|name| !name.is_empty())
-            .ok_or_else(|| "Give the screens a name".to_owned())
+            .ok_or_else(|| "Name the screen profile".to_owned())
     };
     let at = |displays: &[Screens], name: &str| {
         crate::collect::named(displays.iter().map(|one| one.name.as_str()), name)
@@ -462,15 +462,15 @@ pub fn act(config: &Config, message: &Value) -> Result<Value, String> {
         "display.apply" => try_out(saved(name()?)?)?,
         "display.keep" => {
             if !settle(true) {
-                return Err("There is nothing to keep".to_owned());
+                return Err("Nothing to keep".to_owned());
             }
-            "The new screen settings stay".to_owned()
+            "Screen settings saved".to_owned()
         }
         "display.back" => {
             if !settle(false) {
                 return Err("There is nothing to undo".to_owned());
             }
-            "Going back".to_owned()
+            "Restoring previous settings".to_owned()
         }
         other => return Err(format!("unknown screen action {other}")),
     };

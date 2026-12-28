@@ -285,7 +285,7 @@ fn chosen<'a>(calls: &'a [Call], wanted: Option<&str>) -> Result<&'a Call, Strin
         (Some(id), _) => calls
             .iter()
             .find(|call| call.id == id)
-            .ok_or_else(|| "That call already ended".to_owned()),
+            .ok_or_else(|| "Call already ended".to_owned()),
         (None, []) => Err("No app is in a call".to_owned()),
         (None, [call]) => Ok(call),
         (None, calls) => Err(format!(

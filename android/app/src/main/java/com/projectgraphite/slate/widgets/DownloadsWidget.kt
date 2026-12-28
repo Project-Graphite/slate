@@ -85,7 +85,7 @@ fun Download.words(brief: Boolean = false): String {
         "installing" -> "Installing"
         "verifying" -> "Verifying"
         "preparing" -> "Preparing"
-        "still" -> "Standing still"
+        "still" -> "No progress"
         "waiting" -> "Waiting"
         "paused" -> "Paused$where"
         "failed" -> why.ifEmpty { if (file) "Stopped$where" else "Failed$where" }

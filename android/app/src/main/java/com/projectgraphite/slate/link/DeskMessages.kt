@@ -61,7 +61,7 @@ private fun stored(reading: Reading) = (wire.encodeToJsonElement(reading) as Jso
 private fun fields(kind: Kind) = JsonArray(
     buildList {
         if (kind == Kind.NOTE) add(field("note", "Note", "text"))
-        if (kind == Kind.STACK) add(field("stack", "Widgets in this stack", "many", Kind.entries.filter { it != Kind.STACK && it != Kind.MOD }.map { it.name to it.title }))
+        if (kind == Kind.STACK) add(field("stack", "Widgets in stack", "many", Kind.entries.filter { it != Kind.STACK && it != Kind.MOD }.map { it.name to it.title }))
         (kind.options + COMMON).forEach { add(chosen(it)) }
         add(field("name", "Name", "line"))
     },

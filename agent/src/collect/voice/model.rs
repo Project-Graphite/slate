@@ -109,7 +109,7 @@ pub fn hear(config: &Config, sound: &[f32]) -> Result<String, String> {
         None => {
             let folder = folder(config.folder());
             let library = unpacked(&folder)
-                .map_err(|error| format!("The speech engine was not unpacked: {error}"))?;
+                .map_err(|error| format!("Speech engine not unpacked: {error}"))?;
             engine.insert(Engine::load(&library, &folder.join(MODEL))?)
         }
     };

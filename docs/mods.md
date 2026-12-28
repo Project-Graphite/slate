@@ -1,24 +1,15 @@
 # Mods of your own
 
-A mod is a folder with a file `mod.json` in `%LOCALAPPDATA%\Slate\mods\<folder name>\` (or
-`%SLATE_HOME%\mods\` when that variable is set). There are two kinds:
+Place `mod.json` in `%LOCALAPPDATA%\Slate\mods\<folder name>\`. If `SLATE_HOME` is set, create the mod folder under `%SLATE_HOME%\mods\` instead. Choose one of two types.
 
-- **An app that is already there** and answers over HTTP on this PC. The mod puts its switches on your
-  devices as keys, lit up with what is really on. Slate runs nothing. See
-  [An app over HTTP](#an-app-over-http).
-- **A program that Slate runs.** It can bring widgets, keys, settings, a calendar or an understanding
-  of what is said. See [A program](#a-program). The mods in [`mods/`](../mods) of this repository are
-  of this kind.
+- **Connect an existing app.** Slate sends HTTP requests to a running app on this PC and displays its switches as keys. Lit keys indicate active switches. See [An app over HTTP](#an-app-over-http).
+- **Run a program.** Slate starts your executable to provide widgets, keys, settings, calendar access or voice commands. See [A program](#a-program) and the examples in [`mods/`](../mods).
 
-Slate looks into the folder every few seconds, so nothing has to be started again. A mod you put there
-is **off**, and Slate offers it once, on your devices and in **Mods** in the window on the PC. While it
-is off Slate asks it nothing and runs nothing of it. One that cannot work says in **Mods** what is wrong
-with it, and is read again when you change its folder. Changing `mod.json` ends a program and starts it
-again. To remove a mod, press **Remove** there, or switch it off and delete its folder. One that you put
-back later is off again.
+Slate checks the folder every few seconds. New mods start **off**. Slate offers each one once on your devices and under **Mods** on the PC. It won’t start or contact the mod until you enable it.
 
-A program has all the rights of your Windows account, and Slate does not hold it back. Add one only
-if you trust who made it.
+Check **Mods** for errors. Slate checks the folder again after changes. Editing `mod.json` restarts a running mod. To uninstall, choose **Remove** or disable the mod and delete its folder. Reinstalled mods start off.
+
+Mod programs run with all the permissions of your Windows account. Install only mods from authors you trust.
 
 ## An app over HTTP
 
@@ -38,20 +29,19 @@ if you trust who made it.
 }
 ```
 
-Only `name`, `about` and `address` are required. A field Slate does not know is an error.
+An HTTP mod requires `name`, `about` and `address`. Add `press` if you define `keys`, and `state` if you use `on` or `dark`. Slate rejects unknown fields.
 
 | Field | Meaning |
 | --- | --- |
 | `address` | `http://localhost:` or `http://127.0.0.1:` and a port |
-| `get` | A page to get the app from, opened by the button **Get** while the app is not running |
-| `state` | The path that says how things are, such as `state`. Slate reads it about once a second while a device is connected |
-| `press` | The path a pressed key is sent to |
-| `keys` | The keys devices are offered while the app runs |
-| `dark` | A name in the state. While it is `true`, each device that shows Slate switches its screen off, whatever **Off with the PC** is set to |
-| `spotify` | Lets the app control Spotify, see [below](#spotify) |
+| `get` | HTTPS download page opened by **Get** when the app isn’t running |
+| `state` | Path for reading app state. Slate polls about once a second while a device is connected |
+| `press` | Path that receives the pressed key’s ID |
+| `keys` | Keys available while the app runs |
+| `dark` | State field that turns off screens on devices showing Slate when `true`, regardless of **Screen off when PC** |
+| `spotify` | Route Spotify controls through this app. See [below](#spotify) |
 
-The folder's name and each key's `id` have small letters, digits and hyphens. The folder's name
-cannot be one Slate uses itself, such as `media`.
+Use only lowercase English letters, digits and hyphens in folder names and key IDs (`id`). Give each key a unique ID. Built-in names such as `media` are reserved for Slate.
 
 ### `keys`
 
@@ -60,16 +50,13 @@ cannot be one Slate uses itself, such as `media`.
 | `id` | What Slate sends when the key is pressed |
 | `title` | The name of the key |
 | `icon` | One of the icons of the key editor, such as `bulb`, `sun`, `monitor`, `power`, `bolt` or `lock` |
-| `on` | The name in the state that is `true` while it is on |
-| `title_on` | Another name for the key while it is on |
-| `say` | What you call it when it is something to switch on and off, such as `lamp` |
+| `on` | Boolean state field that lights the key when `true`. Required for `title_on` and `say` |
+| `title_on` | Label shown while the key is on |
+| `say` | Spoken name for an on/off switch, such as `lamp` |
 
-A key can also be the answer to a knock, a step of a routine and what a timer does at its end. With
-`say` it gets three more things: the voice commands "lamp on" and "lamp off", the same two as steps
-for routines, and the automation **Lamp off when I leave** under Senses. That one switches it on
-again only if it was what switched it off.
+Use a key in a routine or trigger it with a knock or timer. Setting `say` to "lamp" adds "lamp on" and "lamp off" as voice commands and routine steps. The Senses automation **Lamp off when I leave** turns the lamp back on only if it switched it off.
 
-The state can hold more keys, for things only the app knows, such as looks a person made in it:
+Return additional keys in the app’s state for options such as user-created presets.
 
 ```json
 { "Lamp": true, "Away": false,
@@ -80,32 +67,27 @@ The state can hold more keys, for things only the app knows, such as looks a per
   ] }
 ```
 
-They come after those of `mod.json`, in this order, and go when the app leaves them out. `Id` and
-`Title` are required and work like `id` and `title`. `On` says whether the key is lit. `Group` is a
-heading for keys that belong together. With `Choice`, it is one of several of which one is always on,
-so nothing can switch it off. `Monitor` is for a key that turns one monitor off and on, and holds the
-monitor's device path, the `monitorDevicePath` of Windows' `DisplayConfigGetDeviceInfo`. Slate then
-shows the key with that monitor in **Monitors**, and the Assistant turns the monitor off and on by its
-name. The keys can be keys of a device, steps of a routine and something you ask the
-Assistant for, but get no voice commands of their own.
+Slate appends dynamic keys after the keys in `mod.json`, in response order. Omit a key to remove it. Each key needs a unique `Id` and a non-empty `Title`, equivalent to `id` and `title`.
 
-### The screens of your devices
+`On` controls the light and `Group` sets a heading. Use `Choice` for mutually exclusive options that can’t be switched off individually.
 
-With `dark`, a device's screen goes off with your app and comes back when the state says `false`
-again, by itself while the device is charging. If you wake the device before that, its screen goes
-off again after a minute without a touch. Android has to let Slate lock the screen first: press the
-button that turns the screen off in the dock once.
+For a monitor switch, set `Monitor` to the `monitorDevicePath` returned by Windows’ `DisplayConfigGetDeviceInfo`. Slate shows the key under **Monitors** and the Assistant can switch the monitor by name.
 
-## What the app answers
+Use dynamic keys on devices, in routines or through the Assistant. They don’t create separate voice commands.
 
-`GET /state` returns one object with what `on` and `dark` name:
+### Device screen control
+
+Press the dock’s screen-off button once and allow Slate to lock the screen when Android asks. While the field named by `dark` is true, waking the device manually keeps it awake until a minute passes without a touch. When the field returns to `false`, a charging device wakes automatically.
+
+## HTTP requests and responses
+
+`GET /state` returns an object with the fields named by `on` and `dark`.
 
 ```json
 { "Lamp": true, "Away": false }
 ```
 
-`POST /press` gets the key's `id` as plain text and switches it over. It returns a sentence for the
-person who pressed, or a problem:
+`POST /press` receives the key’s `id` as plain text. The app handles the press and returns a message or an error for the user.
 
 ```json
 { "Say": "The lamp is on" }
@@ -115,8 +97,7 @@ person who pressed, or a problem:
 { "Error": "The lamp did not answer" }
 ```
 
-An app that answers `404` is said to need an update, and one that does not answer is said not to be
-running. Slate waits one second for the state and 15 seconds for a press.
+Slate waits one second for state and 15 seconds for a key press. A `404` prompts the user to update the app. If the app doesn’t respond, Slate reports that it isn’t running.
 
 ## Spotify
 
@@ -124,28 +105,27 @@ running. Slate waits one second for the state and 15 seconds for a press.
 "spotify": { "state": "spotify-remote", "ask": "spotify-request" }
 ```
 
-Slate then controls Spotify through this app while the mod is on and the app answers, and otherwise
-through your own Spotify sign-in.
+Slate uses the app for Spotify controls while the mod is enabled and responding. Otherwise, Slate uses your Spotify sign-in.
 
-`GET` on the `state` path returns `null` when nothing is known, or:
+`GET` on the `state` path returns `null` if the state is unknown. Otherwise it returns these fields.
 
 | Field | Meaning |
 | --- | --- |
 | `Api` | `3` |
-| `Title`, `Uri` | The song |
-| `Liked` | Whether it is in Liked songs |
+| `Title`, `Uri` | Track title and URI |
+| `Liked` | Whether the track is in Liked Songs |
 | `Volume` | Spotify's own volume, from 0 to 100 |
-| `SavedIn` | The names of your playlists that hold the song |
+| `SavedIn` | Names of your playlists that contain the track |
 | `Queue` | The next songs, each with `Title`, `Artist`, `Cover`, `Uri` and `Uid` |
 
-`POST` on the `ask` path gets `{ "Name": …, … }` and returns `Say` or `Error`, as above, or a list:
+`POST` on the `ask` path accepts `{ "Name": …, … }` and returns `Say`, `Error` or a list.
 
 | `Name` | With | Returns |
 | --- | --- | --- |
 | `queue`, `playlists`, `albums`, `artists`, `liked`, `recent`, `devices` | `Offset` | `Items` |
 | `open` | `Uri`, `Offset` | `Items` |
 | `search` | `Text` | `Items` |
-| `saved` | `Uri`, `Text`, `Offset` | `Items`: your playlists, with `Active` on those that hold the song |
+| `saved` | `Uri`, `Text`, `Offset` | `Items` lists your playlists. `Active` marks those containing the track |
 | `play` | `Uri`, `Context`, `Uid` | `Say` |
 | `skip`, `remove` | `Uri`, `Uid` | `Say` |
 | `add`, `radio`, `transfer` | `Uri` | `Say` |
@@ -154,10 +134,9 @@ through your own Spotify sign-in.
 | `volume` | `Value` | `Say` |
 | `like` | `On` | `Say` |
 
-An item has `Kind` (`track`, `playlist`, `album`, `artist` or `device`), `Uri`, `Title`, `Sub` and
-`Cover`. The PC loads each `Cover` for its devices, so it has to be an `https://` address on
-`scdn.co` or `spotifycdn.com`. Beside `Items`, a list can have `Next`, the `Offset` of its next page,
-and `Play`, the `Uri` that plays all of it.
+Each item has `Kind` (`track`, `playlist`, `album`, `artist` or `device`), `Uri`, `Title`, `Sub` and `Cover`. The PC fetches covers for devices. Use an `https://` URL on `scdn.co` or `spotifycdn.com`.
+
+Alongside `Items`, a response can include `Next` (the next page’s `Offset`) and `Play` (the `Uri` for playing the whole list).
 
 ## A program
 
@@ -174,63 +153,59 @@ and `Play`, the `Uri` that plays all of it.
 }
 ```
 
-`run` is a file in the mod's folder, and `arguments` are what it gets. Slate starts it when the mod is
-on, ends it when the mod is switched off or Slate ends, and starts it again after a crash, with longer
-and longer pauses. What it writes to standard error goes to `slate.log`.
+Set `run` to the executable’s filename in the mod folder and `arguments` to its command-line arguments. Slate starts the program when enabled and stops it when disabled or when Slate exits. After a crash, Slate retries with increasing delays. Standard error goes to `slate.log`.
 
 | Field | Meaning |
 | --- | --- |
-| `settings` | What the window on the PC asks for: `key`, `title`, and `ask`, one of `text` (the default), `secret` (kept in Windows Credential Manager), `switch` or `lines`. `hint` is an example, and `needed` says that the mod does not work without it |
+| `settings` | PC settings use `key`, `title` and `ask`. Choose `text` (default), `secret` (Windows Credential Manager), `switch` or `lines`. Use `hint` for an example and `needed` for a required value |
 | `help` | A sentence above the settings |
-| `widgets` | What can be put on a page: `id`, `name`, `about`, `icon`, the usual `width` and `height`, and `filters` |
+| `widgets` | Widget definitions include `id`, `name`, `about`, `icon`, default `width` and `height`, and `filters` |
 | `keys` | As [above](#keys) |
-| `reads`, `does` | The topics of Slate the mod reads and the actions it does, such as `["notes"]` and `["pad"]`. `["*"]` is all of them, except that no mod gets pictures of your windows |
+| `reads`, `does` | Allowed topics and action groups, such as `["notes"]` and `["pad"]`. Even with `["*"]`, mods can’t read downloads or request window images |
 | `boards` | `true` to read and change the pages of a device |
-| `calendar`, `voice` | `true` to be the calendar Slate reads and writes, or to hear what is said to it. One mod can be each |
+| `calendar`, `voice` | Set `calendar` to `true` to handle calendar reads and writes, or `voice` to `true` to handle speech. Only one mod can fill each role |
 
-A filter has a `key`, a `title`, `choices` as pairs of value and name, and `all`, the name of no choice.
-A widget with a filter shows only rows that fit it.
+A filter has a `key`, a `title` and `choices` (value and label pairs). Use `all` for the label that shows every row. Selecting a value shows only matching rows.
 
-### What they say to each other
+### Message format
 
-One JSON object a line, in UTF-8, over the program's standard input and output.
+Exchange one UTF-8 JSON object per line over the program’s standard input and output.
 
-Slate says:
+Messages from Slate
 
 | Message | When |
 | --- | --- |
-| `{"t": "hello", "api": 1, "slate": "1.3.0", "folder": "…", "settings": {…}}` | First. `folder` is where the mod may keep its own data, `%LOCALAPPDATA%\Slate\mods-data\<folder name>`. It stays when the mod is updated or removed |
-| `{"t": "settings", "settings": {…}}` | They changed |
-| `{"t": "shown", "widgets": ["last"], "banners": true}` | What devices show now. `banners` says that one would show a notice at once. Nothing shown means nothing to do |
-| `{"t": "topic", "topic": "notes", "value": …}` | A topic the mod watches |
-| `{"t": "ask", "id": 7, "what": "key", …}` | Something that wants an answer |
-| `{"t": "answer", "id": 3, "value": …}` or `"error": "…"` | To what the mod asked for |
+| `{"t": "hello", "api": 1, "slate": "1.3.0", "folder": "…", "settings": {…}}` | First message. Store mod data in `folder` (`%LOCALAPPDATA%\Slate\mods-data\<folder name>`). This folder survives updates and mod removal |
+| `{"t": "settings", "settings": {…}}` | Sent when settings change |
+| `{"t": "shown", "widgets": ["last"], "banners": true}` | Lists visible widgets. `banners` indicates whether a device can display a notice now |
+| `{"t": "topic", "topic": "notes", "value": …}` | Update to a subscribed topic |
+| `{"t": "ask", "id": 7, "what": "key", …}` | Request requiring a reply with the same `id` |
+| `{"t": "answer", "id": 3, "value": …}` or `"error": "…"` | Reply to a request from the mod |
 
-The mod says:
+Messages from the mod
 
 | Message | Meaning |
 | --- | --- |
-| `{"t": "answer", "id": 7, "value": …}` or `"error": "…"` | To an `ask`, within 15 seconds. An error is shown to the person as it is |
-| `{"t": "show", "widget": "last", "view": {…}}` | What a widget shows |
-| `{"t": "asking", "asking": [notice, …]}` | Everything that wants an answer from the person now |
-| `{"t": "state", "state": {"Lamp": true}}` | What `on` and `dark` in `mod.json` name |
-| `{"t": "watch", "topics": {"notes": 1000}}` | Topics to hear about, each with how often Slate should read it, in milliseconds. When somebody else asks for it more often, you hear it more often too |
-| `{"t": "read", "id": 1, "topics": ["stats"], "fresh": true}` | Read topics once. `fresh` first reads again what Slate otherwise reads only while somebody looks at it. The answer is `{"values": {…}, "off": {…}}`, and `off` says why a topic is not there |
-| `{"t": "do", "id": 2, "do": {"act": "pad.note.save", …}}` | Do something in Slate |
-| `{"t": "boards", "id": 3, "device": "…"}`, `{"t": "change", "id": 4, "device": "…", "change": {…}}` | Read and change the pages of a device |
+| `{"t": "answer", "id": 7, "value": …}` or `"error": "…"` | Reply to `ask` within 15 seconds, or 5 seconds for `off`. Users see the error text unchanged |
+| `{"t": "show", "widget": "last", "view": {…}}` | Current widget view |
+| `{"t": "asking", "asking": [notice, …]}` | Complete list of pending notices |
+| `{"t": "state", "state": {"Lamp": true}}` | Values for the fields named by `on` and `dark` in `mod.json` |
+| `{"t": "watch", "topics": {"notes": 1000}}` | Subscribe to topics with polling intervals in milliseconds. A faster subscriber can increase the update rate |
+| `{"t": "read", "id": 1, "topics": ["stats"], "fresh": true}` | Read topics once. `fresh` refreshes on-demand topics first. The reply is `{"values": {…}, "off": {…}}`. Check `off` for reasons a topic is missing |
+| `{"t": "do", "id": 2, "do": {"act": "pad.note.save", …}}` | Run a Slate action |
+| `{"t": "boards", "id": 3, "device": "…"}`, `{"t": "change", "id": 4, "device": "…", "change": {…}}` | Read or edit a device’s pages |
 
 | `what` | With | Answer |
 | --- | --- | --- |
-| `check` | | How it stands, in a sentence, or what is wrong |
-| `key` | `key` | A sentence for the person who pressed, or `null` |
-| `open` | `with`, from what was tapped | The view of a sheet |
+| `check` | | One sentence describing the mod’s status or error |
+| `key` | `key` | A message for the user or `null` |
+| `open` | `with` from the selected item | A sheet view |
 | `press` | `with`, `text` from a `write` row or a reply, `chosen` from a `choose` row | A sentence, `null`, or `{"say": "…", "view": {…}, "close": true}` |
-| `off` | | The mod is being switched off or removed. Put back what it changed on this PC, within 5 seconds. An error says what is still changed: the person sees it, and the mod is not removed. After no answer at all, a second **Remove** removes it anyway |
+| `off` | | Undo the mod’s PC changes within 5 seconds when disabling or removing it. Return an error describing any changes left in place to block removal. If the mod doesn’t reply, selecting **Remove** again forces removal |
 
-An answer to a `what` the mod does not know is an error.
+Return an error for an unknown `what` value.
 
-[`mods/kit`](../mods/kit) does all of this for a mod in Rust. What `calendar` and `voice` add is in the
-sources of [Strata](../mods/strata) and the [Assistant](../mods/assistant).
+For Rust mods, use [`mods/kit`](../mods/kit). See [Strata](../mods/strata) for `calendar` and the [Assistant](../mods/assistant) for `voice`.
 
 ### A view
 
@@ -238,9 +213,9 @@ sources of [Strata](../mods/strata) and the [Assistant](../mods/assistant).
 { "title": "Last throw", "rows": [{ "title": "Four", "note": "just now" }], "buttons": [{ "title": "Throw again", "press": { "throw": true } }] }
 ```
 
-`title`, `note` (about all rows, so a widget with a filter hides it), `empty` (shown without rows), `problem` (shown instead of rows), `rows`, `buttons` and `now`.
-`now` is `true` while something is going on. The control centre then shows the widget.
-A sheet can also say `again`: ask for it again after so many milliseconds. A row is one of these:
+A view contains `title`, `note`, `empty`, `problem`, `rows`, `buttons` and `now`. Filters hide the overall note. Use `empty` when there are no rows and `problem` to replace rows with an error.
+
+Set `now` to `true` to show an active widget in the control centre. In a sheet, set `again` to the refresh interval in milliseconds. The table lists the row types.
 
 | Row | Fields |
 | --- | --- |
@@ -249,15 +224,13 @@ A sheet can also say `again`: ask for it again after so many milliseconds. A row
 | Text | `text`, and `as`: `plain`, `quiet`, `markdown`, `code` or `diff` |
 | Numbers side by side | `numbers`: a list of `name` and `value` |
 | Bars side by side | `bars`: a list of `name`, `value`, `said` and `open` |
-| Something to write | `write`: `hint`, `lines`, `send`, `press` |
-| Something to choose | `choose`: `id`, `many`, `from` (a list of `id`, `title` and `sub`) and `own` for an answer of one's own |
+| Text input | `write`: `hint`, `lines`, `send`, `press` |
+| Selection | `choose`: `id`, `many`, `from` (a list of `id`, `title` and `sub`) and `own` for a custom answer |
 
-A row with `"of": {"agent": "claude"}` is hidden by a filter `agent` with another value. `open` and
-`press` are any JSON, which comes back as `with`. A button has a `title`, an `icon`, `press` or `open`,
-and `strong`, `danger`, `hold` (it has to be held, so say so in the title: “Hold to allow”) or `confirm` (a question first).
+A row with `"of": {"agent": "claude"}` is hidden when the `agent` filter selects a different value. Slate returns the JSON from `open` or `press` as `with`.
 
-A notice has `id`, `title`, `text`, `icon`, `open`, `buttons`, `until` (milliseconds since 1970),
-`away` (a `press` that closing the card sends) and `quiet` (no sound). Devices show it as a card above
-any page until it leaves the list, is put away or `until` has passed. A button of a notice can say
-`replies`: the card then opens a field to write in, with the `choices` of the notice, a list of texts,
-as ready answers above it. The words come back as `text`.
+Buttons use `title`, `icon` and either `press` or `open`. Use `strong` or `danger` for emphasis, `confirm` for a confirmation prompt or `hold` for a long press. Include the gesture in the title, such as “Hold to allow”.
+
+A notice uses `id`, `title`, `text`, `icon`, `open` and `buttons`. The card stays above the current page until dismissed, removed from the list or expired. Set `until` in milliseconds since 1970, `away` to the `press` sent on dismissal and `quiet` to silence the alert.
+
+Set `replies` on a button to open a text field. The notice’s `choices` appear as suggested replies. Slate returns the reply as `text`.

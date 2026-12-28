@@ -21,13 +21,13 @@ fun restored(text: String, current: Board): Restored {
     } catch (_: SerializationException) {
         return Restored(current.copy(pages = importedBoard(text).pages), emptyMap())
     } catch (_: IllegalArgumentException) {
-        throw Refused("That file is not a Slate backup")
+        throw Refused("Not a Slate backup")
     }
     val board = importedBoard(encodeBoard(backup.board))
     val files = try {
         backup.files.mapValues { Base64.getDecoder().decode(it.value) }
     } catch (_: IllegalArgumentException) {
-        throw Refused("That file is damaged")
+        throw Refused("Damaged file")
     }
     return Restored(board.copy(tools = board.tools ?: current.tools, preferences = board.preferences.copy(kiosk = current.preferences.kiosk)), files)
 }

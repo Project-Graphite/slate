@@ -139,7 +139,7 @@ pub trait Mind: Send + Sync {
     }
 
     fn talk(&self, _system: &str, _before: &[Exchange], _said: &str) -> Result<String, String> {
-        Err("There is no language model to talk with".to_owned())
+        Err("No language model to talk with".to_owned())
     }
 }
 

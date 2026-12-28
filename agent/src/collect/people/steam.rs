@@ -23,7 +23,7 @@ const ACTIVITY: usize = 20;
 pub static SERVICE: Service = Service {
     id: "steam",
     name: "Steam Web API key",
-    about: "Not needed. A key of your own adds away and busy, when a friend was last seen, what they played lately and joining their game. On the page paste localhost as the domain, which is on your clipboard by then. Then copy the key and press Paste here.",
+    about: "Optional. See away and busy status, last online times and recent games, and join friends in games. Paste localhost from your clipboard into the domain field. Copy the key and select Paste in Slate.",
     group: "Work and people",
     help: "",
     page: "https://steamcommunity.com/dev/apikey",
@@ -69,7 +69,7 @@ impl Client {
             key: account
                 .secret("key")
                 .filter(|key| key.bytes().all(|byte| byte.is_ascii_alphanumeric()))
-                .ok_or("The Web API key does not look right")?,
+                .ok_or("Invalid Web API key")?,
         })
     }
 
@@ -248,7 +248,7 @@ impl Steam {
             .players
             .get(id)
             .map(|player| (id.to_owned(), player.clone()))
-            .ok_or_else(|| "That friend is not in the list".to_owned())
+            .ok_or_else(|| "Friend not in list".to_owned())
     }
 
     pub fn act(&self, message: &Value) -> Result<Value, String> {
@@ -277,9 +277,9 @@ impl Steam {
                     })
                     .map_err(|error| format!("The settings were not saved: {error}"))?;
                 Ok(if on {
-                    format!("You will hear when {name} comes online")
+                    format!("Notifications on when {name} comes online")
                 } else {
-                    format!("No more news about {name}")
+                    format!("Notifications off for {name}")
                 }
                 .into())
             }
@@ -315,7 +315,7 @@ impl Steam {
 
     fn picture(&self, address: &str) -> Result<Value, String> {
         if !(address.starts_with("https://avatars.") && address.ends_with(".jpg")) {
-            return Err("That friend has no picture".to_owned());
+            return Err("Friend has no picture".to_owned());
         }
         if let Some(known) = self.pictures.lock().unwrap().get(address) {
             return Ok(known.clone().into());

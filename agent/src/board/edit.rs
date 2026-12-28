@@ -8,10 +8,10 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 pub const STACK_LIMIT: usize = 12;
 const GONE: &str = "That is no longer on the board";
-const NO_FIT: &str = "It does not fit there";
-pub const LOCKED: &str = "The layout is locked. Unlock it in the device settings";
-const NO_WIDGET: &str = "This device has no such widget";
-const NO_CHOICE: &str = "That choice does not exist";
+const NO_FIT: &str = "Does not fit";
+pub const LOCKED: &str = "Layout locked. Unlock in device settings";
+const NO_WIDGET: &str = "Widget unavailable on this device";
+const NO_CHOICE: &str = "Choose an option from the list";
 
 pub struct Context<'a> {
     pub catalog: &'a Catalog,
@@ -33,13 +33,13 @@ fn content(value: &Value) -> Option<String> {
 }
 
 fn text(op: &Value, key: &str) -> Result<String, String> {
-    content(&op[key]).ok_or_else(|| format!("The change is missing its {key}"))
+    content(&op[key]).ok_or_else(|| format!("Change missing {key}"))
 }
 
 fn number(op: &Value, key: &str) -> Result<i64, String> {
     text(op, key)?
         .parse()
-        .map_err(|_| format!("The change is missing its {key}"))
+        .map_err(|_| format!("Change missing {key}"))
 }
 
 impl Board {
@@ -312,7 +312,7 @@ fn write_setting(
     }
     let own = catalog.preferences.get(key);
     let Some(shape) = own.or_else(|| catalog.preferences.get("units")?.get(key)) else {
-        return Err("That setting does not exist on this device".to_owned());
+        return Err("Setting does not exist on this device".to_owned());
     };
     let written: Value = match shape {
         Value::Bool(_) => (value == "true").into(),
@@ -354,7 +354,7 @@ fn set(
             .any(|sets| sets.get(key).is_some_and(|one| one == value))
     };
     if known.is_none() && !piece() {
-        return Err("That setting does not exist on this device".to_owned());
+        return Err("Setting does not exist on this device".to_owned());
     }
     write_setting(catalog, preferences, key, value)
 }
@@ -367,7 +367,7 @@ fn restacked(known: &[Tile], value: &Value, catalog: &Catalog) -> Result<Vec<Til
         .filter_map(Value::as_str)
         .collect();
     if names.len() > STACK_LIMIT {
-        return Err(format!("A stack holds {STACK_LIMIT} widgets"));
+        return Err(format!("Up to {STACK_LIMIT} widgets per stack"));
     }
     let mut left = known.to_vec();
     names
@@ -486,10 +486,7 @@ pub fn apply(board: &Board, op: &Value, context: &Context) -> Result<Board, Stri
             &text(op, "value")?,
         )?,
         "settings" => {
-            for (key, value) in op["values"]
-                .as_object()
-                .ok_or("The change is missing its values")?
-            {
+            for (key, value) in op["values"].as_object().ok_or("Values missing")? {
                 let value = content(value).ok_or(NO_CHOICE)?;
                 set(catalog, &mut next.preferences, key, &value)?;
             }
@@ -591,9 +588,9 @@ pub fn apply(board: &Board, op: &Value, context: &Context) -> Result<Board, Stri
                 .templates
                 .iter()
                 .find(|template| template.id == id)
-                .ok_or("This device has no such page")?;
+                .ok_or("Page unavailable on this device")?;
             let page = template_page(template, context)
-                .ok_or("The PC does not have what this page needs")?;
+                .ok_or("This PC lacks a feature required by this page")?;
             let after = board.page(&text(op, "after")?)?;
             next.insert(page, &after.id);
         }
@@ -692,10 +689,10 @@ pub fn apply(board: &Board, op: &Value, context: &Context) -> Result<Board, Stri
         "key.put" => {
             let mut key = op["key"].clone();
             if !key.is_object() {
-                return Err("The change is missing its key".to_owned());
+                return Err("Key missing".to_owned());
             }
             if !whole(&key) {
-                return Err("The key is not complete".to_owned());
+                return Err("Incomplete key".to_owned());
             }
             let typed = |field: &str| key["action"][field].as_str().unwrap_or_default();
             match typed("type") {
@@ -732,7 +729,7 @@ pub fn apply(board: &Board, op: &Value, context: &Context) -> Result<Board, Stri
             let id = text(op, "key")?;
             tile.keys.retain(|key| key["id"] != id.as_str());
         }
-        _ => return Err("Slate cannot make that change".to_owned()),
+        _ => return Err("Change not possible".to_owned()),
     }
     Ok(next)
 }
@@ -786,7 +783,7 @@ pub fn imported(mut board: Board, catalog: &Catalog) -> Result<Board, String> {
             .iter()
             .any(|page| !page.tiles.iter().all(|tile| page.accepts(tile, catalog)))
     {
-        return Err("That layout has widgets that do not fit the grid".to_owned());
+        return Err("Some widgets don’t fit the grid".to_owned());
     }
     Ok(board)
 }

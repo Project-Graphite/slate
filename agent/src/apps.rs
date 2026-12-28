@@ -299,7 +299,7 @@ pub fn web_links(typed: &str) -> std::result::Result<Vec<String>, String> {
         .map(web_link)
         .collect::<std::result::Result<Vec<_>, _>>()?;
     if links.is_empty() {
-        return Err("Write the address of a web page".to_owned());
+        return Err("Enter a web address".to_owned());
     }
     Ok(links)
 }
@@ -338,7 +338,7 @@ pub fn start(target: &str, arguments: &str, folder: &str) -> std::result::Result
     if result.0 as usize > 32 {
         Ok(())
     } else {
-        Err("Windows could not open it".to_owned())
+        Err("Couldn't open".to_owned())
     }
 }
 

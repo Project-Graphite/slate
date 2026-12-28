@@ -128,7 +128,7 @@ impl Store {
         serde_json::to_vec(kept)
             .map_err(std::io::Error::from)
             .and_then(|bytes| config::write(&self.file, &bytes))
-            .map_err(|error| format!("The PC could not save it: {error}"))
+            .map_err(|error| format!("Not saved on PC: {error}"))
     }
 
     fn record(&self, found: &[Battery], now: u64) {
@@ -182,7 +182,7 @@ impl Store {
         }
         let name = message["name"].as_str().ok_or("a device is needed")?;
         let Some(device) = kept.get(name) else {
-            return Err("The PC has not seen that device yet".to_owned());
+            return Err("Device not seen by PC yet".to_owned());
         };
         match action {
             "batteries.history" => Ok(json!({"points": device.points})),
@@ -244,12 +244,12 @@ fn said(name: &str, device: &Kept, message: &Value) -> String {
     } else if message["warn"].is_u64() {
         match device.warn {
             Some(warn) => format!("{name} warns at {warn}%"),
-            None => format!("{name} uses the usual warning level"),
+            None => format!("{name} uses the default warning level"),
         }
     } else if message["icon"].is_string() {
-        format!("The icon of {name} is changed")
+        format!("Updated the icon for {name}")
     } else {
-        format!("The device is called {name}")
+        format!("Device named {name}")
     }
 }
 
@@ -264,7 +264,7 @@ fn report(kept: &BTreeMap<String, Kept>, now: u64) -> String {
         })
         .min()
         .map_or_else(
-            || "No device has reported a level yet".to_owned(),
+            || "No battery levels reported yet".to_owned(),
             |(level, name)| format!("{name} is at {level}%"),
         )
 }

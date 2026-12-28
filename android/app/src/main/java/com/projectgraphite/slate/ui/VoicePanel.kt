@@ -99,7 +99,7 @@ private fun TypingCard(now: Hearing, words: String, typed: List<VoicePiece>) {
                     VoiceMark(if (turn == null) "check" else if (turn.writes) "keyboard" else "dictate", 40.dp, turn != null)
                 }
                 if (words.isEmpty() && typed.isNotEmpty()) VoiceSentence(typed, Modifier.weight(1f))
-                else if (words.isEmpty()) Text("Speak, and the PC types it", Modifier.weight(1f), palette.muted, style = Type.strong)
+                else if (words.isEmpty()) Text("Speak to type on the PC", Modifier.weight(1f), palette.muted, style = Type.strong)
                 else Text(AnnotatedString(words), Modifier.weight(1f), style = Type.strong, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 if (wide) chips()
                 GlyphButton("close", if (turn == null) "Close" else "Stop listening", size = 40.dp, glyph = 18.dp, onClick = slate.voice::close)

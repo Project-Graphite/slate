@@ -245,17 +245,17 @@ impl Manifest {
                 self.voice,
             ];
             return (!more.contains(&true)).then_some(()).ok_or_else(|| {
-                "widgets, settings, boards, calendar and voice need run, a program".to_owned()
+                "set run to a program to use widgets, settings, boards, calendar or voice"
+                    .to_owned()
             });
         }
         if !self.address.is_empty() || !self.state.is_empty() || !self.press.is_empty() {
             return Err(
-                "run and address exclude each other, and state and press belong to address"
-                    .to_owned(),
+                "choose either run or address. Use state and press only with address".to_owned(),
             );
         }
         if self.run.contains(['/', '\\', ':']) || !folder.join(&self.run).is_file() {
-            return Err(format!("{} is not in the folder of the mod", self.run));
+            return Err(format!("{} is missing from the mod folder", self.run));
         }
         let mut ids = HashSet::new();
         for id in self.widgets.iter().map(|widget| &widget.id) {
@@ -295,9 +295,7 @@ impl Personal {
         let read = if !plain(&id) {
             Err("the folder's name has to be small letters, digits and hyphens".to_owned())
         } else if taken.contains(id.as_str()) {
-            Err(format!(
-                "Slate has something named {id} already. Give the folder another name"
-            ))
+            Err(format!("Name {id} already in use. Rename the folder"))
         } else {
             Manifest::read(folder, &id)
         };
@@ -306,7 +304,7 @@ impl Personal {
             Err(why) => (
                 Manifest {
                     name: id.clone(),
-                    about: format!("This mod does not work: {why}"),
+                    about: format!("Mod not working: {why}"),
                     ..Manifest::default()
                 },
                 Some(why),
@@ -404,7 +402,7 @@ impl Personal {
 
     fn understood(&self, body: &str) -> Result<Value, String> {
         serde_json::from_str(body)
-            .map_err(|error| format!("{} answered something else: {error}", self.name()))
+            .map_err(|error| format!("Unexpected response from {}: {error}", self.name()))
     }
 
     fn get(&self, path: &str) -> Result<Value, String> {
@@ -481,7 +479,7 @@ impl Personal {
                 (key.title, key.on)
             }
         };
-        lit.ok_or_else(|| format!("{} does not say whether {title} is on", self.name()))
+        lit.ok_or_else(|| format!("{} did not report whether {title} is on", self.name()))
     }
 
     fn changes(&self, id: &str, on: bool, back: bool) -> Result<bool, String> {
@@ -512,7 +510,7 @@ impl Personal {
             let mut offered = self.offered(&state).into_iter();
             let key = offered.find(|key| key.id == id).ok_or_else(|| {
                 format!(
-                    "{} has no key {act} now. It may be closed, or the key is gone",
+                    "{} has no key named {act}. Check that the mod is open and the key still exists",
                     self.name()
                 )
             })?;

@@ -495,7 +495,7 @@ impl Folder {
         self.sounds()
             .into_iter()
             .find(|sound| sound.id == id)
-            .ok_or_else(|| "That sound is gone".to_owned())
+            .ok_or_else(|| "Sound not found".to_owned())
     }
 
     pub fn set(&self, id: &str, key: &str, value: &str) -> Result<(), String> {
@@ -533,7 +533,7 @@ impl Folder {
         let sound = self.find(id)?;
         if sound.linked {
             return Err(format!(
-                "{} is kept outside the folder, so it cannot join a group",
+                "{} is outside the soundboard folder and cannot be grouped",
                 sound.name
             ));
         }
@@ -548,13 +548,13 @@ impl Folder {
                 .join(sound.path.file_name().unwrap_or_default()),
         );
         fs::create_dir_all(folder.join(&group))
-            .map_err(|error| format!("The group was not made: {error}"))?;
+            .map_err(|error| format!("Group not created: {error}"))?;
         patiently(|| fs::rename(&sound.path, &to))?;
         self.tidy(&sound);
         self.refresh();
         drop(hands);
         Ok(if group.is_empty() {
-            format!("{} is in no group", sound.name)
+            format!("{} is not in a group", sound.name)
         } else {
             format!("{} is in {group}", sound.name)
         })
@@ -588,7 +588,7 @@ impl Folder {
     pub fn add(&self, name: &str, group: &str, bytes: &[u8]) -> Result<String, String> {
         if !playable(name) {
             return Err(format!(
-                "Slate cannot play {name}. It plays MP3, WAV, M4A, AAC, WMA and FLAC files"
+                "Cannot play {name}. Supports MP3, WAV, M4A, AAC, WMA and FLAC"
             ));
         }
         let (stem, kind) = name.rsplit_once('.').unwrap_or_default();
@@ -651,9 +651,9 @@ impl Folder {
                     id: account.id.clone(),
                     values: account.values().clone(),
                 })
-                .ok_or("That sound is gone")?;
+                .ok_or("Sound not found")?;
             self.forget_linked(|one| one == id)?;
-            let said = format!("{} is removed. Its file stays where it is", sound.name);
+            let said = format!("Removed {}. The original file is unchanged", sound.name);
             (Some(Gone::Linked(entry)), said)
         } else {
             let thrown = recycle::throw(&sound.path, LETTING_GO)?;
@@ -678,7 +678,7 @@ impl Folder {
     pub fn undo(&self) -> Result<String, String> {
         let _hands = self.hands.lock().unwrap();
         let mut held = self.gone.lock().unwrap();
-        let (_, name, gone) = held.as_ref().ok_or("There is nothing to bring back")?;
+        let (_, name, gone) = held.as_ref().ok_or("Nothing to restore")?;
         match gone {
             Gone::File(thrown) => {
                 thrown.back()?;
@@ -704,14 +704,14 @@ impl Folder {
     pub fn open(&self) -> Result<String, String> {
         process::show_in_explorer(
             &format!("\"{}\"", self.made("")?.display()),
-            "The folder of your sounds",
+            "Soundboard folder",
         )
     }
 
     pub fn choose(&self) -> Result<String, String> {
         let picked = std::thread::spawn(pick_folder)
             .join()
-            .map_err(|_| "Windows did not show its folders".to_owned())?
+            .map_err(|_| "Couldn't open folder picker".to_owned())?
             .map_err(|error| error.message())?;
         let Some(folder) = picked else {
             return Ok(String::new());
@@ -723,7 +723,7 @@ impl Folder {
         let _hands = self.hands.lock().unwrap();
         self.kept.update(|kept| kept.folder = folder)?;
         self.refresh();
-        Ok(format!("Your sounds are in {}", self.place().display()))
+        Ok(format!("Sounds in {}", self.place().display()))
     }
 
     pub fn measure(self: &Arc<Self>, sounds: &[Sound]) {

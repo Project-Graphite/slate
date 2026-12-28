@@ -185,7 +185,7 @@ fn remove(settings: &mut Settings, place: &Place) {
 
 pub fn choose(config: &Config, message: &Value) -> Result<String, String> {
     let place = named(message)?;
-    let said = format!("Weather is for {} now", place.name);
+    let said = format!("Now showing weather for {}", place.name);
     config
         .update(|settings| show(settings, place))
         .map(|()| said)

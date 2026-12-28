@@ -72,7 +72,7 @@ impl Public {
             return;
         };
         let found = match self.ask(&format!("miniprofile/{account}")) {
-            Ok(page) => shown(id, &page).ok_or("Steam's answer could not be read"),
+            Ok(page) => shown(id, &page).ok_or("Couldn't read Steam response"),
             Err(ureq::Error::StatusCode(_)) => Err("Steam asked to slow down"),
             Err(_) => Err("Steam did not answer"),
         };

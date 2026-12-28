@@ -78,7 +78,7 @@ pub fn presets() -> Vec<Rule> {
             hold: 30,
             rest: 15,
             ..ready(
-                "The CPU is busy",
+                "CPU busy",
                 level("cpu", ">", 90.0),
                 vec![said("notify", "{detail} for a while")],
             )
@@ -108,14 +108,14 @@ pub fn presets() -> Vec<Rule> {
             vec![step("page")],
         ),
         ready(
-            "Pause what plays when I lock the PC",
+            "Pause playback when I lock the PC",
             group("all", vec![when("locked"), when("music")]),
             vec![run("Play or pause", json!({"act": "media.toggle"}))],
         ),
         Rule {
             rest: 240,
             ..ready(
-                "A battery is low",
+                "Battery low",
                 level("battery", "<", 15.0),
                 vec![
                     said("notify", "{detail}. Time to charge"),

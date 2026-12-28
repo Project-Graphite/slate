@@ -77,7 +77,7 @@ fn chime() -> Result<(), String> {
     unsafe { PlaySoundW(w!("SystemNotification"), None, SND_ALIAS | SND_ASYNC) }
         .as_bool()
         .then_some(())
-        .ok_or_else(|| "Windows could not play the sound".to_owned())
+        .ok_or_else(|| "Couldn't play sound".to_owned())
 }
 
 pub fn perform(steps: &[Step], detail: &str, undoing: bool) -> Result<(), String> {
@@ -474,7 +474,7 @@ fn report_power(message: &Value) -> Result<Value, String> {
     let power = serde_json::from_value::<Power>(message.clone())
         .ok()
         .filter(|power| power.level <= 100)
-        .ok_or("That battery report is not complete")?;
+        .ok_or("Incomplete battery report")?;
     SHARED.power.lock().unwrap().insert(device, power);
     wake();
     Ok(Value::Null)
@@ -571,7 +571,7 @@ pub fn act(config: &Config, message: &Value) -> Result<Value, String> {
             .into_iter()
             .chain(senses::rules(config))
             .find(|rule| Some(rule.id.as_str()) == id || Some(rule.name.as_str()) == id)
-            .ok_or_else(|| "That rule is gone".to_owned())
+            .ok_or_else(|| "Rule not found".to_owned())
     };
     let change = |edit: &mut dyn FnMut(&mut super::Kept) -> Result<String, String>| {
         super::change(config, edit)
@@ -583,7 +583,7 @@ pub fn act(config: &Config, message: &Value) -> Result<Value, String> {
         "rules.power" => return report_power(message),
         "rules.save" => {
             let rule: Rule = serde_json::from_value(message["rule"].clone())
-                .map_err(|_| "That rule is not complete".to_owned())?;
+                .map_err(|_| "Incomplete rule".to_owned())?;
             change(&mut |kept| rules::save(kept, rule.clone()))?
         }
         "rules.remove" => {
@@ -616,7 +616,7 @@ pub fn act(config: &Config, message: &Value) -> Result<Value, String> {
                     .rules
                     .iter()
                     .position(|known| known.id == rule.id)
-                    .ok_or("That rule is gone")?;
+                    .ok_or("Rule not found")?;
                 let to = at
                     .saturating_add_signed(by as isize)
                     .min(kept.rules.len() - 1);
@@ -629,7 +629,7 @@ pub fn act(config: &Config, message: &Value) -> Result<Value, String> {
             let back = message["back"] != false;
             change(&mut |kept| {
                 rules::adopt(kept, &message["rules"], back)
-                    .map(|added| format!("{added} page rules are now rules"))
+                    .map(|added| format!("Imported {added} page rules"))
             })?
         }
         "rules.pause" => {

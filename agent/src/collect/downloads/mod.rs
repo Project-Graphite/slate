@@ -32,24 +32,24 @@ const LARGE: u64 = 1 << 30;
 
 pub static SERVICE: Service = Service {
     id: TOPIC,
-    name: "Message when done",
-    about: "One message when something of 1 GB or more is done",
+    name: "Download alerts",
+    about: "Notify me when a download of 1 GB or more finishes",
     group: "Device and PC",
-    help: "Slate notices Steam, Epic Games, the Microsoft Store and the files your browsers save in the Downloads folder by itself. There is nothing to set up.",
+    help: "Slate automatically detects downloads from Steam, Epic Games and the Microsoft Store, plus browser downloads saved to the Downloads folder.",
     page: "",
     many: false,
     fields: &[Field {
         key: "quiet",
-        title: "Say nothing when something large is done",
+        title: "Mute large download notifications",
         ask: Ask::Switch,
         needed: false,
     }],
     topics: &[TOPIC],
     check: |account| {
         Ok(if account.on("quiet") {
-            "Says nothing"
+            "Notifications off"
         } else {
-            "Says when something large is done"
+            "Notifications on for large downloads"
         }
         .to_owned())
     },
@@ -423,7 +423,7 @@ impl Downloads {
             _ if one.is_some() => Value::Null,
             Some(others) if pause => format!("The {} is paused. {others}", store::NAME).into(),
             _ if pause => format!("The {} is paused", store::NAME).into(),
-            _ => format!("The {} goes on", store::NAME).into(),
+            _ => format!("{} downloads resumed", store::NAME).into(),
         })
     }
 }
@@ -469,7 +469,7 @@ fn open(found: &Found) -> Result<Value, String> {
         }
         Open::File(_) => Err("That file is no longer there".to_owned()),
         Open::App(id) => apps::open(id).map(Value::from),
-        Open::Nothing => Err("There is nothing to open".to_owned()),
+        Open::Nothing => Err("Nothing to open".to_owned()),
     }
 }
 

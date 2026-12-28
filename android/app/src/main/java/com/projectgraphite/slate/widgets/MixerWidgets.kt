@@ -130,7 +130,7 @@ fun channelIcon(id: String) = when (id) {
 }
 
 fun refusal(channel: SonarChannel) =
-    if (channel.off) "${channel.name} is turned off. Turn it on from its sheet" else "Apps cannot be moved to ${channel.name}"
+    if (channel.off) "${channel.name} is off. Turn it on in the channel settings" else "Apps cannot be moved to ${channel.name}"
 
 fun outputName(device: String?): String {
     val channel = device?.substringAfter("SteelSeries Sonar - ", "")?.substringBefore(" (").orEmpty()
@@ -395,7 +395,7 @@ fun SonarWidget(colour: Boolean) {
         if (known == null) return@Card Hint("Waiting for the PC")
         if (!known.running) return@Card Mend(known.why, known.fix)
         val channels = known.channels.filter { channel -> SONAR_CHANNELS[channel.id]?.let(tile::shows) != false }
-        if (channels.isEmpty()) return@Card Hint("Every channel is hidden")
+        if (channels.isEmpty()) return@Card Hint("All channels are hidden")
         SonarBoard(known, channels, tile, colour)
     }
 }

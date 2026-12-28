@@ -1,7 +1,7 @@
 {
   "name": "Beacon",
   "about": "Live coding agent sessions, requests and prompts from Beacon",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "icon": "bell",
   "get": "https://github.com/Project-Graphite/beacon",
   "run": "slate-agents.exe",
@@ -12,7 +12,7 @@
     {
       "id": "sessions",
       "name": "Beacon sessions",
-      "about": "Live sessions, and what waits for you",
+      "about": "Live sessions and pending requests",
       "icon": "bell",
       "width": 3,
       "height": 3,

@@ -77,7 +77,7 @@ private val longDay = DateTimeFormatter.ofPattern("EEEE d MMMM")
 private val repeats = listOf("" to "Never", "FREQ=DAILY" to "Daily", "FREQ=WEEKLY" to "Weekly", "FREQ=MONTHLY" to "Monthly", "FREQ=YEARLY" to "Yearly")
 
 private val PcCalendar?.canWrite get() = this?.state == "on" && writable
-const val READ_ONLY = "Your calendar can only be read. You can change that on the PC, under Mods."
+const val READ_ONLY = "Calendar access is read-only. Change it under Mods on the PC."
 
 suspend fun Link.details(entry: CalendarEntry) = act("agenda.details") {
     put("kind", entry.kind)
@@ -147,13 +147,13 @@ class MonthSheet(private val start: LocalDate? = null, private val numbered: Boo
         val grid: @Composable (Modifier) -> Unit = { place ->
             Column(place) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    GlyphButton("back", "Month before") { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } }
+                    GlyphButton("back", "Previous month") { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } }
                     Box(Modifier.weight(1f), Alignment.Center) { Line(DateTimeFormatter.ofPattern("MMMM yyyy").format(month), style = Type.headline) }
                     TextButton("Today") {
                         picked = today
                         scope.launch { pager.animateScrollToPage(MONTHS / 2) }
                     }
-                    GlyphButton("forward", "Month after") { scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } }
+                    GlyphButton("forward", "Next month") { scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } }
                 }
                 Row(Modifier.fillMaxWidth()) {
                     if (numbered) Box(Modifier.widthIn(min = 28.dp))
@@ -295,8 +295,8 @@ class EventSheet(private val event: Event) : Sheet(if (event.task) "Task" else "
         page?.let { TextButton("Open the event on the PC", Modifier.fillMaxWidth(), "monitor") { slate.act("link") { put("url", it) } } }
         val id = entry?.itemId
         when {
-            entry == null || entry.kind == "external" -> Text("This calendar can only be read.", color = palette.muted)
-            id == null || entry.kind != "event" && entry.kind != "task" -> Text("Change this one in your calendar.", color = palette.muted)
+            entry == null || entry.kind == "external" -> Text("Read-only calendar", color = palette.muted)
+            id == null || entry.kind != "event" && entry.kind != "task" -> Text("Make changes in your calendar.", color = palette.muted)
             !source.canWrite -> Text(READ_ONLY, color = palette.muted)
             event.task -> Task(id)
             else -> details?.let { Change(id, it) }
@@ -326,9 +326,9 @@ class EventSheet(private val event: Event) : Sheet(if (event.task) "Task" else "
                 TextButton("1 week", Modifier.weight(1f)) { shift(7, 0) }
             }
         }
-        TextButton(if (series) "Edit every time" else "Edit", Modifier.fillMaxWidth(), "edit") { sheets.open(EventEditor(id, details, event.starts.toLocalDate())) }
+        TextButton(if (series) "Edit series" else "Edit", Modifier.fillMaxWidth(), "edit") { sheets.open(EventEditor(id, details, event.starts.toLocalDate())) }
         TextButton("Guests", Modifier.fillMaxWidth(), "plus") { sheets.open(GuestSheet(id)) }
-        HoldButton(if (series) "Hold to delete every time" else "Hold to delete", Modifier.fillMaxWidth(), "trash") { change("agenda.delete", 1) { put("id", id) } }
+        HoldButton(if (series) "Hold to delete series" else "Hold to delete", Modifier.fillMaxWidth(), "trash") { change("agenda.delete", 1) { put("id", id) } }
     }
 
     @Composable
@@ -338,7 +338,7 @@ class EventSheet(private val event: Event) : Sheet(if (event.task) "Task" else "
         val scope = rememberCoroutineScope()
         val (_, change) = rememberChange()
         var done by remember { mutableStateOf(false) }
-        if (done) TextButton("Open it again", Modifier.fillMaxWidth(), "refresh") {
+        if (done) TextButton("Reopen task", Modifier.fillMaxWidth(), "refresh") {
             scope.launch { if (slate.perform("agenda.reopen") { put("id", id) }) done = false }
         }
         else TextButton("Mark done", Modifier.fillMaxWidth(), "check", strong = true) {
@@ -391,7 +391,7 @@ private class GuestSheet(private val id: String) : Sheet("Guests") {
         }
         Heading("Add a guest")
         TextBox(name, "Name") { name = it }
-        TextBox(mail, "Email, to be sent an invitation", keyboard = KeyboardType.Email) { mail = it }
+        TextBox(mail, "Email for the invitation", keyboard = KeyboardType.Email) { mail = it }
         TextButton("Add guest", Modifier.fillMaxWidth(), "plus", enabled = name.isNotBlank()) {
             scope.launch {
                 val added = slate.perform("agenda.invite") {
@@ -406,7 +406,7 @@ private class GuestSheet(private val id: String) : Sheet("Guests") {
                 }
             }
         }
-        Text("Guests answer from their invitation. Your calendar cannot answer for you.", color = LocalPalette.current.muted)
+        Text("Guests reply via invitations. Calendar can’t send replies.", color = LocalPalette.current.muted)
     }
 }
 
@@ -473,7 +473,7 @@ class EventEditor(private val id: String?, private val details: EventDetails, pr
         TextBox(meeting, "Call link, starting with https://", keyboard = KeyboardType.Uri) { meeting = it }
         TextBox(notes, "Notes", lines = 4) { notes = it }
         Heading("Repeats")
-        val choices = if (repeats.any { it.first == repeat }) repeats else repeats + (repeat to "As it is")
+        val choices = if (repeats.any { it.first == repeat }) repeats else repeats + (repeat to "Unchanged")
         Options(choices, choices.first { it.first == repeat }, { it.second }) { repeat = it.first }
         val targets = source?.goesTo.orEmpty()
         if (id == null && targets.isNotEmpty()) {
@@ -501,7 +501,7 @@ class EventEditor(private val id: String?, private val details: EventDetails, pr
     }
 }
 
-class TaskEditor(private val task: Event?, private val day: LocalDate) : Sheet(if (task == null) "New task" else "Change task") {
+class TaskEditor(private val task: Event?, private val day: LocalDate) : Sheet(if (task == null) "New task" else "Edit task") {
     @Composable
     override fun ColumnScope.Content() {
         val slate = LocalSlate.current

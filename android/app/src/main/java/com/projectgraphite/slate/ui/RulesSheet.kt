@@ -179,7 +179,7 @@ class RulesSheet : Sheet("Rules", wide = true) {
         val palette = LocalPalette.current
         val state by slate.link.topics.routines.rules.value.collectAsStateWithLifecycle()
         val known = state ?: return Text("Waiting for the PC", color = palette.muted)
-        Text("The PC watches what you choose, and your devices or the PC do the rest.", color = palette.muted)
+        Text("Choose a condition and the actions to run on the PC or your devices.", color = palette.muted)
         TextButton(if (known.paused == null) "Pause all for an hour" else "Resume the rules", Modifier.fillMaxWidth(), if (known.paused == null) "pause" else "play") { slate.act("rules.pause") }
         val (profiles, rules) = known.rules.partition { it.`when` == null }
         val holding = known.holding.map { it.id }.toSet()
@@ -207,19 +207,19 @@ class RulesSheet : Sheet("Rules", wide = true) {
         if (rules.isNotEmpty()) Heading("When this happens")
         rules.forEach { row(it) }
         TextButton("Add a rule", Modifier.fillMaxWidth(), "plus") { sheets.open(RuleSheet(PcRule(`when` = PcCondition("app")))) }
-        TextButton("Start from a ready rule", Modifier.fillMaxWidth(), "sparkle") { sheets.open(PresetSheet()) }
-        Heading("Profiles you switch on and off")
+        TextButton("Start from a template", Modifier.fillMaxWidth(), "sparkle") { sheets.open(PresetSheet()) }
+        Heading("Manual profiles")
         profiles.forEach { row(it) }
         TextButton("Add a profile", Modifier.fillMaxWidth(), "plus") { sheets.open(RuleSheet(PcRule(name = "Focus"))) }
     }
 }
 
-private class PresetSheet : Sheet("Ready rules") {
+private class PresetSheet : Sheet("Rule templates") {
     @Composable
     override fun ColumnScope.Content() {
         val slate = LocalSlate.current
         val sheets = LocalSheets.current
-        asked("The PC has no ready rules") { slate.listed<PcRule>("rules.presets") }?.forEach { preset ->
+        asked("No rule templates available") { slate.listed<PcRule>("rules.presets") }?.forEach { preset ->
             Choice(preset.name, null, Modifier.fillMaxWidth()) {
                 sheets.back()
                 sheets.open(RuleSheet(preset))
@@ -252,16 +252,16 @@ class RuleSheet(private val start: PcRule) : Sheet(if (start.id.isEmpty()) "New 
         Heading(if (condition == null) "When switched off" else "When it ends")
         StepList(rule.after, devices) { rule = rule.copy(after = it) }
         if (condition != null) {
-            Heading("Only after it has been true for")
+            Heading("Condition must last")
             Options(listOf(0L, 5L, 15L, 60L, 300L, 600L, 1800L), rule.hold, { if (it == 0L) "No wait" else if (it < 60) "$it s" else "${it / 60} min" }) { rule = rule.copy(hold = it) }
-            Heading("Then wait before running again")
+            Heading("Wait before repeating")
             Options(listOf(0L, 1L, 5L, 15L, 60L), rule.rest, { if (it == 0L) "No pause" else "$it min" }) { rule = rule.copy(rest = it) }
-            Heading("After it stops being true")
-            Options(listOf(null, 0L, 60L, 600L), rule.keep, { if (it == null) "Automatic" else if (it == 0L) "Ends at once" else "Stays ${it / 60} min" }) { rule = rule.copy(keep = it) }
+            Heading("Stay active after it ends")
+            Options(listOf(null, 0L, 60L, 600L), rule.keep, { if (it == null) "Automatic" else if (it == 0L) "End immediately" else "Stays ${it / 60} min" }) { rule = rule.copy(keep = it) }
         }
         if (rule.then.any { it.kind == "page" }) {
-            Heading("When it ends, pages")
-            Options(listOf(true, false), rule.back, { if (it) "Are undone" else "Stay" }) { rule = rule.copy(back = it) }
+            Heading("Pages when the rule ends")
+            Options(listOf(true, false), rule.back, { if (it) "Revert" else "Stay" }) { rule = rule.copy(back = it) }
         }
         TextButton("Save", Modifier.fillMaxWidth(), strong = true) {
             slate.scope.launch {
@@ -274,7 +274,7 @@ class RuleSheet(private val start: PcRule) : Sheet(if (start.id.isEmpty()) "New 
                     if (rule == start || slate.perform("rules.save") { put("rule", wire.encodeToJsonElement(PcRule.serializer(), rule)) }) send("rules.test")
                 }
             }
-            TextButton("Move up, so it wins over others", Modifier.fillMaxWidth(), "arrowUp") {
+            TextButton("Move up to raise priority", Modifier.fillMaxWidth(), "arrowUp") {
                 slate.act("rules.move") {
                     put("id", rule.id)
                     put("by", -1)
@@ -299,7 +299,7 @@ private fun ConditionEditor(condition: PcCondition, kinds: List<ConditionKind>, 
     val sheets = LocalSheets.current
     val palette = LocalPalette.current
     if (condition.group) {
-        Options(listOf("all", "any"), condition.kind, { if (it == "all") "All of these" else "Any of these" }) { onChange(condition.copy(kind = it)) }
+        Options(listOf("all", "any"), condition.kind, { if (it == "all") "Match all" else "Match any" }) { onChange(condition.copy(kind = it)) }
         Column(Modifier.padding(start = 16.dp), Arrangement.spacedBy(8.dp)) {
             condition.of.forEachIndexed { index, child ->
                 key(condition.of.size, index) {
@@ -313,7 +313,7 @@ private fun ConditionEditor(condition: PcCondition, kinds: List<ConditionKind>, 
             TextButton("Add a group", Modifier.fillMaxWidth(), "plus") {
                 onChange(condition.copy(of = condition.of + PcCondition(if (condition.kind == "all") "any" else "all", of = listOf(PcCondition("app"), PcCondition("app")))))
             }
-            Choice("Turn it around (not)", condition.not, Modifier.fillMaxWidth()) { onChange(condition.copy(not = !condition.not)) }
+            Choice("Invert condition", condition.not, Modifier.fillMaxWidth()) { onChange(condition.copy(not = !condition.not)) }
         }
         return
     }
@@ -327,13 +327,13 @@ private fun ConditionEditor(condition: PcCondition, kinds: List<ConditionKind>, 
     if (kind.value != null) NumberBox(condition.value, kind.unit) { onChange(condition.copy(value = it)) }
     if (kind.arg.isNotEmpty()) TextBox(condition.arg, kind.arg) { onChange(condition.copy(arg = it)) }
     if (kind.ops.isNotEmpty()) {
-        Text("Release at, so it does not flicker (optional)", color = palette.muted, style = Type.small)
+        Text("Reset threshold (optional)", color = palette.muted, style = Type.small)
         NumberBox(condition.release, kind.unit) { onChange(condition.copy(release = it)) }
     }
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-        Choice("Turn it around (not)", condition.not, Modifier.weight(1f)) { onChange(condition.copy(not = !condition.not)) }
+        Choice("Invert condition", condition.not, Modifier.weight(1f)) { onChange(condition.copy(not = !condition.not)) }
         if (depth == 0) Choice("Add another", null, Modifier.weight(1f)) { onChange(PcCondition("all", of = listOf(condition, PcCondition("app")))) }
-        else GlyphButton("trash", "Remove this condition") { onChange(null) }
+        else GlyphButton("trash", "Remove condition") { onChange(null) }
     }
 }
 
@@ -413,7 +413,7 @@ private class StepSheet(private val onPick: (PcStep) -> Unit) : Sheet("Add an ac
             Does.ACTION -> ActionPicker(null) { pick(stepFor(it.label, it.action)) }
             Does.APP -> AppPicker(null) { pick(stepFor("Open ${it.name}", KeyAction.App(it.id))) }
             Does.WEB -> {
-                TextBox(written, "A web address, or several with one on each line", lines = 5) { written = it }
+                TextBox(written, "Enter one web address per line", lines = 5) { written = it }
                 val links = written.lines().filter(String::isNotBlank)
                 Use(links.isNotEmpty()) { pick(stepFor(if (links.size == 1) "Open ${links.first().trim()}" else "Open ${links.size} web pages", KeyAction.Link(links.joinToString("\n")))) }
             }

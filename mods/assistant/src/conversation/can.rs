@@ -10,7 +10,7 @@ use std::sync::LazyLock;
 
 const CANNOT: &str = "cannot-";
 const IN_ALL: &str = "Tell me what you want in your own words, or ask me anything. I run the sound, windows, games and calls, keep your time and notes, and know how the PC is doing. Here is where I can help";
-const NOT_YET: &str = "I cannot send messages, buy or book things, find or change files, or read what is inside a window.";
+const NOT_YET: &str = "Use the relevant app to send messages, buy or book things, manage files or read window contents.";
 
 #[derive(Debug, Deserialize)]
 pub struct Area {

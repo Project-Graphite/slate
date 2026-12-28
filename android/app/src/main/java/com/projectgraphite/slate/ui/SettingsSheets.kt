@@ -67,7 +67,7 @@ private class Area(val title: String, val icon: String, val about: String)
 
 private val areas = listOf(
     Area(LOOKS, "sun", "Colours, cards, text and the picture"),
-    Area(PAGES, "dashboard", "Where the dock is and what shows by itself"),
+    Area(PAGES, "dashboard", "Dock position and automatic controls"),
     Area(REST, "moon", "Always-on display, screen off and night clock"),
     Area(SOUNDS, "bell", "Where messages show, sound and vibration"),
     Area(DEVICE, "tablet", "PC, screen, locks, units and backup"),
@@ -76,10 +76,10 @@ private val areas = listOf(
 private class Door(val title: String, val icon: String, val about: String, val sheet: () -> Sheet)
 
 private val doors = listOf(
-    Door("When you leave", "leave", "Seconds later the music pauses, the screens go off and the PC locks") { LeavingSheet() },
-    Door("Senses", "eye", "What this device sees, hears and feels") { SensesSheet() },
+    Door("When you leave", "leave", "Pause music, turn off displays or lock the PC") { LeavingSheet() },
+    Door("Senses", "eye", "Device sensors and automations") { SensesSheet() },
     Door("Voice commands", "mic", "What you can say, and what it does") { VoiceCommandsSheet() },
-    Door("Rules", "sparkle", "When this happens, do that") { RulesSheet() },
+    Door("Rules", "sparkle", "Rule conditions and actions") { RulesSheet() },
     Door("Layouts", "windows", "Windows, screens and desktops of the PC") { ProfilesSheet() },
     Door("Mods", "expand", "What Slate uses on the PC") { ModsSheet() },
 )
@@ -247,11 +247,11 @@ private fun PagesArea(preferences: Preferences) {
         One("side")
         One("dock")
         One("dockAway")
-        ByItself("moments", "mute, pause or leave a call, next to the dock", { SampleMoments() }) {
+        ByItself("moments", "controls for calls and playback beside the dock", { SampleMoments() }) {
             if (preferences.moments) BringBack("Tap a button to bring it back.", Moment.entries.filter { it.name in preferences.quietMoments }, Moment::title, Moment::icon) { copy(quietMoments = quietMoments - it.name) }
         }
-        ByItself("gamePage", "its sound, recording and speed, for as long as it runs", { SampleGame() }) {
-            if (preferences.gamePage) BringBack("Tap a game to give it its page back.", preferences.gamesWithoutPage, { it }, { "undo" }) { copy(gamesWithoutPage = gamesWithoutPage - it) }
+        ByItself("gamePage", "audio, recording and performance controls while a game runs", { SampleGame() }) {
+            if (preferences.gamePage) BringBack("Tap a game to restore its page.", preferences.gamesWithoutPage, { it }, { "undo" }) { copy(gamesWithoutPage = gamesWithoutPage - it) }
         }
     }
 }
@@ -261,7 +261,7 @@ private fun ByItself(key: String, about: String, picture: @Composable () -> Unit
     Box(Modifier.size(148.dp, 92.dp).clip(ControlShape).background(LocalPalette.current.raised)) { picture() }
     Column(Modifier.weight(1f), Arrangement.spacedBy(8.dp)) {
         One(key)
-        Text("Shows by itself: $about.", color = LocalPalette.current.muted, style = Type.small)
+        Text("Automatically shows $about.", color = LocalPalette.current.muted, style = Type.small)
         back()
     }
 }
@@ -279,8 +279,8 @@ private fun RestArea(preferences: Preferences) {
             Chips("aodMusic", "aodWeather", "aodEvents", "aodBatteries")
             One("aodPicture")
             if (preferences.aod) when (preferences.aodPicture) {
-                AodPicture.OWN -> WallpaperChooser(preferences.aodOwn, "Picture behind the clock") { chosen -> store.change { it.copy(preferences = it.preferences.copy(aodOwn = chosen)) } }
-                AodPicture.FOLDER -> Text("Shows the folder of the photo frame. Choose it in Slate on the PC, under Mods.", color = LocalPalette.current.muted, style = Type.small)
+                AodPicture.OWN -> WallpaperChooser(preferences.aodOwn, "Clock background") { chosen -> store.change { it.copy(preferences = it.preferences.copy(aodOwn = chosen)) } }
+                AodPicture.FOLDER -> Text("Choose the photo frame folder under Mods in Slate on the PC.", color = LocalPalette.current.muted, style = Type.small)
                 else -> Unit
             }
             One("aodClock")
@@ -312,10 +312,10 @@ private fun SoundsArea() {
     Laid(
         { One("noticePlace") },
         {
-            Titled("What was done") {
-                if (notices.isEmpty()) Text("Every action shows here with its result.", color = LocalPalette.current.muted, style = Type.small)
+            Titled("Action history") {
+                if (notices.isEmpty()) Text("See each action and its result.", color = LocalPalette.current.muted, style = Type.small)
                 DoneRows(notices.takeLast(4))
-                if (notices.size > 4) Link("All of it", "The last ${notices.size}", "clock") { DoneSheet() }
+                if (notices.size > 4) Link("All", "The last ${notices.size}", "clock") { DoneSheet() }
             }
         },
     ) {
@@ -346,7 +346,7 @@ private fun DeviceArea() {
             }
             Titled("Pages") {
                 Link("Saved pages and backup", if (board.saved.isEmpty()) "Save, switch, back up" else board.saved.joinToString(", ") { it.name }, "download") { LayoutsSheet() }
-                if (!preferences.locked) HoldButton("Hold to bring back the first pages", Modifier.fillMaxWidth(), "refresh") { store.changeUndoably { it.copy(pages = defaultBoard(slate.abilities(), phone = phone).pages) } }
+                if (!preferences.locked) HoldButton("Hold to restore the original layout", Modifier.fillMaxWidth(), "refresh") { store.changeUndoably { it.copy(pages = defaultBoard(slate.abilities(), phone = phone).pages) } }
                 UndoButton(board)
             }
             Text("Slate ${BuildConfig.VERSION_NAME}. Weather by Open-Meteo.", color = LocalPalette.current.muted, style = Type.small)
@@ -369,7 +369,7 @@ private fun DeviceArea() {
                             Text(setting.title, style = Type.strong)
                             Text(setting.said(preferences), color = LocalPalette.current.muted, style = Type.small)
                         }
-                        TextButton("Back to usual") { change(setting, setting.choices.first().first) }
+                        TextButton("Reset") { change(setting, setting.choices.first().first) }
                     }
                 }
             }
@@ -385,7 +385,7 @@ class PcSheet : Sheet("PC") {
         val state by link.state.collectAsStateWithLifecycle()
         val sheets = LocalSheets.current
         Text(linkText(state))
-        if ((state as? LinkState.Connected)?.route == Route.WIFI) Text("Slate changes to the USB cable by itself when this device is plugged into the PC. Switch USB cable on in Slate's window on the PC, under Devices.", color = LocalPalette.current.muted)
+        if ((state as? LinkState.Connected)?.route == Route.WIFI) Text("To switch automatically from Wi-Fi to USB when you plug in this device, enable USB cable under Devices in Slate on the PC.", color = LocalPalette.current.muted)
         if (state is LinkState.Away && link.trust.macs.isNotEmpty()) TextButton("Wake the PC", Modifier.fillMaxWidth(), "power", onClick = slate.bridge::wakeThePc)
         if (state is LinkState.Away) TextButton("Try again", Modifier.fillMaxWidth(), "refresh", onClick = link::retry)
         if (state is LinkState.Away) TextButton("Pair again", Modifier.fillMaxWidth(), "link") {
@@ -397,11 +397,11 @@ class PcSheet : Sheet("PC") {
     }
 }
 
-class DoneSheet : Sheet("What was done") {
+class DoneSheet : Sheet("Action history") {
     @Composable
     override fun ColumnScope.Content() {
         val notices by LocalSlate.current.notices.collectAsStateWithLifecycle()
-        if (notices.isEmpty()) Text("Every action shows here with its result.", color = LocalPalette.current.muted)
+        if (notices.isEmpty()) Text("See each action and its result.", color = LocalPalette.current.muted)
         DoneRows(notices)
     }
 }
@@ -440,23 +440,23 @@ class KioskSheet : Sheet("Lock to Slate") {
             if (!kiosk && !slate.link.synced) slate.store.release()
             else slate.store.change { it.copy(preferences = it.preferences.copy(kiosk = kiosk)) }
         }
-        Text(if (on) "This device stays in Slate." else "Home, Recents and notifications stop working until you turn this off here or on the PC.")
+        Text(if (on) "Device locked to Slate" else "Home, Recents and notifications are disabled until you unlock Slate here or on the PC.")
         if (on && slate.kiosk.hasPin) TextBox(pin, "PIN to unlock", keyboard = KeyboardType.NumberPassword) { typed ->
             pin = typed
             if (slate.kiosk.unlocks(typed)) set(false)
         }
         else if (on) HoldButton("Hold to unlock", Modifier.fillMaxWidth(), "lock") { set(false) }
         else {
-            TextBox(pin, "PIN to unlock, if you want one", keyboard = KeyboardType.NumberPassword) { typed -> pin = typed.filter(Char::isDigit).take(8) }
+            TextBox(pin, "Unlock PIN (optional)", keyboard = KeyboardType.NumberPassword) { typed -> pin = typed.filter(Char::isDigit).take(8) }
             TextButton("Lock to Slate", Modifier.fillMaxWidth(), "lock", strong = true, enabled = pin.isEmpty() || pin.length >= 4) {
                 slate.kiosk.setPin(pin)
                 set(true)
             }
         }
-        Heading("How firm it is")
+        Heading("Lock mode")
         if (slate.kiosk.complete) {
-            Text("Slate manages this profile, so there is no way out except the one above.", color = palette.muted)
+            Text("Slate manages this profile. Use the unlock control above to exit.", color = palette.muted)
             if (!on) HoldButton("Hold to stop managing this profile", Modifier.fillMaxWidth(), "close") { slate.kiosk.giveUp() }
-        } else Text("Android pins the app, and Slate hides Android's buttons again as soon as a swipe brings them up. To close every other way out too, follow “Lock the device” in Slate's README on the PC once.", color = palette.muted)
+        } else Text("Android pins Slate. If you swipe to reveal the system buttons, Slate hides them again. For a full lock, follow “Lock the device” in docs/device.md on Slate’s GitHub page.", color = palette.muted)
     }
 }

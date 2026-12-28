@@ -284,7 +284,7 @@ pub fn common(catalog: &Catalog, off: &Value, mods: &Value) -> Value {
         .iter()
         .filter(|setting| setting.typed.is_none() && catalog.looks.contains(&setting.key))
         .map(|setting| {
-            let mut choices = vec![(String::new(), "As everywhere".to_owned())];
+            let mut choices = vec![(String::new(), "Use default".to_owned())];
             choices.extend(setting.choices.clone());
             let pieces = setting
                 .sets

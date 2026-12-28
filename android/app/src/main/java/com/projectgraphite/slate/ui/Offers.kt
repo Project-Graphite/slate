@@ -43,9 +43,9 @@ fun Preferences.answered(offer: Offer, yes: Boolean) = copy(
 )
 
 private fun Offer.card(preferences: Preferences) = when (this) {
-    Offer.BOOT -> NoticeCard("Open Slate when this device starts?", "Then it is here after a restart without a tap.", CardTone.ASKS, icon = "power")
+    Offer.BOOT -> NoticeCard("Open Slate when this device starts?", "Slate opens automatically after a restart.", CardTone.ASKS, icon = "power")
     Offer.NIGHT -> NoticeCard(
-        "Show only a dim clock at night?", "From ${preferences.nightFrom} until ${preferences.nightTo} the screen is dark but for the time. A touch brings your page back.", CardTone.ASKS, icon = "moon",
+        "Show only a dim clock at night?", "From ${preferences.nightFrom} to ${preferences.nightTo}, only the clock is visible. Tap to return to your page.", CardTone.ASKS, icon = "moon",
     )
 }.copy(tag = "offer:$name", lasts = true, buttons = listOf(CardButton("Yes"), CardButton("No")))
 

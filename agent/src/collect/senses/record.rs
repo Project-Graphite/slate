@@ -48,14 +48,14 @@ fn append(folder: &Path, name: &str, bytes: &[u8]) -> io::Result<()> {
 
 pub fn add(folder: &Path, name: &str, bytes: &[u8]) -> Result<(), String> {
     append(folder, &format!("{}-{name}", routines::clock().day), bytes)
-        .map_err(|error| format!("What the sensors read was not kept: {error}"))
+        .map_err(|error| format!("Couldn't save sensor data: {error}"))
 }
 
 pub fn forget(folder: &Path) -> Result<(), String> {
     if !folder.exists() {
         return Ok(());
     }
-    fs::remove_dir_all(folder).map_err(|error| format!("The record was not deleted: {error}"))
+    fs::remove_dir_all(folder).map_err(|error| format!("Couldn't delete sensor data: {error}"))
 }
 
 #[cfg(test)]

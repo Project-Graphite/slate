@@ -168,7 +168,7 @@ class ReadingSheet(private val reading: Reading, private val start: String = "3"
         val network = LocalUnits.current.network
         val now = SystemClock.elapsedRealtime()
         val points = trend.filter { now - it.at <= window }.mapNotNull { sample -> sample.stats.shown(reading, network)?.let { sample.at to it } }
-        if (points.isEmpty()) return Line(if (trend.isEmpty()) "Waiting for the PC" else "The PC does not give this reading", color = palette.muted)
+        if (points.isEmpty()) return Line(if (trend.isEmpty()) "Waiting for the PC" else "Reading unavailable on this PC", color = palette.muted)
         val values = points.map { it.second.level }
         val top = points.last().second.top ?: (values.max() * 1.15).coerceAtLeast(reading.graphFloor)
         Figure(points.last().second.text, Modifier.fillMaxWidth().height(48.dp), limit = 40.dp)
@@ -190,7 +190,7 @@ class ReadingSheet(private val reading: Reading, private val start: String = "3"
         Fact("Average", amount(reading, values.average(), network))
         Fact("Highest", amount(reading, values.max(), network))
         if (now - points.first().first < window - 10_000) {
-            Line("Kept since ${span(now - points.first().first)} ago, while readings are on screen", style = Type.small, color = palette.muted)
+            Line("Recorded over ${span(now - points.first().first)} while readings are visible", style = Type.small, color = palette.muted)
         }
     }
 
@@ -239,12 +239,12 @@ class ReadingSheet(private val reading: Reading, private val start: String = "3"
             Heading("Memory")
             Fact("In use", "%.1f of %.1f GB".format(Locale.ROOT, it.used, it.total))
             Fact("Committed", "%.1f of %.1f GB".format(Locale.ROOT, it.committed, it.limit), it.committed > it.limit * 0.9)
-            Fact("Most committed since start", "%.1f GB".format(Locale.ROOT, it.peak))
+            Fact("Peak committed memory", "%.1f GB".format(Locale.ROOT, it.peak))
             Fact("Cached", "%.1f GB".format(Locale.ROOT, it.cached))
             Fact("Paged pool", "%.1f GB".format(Locale.ROOT, it.paged))
             Fact("Non-paged pool", "%.1f GB".format(Locale.ROOT, it.nonpaged))
         }
-        Top("Biggest users", { it.mb.toDouble() }) { size(it.mb) }
+        Top("Top memory users", { it.mb.toDouble() }) { size(it.mb) }
     }
 
     @Composable
@@ -261,14 +261,14 @@ class ReadingSheet(private val reading: Reading, private val start: String = "3"
             disk.wear?.let { Fact("Life used", "$it%", it >= 90) }
             disk.written?.let { Fact("Written", "%.1f TB".format(Locale.ROOT, it)) }
             disk.hours?.let { Fact("Powered on", "$it hours") }
-            if (disk.healthy == null) Line("This drive does not report its health", style = Type.small, color = LocalPalette.current.muted)
+            if (disk.healthy == null) Line("Drive does not report health", style = Type.small, color = LocalPalette.current.muted)
             disk.letters.forEach { letter ->
                 drives?.firstOrNull { it.name == letter }?.let { Fact("$letter free", "${(it.total - it.used).roundToInt()} of ${it.total.roundToInt()} GB") }
                 stats?.disks?.firstOrNull { it.name == letter }?.let { Fact("$letter activity", "${it.busy.roundToInt()}%, read ${speed(it.read).text}, write ${speed(it.write).text}") }
                 TextButton("Open $letter on the PC", Modifier.fillMaxWidth(), "folder") { slate.act("disk.open") { put("drive", letter) } }
             }
         }
-        Top("Most reading and writing", { it.io.toDouble() }) { speed(it.io).text }
+        Top("Most disk activity", { it.io.toDouble() }) { speed(it.io).text }
     }
 
     @Composable
@@ -290,7 +290,7 @@ class ReadingSheet(private val reading: Reading, private val start: String = "3"
         known.apps.forEach { app ->
             Entry(app.name, "${app.count}", onClick = if (processes.orEmpty().any { it.name == app.name }) ({ sheets.open(ProcessSheet(app.name)) }) else null)
         }
-        Line("Windows only counts data per program for an administrator", style = Type.small, color = LocalPalette.current.muted)
+        Line("Administrator access is required for data usage by program", style = Type.small, color = LocalPalette.current.muted)
     }
 }
 
@@ -338,7 +338,7 @@ class ProcessSheet(private val name: String) : Sheet(name.removeSuffix(".exe")) 
                 slate.notify(error.message.orEmpty(), false)
             }
         }
-        if (process == null) return Line(if (processes == null) "Waiting for the PC" else "Not among the busiest programs any more", color = LocalPalette.current.muted)
+        if (process == null) return Line(if (processes == null) "Waiting for the PC" else "No longer among the busiest programs", color = LocalPalette.current.muted)
         val send: (String, String?, Boolean?) -> Unit = { action, level, on ->
             scope.launch {
                 slate.perform(action) {
@@ -363,7 +363,7 @@ class ProcessSheet(private val name: String) : Sheet(name.removeSuffix(".exe")) 
         about.parent?.let { Fact("Started by", it) }
         about.path?.let { Line(it, style = Type.small, color = LocalPalette.current.muted) }
         if (about.path != null) TextButton("Open file location on the PC", Modifier.fillMaxWidth(), "folder") { send("process.show", null, null) }
-        if (!process.safe) return Line("Windows needs this process", color = LocalPalette.current.muted)
+        if (!process.safe) return Line("Required by Windows", color = LocalPalette.current.muted)
         Heading("Priority")
         Options(levels, levels.firstOrNull { it.first == about.priority } ?: ("" to ""), { it.second }) { send("process.priority", it.first, null) }
         Heading("Efficiency mode")
@@ -371,7 +371,7 @@ class ProcessSheet(private val name: String) : Sheet(name.removeSuffix(".exe")) 
         Heading("End")
         HoldButton("Hold to restart", Modifier.fillMaxWidth(), "refresh") { send("process.restart", null, null) }
         HoldButton("Hold to end", Modifier.fillMaxWidth(), "close") { send("process.end", null, null) }
-        HoldButton("Hold to end everything it started", Modifier.fillMaxWidth(), "close") { send("process.tree", null, null) }
+        HoldButton("Hold to end the process tree", Modifier.fillMaxWidth(), "close") { send("process.tree", null, null) }
     }
 }
 
@@ -389,7 +389,7 @@ private fun MachineContent() {
     Fact("Windows", known.windows)
     Fact("Build", known.build)
     known.installed?.let { Fact("Installed", moment(it)) }
-    Fact("Last start", moment(known.booted))
-    Fact("Up for", span(now - known.booted * 1_000))
+    Fact("Last boot", moment(known.booted))
+    Fact("Uptime", span(now - known.booted * 1_000))
     Fact("Restart", known.restart?.let { "Waiting for $it" } ?: "None waiting", known.restart != null)
 }

@@ -123,7 +123,7 @@ pub fn register(registry: &mut Registry, all: Vec<&'static Program>) {
 fn check(account: &Account) -> Result<String, String> {
     let one = all()
         .find(|one| one.id == account.service())
-        .ok_or("That mod is not there any more")?;
+        .ok_or("Mod no longer installed")?;
     one.say(&json!({"t": "settings", "settings": one.settings(Some(account))}));
     one.ask("check", &json!({}))
         .map(|said| said.as_str().unwrap_or("Ready").to_owned())
@@ -191,7 +191,7 @@ pub fn leave(id: &str) -> Result<(), String> {
     }
     done.map_err(|why| {
         if unheard {
-            format!("{why}. Remove it again to remove it anyway")
+            format!("{why}. Select Remove again to continue anyway")
         } else {
             why
         }
@@ -386,7 +386,7 @@ impl Program {
         let unheard = matches!(answer, Some(Err(_)));
         let left = match answer {
             Some(Err(_)) => Some(format!(
-                "{} did not answer, so what it changed on this PC may still be there",
+                "{} did not respond. Its changes may still be active on this PC",
                 self.manifest.name
             )),
             Some(Ok(answer)) => answer.err(),
@@ -501,7 +501,7 @@ impl Program {
         let (Some(input), Some(output), Some(errors)) =
             (child.stdin.take(), child.stdout.take(), child.stderr.take())
         else {
-            return Err(format!("{name} cannot be spoken to"));
+            return Err(format!("Couldn't communicate with {name}"));
         };
         let data = config.folder().join(DATA).join(self.id);
         std::fs::create_dir_all(&data)
@@ -671,9 +671,9 @@ impl Program {
                 }
                 Ok(told)
             }
-            "change" if voice::guarded(device) => Err(
-                "Settings and editing are behind your PIN. Change that on the device".to_owned(),
-            ),
+            "change" if voice::guarded(device) => {
+                Err("PIN protects settings and editing. Change it on the device".to_owned())
+            }
             "change" => (door.change)(device, &message["change"]),
             other => Err(format!("Slate does not know {other}")),
         }

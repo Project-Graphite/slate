@@ -81,7 +81,7 @@ class Lens(val device: CameraDevice, val about: CameraCharacteristics, val handl
             object : CameraCaptureSession.StateCallback() {
                 override fun onConfigured(session: CameraCaptureSession) = waiting.resume(session)
 
-                override fun onConfigureFailed(session: CameraCaptureSession) = waiting.resumeWithException(ActionFailed("The camera could not be started"))
+                override fun onConfigureFailed(session: CameraCaptureSession) = waiting.resumeWithException(ActionFailed("Couldn't start camera"))
             },
             handler,
         )
@@ -93,7 +93,7 @@ class Lens(val device: CameraDevice, val about: CameraCharacteristics, val handl
 @SuppressLint("MissingPermission")
 suspend fun <T> Context.camera(front: Boolean, use: suspend (Lens) -> T): T {
     val cameras = getSystemService(CameraManager::class.java)
-    val id = cameraId(front) ?: throw ActionFailed("This device has no such camera")
+    val id = cameraId(front) ?: throw ActionFailed("Camera not found")
     val thread = HandlerThread("senses camera").apply { start() }
     val handler = Handler(thread.looper)
     val lost = CompletableDeferred<Unit>()
@@ -106,7 +106,7 @@ suspend fun <T> Context.camera(front: Boolean, use: suspend (Lens) -> T): T {
                     object : CameraDevice.StateCallback() {
                         override fun onOpened(camera: CameraDevice) = waiting.resume(camera)
 
-                        override fun onDisconnected(camera: CameraDevice) = gone(camera, "Another app took the camera")
+                        override fun onDisconnected(camera: CameraDevice) = gone(camera, "Another app is using the camera")
 
                         override fun onError(camera: CameraDevice, error: Int) = gone(camera, "The camera stopped, error $error")
 
@@ -125,7 +125,7 @@ suspend fun <T> Context.camera(front: Boolean, use: suspend (Lens) -> T): T {
         }
         return use(Lens(device, cameras.getCameraCharacteristics(id), handler, lost).also { lens = it })
     } catch (error: CameraAccessException) {
-        throw ActionFailed("The camera could not be opened: ${error.message}")
+        throw ActionFailed("Couldn't open camera: ${error.message}")
     } finally {
         lens?.close()
         thread.quitSafely()
@@ -241,7 +241,7 @@ suspend fun Context.preview(surface: Surface, rotation: () -> Int, shots: Receiv
         val bytes = image.planes[0].buffer.let { ByteArray(it.remaining()).also(it::get) }
         waiting.getAndSet(null)?.complete(bytes.turned(upright(lens.sensor, rotation(), front = false)))
     }
-    if (!surface.isValid) throw ActionFailed("The camera view was closed")
+    if (!surface.isValid) throw ActionFailed("Camera view closed")
     val session = lens.session(listOf(surface, reader.surface))
     val focus = lens.about[CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES]?.contains(CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_PICTURE) == true
     val request = { template: Int, target: Surface ->

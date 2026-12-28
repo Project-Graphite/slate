@@ -54,7 +54,7 @@ fun WebPageWidget(tile: Tile) {
     if (visible) seen = true
     Card(title = "Web page", padding = 8.dp, detail = WebPageSheet(tile.id)) {
         when {
-            url.isEmpty() -> Hint("Add an address in this widget's settings")
+            url.isEmpty() -> Hint("Add an address in widget settings")
             !seen -> Hint("Not loaded yet")
             else -> RemotePage(tile, url, visible)
         }

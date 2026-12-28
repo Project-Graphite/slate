@@ -51,7 +51,7 @@ impl Refused {
 
     fn answered(status: u16, body: &Value) -> Self {
         let why = match status {
-            401 => "Strata did not accept the token. Make a new one and connect it on the PC, under Mods".to_owned(),
+            401 => "Strata rejected the token. Create a new one and connect it under Mods on the PC".to_owned(),
             403 => "The Strata token can only read. Make one with items:write and connect it on the PC, under Mods".to_owned(),
             404 => "Strata no longer has that item".to_owned(),
             _ => body["message"]
@@ -270,7 +270,7 @@ impl Strata {
                 self.send("DELETE", &format!("events/{id}/guests/{guest}"), None)?;
                 let event = self.event(id)?;
                 (!invited(&event, guest))
-                    .then(|| "The guest is removed".to_owned())
+                    .then(|| "Guest removed".to_owned())
                     .ok_or_else(|| "Strata still lists the guest".to_owned())
             }
             Some("agenda.default") => {
@@ -308,16 +308,12 @@ impl Strata {
             Some(id) => self.send("PATCH", &format!("events/{id}"), Some(&body))?,
             None => self.send("POST", "me/events", Some(&body))?,
         };
-        let event = self.event(
-            saved["id"]
-                .as_str()
-                .ok_or("Strata did not take the event")?,
-        )?;
+        let event = self.event(saved["id"].as_str().ok_or("Couldn't save event")?)?;
         if ["title", "startsOn", "startTime"]
             .iter()
             .any(|key| event[*key] != body[*key])
         {
-            return Err("Strata did not take the change".to_owned());
+            return Err("Couldn't save changes".to_owned());
         }
         Ok(format!(
             "{} “{}” on {}",
@@ -331,7 +327,7 @@ impl Strata {
         let id = id(message, "id")?;
         let before = self.event(id)?;
         if before["repeatRule"].is_string() {
-            return Err("This one repeats. Edit it to change every time".to_owned());
+            return Err("This event repeats. Edit the series to change all occurrences".to_owned());
         }
         let body = shifted(
             &before,
@@ -351,7 +347,7 @@ impl Strata {
             .as_str()
             .map(str::trim)
             .filter(|name| !name.is_empty())
-            .ok_or("A guest needs a name")?;
+            .ok_or("Guest name required")?;
         let mut body = json!({"name": name});
         if let Some(mail) = message["email"].as_str().map(str::trim)
             && !mail.is_empty()
@@ -366,9 +362,9 @@ impl Strata {
             return Err("Strata did not add the guest".to_owned());
         }
         Ok(if done["emailed"] == true {
-            format!("Invited {name}. Strata sent the mail")
+            format!("Invited {name} by email through Strata")
         } else {
-            format!("Added {name}. No mail was sent")
+            format!("Added {name} without sending an invitation")
         })
     }
 }
@@ -424,7 +420,7 @@ fn named<'a>(message: &'a Value, what: &str) -> Result<&'a str, String> {
 fn clock<'a>(message: &'a Value, key: &str) -> Result<Option<&'a str>, String> {
     let time = message[key].as_str();
     if time.is_some_and(|time| minute(time).is_none()) {
-        return Err("A time looks like 09:30".to_owned());
+        return Err("Enter the time in 24-hour format, for example 09:30".to_owned());
     }
     Ok(time)
 }
@@ -516,14 +512,14 @@ pub fn day<'a>(message: &'a Value, key: &str) -> Result<&'a str, String> {
     message[key]
         .as_str()
         .filter(|day| day.len() == 10 && day_of(day).is_some())
-        .ok_or_else(|| format!("A date is needed as {key}"))
+        .ok_or_else(|| format!("Date required for {key}"))
 }
 
 fn id<'a>(message: &'a Value, key: &str) -> Result<&'a str, String> {
     message[key]
         .as_str()
         .filter(|id| id.len() == 36 && id.chars().all(|c| c.is_ascii_hexdigit() || c == '-'))
-        .ok_or_else(|| "That item is not known".to_owned())
+        .ok_or_else(|| "Unknown item".to_owned())
 }
 
 fn keep(entry: &Value, keys: &[&str]) -> Value {

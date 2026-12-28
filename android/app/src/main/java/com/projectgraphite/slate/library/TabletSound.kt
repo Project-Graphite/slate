@@ -97,7 +97,7 @@ class TabletSound(private val link: Link) {
         val smallest = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         val recorder = AudioRecord(source, rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(smallest, size * 8))
         try {
-            if (recorder.state != AudioRecord.STATE_INITIALIZED) throw ActionFailed("The device microphone could not be opened")
+            if (recorder.state != AudioRecord.STATE_INITIALIZED) throw ActionFailed("Couldn't open device microphone")
             recorder.startRecording()
             val samples = ShortArray(size)
             val bytes = ByteBuffer.allocate(size * 2).order(ByteOrder.LITTLE_ENDIAN)

@@ -167,8 +167,9 @@ pub fn leave(call: &Call) -> Result<String, String> {
     let name = &call.name;
     let browser = call.in_browser();
     let program = (!browser).then_some(call.id);
-    let reader = Reader::open()
-        .map_err(|_| "Windows did not let Slate read the window of the call".to_owned())?;
+    let reader = Reader::open().map_err(|_| {
+        "Windows blocked access to the call window. Leave the call on the PC".to_owned()
+    })?;
     let mut sight = Sight::default();
     let mut found = Err(Doubt::Nothing);
     until_every(FOUND_IN, PAUSE, || {
@@ -178,20 +179,20 @@ pub fn leave(call: &Call) -> Result<String, String> {
     });
     let at = found.map_err(|doubt| match doubt {
         Doubt::Several => format!(
-            "Slate sees more than one call in {name} and can't tell which one to leave. Leave it on the PC"
+            "Multiple calls are active in {name}. Leave the call on the PC"
         ),
         Doubt::Nothing if browser => format!(
-            "Slate found no button that leaves the call. Show the tab of the call in {name} on the PC, then try again"
+            "Slate could not find the leave button. Open the call tab in {name} on the PC and try again"
         ),
         Doubt::Nothing => {
-            format!("Slate found no button in {name} that only leaves the call. Leave it on the PC")
+            format!("No button in {name} to leave without ending the call. Leave on the PC")
         }
     })?;
     let used = || using().is_ok_and(|using| any_of(&call.files(), &using));
     let before = used();
     sight
         .press(at)
-        .map_err(|_| format!("{name} did not let Slate press its button. Leave it on the PC"))?;
+        .map_err(|_| format!("{name} blocked the action. Leave the call on the PC"))?;
     let pressed = sight.name(at).to_owned();
     let mut asked = false;
     until_every(LEFT_IN, PAUSE, || {
@@ -210,7 +211,7 @@ pub fn leave(call: &Call) -> Result<String, String> {
     .then(|| format!("Left the call in {name}"))
     .ok_or_else(|| {
         format!(
-            "Slate pressed “{pressed}” in {name}, but the call seems to go on. Look at it on the PC"
+            "Slate pressed “{pressed}” in {name}. Check the PC to see if you’re still in the call"
         )
     })
 }

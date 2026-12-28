@@ -150,7 +150,7 @@ private fun RoomRow(name: String, detail: String?, id: String, favourite: Boolea
     val slate = LocalSlate.current
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         Choice(name, null, Modifier.weight(1f), detail) { slate.join(id) }
-        GlyphButton("message", "Open its chat on the PC") { slate.openChat(id) }
+        GlyphButton("message", "Open chat on the PC") { slate.openChat(id) }
         GlyphButton("pin", if (favourite) "Remove from favourites" else "Add to favourites", active = favourite) { slate.favourite(id, !favourite) }
     }
 }
@@ -186,9 +186,9 @@ class DiscordSheet(private val pictured: Boolean, private val colour: Boolean) :
             TextButton(if (state.deaf) "Undeafen" else "Deafen", Modifier.weight(1f), if (state.deaf) "headphonesOff" else "headphones", strong = state.deaf) { slate.act("discord.deafen") }
         }
         TalkButton(state.talking, Modifier.fillMaxWidth())
-        if (state.noKey) Text("Push to talk has no key in Discord. Set one in Discord's voice settings, or hold to talk will not be heard.", color = LocalPalette.current.danger, style = Type.small)
+        if (state.noKey) Text("Set a push-to-talk key in Discord’s voice settings so others can hear you when you hold to talk.", color = LocalPalette.current.danger, style = Type.small)
         if (call != null) {
-            TextButton("Chat of this channel", Modifier.fillMaxWidth(), "message") { sheets.open(ChatSheet(call.id, call.name)) }
+            TextButton("Channel chat", Modifier.fillMaxWidth(), "message") { sheets.open(ChatSheet(call.id, call.name)) }
             TextButton("Leave the call", Modifier.fillMaxWidth(), "callEnd") { slate.act("discord.leave") }
             if (state.canShare) TextButton(if (state.sharing) "Stop sharing" else "Share a screen", Modifier.fillMaxWidth(), "screen", strong = state.sharing) {
                 slate.shareScreen(state)
@@ -257,7 +257,7 @@ class ServerSheet(private val id: String, name: String) : Sheet(name) {
         val slate = LocalSlate.current
         val state = discordState()
         val rooms by produceState<DiscordRooms?>(null, id, state?.call?.id) { value = slate.fetch("browse.server") { put("server", id) } }
-        val found = rooms ?: return Text("Reading the channels", style = Type.body)
+        val found = rooms ?: return Text("Loading channels", style = Type.body)
         Heading("Voice")
         found.voice.forEach { room ->
             RoomRow(room.name, room.people.joinToString().ifEmpty { null }, room.id, state?.favourites.orEmpty().any { it.id == room.id })
@@ -313,7 +313,7 @@ class ShareSheet : Sheet("Share a screen") {
         val state = discordState()
         val screens by produceState<List<SharedScreen>?>(null) { value = slate.fetch("browse.screens") }
         val windows by produceState<List<SharedWindow>?>(null) { value = slate.fetch("browse.windows") }
-        if (state?.canShare == false) return Text("Discord has not allowed screen sharing. Disconnect Discord on the PC and connect it again.", color = LocalPalette.current.muted, style = Type.body)
+        if (state?.canShare == false) return Text("Reconnect Discord in Slate on the PC to request screen sharing permission.", color = LocalPalette.current.muted, style = Type.body)
         if (state?.call == null) Text("Join a voice channel to share", color = LocalPalette.current.muted, style = Type.body)
         val share = { what: JsonObjectBuilder.() -> Unit ->
             slate.act("discord.share") {

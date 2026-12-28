@@ -48,7 +48,7 @@ fun DictationWidget() = Card(padding = 0.dp) {
             .held(slate.voice, dictating = true)
             .semantics {
                 contentDescription = "Voice typing"
-                stateDescription = if (turn != null) (if (turn.writes) "Typing" else "Listening") else if (possible) "Ready" else "Not possible now"
+                stateDescription = if (turn != null) (if (turn.writes) "Typing" else "Listening") else if (possible) "Ready" else "Unavailable"
                 onClick {
                     slate.voice.tap(dictating = true)
                     true

@@ -26,7 +26,7 @@ export function routines() {
       return h(
         "div",
         { class: "editor" },
-        select(`${path} join`, tr("Join"), one.kind, [["all", tr("All of these")], ["any", tr("Any of these")]], (kind) => change({ ...one, kind })),
+        select(`${path} join`, tr("Join"), one.kind, [["all", tr("Match all")], ["any", tr("Match any")]], (kind) => change({ ...one, kind })),
         one.of.map((child, at) =>
           condition(child, `${path}.${at}`, (next) => {
             const of = next ? one.of.map((old, index) => (index === at ? next : old)) : one.of.filter((_, index) => index !== at);
@@ -35,7 +35,7 @@ export function routines() {
         ),
         button(`${path} more`, tr("Add a condition"), () => change({ ...one, of: [...one.of, { kind: "app" }] })),
         button(`${path} group`, tr("Add a group"), () => change({ ...one, of: [...one.of, { kind: one.kind === "all" ? "any" : "all", of: [{ kind: "app" }, { kind: "app" }] }] })),
-        h("label", null, h("input", { type: "checkbox", "data-key": `${path} not`, checked: one.not, onchange: (event) => (one.not = event.target.checked) }), " ", tr("Not")),
+        h("label", null, h("input", { type: "checkbox", "data-key": `${path} not`, checked: one.not, onchange: (event) => (one.not = event.target.checked) }), " ", tr("Invert condition")),
       );
     }
     const kind = kinds.find((known) => known.id === one.kind);
@@ -54,8 +54,8 @@ export function routines() {
         : null,
       kind && kind.value !== null ? input(`${path} value`, kind.unit ? tr("Number, {unit}", { unit: tr(kind.unit) }) : tr("Number"), one.value, (text) => quiet("value", number(text))) : null,
       kind?.arg ? input(`${path} arg`, tr(kind.arg), one.arg, (text) => quiet("arg", text)) : null,
-      kind?.ops.length ? input(`${path} release`, tr("Release at (optional)"), one.release, (text) => quiet("release", number(text))) : null,
-      h("label", null, h("input", { type: "checkbox", "data-key": `${path} not`, checked: one.not, onchange: (event) => quiet("not", event.target.checked) }), " ", tr("Not")),
+      kind?.ops.length ? input(`${path} release`, tr("Reset threshold (optional)"), one.release, (text) => quiet("release", number(text))) : null,
+      h("label", null, h("input", { type: "checkbox", "data-key": `${path} not`, checked: one.not, onchange: (event) => quiet("not", event.target.checked) }), " ", tr("Invert condition")),
       path === "when"
         ? button(`${path} group`, tr("Add another"), () => change({ kind: "all", of: [one, { kind: "app" }] }))
         : button(`${path} remove`, tr("Remove"), () => change(null), "danger"),
@@ -88,10 +88,10 @@ export function routines() {
       steps(draft.then, "then", (then) => set({ then })),
       h("h3", null, draft.when ? tr("When it ends") : tr("When switched off")),
       steps(draft.after, "after", (after) => set({ after })),
-      draft.when ? field(tr("Only after it has been true for, in seconds"), input("hold", tr("Seconds"), draft.hold, (text) => quiet("hold", number(text) ?? 0))) : null,
-      draft.when ? field(tr("Then wait before running again, in minutes"), input("rest", tr("Minutes"), draft.rest, (text) => quiet("rest", number(text) ?? 0))) : null,
-      draft.when ? field(tr("Stays on after it stops being true, in seconds (optional)"), input("keep", tr("Seconds"), draft.keep, (text) => quiet("keep", number(text)))) : null,
-      h("label", null, h("input", { type: "checkbox", "data-key": "back", checked: draft.back, onchange: (event) => quiet("back", event.target.checked) }), " ", tr("Undo when it ends: the page goes back")),
+      draft.when ? field(tr("Minimum duration in seconds"), input("hold", tr("Seconds"), draft.hold, (text) => quiet("hold", number(text) ?? 0))) : null,
+      draft.when ? field(tr("Wait before repeating in minutes"), input("rest", tr("Minutes"), draft.rest, (text) => quiet("rest", number(text) ?? 0))) : null,
+      draft.when ? field(tr("Stay active after the condition ends (seconds, optional)"), input("keep", tr("Seconds"), draft.keep, (text) => quiet("keep", number(text)))) : null,
+      h("label", null, h("input", { type: "checkbox", "data-key": "back", checked: draft.back, onchange: (event) => quiet("back", event.target.checked) }), " ", tr("Restore the previous page when done")),
       h("div", { class: "actions" }, h("button", { type: "submit", class: "strong", "data-key": "rule save" }, tr("Save")), button("rule cancel", tr("Cancel"), () => ((draft = null), draw()), "quiet")),
     );
   }
@@ -126,10 +126,10 @@ export function routines() {
         button(`remove ${rule.id}`, tr("Remove"), () => confirm(tr('Remove "{name}"?', { name: rule.name })) && send({ act: "rules.remove", id: rule.id }), "danger"),
       );
     return [
-      h("div", { class: "actions" }, button("add rule", tr("Add a rule"), () => edit(blank({ when: { kind: "app" } })), "strong"), select("preset", tr("Start from a ready rule"), "", [["", tr("Start from a ready rule")], ...presets.map((preset, at) => [String(at), tr(preset.name)])], (at) => at && edit({ ...structuredClone(presets[at]), name: tr(presets[at].name) })), button("add profile", tr("Add a profile"), () => edit(blank({}))), button("pause", known.paused ? tr("Resume the rules") : tr("Pause all for an hour"), () => send({ act: "rules.pause" }))),
+      h("div", { class: "actions" }, button("add rule", tr("Add a rule"), () => edit(blank({ when: { kind: "app" } })), "strong"), select("preset", tr("Start from a template"), "", [["", tr("Start from a template")], ...presets.map((preset, at) => [String(at), tr(preset.name)])], (at) => at && edit({ ...structuredClone(presets[at]), name: tr(presets[at].name) })), button("add profile", tr("Add a profile"), () => edit(blank({}))), button("pause", known.paused ? tr("Resume the rules") : tr("Pause all for an hour"), () => send({ act: "rules.pause" }))),
       draft ? editor() : null,
       group(tr("When this happens"), known.rules.filter((rule) => rule.when).map(line)),
-      group(tr("Profiles you switch on and off"), known.rules.filter((rule) => !rule.when).map(line)),
+      group(tr("Manual profiles"), known.rules.filter((rule) => !rule.when).map(line)),
     ];
   }
 

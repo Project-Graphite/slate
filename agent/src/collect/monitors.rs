@@ -165,7 +165,7 @@ impl Known {
             let raw = (wanted * max + 50) / 100;
             set(screen.handle, code, raw)
                 .then_some(())
-                .ok_or_else(|| format!("{} did not take the {what}. Try again", shown.name))?;
+                .ok_or_else(|| format!("{} did not apply {what}. Try again", shown.name))?;
             *slot = Some((raw, max));
             if message["drag"] == true {
                 self.dragged = Some(Instant::now());

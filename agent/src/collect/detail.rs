@@ -343,11 +343,11 @@ fn health_log(log: &[u8; HEALTH_LOG_BYTES]) -> Value {
     let problem = if warning & 0b0000_0100 != 0 {
         Some("The drive reports that it is failing")
     } else if warning & 0b0000_1000 != 0 {
-        Some("The drive is read only")
+        Some("Drive read-only")
     } else if warning & 0b0000_0001 != 0 {
         Some("Spare space is nearly used up")
     } else if warning & 0b0000_0010 != 0 {
-        Some("The drive is too hot")
+        Some("Drive too hot")
     } else if warning != 0 {
         Some("The drive raised a warning")
     } else {

@@ -141,7 +141,7 @@ function control(setting, value, set) {
     return h("div", { class: "chips", role: "group", "aria-label": title }, chip(`${key} here`, tr("On the device"), here, () => pick(!here, there)), chip(`${key} there`, tr("On this PC"), there, () => pick(here, !there)));
   }
   if (way === "switch") return toggle(key, title, setting.value === choices[0][0], (on) => set(choices[on ? 0 : 1][0]));
-  if (way === "kept") return button(`${key} usual`, tr("Back to usual"), () => set(choices[0][0]));
+  if (way === "kept") return button(`${key} usual`, tr("Reset"), () => set(choices[0][0]));
   if (setting.typed !== undefined)
     return h("input", { type: way === "time" ? "time" : "text", "data-key": key, "aria-label": title, value: setting.value, placeholder: tr(setting.typed), onchange: (event) => set(event.target.value || setting.typed) });
   const kind = choices.length <= 4 && choices.map(([, label]) => tr(label)).join("").length <= 40 ? "segments" : "chips";
@@ -154,7 +154,7 @@ export function tabletSettings() {
     const tablet = current();
     const desk = tablet?.desk;
     const chooser = store.desks.length > 1 ? h("div", { class: "chips", role: "group", "aria-label": tr("Settings for") }, h("span", null, tr("Settings for")), devicePicker()) : null;
-    if (!desk) return [chooser, h("p", { class: "hint" }, tr("These appear once the phone or tablet has connected."))];
+    if (!desk) return [chooser, h("p", { class: "hint" }, tr("Connect a phone or tablet to see its settings."))];
     const areas = [...new Set(desk.settings.map((setting) => setting.group))];
     if (!areas.includes(area)) area = areas[0];
     const fits = fitting(desk);
@@ -173,8 +173,8 @@ export function tabletSettings() {
       const kept = setting.way === "kept" ? tr(setting.choices.find(([id]) => id === setting.value)?.[1] ?? setting.value) : null;
       return [
         h("div", { class: pictured.includes(setting.way) ? "row tall" : "row" }, h("div", { class: "words" }, words(setting.title === setting.part ? null : tr(setting.title), mixed ?? kept)), control(setting, value, (chosen) => set(setting.key, chosen))),
-        setting.key === "aodPicture" && setting.value === "OWN" ? row(words(tr("Picture behind the clock")), picture("aodOwn", desk.aodOwn)) : null,
-        setting.key === "aodPicture" && setting.value === "FOLDER" ? row(words(null, tr("The folder of the photo frame, which you choose under Mods"))) : null,
+        setting.key === "aodPicture" && setting.value === "OWN" ? row(words(tr("Clock background")), picture("aodOwn", desk.aodOwn)) : null,
+        setting.key === "aodPicture" && setting.value === "FOLDER" ? row(words(null, tr("Choose the photo frame folder under Mods"))) : null,
       ];
     };
     const several = (chips) => row(words(tr("Shows")), h("div", { class: "chips", role: "group", "aria-label": tr("Shows") }, chips.map((one) => chip(one.key, tr(one.title), one.value === one.choices[0][0], () => set(one.key, one.choices[one.value === one.choices[0][0] ? 1 : 0][0])))));
@@ -190,8 +190,8 @@ export function tabletSettings() {
     const aside = place ? h("div", { class: "large" }, control(place, value, (chosen) => set(place.key, chosen)), h("p", { class: "hint" }, tr(place.title))) : { "When nobody touches it": () => atRest(value), Look: () => mini(value, {}), "Dock and pages": () => mini(value, {}) }[area]?.();
     return [
       chooser,
-      tablet.live ? null : h("div", { class: "notice" }, tr("{name} is not connected. Changes are kept on this PC and it gets them when it connects.", { name: tablet.name })),
-      desk.locked ? h("div", { class: "notice" }, tr("The pages are locked."), " ", button("unlock", tr("Unlock"), () => set("locked", "false"))) : null,
+      tablet.live ? null : h("div", { class: "notice" }, tr("{name} offline. Changes save on this PC and sync when it reconnects.", { name: tablet.name })),
+      desk.locked ? h("div", { class: "notice" }, tr("Pages locked"), " ", button("unlock", tr("Unlock"), () => set("locked", "false"))) : null,
       h("div", { class: "actions areas", role: "tablist" }, areas.map((name) => h("button", { type: "button", role: "tab", "data-key": `area ${name}`, "aria-selected": String(name === area), onclick: () => ((area = name), draw()) }, tr(name)))),
       h("div", { class: aside ? "beside" : null }, h("div", { class: "groups" }, parts), aside ? h("aside", null, aside) : null),
     ];
@@ -203,7 +203,7 @@ export function tabletSettings() {
 const access = [
   ["everything", tr("Everything")],
   ["media", tr("Media and sound only")],
-  ["look", tr("Only look")],
+  ["look", tr("View only")],
 ];
 
 export function usbPanel() {
@@ -230,7 +230,7 @@ function usbSection(folder) {
           )
         : row(words(tr("Plug the device in"), unplugged)),
     usb.ignored.map((serial) => row(words(serial, tr("Ignored")), button(`heed ${serial}`, tr("Use again"), () => pc({ do: "usb.heed", serial })))),
-    row(words(tr("Open Slate when the cable connects"), tr("Brings Slate to the front on the device.")), toggle("usb open", tr("Open Slate when the cable connects"), usb.open, (open) => pc({ do: "usb.open", open }))),
+    row(words(tr("Open Slate when USB connects"), tr("Brings Slate to the front on the device.")), toggle("usb open", tr("Open Slate when USB connects"), usb.open, (open) => pc({ do: "usb.open", open }))),
     h(
       "details",
       { open: folder.shown, ontoggle: (event) => (folder.shown = event.target.open) },
@@ -251,7 +251,7 @@ function usbSection(folder) {
         ),
       ),
       row(
-        words(tr("Wireless debugging"), tr("On the device open Developer options, then Wireless debugging. Pair once with the address and code under Pair device with pairing code, then connect with the address on the first screen.")),
+        words(tr("Wireless debugging"), tr("Open Developer options > Wireless debugging. Pair using the address and code under Pair device with pairing code. Then connect using the address on the main Wireless debugging screen.")),
         h(
           "form",
           {
@@ -270,27 +270,27 @@ function usbSection(folder) {
   );
 }
 
-const unplugged = tr("Slate uses the cable by itself as soon as the device is plugged into this PC. The first time, allow USB debugging on it: in its settings tap Build number seven times, then switch on USB debugging under Developer options.");
+const unplugged = tr("Slate switches to USB automatically when you plug in the device. For first-time setup, tap Build number seven times in Settings, enable USB debugging under Developer options and approve the prompt.");
 const DOWNLOAD = "github.com/Project-Graphite/slate/releases/latest";
 
 const joining = (addresses) =>
   h(
     "div",
     { class: "joining" },
-    h("img", { src: "/app-code.svg", alt: tr("A code that opens the download of the app") }),
+    h("img", { src: "/app-code.svg", alt: tr("QR code to download Slate") }),
     h(
       "ol",
       null,
-      h("li", null, words(tr("Get the app"), tr("Point the camera of the phone or tablet at this code, or open {address} on it, and install Slate.apk.", { address: DOWNLOAD }))),
+      h("li", null, words(tr("Get the app"), tr("Scan the code or open {address} on your device, then install Slate.apk.", { address: DOWNLOAD }))),
       h(
         "li",
         null,
         words(
-          tr("Open Slate on it and choose {computer}", { computer: store.pc.computer }),
-          addresses?.length ? tr("Both have to be in the same network. If this PC is not in the list, type {address} there.", { address: addresses.join(` ${tr("or")} `) }) : tr("Both have to be in the same network."),
+          tr("Open Slate on your device and select {computer}", { computer: store.pc.computer }),
+          addresses?.length ? tr("Connect both devices to the same network. If this PC isn’t listed, enter {address} on your device.", { address: addresses.join(` ${tr("or")} `) }) : tr("Connect both devices to the same network."),
         ),
       ),
-      h("li", null, words(tr("Compare the code"), tr("Both show the same six digits. Then press Pair here."))),
+      h("li", null, words(tr("Compare the code"), tr("Select Pair on this PC only if all six digits match."))),
     ),
   );
 
@@ -324,9 +324,9 @@ export function tablets() {
         ? h(
             "div",
             { class: "notice" },
-            h("span", null, tr("Windows keeps phones and tablets out of this PC in the network it is in now.")),
+            h("span", null, tr("Windows Firewall is blocking device connections on this network.")),
             " ",
-            slow("admit", tr("Let them in"), tr("Waiting for Windows"), async () => {
+            slow("admit", tr("Allow access"), tr("Waiting for Windows"), async () => {
               await pc({ do: "devices.admit" });
               await look();
             }),
@@ -336,7 +336,7 @@ export function tablets() {
         ? group(
             tr("Waiting to pair"),
             row(
-              [h("strong", null, pairing.name), h("p", { class: "code" }, pairing.code), h("p", null, tr("Pair it only if the device shows this code."))],
+              [h("strong", null, pairing.name), h("p", { class: "code" }, pairing.code), h("p", null, tr("Pair only if the device shows the same code."))],
               button("accept", tr("Pair"), () => pc({ do: "pairing.answer", accept: true }), "strong"),
               button("decline", tr("Decline"), () => pc({ do: "pairing.answer", accept: false })),
             ),
@@ -366,7 +366,7 @@ export function tablets() {
                       tablet.name,
                       [
                         tablet.connected ? routes[tablet.by] : tr("Not connected"),
-                        !tablet.newer ? null : tablet.updates ? tr("Its app is older than Slate on this PC") : tr("Its app is older than Slate on this PC. Open {address} on it and install the new one", { address: DOWNLOAD }),
+                        !tablet.newer ? null : tablet.updates ? tr("Update available") : tr("Open {address} on the device to install the latest version from this PC", { address: DOWNLOAD }),
                       ]
                         .filter(Boolean)
                         .join(". "),
@@ -375,7 +375,7 @@ export function tablets() {
                     tablet.newer && tablet.updates ? button(`update ${tablet.id}`, tr("Update the app"), () => pc({ do: "tablet.update", id: tablet.id }), "strong") : null,
                     h(
                       "select",
-                      { "data-key": `access ${tablet.id}`, "aria-label": tr("What {name} may do", { name: tablet.name }), value: tablet.access, onchange: (event) => pc({ do: "tablet.access", id: tablet.id, access: event.target.value }) },
+                      { "data-key": `access ${tablet.id}`, "aria-label": tr("Permissions for {name}", { name: tablet.name }), value: tablet.access, onchange: (event) => pc({ do: "tablet.access", id: tablet.id, access: event.target.value }) },
                       access.map(([value, label]) => h("option", { value }, label)),
                     ),
                     button(`rename ${tablet.id}`, tr("Rename"), () => {
@@ -383,13 +383,13 @@ export function tablets() {
                       draw();
                       document.querySelector('[data-key="rename"]').select();
                     }),
-                    button(`forget ${tablet.id}`, tr("Forget"), () => confirm(tr('Forget "{name}"? It has to be paired again.', { name: tablet.name })) && pc({ do: "tablet.forget", id: tablet.id }), "danger"),
+                    button(`forget ${tablet.id}`, tr("Forget"), () => confirm(tr('Forget "{name}"? You’ll need to pair it again.', { name: tablet.name })) && pc({ do: "tablet.forget", id: tablet.id }), "danger"),
                   ),
             )
           : joining(reach?.addresses),
         known.length
           ? row(
-              words(tr("Another phone or tablet"), left > 0 ? tr("It can ask to pair for {seconds} seconds more.", { seconds: left }) : tr("Lets one more device ask to pair for three minutes.")),
+              words(tr("Another phone or tablet"), left > 0 ? tr("Pairing is open for another {seconds} seconds.", { seconds: left }) : tr("Allow one more device to pair for three minutes.")),
               button("pair", tr("Pair a device"), () => pc({ do: "pair" })),
             )
           : null,
@@ -397,17 +397,17 @@ export function tablets() {
       ),
       unfinished.length
         ? group(
-            tr("Left to set up"),
+            tr("Setup needed"),
             unfinished.map((one) => row(words(tr(one.name), tr(one.words)), button(`finish ${one.id}`, tr("Set up"), () => (location.hash = one.id === "voice" ? "voice" : `mods/${one.id}`)))),
           )
         : null,
       group(
         null,
         row(
-          words(tr("USB cable"), !usb.on ? tr("Uses the cable as soon as a device is plugged into this PC, and Wi-Fi when it is not.") : usb.status ? tr(usb.status) : usb.found.map(cabled).join(". ") || unplugged, Boolean(usb.status)),
+          words(tr("USB cable"), !usb.on ? tr("Automatically switch to USB when connected and Wi-Fi when unplugged.") : usb.status ? tr(usb.status) : usb.found.map(cabled).join(". ") || unplugged, Boolean(usb.status)),
           toggle("usb on", tr("USB cable"), usb.on, (on) => pc({ do: "mod", id: "usb", on })),
         ),
-        known.length ? row(words(tr("Rest the screens"), tr("Dims every connected device until it is touched.")), button("rest devices", tr("Rest"), () => pc({ do: "devices.rest" }))) : null,
+        known.length ? row(words(tr("Dim screens"), tr("Dims every connected device until it is touched.")), button("rest devices", tr("Dim"), () => pc({ do: "devices.rest" }))) : null,
       ),
     ];
   });
@@ -442,7 +442,7 @@ export function serviceForms(ids) {
               words(service.entries.length ? tr("Another {name}", { name: tr(service.name) }) : tr(service.name), tr(service.about)),
               service.page ? button(`page ${service.id}`, service.paste ? tr("Open the page") : tr("Where to get it"), () => pc({ do: "service.page", service: service.id }), service.paste ? null : "quiet") : null,
               service.paste
-                ? slow(`paste ${service.id}`, tr("Paste"), tr("Waiting for you"), () => pc({ do: "service.paste", service: service.id }), "strong")
+                ? slow(`paste ${service.id}`, tr("Paste"), tr("Waiting"), () => pc({ do: "service.paste", service: service.id }), "strong")
                 : button(`add ${service.id}`, service.many ? tr("Add") : tr("Set up"), () => edit(service, null)),
             )
           : null;
@@ -454,7 +454,7 @@ export function serviceForms(ids) {
       if (one.kind === "switch") return h("label", { class: "field" }, h("span", null, tr(one.title)), toggle(key, tr(one.title), value === "yes", (on) => (open.values[one.key] = on ? "yes" : "no")));
       if (one.kind === "pick") return field(label, h("select", { "data-key": key, value, onchange: typed }, h("option", { value: "" }, tr("Choose")), one.choices.map(([id, name]) => h("option", { value: id }, tr(name)))));
       if (one.kind === "lines") return field(label, h("textarea", { "data-key": key, placeholder: tr(one.hint), value, oninput: typed }));
-      const hint = one.kind === "secret" && open.secrets[one.key] ? tr("Saved. Type to replace it") : tr(one.hint);
+      const hint = one.kind === "secret" && open.secrets[one.key] ? tr("Saved. Enter a new value to replace it") : tr(one.hint);
       return field(label, h("input", { type: one.kind === "secret" ? "password" : "text", "data-key": key, placeholder: hint, autocomplete: "off", value, oninput: typed }));
     };
     const form = (service) =>
@@ -498,9 +498,9 @@ export function discordPanel() {
             button("discord disconnect", tr("Disconnect"), () => confirm(tr("Disconnect Discord?")) && pc({ do: "discord.disconnect" }), "danger"),
           )
         : [
-            row(words(tr("Make an application at Discord"), tr("Discord lets a program join your call only through an application of your own. Any name will do.")), button("discord page", tr("Open the page"), () => pc({ do: "discord.page" }), begun ? null : "strong")),
-            row(words(tr("Copy its application ID"), tr("Its OAuth2 page opens then, with the redirect address on your clipboard.")), paste("discord id", null, false)),
-            row(words(tr("Paste the address as a redirect, save, and copy the client secret"), tr("Discord then asks once whether Slate may join in. Press Authorize there.")), paste("discord secret", "strong", !begun)),
+            row(words(tr("Create a Discord application"), tr("Slate needs a Discord application to join your call. Choose any name.")), button("discord page", tr("Open the page"), () => pc({ do: "discord.page" }), begun ? null : "strong")),
+            row(words(tr("Copy its application ID"), tr("Paste the ID here. Slate opens the OAuth2 page and copies the redirect address.")), paste("discord id", null, false)),
+            row(words(tr("Paste the redirect address, save and copy the client secret"), tr("Paste the secret here, then select Authorize in Discord to allow Slate to join.")), paste("discord secret", "strong", !begun)),
           ],
     );
   };
@@ -524,7 +524,7 @@ const actionNames = {
   agenda: tr("Calendar"),
   calendar: tr("Calendars"),
   end: tr("End process"),
-  place: tr("Weather place"),
+  place: tr("Weather location"),
 };
 
 const actionName = (act) => {
@@ -535,8 +535,8 @@ const actionName = (act) => {
 export function actions() {
   return sheet(tr("Notifications"), () => {
     const { notify, overlay, screens, done } = store.pc;
-    const known = [["", tr("The one in use")], ["main", tr("The main one")], ...screens.map((screen) => [screen.id, `${screen.name} (${screen.detail})`])];
-    if (!known.some(([id]) => id === overlay.screen)) known.push([overlay.screen, tr("One that is not connected, so the main one")]);
+    const known = [["", tr("Active screen")], ["main", tr("Main screen")], ...screens.map((screen) => [screen.id, `${screen.name} (${screen.detail})`])];
+    if (!known.some(([id]) => id === overlay.screen)) known.push([overlay.screen, tr("Disconnected (using main)")]);
     const start = home(overlay.place);
     const moved = overlay.across !== start.across || overlay.down !== start.down;
     const change = (part) => pc({ do: "overlay", overlay: { ...overlay, ...part } });
@@ -548,15 +548,15 @@ export function actions() {
     const clock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
     return [
       group(
-        tr("On this PC's screen, for all Graphite apps"),
-        row(words(tr("Results"), tr("Shows here whether what you did on the device really worked. “Say when something worked”, in the device settings, chooses which.")), toggle("notify", tr("Results"), notify, (on) => pc({ do: "notify", on }))),
+        tr("PC notifications for all Graphite apps"),
+        row(words(tr("Results"), tr("Show action results here. Use “Success notifications” on your device to choose where confirmations appear.")), toggle("notify", tr("Results"), notify, (on) => pc({ do: "notify", on }))),
         row(words(tr("Place")), h("div", { class: "places", role: "group", "aria-label": tr("Place") }, places.map(([id, label]) => pressed(`overlay ${id}`, label, id === overlay.place && !moved, () => change(home(id)), "quiet", h("i"), h("b", null, h("u"), h("s")))))),
         choice("overlay screen", tr("Screen"), null, known, overlay.screen, (screen) => ({ screen })),
         row(words(tr("Over full-screen games and videos")), toggle("overlay games", tr("Over full-screen games and videos"), overlay.games, (games) => change({ games }))),
         row(
-          words(tr("Anywhere else"), tr("Show a message and drag it to where you want them, also to another screen.")),
-          moved ? button("overlay back", tr("Back to its corner"), () => change(start)) : null,
-          button("overlay try", tr("Show one"), () => change({})),
+          words(tr("Custom position"), tr("Drag the test notification to any position or screen.")),
+          moved ? button("overlay back", tr("Reset position"), () => change(start)) : null,
+          button("overlay try", tr("Preview"), () => change({})),
         ),
       ),
       group(
@@ -564,11 +564,11 @@ export function actions() {
         done.length
           ? done.map((entry) =>
               row(
-                words(tr(entry.said), `${actionName(entry.act)}, ${clock.format(entry.at)}${entry.ok ? "" : `, ${tr("did not happen")}`}`, !entry.ok),
+                words(tr(entry.said), `${actionName(entry.act)}, ${clock.format(entry.at)}${entry.ok ? "" : `, ${tr("failed")}`}`, !entry.ok),
                 h("span", { class: entry.ok ? "dot on" : "dot bad" }),
               ),
             )
-          : h("p", { class: "empty" }, tr("Nothing yet. Actions from your devices appear here with what happened.")),
+          : h("p", { class: "empty" }, tr("Action results from your devices will appear here.")),
       ),
     ];
   });
@@ -581,9 +581,9 @@ function splitArguments(text) {
 const joinArguments = (args) => args.map((arg) => (/\s|^$/.test(arg) ? `"${arg}"` : arg)).join(" ");
 
 const commandSwitches = [
-  ["terminal", tr("Run in a terminal you can see")],
-  ["output", tr("Show its output on the device")],
-  ["value", tr("Show the last number it prints on its key")],
+  ["terminal", tr("Run in a visible terminal")],
+  ["output", tr("Show output on the device")],
+  ["value", tr("Show the last output number on the key")],
   ["confirm", tr("Hold the key to run it")],
 ];
 
@@ -637,7 +637,7 @@ export function commands() {
       };
     };
     return [
-      h("p", { class: "hint" }, tr("Programs and scripts a key on a device can run. The device only chooses from this list.")),
+      h("p", { class: "hint" }, tr("Device keys can only run the programs and scripts listed here.")),
       group(
         null,
         all.length
@@ -670,11 +670,11 @@ export function commands() {
             input(tr("Arguments"), "args", "--fast \"D:\\My files\""),
             input(tr("Working folder (optional)"), "folder", ""),
             commandSwitches.map(([key, label]) => h("label", null, h("input", { type: "checkbox", "data-key": key, checked: form[key], onchange: (event) => (form[key] = event.target.checked) }), ` ${label}`)),
-            input(tr("Run again every so many seconds, while shown (optional)"), "every", "30"),
-            input(tr("Stop it after so many seconds (optional)"), "limit", "60"),
-            input(tr("On and off: a command that succeeds while it is on (optional)"), "check", "tasklist /fi ..."),
-            input(tr("On and off: arguments that switch it off (optional)"), "off", "--off"),
-            input(tr("Takes a number for {value}: lowest, highest, step (optional)"), "range", "0 100 1"),
+            input(tr("Repeat interval while visible in seconds (optional)"), "every", "30"),
+            input(tr("Timeout in seconds (optional)"), "limit", "60"),
+            input(tr("Status check command, succeeds when on (optional)"), "check", "tasklist /fi ..."),
+            input(tr("Arguments to switch off (optional)"), "off", "--off"),
+            input(tr("Range for {value}: minimum, maximum, step (optional)"), "range", "0 100 1"),
             h("div", { class: "actions" }, h("button", { type: "submit", class: "strong", "data-key": "save" }, tr("Save command")), button("cancel", tr("Cancel"), () => ((form = null), draw()), "quiet")),
           )
         : h("div", { class: "actions" }, button("add", tr("Add a command"), () => open(undefined), "strong")),
@@ -693,7 +693,7 @@ const leads = [
 ];
 
 function calendarSection(known, change, why, again) {
-  if (!known) return group(tr("Calendar"), why ? failure(why, again) : h("p", { class: "empty" }, tr("Reading the calendars.")));
+  if (!known) return group(tr("Calendar"), why ? failure(why, again) : h("p", { class: "empty" }, tr("Loading calendars.")));
   return group(
     tr("Calendar"),
     row(
@@ -739,7 +739,7 @@ export function placePanel(draw) {
     return group(
       null,
       row([
-        words(weather ? weather.name : tr("No place yet"), weather ? tr("Your devices show the weather for this place.") : tr("Search for a place to show its weather on your devices.")),
+        words(weather ? weather.name : tr("No place yet"), weather ? tr("Weather location for your devices") : tr("Search for a location to show its weather on your devices.")),
         h(
           "form",
           {
@@ -756,7 +756,7 @@ export function placePanel(draw) {
           h("button", { type: "submit", "data-key": "search" }, tr("Search")),
         ),
       ]),
-      places && !places.length ? h("p", { class: "empty" }, tr("No place has that name.")) : null,
+      places && !places.length ? h("p", { class: "empty" }, tr("No matching locations.")) : null,
       (places ?? []).map((place, index) =>
         row(
           words(place.name, place.region),
@@ -779,10 +779,10 @@ export function sensorsPanel() {
         words(
           sensors.on ? tr("CPU temperature is on") : tr("CPU temperature is off"),
           sensors.on
-            ? tr("A small helper with administrator rights reads it, only while something shows it.")
+            ? tr("A helper with administrator privileges reads CPU temperature only while it’s displayed.")
             : sensors.driver
-              ? tr("Windows asks once for permission, then Slate reads it through a small helper.")
-              : tr("First install the PawnIO driver, then switch this on. Not needed when LibreHardwareMonitor or MSI Afterburner already runs."),
+              ? tr("Windows asks once for permission to install a CPU temperature helper.")
+              : tr("Install PawnIO first, then enable. Skip if LibreHardwareMonitor or MSI Afterburner is running."),
         ),
         sensors.on || sensors.driver ? null : button("driver page", tr("Get PawnIO"), () => pc({ do: "sensors.driver" })),
         sensors.on
@@ -800,12 +800,12 @@ export function extraScreenPanel() {
       null,
       row(
         words(
-          extrascreen.on ? tr("The screen driver is installed") : tr("The screen driver is not installed"),
+          extrascreen.on ? tr("Screen driver installed") : tr("Screen driver not installed"),
           !extrascreen.on
-            ? tr("Windows needs a driver for one more screen. Slate brings Virtual Display Driver along, which is signed and open source. Windows asks for permission once, and may ask whether you trust SignPath Foundation.")
+            ? tr("Slate includes Virtual Display Driver, a signed, open-source driver required for the extra screen. Windows asks for permission and may ask you to trust SignPath Foundation.")
             : extrascreen.ours
-              ? tr("Add the Extra screen page on your device and press Start there. Move the screen in the display settings of Windows.")
-              : tr("It was there before Slate, so Slate uses it and leaves it installed."),
+              ? tr("Add the Extra screen page on your device and tap Start. Arrange screens in Windows Display settings.")
+              : tr("Slate uses the existing driver and leaves it installed."),
         ),
         !extrascreen.on
           ? button("extra screen on", tr("Install"), () => pc({ do: "extrascreen.driver", on: true }), "strong")
@@ -814,8 +814,8 @@ export function extraScreenPanel() {
             : null,
       ),
       row(
-        words(tr("Keep the mouse off it while its page is closed"), tr("The mouse goes there only while the Extra screen page is open on the device. When this is off, a pointer on its page in the dock shows when the mouse is there.")),
-        toggle("extra screen mouse", tr("Keep the mouse off it while its page is closed"), !extrascreen.roams, (kept) => pc({ do: "extrascreen.mouse", roams: !kept })),
+        words(tr("Allow pointer only while the page is open"), tr("Pointer enters the extra screen only while its page is open. Turn off for access at any time. A dock icon shows when the pointer is there.")),
+        toggle("extra screen mouse", tr("Allow pointer only while the page is open"), !extrascreen.roams, (kept) => pc({ do: "extrascreen.mouse", roams: !kept })),
       ),
     );
   };
@@ -828,7 +828,7 @@ export function thisPc() {
     return [
       group(
         "Slate",
-        row(words(tr("Start with Windows"), tr("Slate waits in the tray after you sign in.")), toggle("startup", tr("Start with Windows"), startup, (on) => pc({ do: "startup", on }))),
+        row(words(tr("Start with Windows"), tr("Slate runs in the system tray after you sign in.")), toggle("startup", tr("Start with Windows"), startup, (on) => pc({ do: "startup", on }))),
         row(words(tr("Log"), tr("What went wrong, and when.")), button("log", tr("Open the log"), () => pc({ do: "log" }))),
         row(words(tr("Settings folder"), tr("Devices, pages, timers, notes and commands.")), button("folder", tr("Open the folder"), () => pc({ do: "folder" }))),
         row(
@@ -836,7 +836,7 @@ export function thisPc() {
           slow("update check", tr("Check"), tr("Checking"), () => pc({ do: "update.check" })),
           update ? slow("update install", tr("Install"), tr("Installing"), () => pc({ do: "update.install" }), "strong") : null,
         ),
-        row(words(tr("Look for updates"), tr("Asks GitHub once a day for a newer Slate, and nothing is installed until you choose it here.")), toggle("updates", tr("Look for updates"), (looks?.values.on ?? "yes") === "yes", (on) => pc({ do: "service.save", service: "updates", id: looks?.id ?? null, values: { on: on ? "yes" : "no" } }))),
+        row(words(tr("Automatic update checks"), tr("Slate checks GitHub daily. Select Install to apply an update.")), toggle("updates", tr("Automatic update checks"), (looks?.values.on ?? "yes") === "yes", (on) => pc({ do: "service.save", service: "updates", id: looks?.id ?? null, values: { on: on ? "yes" : "no" } }))),
       ),
     ];
   });

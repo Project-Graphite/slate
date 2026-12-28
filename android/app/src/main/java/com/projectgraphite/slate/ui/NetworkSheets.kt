@@ -59,14 +59,14 @@ class NetworkSheet : Sheet("Network", wide = true) {
             Fact(if (link.kind == "wifi") "Wi-Fi" else "Ethernet", link.name)
             link.signal?.let { Fact("Signal", "$it%") }
             linkSpeed(link.speed).ifEmpty { null }?.let { Fact("Speed", it) }
-            Fact("Address of the PC", link.ip)
+            Fact("PC address", link.ip)
             link.router?.let { router ->
                 Fact("Router", listOfNotNull(router, link.ms?.let { "$it ms" }).joinToString(", "))
                 TextButton("Open the router page on the PC", Modifier.fillMaxWidth(), "link") { slate.act("link") { put("url", "http://$router") } }
             }
         } ?: Text("The PC has no home or office network.", color = palette.muted)
         val board by slate.store.board.collectAsStateWithLifecycle()
-        Heading("Speeds in")
+        Heading("Speed units")
         Options(Traffic.entries, board.preferences.units.network, { it.title }) { chosen -> slate.store.change { it.copy(preferences = it.preferences.run { copy(units = units.copy(network = chosen)) }) } }
         Heading("Watched hosts")
         known.targets.forEach { watched ->
@@ -152,7 +152,7 @@ class WakeDeviceSheet(private val mac: String? = null) : Sheet(if (mac == null) 
             }
         }
         TextButton("Wake it", Modifier.fillMaxWidth(), "power", enabled = isMac(address)) { slate.act("network.wake") { put("mac", address.trim()) } }
-        Text("The device must have wake-on-LAN switched on and be on the same network as the PC.", color = palette.muted, style = Type.small)
+        Text("Enable Wake-on-LAN and connect the device to the same network as the PC.", color = palette.muted, style = Type.small)
         if (mac != null) HoldButton("Hold to delete", Modifier.fillMaxWidth(), "trash") {
             scope.launch { if (slate.perform("network.forget") { put("mac", mac) }) sheets.back() }
         }

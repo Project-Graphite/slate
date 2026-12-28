@@ -145,7 +145,7 @@ data class ScreenProfile(val name: String, val screens: List<ScreenShown> = empt
 
 @Serializable
 data class PowerScheme(val id: String, val name: String, val active: Boolean = false, val strength: Int? = null) {
-    val title get() = strength?.let(listOf("Saves power", "Balanced", "Fast", "Fastest")::getOrNull) ?: name
+    val title get() = strength?.let(listOf("Power saver", "Balanced", "Fast", "Fastest")::getOrNull) ?: name
 }
 
 @Serializable

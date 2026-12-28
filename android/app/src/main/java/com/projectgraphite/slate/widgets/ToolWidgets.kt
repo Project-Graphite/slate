@@ -166,7 +166,7 @@ private fun Counter(text: String, share: Float?, note: String?, running: Boolean
 private fun NextAlarm(alarms: List<Alarm>) {
     val palette = LocalPalette.current
     val next = alarms.filter { it.on }.minByOrNull { it.at }
-    if (next == null) return Hint("No alarm is on")
+    if (next == null) return Hint("No alarms enabled")
     val at = Instant.ofEpochMilli(next.at).atZone(ZoneId.systemDefault())
     Column(Modifier.fillMaxSize()) {
         Figure(clockFormat().format(at), Modifier.weight(1f).fillMaxWidth())

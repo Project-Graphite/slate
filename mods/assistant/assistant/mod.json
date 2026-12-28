@@ -1,12 +1,12 @@
 {
   "name": "Assistant",
-  "about": "Understands what you say in your own words, answers questions about your PC and asks back",
-  "version": "1.2.0",
+  "about": "Understands natural speech, answers questions about your PC and asks for clarification",
+  "version": "1.3.0",
   "icon": "sparkle",
-  "help": "Everything it needs runs on this PC. Nothing you say leaves it.",
+  "help": "The Assistant runs locally on this PC. Your speech stays on the PC.",
   "run": "slate-assistant.exe",
   "widgets": [
-    { "id": "ask", "name": "Assistant", "about": "Things you can say, and what you taught it", "icon": "sparkle", "width": 3, "height": 2 }
+    { "id": "ask", "name": "Assistant", "about": "Voice examples and what you’ve taught the Assistant", "icon": "sparkle", "width": 3, "height": 2 }
   ],
   "reads": ["*"],
   "does": ["*"],

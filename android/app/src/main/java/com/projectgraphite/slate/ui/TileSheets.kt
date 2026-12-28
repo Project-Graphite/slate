@@ -170,7 +170,7 @@ class PageSheet(private val id: String) : Sheet("Page") {
         }
         TextButton("Add an empty page after this one", Modifier.fillMaxWidth(), "plus") { insert(board.blank("Page ${board.pages.size + 1}", id)) }
         TextButton("Add a ready-made page", Modifier.fillMaxWidth(), "dashboard") { sheets.open(TemplatesSheet(id)) }
-        TextButton("Duplicate this page", Modifier.fillMaxWidth(), "copy") { insert(page.duplicate("${page.name} copy")) }
+        TextButton("Duplicate page", Modifier.fillMaxWidth(), "copy") { insert(page.duplicate("${page.name} copy")) }
         if (board.pages.size > 1) HoldButton("Hold to delete “${page.name}”", Modifier.fillMaxWidth(), "trash") {
             store.changeUndoably { known -> known.copy(pages = known.pages.filter { it.id != id }) }
             sheets.close()
@@ -208,7 +208,7 @@ class TileSheet(private val id: String, kind: Kind) : Sheet(kind.title) {
         OptionRows(tile, if (tile.kind == Kind.MOD || tile.kind == Kind.KEYS) COMMON else tile.kind.options + COMMON)
         Heading("Name")
         TextBox(tile.name, kindTitle, draft = false) { name -> store.changeTile(id) { it.copy(name = name) } }
-        TextButton("Copy this widget", Modifier.fillMaxWidth(), "copy") {
+        TextButton("Copy widget", Modifier.fillMaxWidth(), "copy") {
             slate.copiedTile = tile
             slate.notify("Copied. Paste it from “Add a widget” on any page", true)
             sheets.close()
@@ -255,14 +255,14 @@ private fun ModFilters(tile: Tile) {
     }
 }
 
-class PlacesSheet : Sheet("Weather place") {
+class PlacesSheet : Sheet("Weather location") {
     @Composable
     override fun ColumnScope.Content() {
         val slate = LocalSlate.current
         val sheets = LocalSheets.current
         var query by remember { mutableStateOf("") }
         TextBox(query, "City", draft = false) { query = it }
-        if (query.length > 1) asked("No city has that name", query) {
+        if (query.length > 1) asked("No matching cities", query) {
             delay(350)
             slate.listed<FoundPlace>("places") { put("query", query.trim()) }
         }?.forEach { place ->
@@ -324,11 +324,11 @@ class KeySheet(private val tile: String, private val known: DeckKey?, private va
         draft?.let { key ->
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 TextBox(key.label, "Name", Modifier.weight(1f)) { draft = key.copy(label = it) }
-                GlyphButton("copy", "Copy this key") {
+                GlyphButton("copy", "Copy key") {
                     slate.copiedKey = key
                     slate.notify("Copied. Paste it in any set of keys", true)
                 }
-                GlyphButton("image", "Own icon") { sheets.open(MarkSheet(key.icon) { icon -> draft = draft?.copy(icon = icon) }) }
+                GlyphButton("image", "Custom icon") { sheets.open(MarkSheet(key.icon) { icon -> draft = draft?.copy(icon = icon) }) }
             }
             if (board.pages.any { page -> page.tiles.any { it.id == tile && it.kind == Kind.APP_KEYS } }) {
                 Options(dialSlots, dialSlots.first { it.first == key.dial }, { it.second }) { draft = key.copy(dial = it.first) }
@@ -354,7 +354,7 @@ class KeySheet(private val tile: String, private val known: DeckKey?, private va
     }
 }
 
-class MarkSheet(private val chosen: String, private val onChoose: (String) -> Unit) : Sheet("Own icon") {
+class MarkSheet(private val chosen: String, private val onChoose: (String) -> Unit) : Sheet("Custom icon") {
     @Composable
     override fun ColumnScope.Content() = OwnMark(chosen, onChoose)
 }
@@ -409,7 +409,7 @@ fun ColumnScope.AppPicker(chosen: String?, onChoose: (PcApp) -> Unit) {
     val slate = LocalSlate.current
     var query by remember { mutableStateOf("") }
     TextBox(query, "Search the PC's apps", draft = false) { query = it }
-    val shown = asked("The PC listed no apps") { slate.listed<PcApp>("apps") } ?: return
+    val shown = asked("No apps listed on the PC") { slate.listed<PcApp>("apps") } ?: return
     val found = shown.filter { it.name.contains(query.trim(), ignoreCase = true) }
     if (found.isEmpty()) Text("Nothing matches", color = LocalPalette.current.muted)
     LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -29,9 +29,9 @@ struct Settings<'a> {
 }
 
 const PRESENCE: &str = "When you leave and come back";
-const HEALTH: &str = "Looking after you";
-const HAND: &str = "What you do at the desk";
-const GUARD: &str = "Keeping watch";
+const HEALTH: &str = "Desk habits";
+const HAND: &str = "Desk gestures";
+const GUARD: &str = "Alerts";
 
 const AWAY: &[(u64, &str)] = &[
     (30, "30 s"),
@@ -55,7 +55,7 @@ const LONG: &[(u64, &str)] = &[
     (14_400, "4 h"),
 ];
 const KNOCKS: &[(&str, &str)] = &[
-    ("fitting", "What fits: clip, mute or next song"),
+    ("fitting", "Auto: clip, mute or skip"),
     ("play", "Play or pause"),
     ("next", "Next song"),
     ("mute", "Mute me on Discord"),
@@ -104,7 +104,7 @@ impl Settings<'_> {
     fn full(&mut self, wait: &'static str, still: &'static str, usual: &'static str) -> bool {
         self.pick(
             "full",
-            "While an app fills the screen",
+            "While an app is in full screen",
             &[("wait", wait), ("still", still)],
             usual,
         ) == "wait"
@@ -195,9 +195,9 @@ fn switch(key: &Key, on: bool, back: bool) -> Step {
 fn pause(on: bool, back: bool) -> Step {
     run(
         if on {
-            "pause what plays"
+            "pause playback"
         } else {
-            "play it again"
+            "resume playback"
         },
         json!({"act": "senses.pause", "by": "leave", "on": on, "back": back}),
     )
@@ -356,11 +356,11 @@ pub fn automations(chosen: &Chosen, personal: &[&'static Personal]) -> Vec<Autom
         one(
             PRESENCE,
             "pause",
-            "Pause what plays when I leave",
-            "It plays again only if this is what paused it.",
+            "Pause playback when I leave",
+            "Slate resumes playback only if it paused it.",
             &|set| {
                 let gone = set.away(120);
-                let back = set.back("Play it again", "Leave it paused");
+                let back = set.back("Resume", "Leave it paused");
                 does(gone, vec![pause(true, back)])
                     .after(back.then(|| pause(false, back)).into_iter().collect())
                     .keep(0)
@@ -369,8 +369,8 @@ pub fn automations(chosen: &Chosen, personal: &[&'static Personal]) -> Vec<Autom
         one(
             PRESENCE,
             "mute-away",
-            "Mute me in a call when I leave",
-            "On Discord, so nobody hears the room while you are away. It unmutes you only if this is what muted you.",
+            "Mute me on Discord when I leave",
+            "When you return, Slate unmutes you only if it muted you.",
             &|set| {
                 let gone = set.away(30);
                 let back = set.back("Unmute me", "Leave me muted");
@@ -382,8 +382,8 @@ pub fn automations(chosen: &Chosen, personal: &[&'static Personal]) -> Vec<Autom
         one(
             PRESENCE,
             "displays-off",
-            "Displays off when I leave",
-            "They go on again when you are back.",
+            "Turn off displays when I leave",
+            "Displays turn back on when you return.",
             &|set| {
                 let gone = set.away(300);
                 let wait = set.full("Leave them on", "Switch them off too", "wait");
@@ -402,10 +402,10 @@ pub fn automations(chosen: &Chosen, personal: &[&'static Personal]) -> Vec<Autom
         one(
             PRESENCE,
             "displays-on",
-            "Displays on when I sit down",
-            "If they were off, they are on before you touch anything.",
+            "Wake displays when I sit down",
+            "Wakes the displays without a key press or mouse movement.",
             &|set| {
-                let long = set.pick("away", "After I was away for", AWAY, 60);
+                let long = set.pick("away", "After an absence of", AWAY, 60);
                 does(
                     all(vec![minutes("back", long as f64 / 60.0), when("dark")]),
                     displays_on(),
@@ -416,14 +416,14 @@ pub fn automations(chosen: &Chosen, personal: &[&'static Personal]) -> Vec<Autom
             PRESENCE,
             "lock",
             "Lock the PC when I leave",
-            "You sign in again when you are back.",
+            "Sign in again when back.",
             &|set| does(all(vec![set.away(600), not(when("locked"))]), vec![lock()]),
         ),
         one(
             PRESENCE,
             "sleep",
-            "Put the PC to sleep when I am gone for long",
-            "A key or the mouse wakes it. An app keeps it awake while it plays, downloads or records, for example.",
+            "Put the PC to sleep while I’m away",
+            "Press a key or move the mouse to wake the PC. Playback, downloads or recording may keep it awake.",
             &|set| {
                 let mut of = vec![set.pick("away", "After I am away for", LONG, 3_600)]
                     .into_iter()
@@ -444,12 +444,12 @@ pub fn automations(chosen: &Chosen, personal: &[&'static Personal]) -> Vec<Autom
         one(
             PRESENCE,
             "day",
-            "Show me my day when I start",
-            "The weather, what is still in your calendar today, when you come back after hours away.",
+            "Show my day when I return",
+            "See the weather and remaining events for today after several hours away.",
             &|set| {
                 let long = set.pick(
                     "away",
-                    "After I was away for",
+                    "After an absence of",
                     &[
                         (7_200, "2 h"),
                         (10_800, "3 h"),
@@ -469,7 +469,7 @@ pub fn automations(chosen: &Chosen, personal: &[&'static Personal]) -> Vec<Autom
             HEALTH,
             "break",
             "Remind me to stand up",
-            "On the device, again each time you have sat that long.",
+            "Device repeats the reminder each time you sit for the set time.",
             &|set| {
                 let sat = set.pick(
                     "sat",
@@ -485,7 +485,7 @@ pub fn automations(chosen: &Chosen, personal: &[&'static Personal]) -> Vec<Autom
                     ],
                     50,
                 );
-                set.pick("pause", "A break is being away for", &AWAY[1..6], 180);
+                set.pick("pause", "Minimum break length", &AWAY[1..6], 180);
                 let sitting = minutes("seated", sat as f64);
                 let wait = set.full("Wait until it ends", "Remind me anyway", "wait");
                 does(
@@ -503,7 +503,7 @@ pub fn automations(chosen: &Chosen, personal: &[&'static Personal]) -> Vec<Autom
             HEALTH,
             "late",
             "Tell me when it is late",
-            "Once a night, with how long you have sat there.",
+            "One reminder each night shows how long you’ve been sitting.",
             &|set| {
                 let from = set.pick(
                     "from",
@@ -541,8 +541,8 @@ pub fn automations(chosen: &Chosen, personal: &[&'static Personal]) -> Vec<Autom
         one(
             HEALTH,
             "desk-time",
-            "Keep my desk time",
-            "How long you really sat here each day, shown on this page. Kept only on this PC.",
+            "Track time at my desk",
+            "See how long you sit each day. Data stays on this PC.",
             &|_| {
                 does(
                     when("here"),
@@ -561,11 +561,11 @@ pub fn automations(chosen: &Chosen, personal: &[&'static Personal]) -> Vec<Autom
             HAND,
             "look",
             "Wake the device when I look at it",
-            "It lights up from its dimmed page or its clock. Then it goes back, unless you touched it.",
+            "The screen dims again after you look away unless you touch it.",
             &|set| {
                 let stay = set.pick(
                     "stay",
-                    "Stay lit after I look away for",
+                    "Stay awake after I look away",
                     &[(15, "15 s"), (30, "30 s"), (60, "1 min"), (120, "2 min")],
                     15,
                 );
@@ -587,7 +587,7 @@ pub fn automations(chosen: &Chosen, personal: &[&'static Personal]) -> Vec<Autom
             HAND,
             "knock-two",
             "Knock twice on the desk",
-            "What fits: in a game it saves a clip, in a call it mutes you, otherwise it plays the next song.",
+            "By default, two knocks save a game clip, mute you in a call or skip to the next song.",
             &|set| {
                 does(
                     sense("double knock"),
@@ -599,7 +599,7 @@ pub fn automations(chosen: &Chosen, personal: &[&'static Personal]) -> Vec<Autom
             HAND,
             "knock-three",
             "Knock three times on the desk",
-            "Locks the PC and switches the displays off, or does what you choose.",
+            "By default, three knocks lock the PC and turn off the displays.",
             &|set| {
                 does(
                     sense("triple knock"),
@@ -610,15 +610,15 @@ pub fn automations(chosen: &Chosen, personal: &[&'static Personal]) -> Vec<Autom
         one(
             HAND,
             "face-down",
-            "Turn it face down for quiet",
-            "Until you turn it back.",
+            "Face down for quiet",
+            "Turn the device face up to end quiet mode.",
             &|set| {
                 let what = set.pick(
                     "what",
                     "Face down",
                     &[
-                        ("both", "Pause what plays and mute me on Discord"),
-                        ("pause", "Only pause what plays"),
+                        ("both", "Pause playback and mute me on Discord"),
+                        ("pause", "Pause playback only"),
                         ("mute", "Only mute me on Discord"),
                     ],
                     "both",
@@ -631,8 +631,8 @@ pub fn automations(chosen: &Chosen, personal: &[&'static Personal]) -> Vec<Autom
         one(
             HAND,
             "pick-up",
-            "Pick it up for the trackpad",
-            "The device opens the trackpad when you lift it off its stand and closes it when you put it back.",
+            "Lift to open the trackpad",
+            "Lift the device off its stand to open the trackpad. Put it back to close it.",
             &|_| {
                 does(
                     state("held"),
@@ -651,12 +651,12 @@ pub fn automations(chosen: &Chosen, personal: &[&'static Personal]) -> Vec<Autom
         one(
             GUARD,
             "moved",
-            "Somebody moves the device",
-            "A loud warning from the device and a message on the PC.",
+            "Device movement alert",
+            "The device sounds a loud alarm and the PC shows a notification.",
             &|set| {
                 let locked = set.pick(
                     "while",
-                    "Watch it",
+                    "Alert me",
                     &[
                         ("locked", "While the PC is locked"),
                         ("away", "Also while I am away"),
@@ -665,7 +665,7 @@ pub fn automations(chosen: &Chosen, personal: &[&'static Personal]) -> Vec<Autom
                 ) == "locked";
                 let photo = set.pick(
                     "photo",
-                    "Take a picture, kept on this PC",
+                    "Save a photo on this PC",
                     &[("yes", "Yes"), ("no", "No")],
                     "yes",
                 ) == "yes";
@@ -697,24 +697,28 @@ pub fn automations(chosen: &Chosen, personal: &[&'static Personal]) -> Vec<Autom
         one(
             GUARD,
             "offline",
-            "The internet is gone",
-            "And again when it is back.",
+            "Internet connection lost",
+            "Also notifies you when the connection returns.",
             &|set| {
                 let hold = set.pick(
                     "hold",
-                    "After it is gone for",
+                    "After being offline for",
                     &[(10, "10 s"), (20, "20 s"), (60, "1 min"), (300, "5 min")],
                     20,
                 );
                 does(
                     when("offline"),
                     vec![
-                        said("notify", "The internet is gone", ""),
-                        said("message", "The internet is gone", ""),
+                        said("notify", "Internet connection lost", ""),
+                        said("message", "Internet connection lost", ""),
                     ],
                 )
                 .hold(hold)
-                .after(vec![said("message", "The internet is back", "quiet")])
+                .after(vec![said(
+                    "message",
+                    "Internet connection restored",
+                    "quiet",
+                )])
             },
         ),
     ];
@@ -723,7 +727,7 @@ pub fn automations(chosen: &Chosen, personal: &[&'static Personal]) -> Vec<Autom
             PRESENCE,
             &key.act,
             &format!("{} off when I leave", key.title),
-            "Through a personal mod. On again only if this is what switched it off.",
+            "Uses a personal mod. Slate switches it back on only if it switched it off.",
             &|set| {
                 let gone = set.away(600);
                 let back = set.back("Switch on again", "Leave off");

@@ -145,10 +145,10 @@ export function board() {
       if (id) use(`pic:${id}`);
     };
     return [
-      field(tr("Or an emoji, or up to three letters"), h("input", { type: "text", "data-key": `${key} letters`, maxlength: 8, onchange: (event) => event.target.value.trim() && use(`text:${event.target.value.trim()}`) })),
-      pictureInput(tr("Or a picture from this PC"), 192, (id) => use(`pic:${id}`)),
+      field(tr("Emoji or up to three letters"), h("input", { type: "text", "data-key": `${key} letters`, maxlength: 8, onchange: (event) => event.target.value.trim() && use(`text:${event.target.value.trim()}`) })),
+      pictureInput(tr("Picture from this PC"), 192, (id) => use(`pic:${id}`)),
       field(
-        tr("Or the icon of a website"),
+        tr("Website icon"),
         h("input", {
           type: "text",
           "data-key": `${key} address`,
@@ -181,7 +181,7 @@ export function board() {
 
   function templateList(desk, shownPage) {
     return [
-      h("header", null, h("div", { class: "words" }, h("h2", null, tr("Ready-made pages")), h("p", { class: "hint" }, tr("Only pages the PC can fill are offered."))), h("button", { class: "quiet icon", "data-key": "close", "aria-label": tr("Back to the widget list"), onclick: () => ((picking = false), draw()) }, glyph(desk.icons.close))),
+      h("header", null, h("div", { class: "words" }, h("h2", null, tr("Ready-made pages")), h("p", { class: "hint" }, tr("Only pages supported by this PC are listed."))), h("button", { class: "quiet icon", "data-key": "close", "aria-label": tr("Back to the widget list"), onclick: () => ((picking = false), draw()) }, glyph(desk.icons.close))),
       h(
         "fieldset",
         { class: "kinds", disabled: desk.locked },
@@ -210,7 +210,7 @@ export function board() {
     const dropped = desk.dropped === shownPage.id;
     const grids = [[4, 8], [6, 12], [12, 8], [16, 10], [16, 12], [20, 12]];
     return [
-      h("h3", null, tr("Look of this page")),
+      h("h3", null, tr("Page appearance")),
       pictureInput(tr("Picture behind the page"), 1920, (id) => look("wallpaper", id)),
       shownPage.look.wallpaper ? h("button", { type: "button", "data-key": "page picture none", onclick: () => look("wallpaper", "") }, tr("Remove the picture")) : null,
       desk.looks.map((setting) => {
@@ -235,16 +235,16 @@ export function board() {
           grids.map(([columns, rows]) => h("option", { value: `${columns} by ${rows}` }, tr("{columns} by {rows}", { columns, rows }))),
         ),
       ),
-      shownPage.own ? h("button", { type: "button", "data-key": "page arrange", onclick: () => send({ op: "page.arrange", page: shownPage.id }, tr("Other sizes are arranged by themselves again")) }, tr("Arrange other screen sizes by themselves again")) : null,
-      h("button", { type: "button", "data-key": "home page", disabled: desk.home === shownPage.id || dropped, onclick: () => send({ op: "page.home", page: shownPage.id }, tr("This is the home page now")) }, tr("Make this the home page")),
-      h("button", { type: "button", "data-key": "drop page", disabled: desk.home === shownPage.id, onclick: () => send({ op: "page.drop", page: shownPage.id, on: !dropped }) }, dropped ? tr("Put this page back in the dock") : tr("Drop this page from the top")),
+      shownPage.own ? h("button", { type: "button", "data-key": "page arrange", onclick: () => send({ op: "page.arrange", page: shownPage.id }, tr("Automatic layout restored for other screen sizes")) }, tr("Auto-arrange other screen sizes")) : null,
+      h("button", { type: "button", "data-key": "home page", disabled: desk.home === shownPage.id || dropped, onclick: () => send({ op: "page.home", page: shownPage.id }, tr("Home page set")) }, tr("Set as home page")),
+      h("button", { type: "button", "data-key": "drop page", disabled: desk.home === shownPage.id, onclick: () => send({ op: "page.drop", page: shownPage.id, on: !dropped }) }, dropped ? tr("Put page back in dock") : tr("Use as swipe-down page")),
     ];
   }
 
   function layouts(desk) {
     return [
       h("h3", null, tr("Saved pages")),
-      h("p", { class: "hint" }, tr("Keeps every page with its widgets, so you can change between whole boards.")),
+      h("p", { class: "hint" }, tr("Save all pages and widgets together to switch between layouts.")),
       h(
         "div",
         { class: "keys" },
@@ -252,7 +252,7 @@ export function board() {
           h(
             "div",
             null,
-            h("button", { type: "button", "data-key": `layout ${layout}`, onclick: () => send({ op: "layout.use", name: layout }, tr("Pages changed. Undo brings the old ones back")) }, layout),
+            h("button", { type: "button", "data-key": `layout ${layout}`, onclick: () => send({ op: "layout.use", name: layout }, tr("Pages changed. Select Undo to restore the previous pages")) }, layout),
             h("button", { type: "button", class: "quiet icon", "data-key": `layout drop ${layout}`, "aria-label": tr("Delete {name}", { name: layout }), onclick: () => send({ op: "layout.delete", name: layout }, tr("Deleted")) }, glyph(desk.icons.trash)),
           ),
         ),
@@ -321,7 +321,7 @@ export function board() {
       accept: ".json,application/json",
       hidden: true,
       onchange: async () => {
-        if (file.files[0]) await send({ op: "import", board: await file.files[0].text() }, tr("Restored. Undo brings the old pages back"));
+        if (file.files[0]) await send({ op: "import", board: await file.files[0].text() }, tr("Layout restored. Select Undo to restore your previous pages"));
         file.value = "";
       },
     });
@@ -350,7 +350,7 @@ export function board() {
         h("button", { class: "quiet", "data-key": "redo", title: "Ctrl+Y", disabled: !desk?.redo, onclick: () => send({ op: "redo" }, tr("Redone")) }, tr("Redo")),
         h("button", { class: "quiet", "data-key": "export", disabled: !desk, onclick: download }, tr("Back up")),
         h("button", { class: "quiet", "data-key": "import", disabled: !desk, onclick: () => file.click() }, tr("Restore")),
-        h("button", { class: "quiet", "data-key": "reset", title: tr("Bring back the first layout"), disabled: !desk, onclick: () => send({ op: "reset" }, tr("The first layout is back. Undo brings yours back")) }, tr("Reset")),
+        h("button", { class: "quiet", "data-key": "reset", title: tr("Restore the original layout"), disabled: !desk, onclick: () => send({ op: "reset" }, tr("Original layout restored. Select Undo to restore yours")) }, tr("Reset")),
       ),
       file,
     );
@@ -369,8 +369,8 @@ export function board() {
     notice.hidden = live && !desk.locked;
     if (notice.hidden) return;
     if (!tabletDesk) return redraw(notice, tr("No phone or tablet is paired yet."), " ", h("button", { type: "button", "data-key": "go devices", onclick: () => (location.hash = "tablets") }, tr("Pair a device")));
-    if (desk?.locked) return redraw(notice, tr("The layout is locked."), " ", h("button", { type: "button", "data-key": "unlock", onclick: () => send({ op: "setting", key: "locked", value: "false" }, tr("Unlocked")) }, tr("Unlock")));
-    if (desk) return redraw(notice, tr("The device is not connected. Changes are kept on this PC and it gets them when it connects."));
+    if (desk?.locked) return redraw(notice, tr("Layout locked"), " ", h("button", { type: "button", "data-key": "unlock", onclick: () => send({ op: "setting", key: "locked", value: "false" }, tr("Unlocked")) }, tr("Unlock")));
+    if (desk) return redraw(notice, tr("Device offline. Changes save on this PC and sync when it reconnects."));
     if (tabletDesk.live) return redraw(notice, tr("Waiting for the board. If nothing appears, update Slate on the phone or tablet."));
     redraw(notice, tr("Connect the device once to see its board, or copy the layout of another device."), copier(tabletDesk.others));
   }
@@ -447,7 +447,7 @@ export function board() {
       else send({ op: "move", page: shownPage.id, tile: tile.id, columns: shownPage.columns, x: tile.x + x, y: tile.y + y });
     } else if (event.key === "Delete") {
       event.preventDefault();
-      send({ op: "delete", page: shownPage.id, tile: tile.id }, tr("Widget removed. Undo brings it back"));
+      send({ op: "delete", page: shownPage.id, tile: tile.id }, tr("Widget removed. Select Undo to restore it"));
     }
   }
 
@@ -531,7 +531,7 @@ export function board() {
               role: "tab",
               "data-key": `page ${one.id}`,
               "aria-selected": String(one.id === page),
-              title: desk.dropped === one.id ? tr("Drops from the top") : null,
+              title: desk.dropped === one.id ? tr("Swipe-down page") : null,
               onclick: () => turn(one.id),
               onkeydown: (event) => {
                 const next = desk.pages[at + { ArrowLeft: -1, ArrowRight: 1 }[event.key]];
@@ -556,12 +556,12 @@ export function board() {
           value: shownPage?.name ?? "",
           onchange: (event) => event.target.value.trim() && send({ op: "page.rename", page: shownPage.id, name: event.target.value.trim() }, tr("Page renamed")),
         }),
-        h("button", { class: "quiet icon", "data-key": "page left", title: tr("Move this page left"), "aria-label": tr("Move this page left"), disabled: index <= 0, onclick: () => move(-1) }, glyph(desk.icons?.back)),
-        h("button", { class: "quiet icon", "data-key": "page right", title: tr("Move this page right"), "aria-label": tr("Move this page right"), disabled: index >= desk.pages.length - 1, onclick: () => move(1) }, glyph(desk.icons?.forward)),
+        h("button", { class: "quiet icon", "data-key": "page left", title: tr("Move page left"), "aria-label": tr("Move page left"), disabled: index <= 0, onclick: () => move(-1) }, glyph(desk.icons?.back)),
+        h("button", { class: "quiet icon", "data-key": "page right", title: tr("Move page right"), "aria-label": tr("Move page right"), disabled: index >= desk.pages.length - 1, onclick: () => move(1) }, glyph(desk.icons?.forward)),
         h("button", { class: "quiet", "data-key": "page template", onclick: () => ((picking = true), (selected = null), draw()) }, tr("Ready-made")),
         h("button", { class: "quiet icon", "data-key": "page add", title: tr("Add a page"), "aria-label": tr("Add a page"), onclick: () => ((tab = "widgets"), send({ op: "page.add", after: page, name: tr("Page {number}", { number: desk.pages.length + 1 }) }, tr("Page added"))) }, glyph(desk.icons?.plus)),
-        h("button", { class: "quiet icon", "data-key": "page copy", title: tr("Duplicate this page"), "aria-label": tr("Duplicate this page"), onclick: () => send({ op: "page.duplicate", page }, tr("Page duplicated")) }, glyph(desk.icons?.copy)),
-        h("button", { class: "quiet icon", "data-key": "page delete", title: tr("Delete this page"), "aria-label": tr("Delete this page"), disabled: desk.pages.length < 2, onclick: () => send({ op: "page.delete", page }, tr("Page deleted. Undo brings it back")) }, glyph(desk.icons?.trash)),
+        h("button", { class: "quiet icon", "data-key": "page copy", title: tr("Duplicate page"), "aria-label": tr("Duplicate page"), onclick: () => send({ op: "page.duplicate", page }, tr("Page duplicated")) }, glyph(desk.icons?.copy)),
+        h("button", { class: "quiet icon", "data-key": "page delete", title: tr("Delete page"), "aria-label": tr("Delete page"), disabled: desk.pages.length < 2, onclick: () => send({ op: "page.delete", page }, tr("Page deleted. Select Undo to restore it")) }, glyph(desk.icons?.trash)),
       ),
     );
   }
@@ -573,13 +573,13 @@ export function board() {
     if (!tile) {
       const content = {
         widgets: () => [
-          h("p", { class: "hint" }, tr("Select a widget on the board to set it up. Drag it to move it, drag its corner to resize it. With the keyboard, arrows move, shift and arrows resize, Delete removes.")),
+          h("p", { class: "hint" }, tr("Select a widget to edit it. Drag to move or drag a corner to resize. Use arrow keys to move, Shift + arrows to resize and Delete to remove.")),
           h("input", { type: "search", "data-key": "find widget", "aria-label": tr("Search widgets"), placeholder: tr("Search widgets"), value: wanted, oninput: (event) => ((wanted = event.target.value), draw()) }),
           copied?.tile ? h("button", { "data-key": "paste widget", title: "Ctrl+V", onclick: pasteWidget }, tr("Paste the copied widget")) : null,
           kindList(desk, shownPage),
         ],
         page: () => [
-          iconPicker(desk, tr("Icon of this page in the dock"), shownPage.icon, (icon) => send({ op: "page.icon", page: shownPage.id, icon })),
+          iconPicker(desk, tr("Page dock icon"), shownPage.icon, (icon) => send({ op: "page.icon", page: shownPage.id, icon })),
           ownIcon("page icon", (icon) => send({ op: "page.icon", page: shownPage.id, icon })),
           pageSettings(desk, shownPage),
         ],
@@ -621,7 +621,7 @@ export function board() {
           measure(tr("Height"), tile.h, kind?.minHeight ?? 1, view.rows, (rows) => ({ op: "resize", page: shownPage.id, tile: tile.id, columns: view.columns, w: tile.w, h: rows })),
         ),
         h("button", { "data-key": "copy widget", title: "Ctrl+C", onclick: copyWidget }, tr("Copy widget")),
-        h("button", { class: "danger", "data-key": "remove", onclick: () => send({ op: "delete", page: shownPage.id, tile: tile.id }, tr("Widget removed. Undo brings it back")) }, tr("Remove widget")),
+        h("button", { class: "danger", "data-key": "remove", onclick: () => send({ op: "delete", page: shownPage.id, tile: tile.id }, tr("Widget removed. Select Undo to restore it")) }, tr("Remove widget")),
       ),
     );
   }
@@ -643,7 +643,7 @@ export function board() {
     const text = wanted.trim().toLowerCase();
     const offered = desk.kinds.flatMap((kind) => (kind.kind === "MOD" ? widgetsOf(desk).map((one) => ({ ...kind, ...one, title: one.name })) : [kind]));
     const found = offered.filter((kind) => !kind.off && [kind.title, kind.about, kind.group ?? ""].some((words) => tr(words).toLowerCase().includes(text)));
-    if (!found.length) return h("p", { class: "empty" }, tr("No widget is called that."));
+    if (!found.length) return h("p", { class: "empty" }, tr("No matching widgets."));
     return [...new Set(found.map((kind) => kind.group ?? ""))].map((group) => [
       group ? h("h3", null, tr(group)) : null,
       h(
@@ -899,7 +899,7 @@ export function board() {
     else if (type === "text") detail = field(tr("Text"), h("textarea", { "data-key": "action value", required: true, value: action.text, oninput: (event) => (action.text = event.target.value) }));
     else if (type === "command") detail = choose(tr("Command"), Object.keys(store.pc.commands).map((name) => [name, name]), action.name, (name) => setAction({ type, name }));
     else if (type === "page") detail = choose(tr("Page"), desk.pages.map((one) => [one.id, one.name]), action.page, (id) => setAction({ type, page: id }));
-    else detail = h("p", { class: "hint" }, tr("This key was set up on the device. Its name and icon can be changed here."));
+    else detail = h("p", { class: "hint" }, tr("Set up on the device. Edit its name and icon here."));
 
     const blank = { app: { id: "" }, link: { url: "" }, keys: { keys: "" }, text: { text: "" }, command: { name: "" }, page: { page: "" } };
     return h(
@@ -941,7 +941,7 @@ export function board() {
           ]
         : null,
       field(
-        tr("Does"),
+        tr("Action"),
         h(
           "select",
           {
@@ -968,7 +968,7 @@ export function board() {
         h("button", { class: "strong", type: "submit", "data-key": "key save" }, tr("Save key")),
         editing.id ? h("button", { class: "quiet", type: "button", "data-key": "key copy", onclick: () => ((copied = { ...copied, key: structuredClone(editing) }), toast(tr("Copied")), draw()) }, tr("Copy")) : null,
         h("button", { class: "quiet", type: "button", "data-key": "key cancel", onclick: () => ((editing = null), draw()) }, tr("Cancel")),
-        editing.id ? h("button", { class: "danger", type: "button", "data-key": "key drop", onclick: async () => (await send({ op: "key.delete", tile: tile.id, key: editing.id }, tr("Key deleted. Undo brings it back"))) && ((editing = null), draw()) }, tr("Delete")) : null,
+        editing.id ? h("button", { class: "danger", type: "button", "data-key": "key drop", onclick: async () => (await send({ op: "key.delete", tile: tile.id, key: editing.id }, tr("Key deleted. Select Undo to restore it"))) && ((editing = null), draw()) }, tr("Delete")) : null,
       ),
     );
   }

@@ -29,7 +29,7 @@ const MOST_SKIPS: usize = 20;
 pub static SERVICE: Service = Service {
     id: "spotify",
     name: "Spotify",
-    about: "Spotify lets a program in only through an app of your own, made by an account with Premium. On the page any name will do. Tick Web API and paste the redirect address, which is on your clipboard by then. Then copy the client ID and press Paste here, and Spotify's own page opens to sign in.",
+    about: "Use a Spotify Premium account to create an app with any name. Select Web API and paste the redirect address from your clipboard. Copy the client ID and select Paste in Slate to sign in on Spotify.",
     group: "Media",
     help: "",
     page: "https://developer.spotify.com/dashboard/create",
@@ -182,7 +182,7 @@ impl Session {
         path: &str,
         body: Option<Value>,
     ) -> Result<Value, String> {
-        let limited = || Err("Spotify asks Slate to slow down. Try again in a moment".to_owned());
+        let limited = || Err("Spotify is limiting requests. Try again in a moment".to_owned());
         if self
             .wait_until
             .lock()
@@ -239,8 +239,8 @@ impl Session {
                 Err("Open Spotify on a device first".to_owned())
             }
             _ => Err(match answer["error"]["message"].as_str() {
-                Some(why) => format!("Spotify said no: {why}"),
-                None => format!("Spotify answered {status}"),
+                Some(why) => format!("Spotify declined the request: {why}"),
+                None => format!("Spotify returned status {status}"),
             }),
         }
     }
@@ -709,7 +709,7 @@ impl Web {
                 songs: HashSet::from([uri.to_owned()]),
             },
         );
-        Ok(format!("Made {} with the song in it", name.trim()))
+        Ok(format!("Created {} and added the song", name.trim()))
     }
 
     fn browse(&self, name: &str, message: &Value) -> Result<Value, String> {
@@ -853,10 +853,10 @@ impl Web {
                     "/me/player",
                     Some(json!({"device_ids": [uri], "play": true})),
                 )?;
-                "Moved the music".to_owned()
+                "Switched playback devices".to_owned()
             }
             "remove" | "radio" => {
-                return Err("Spotify does not let other apps do this".to_owned());
+                return Err("Not allowed by Spotify".to_owned());
             }
             _ => return Err(format!("unknown spotify action {name}")),
         };

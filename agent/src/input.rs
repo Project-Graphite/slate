@@ -46,7 +46,7 @@ fn send(strokes: &[INPUT]) -> Result<(), String> {
     if strokes.is_empty() || keys::send(strokes) {
         Ok(())
     } else {
-        Err("Windows blocked it. The app in front may be running as administrator".to_owned())
+        Err("Windows blocked input. The active app may be running as administrator".to_owned())
     }
 }
 
@@ -107,7 +107,7 @@ fn plan(message: &Value, held: &mut Held) -> Result<(Vec<INPUT>, Value), String>
         "input.text" => {
             let typed = text("text")?;
             if typed.chars().count() > TEXT_LIMIT {
-                return Err(format!("The text is longer than {TEXT_LIMIT} letters"));
+                return Err(format!("Limit the text to {TEXT_LIMIT} characters"));
             }
             return Ok((typing(typed)?, "Typed the text".into()));
         }

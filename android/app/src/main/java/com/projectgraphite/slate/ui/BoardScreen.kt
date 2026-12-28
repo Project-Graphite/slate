@@ -556,7 +556,7 @@ private fun DockTools(board: Board, state: LinkState, power: Power, upright: Boo
     CouchBubble(state)
     Bubble("Always-on display", "moon", onClick = onRest)
     Bubble("Screen off", "screenOff") { slate.run(KeyAction.Tool("dark"), goTo) }
-    if (!board.preferences.locked) Bubble("Edit this page", "edit") { guarded(onEdit) }
+    if (!board.preferences.locked) Bubble("Edit page", "edit") { guarded(onEdit) }
     Bubble("Settings", "settings") { guarded { sheets.open(SettingsSheet()) } }
 }
 
@@ -574,7 +574,7 @@ fun ConnectionBubble(board: Board, state: LinkState, upright: Boolean) {
     val sheets = LocalSheets.current
     when (state) {
         is LinkState.Away -> {
-            Bubble("${state.pc} is away", "refresh", named = true, tint = palette.danger) {
+            Bubble("${state.pc} is disconnected", "refresh", named = true, tint = palette.danger) {
                 slate.link.retry()
                 sheets.open(PcSheet())
             }

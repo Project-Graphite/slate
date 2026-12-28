@@ -119,7 +119,7 @@ fn sessions_view(state: &Value, now: u64) -> Value {
         }
     }
     json!({
-        "empty": "No session in the last day",
+        "empty": "No sessions in the last day",
         "rows": rows,
         "buttons": [{"title": "New session", "icon": "plus", "open": {"new": true}}],
         "now": list(state, "sessions").any(|session| matches!(standing(session), "Needs you" | "Working")),
@@ -128,7 +128,7 @@ fn sessions_view(state: &Value, now: u64) -> Value {
 
 fn session_view(state: &Value, id: &Value, now: u64) -> Value {
     let Some(session) = list(state, "sessions").find(|session| session["id"] == *id) else {
-        return json!({"rows": [{"text": "This session is no longer listed."}]});
+        return json!({"rows": [{"text": "Session no longer listed"}]});
     };
     let mut rows = vec![row(session, now)];
     if let Some(row) = rows[0].as_object_mut() {
@@ -207,7 +207,7 @@ fn tokens_view(state: &Value) -> Value {
     let sum = |days: &[[u64; 3]]| days.iter().flatten().sum::<u64>();
     let total = sum(&days);
     if total == 0 {
-        return json!({"empty": "Nothing was used in the last 30 days", "rows": []});
+        return json!({"empty": "No token usage in the last 30 days", "rows": []});
     }
     let last = |count: usize| sum(&days[days.len().saturating_sub(count)..]);
     let bars = days
@@ -253,12 +253,12 @@ fn tokens_view(state: &Value) -> Value {
 fn day_view(state: &Value, at: usize) -> Value {
     let days = days(state);
     let Some(day) = days.get(at).copied() else {
-        return json!({"rows": [{"text": "That day is no longer listed."}]});
+        return json!({"rows": [{"text": "Day no longer listed"}]});
     };
     let total = day.iter().sum::<u64>();
     let average = days.iter().flatten().sum::<u64>() / days.len() as u64;
     let mut rows =
-        vec![json!({"text": format!("A day uses {} on average", counted(average)), "as": "quiet"})];
+        vec![json!({"text": format!("Daily average: {}", counted(average)), "as": "quiet"})];
     rows.extend(by_agent(day, total));
     json!({"title": format!("{}: {}", back(days.len() - 1 - at), counted(total)), "rows": rows})
 }
@@ -267,7 +267,7 @@ fn model_view(state: &Value, with: &Value) -> Value {
     let Some(model) = list(state, "models")
         .find(|model| model["name"] == with["model"] && model["agent"] == with["agent"])
     else {
-        return json!({"rows": [{"text": "This model is no longer listed."}]});
+        return json!({"rows": [{"text": "Model no longer listed"}]});
     };
     let days = days(state);
     let agent = text(&model["agent"]);
@@ -279,7 +279,7 @@ fn model_view(state: &Value, with: &Value) -> Value {
     json!({"title": model["name"], "rows": [
         {"text": format!("{}, {} in 30 days", agent_name(agent), counted(tokens)), "as": "quiet"},
         amount(&format!("Share of {}", agent_name(agent)), tokens, of_agent),
-        amount("Share of everything", tokens, days.iter().flatten().sum()),
+        amount("Share of total", tokens, days.iter().flatten().sum()),
         {"text": format!("About {} a day", counted(tokens / days.len().max(1) as u64)), "as": "quiet"},
     ]})
 }

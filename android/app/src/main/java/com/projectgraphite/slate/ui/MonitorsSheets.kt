@@ -20,20 +20,20 @@ class MonitorsSheet : Sheet("Monitors") {
         val palette = LocalPalette.current
         val state by slate.link.topics.monitors.value.collectAsStateWithLifecycle()
         val personal by slate.link.topics.personal.value.collectAsStateWithLifecycle()
-        val all = state?.monitors ?: return Text("Reading the monitors. This takes a few seconds.", color = palette.muted)
+        val all = state?.monitors ?: return Text("Checking monitors. This takes a few seconds.", color = palette.muted)
         if (all.isEmpty()) Text("No monitor found.", color = palette.muted)
         all.forEach { screen ->
             key(screen.id) {
                 Heading("${screen.name}, ${if (screen.primary) "main screen" else "screen ${screen.number}"}")
                 val power = personal?.keys?.firstOrNull { it.monitor == screen.id }
                 if (screen.brightness == null && screen.contrast == null && power == null) {
-                    Text("This screen cannot be changed from the PC.", color = palette.muted)
+                    Text("Screen cannot be changed from the PC.", color = palette.muted)
                 }
                 screen.brightness?.let { MonitorLevel(screen, "brightness", it, "Brightness") }
                 screen.contrast?.let { MonitorLevel(screen, "contrast", it, "Contrast") }
                 when (power?.on) {
-                    true -> HoldButton("Hold to turn this screen off", Modifier.fillMaxWidth(), "power") { slate.act(power.act) { put("on", false) } }
-                    false -> TextButton("Turn this screen on", Modifier.fillMaxWidth(), "power", strong = true) { slate.act(power.act) { put("on", true) } }
+                    true -> HoldButton("Hold to turn screen off", Modifier.fillMaxWidth(), "power") { slate.act(power.act) { put("on", false) } }
+                    false -> TextButton("Turn screen on", Modifier.fillMaxWidth(), "power", strong = true) { slate.act(power.act) { put("on", true) } }
                     null -> {}
                 }
             }

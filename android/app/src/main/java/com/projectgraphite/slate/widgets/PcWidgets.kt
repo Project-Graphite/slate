@@ -321,7 +321,7 @@ private fun ProcessRow(process: PcProcess, open: Boolean, onOpen: () -> Unit, on
         val sheets = LocalSheets.current
         TextButton("Details", Modifier.fillMaxWidth().padding(bottom = 8.dp), "more") { sheets.open(ProcessSheet(process.name)) }
         if (process.safe) HoldButton("Hold to end $name", Modifier.fillMaxWidth().padding(bottom = 8.dp), "close", onHeld = onEnd)
-        else Line("Windows needs this process", Modifier.padding(bottom = 10.dp), Type.small, palette.muted)
+        else Line("Required by Windows", Modifier.padding(bottom = 10.dp), Type.small, palette.muted)
     }
 }
 

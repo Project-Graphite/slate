@@ -65,7 +65,7 @@ class ProfilesSheet : Sheet("Layouts", wide = true) {
         val profiles by slate.link.topics.routines.profiles.value.collectAsStateWithLifecycle()
         val known = profiles ?: return Text("Waiting for the PC", color = LocalPalette.current.muted)
         if (known.trial != null) Row(Modifier.fillMaxWidth().clip(CardShape).background(LocalPalette.current.raised).padding(14.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-            Text("The screens go back by themselves unless you keep them.", Modifier.weight(1f))
+            Text("Select Keep or your previous display settings will be restored automatically.", Modifier.weight(1f))
             TextButton("Go back", icon = "undo") { slate.act("display.back") }
             TextButton("Keep", icon = "check", strong = true) { slate.act("display.keep") }
         }
@@ -93,21 +93,21 @@ class ProfilesSheet : Sheet("Layouts", wide = true) {
         val keep = rememberKeeping("layout.keep", known.layouts.map(NamedLayout::name)) { chosen = it }
         val missing = layout?.places.orEmpty().filter { it.from == null }.map(WindowSpot::app).distinct()
         Titled(
-            layout?.name ?: "Your windows now",
+            layout?.name ?: "Current windows",
             when {
                 layout == null -> ""
-                missing.isEmpty() -> "What a tap on “Put them there” does"
+                missing.isEmpty() -> "Layout preview"
                 else -> "Not open: ${missing.joinToString(", ")}"
             },
         ) {
             WindowsPicture(known.areas, known.now, layout?.places, 220.dp)
-            if (layout == null) TextButton("Keep how your windows are now", Modifier.fillMaxWidth(), "windows", strong = true, enabled = known.now.isNotEmpty(), onClick = keep)
+            if (layout == null) TextButton("Save current window layout", Modifier.fillMaxWidth(), "windows", strong = true, enabled = known.now.isNotEmpty(), onClick = keep)
             else {
-                TextButton("Put them there", Modifier.fillMaxWidth(), "check", strong = true, enabled = layout.places.any { it.from != null }) { slate.act("layout.apply") { put("name", layout.name) } }
+                TextButton("Restore layout", Modifier.fillMaxWidth(), "check", strong = true, enabled = layout.places.any { it.from != null }) { slate.act("layout.apply") { put("name", layout.name) } }
                 Named("layout", layout.name, { chosen = it }) { chosen = null }
             }
         }
-        if (known.layouts.isEmpty()) Text("One tap later puts every window back in its place, on the screen it was on.", color = palette.muted, style = Type.small)
+        if (known.layouts.isEmpty()) Text("Restore each window to its saved position and screen.", color = palette.muted, style = Type.small)
         else Tiles(listOf(null) + known.layouts, 168.dp, Modifier.padding(top = 6.dp)) { one, modifier ->
             Pictured(one?.name ?: "Now", one?.name == layout?.name, 84.dp, modifier, palette.surface, { chosen = one?.name }) {
                 Box(Modifier.padding(8.dp)) { WindowsPicture(known.areas, one?.places ?: known.now, null, 68.dp) }
@@ -121,16 +121,16 @@ class ProfilesSheet : Sheet("Layouts", wide = true) {
         val palette = LocalPalette.current
         val keep = rememberKeeping("display.save", known.displays.map(ScreenProfile::name)) { screens = it }
         Titled("Screens") {
-            if (known.displays.isEmpty()) Text("Keep which screens are on, their size and their speed, and change back with one tap. For example only the TV, or all of them.", color = palette.muted, style = Type.small)
+            if (known.displays.isEmpty()) Text("Save active screens, resolutions and refresh rates as a profile. Switch between profiles with a tap.", color = palette.muted, style = Type.small)
             else Tiles(known.displays, 150.dp) { one, modifier ->
                 Pictured(if (one.now) "${one.name}, now" else one.name, screens == one.name, 92.dp, modifier, palette.surface, { screens = if (screens == one.name) null else one.name }) { ScreensPicture(one) }
             }
             known.displays.firstOrNull { it.name == screens }?.let { one ->
                 Text(one.screens.joinToString("\n") { "${it.name.ifEmpty { "Screen" }}: ${it.width} × ${it.height}, ${it.hertz} Hz" }, color = palette.muted, style = Type.small)
-                if (!one.now) TextButton("Change to these screens", Modifier.fillMaxWidth(), "monitor", strong = true) { slate.act("display.apply") { put("name", one.name) } }
+                if (!one.now) TextButton("Apply screen profile", Modifier.fillMaxWidth(), "monitor", strong = true) { slate.act("display.apply") { put("name", one.name) } }
                 Named("display", one.name, { screens = it }) { screens = null }
             }
-            if (known.displays.none { it.now }) TextButton("Keep the screens as they are now", Modifier.fillMaxWidth(), "monitor") { keep() }
+            if (known.displays.none { it.now }) TextButton("Save current screen profile", Modifier.fillMaxWidth(), "monitor") { keep() }
         }
     }
 
@@ -138,7 +138,7 @@ class ProfilesSheet : Sheet("Layouts", wide = true) {
     private fun Speed(known: Profiles) {
         if (known.plans.size < 2) return
         val slate = LocalSlate.current
-        Titled("How hard the PC works") {
+        Titled("Power plans") {
             Options(known.plans.sortedBy { it.strength ?: Int.MAX_VALUE }, known.plans.firstOrNull { it.active }, { it?.title.orEmpty() }) { plan -> plan?.let { slate.act("powerplan.set") { put("name", it.name) } } }
         }
     }

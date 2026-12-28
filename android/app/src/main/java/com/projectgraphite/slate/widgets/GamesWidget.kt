@@ -68,7 +68,7 @@ val gamesKeys = listOf(
             else -> Face(note = "Nothing played yet", tap = KeyAction.Page(""))
         }
     },
-    Ready("Games", "Look for games again", "refresh", does("game.refresh"), topics = { listOf(games) }) {
+    Ready("Games", "Scan for games", "refresh", does("game.refresh"), topics = { listOf(games) }) {
         val games by link.topics.games.value.collectAsStateWithLifecycle()
         if (games?.scanning == true) Face(on = true, note = "Looking") else null
     },

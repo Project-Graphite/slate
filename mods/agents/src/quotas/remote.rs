@@ -53,7 +53,7 @@ pub fn grok_sign_in(file: &Value, now: u64) -> Result<Option<(String, &'static s
     }
     match best {
         Some((_, _, token, plan)) => Ok(Some((token, plan))),
-        None if expired => Err("The sign-in expired. It renews when Grok runs".to_owned()),
+        None if expired => Err("Sign-in expired. Run Grok to refresh it".to_owned()),
         None => Ok(None),
     }
 }
@@ -256,7 +256,7 @@ fn minimax_window(model: &Value, prefix: &str, mut minutes: u64, ends: &str) -> 
 }
 
 pub fn minimax(agent: &Agent, hosts: &[&str], key: &str, now: u64) -> Outcome {
-    let mut last = Outcome::Failed("MiniMax could not be read".to_owned());
+    let mut last = Outcome::Failed("Couldn't read MiniMax".to_owned());
     for host in hosts {
         let url = format!("{host}/v1/token_plan/remains");
         let reply = match get_json(agent, &url, key, &[], "MiniMax") {
@@ -376,7 +376,7 @@ pub fn cline_sign_in(file: &Value, now: u64) -> Result<Option<Cline>, String> {
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || "-_".contains(c))
     {
-        return Err("The Cline sign-in names no account".to_owned());
+        return Err("No account found for Cline sign-in".to_owned());
     }
     Ok(Some(Cline {
         token: token.to_owned(),

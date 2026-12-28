@@ -26,7 +26,7 @@ fn text<'a>(message: &'a Value, key: &str) -> Result<&'a str, String> {
 fn words(message: &Value, key: &str, most: usize) -> Result<Option<String>, String> {
     match message[key].as_str() {
         Some(text) if text.chars().count() > most => {
-            Err(format!("The {key} is longer than {most} letters"))
+            Err(format!("Limit the {key} to {most} characters"))
         }
         found => Ok(found.map(str::to_owned)),
     }
@@ -36,7 +36,13 @@ fn number(message: &Value, key: &str, range: std::ops::RangeInclusive<i64>) -> R
     message[key]
         .as_i64()
         .filter(|number| range.contains(number))
-        .ok_or_else(|| format!("The {key} is between {} and {}", range.start(), range.end()))
+        .ok_or_else(|| {
+            format!(
+                "Enter a value for {key} between {} and {}",
+                range.start(),
+                range.end()
+            )
+        })
 }
 
 fn maybe(
@@ -72,7 +78,9 @@ fn slot<T>(
 ) -> Result<&mut T, String> {
     let at = match found {
         Some(at) => at,
-        None if list.len() >= MANY => return Err(format!("There are already {MANY} of them")),
+        None if list.len() >= MANY => {
+            return Err(format!("Limit reached ({MANY}). Remove an item first"));
+        }
         None => {
             list.push(make());
             list.len() - 1
@@ -166,14 +174,14 @@ fn timer(pad: &mut Pad, message: &Value, now: i64) -> Said {
             }
             Ok(format!("{} is saved", timer.title()))
         }
-        _ => Err("Update Slate on the PC to do this".to_owned()),
+        _ => Err("Update Slate on the PC".to_owned()),
     }
 }
 
 fn begin(session: &mut Pomodoro, now: i64) -> String {
     session.start(now);
     if session.open() {
-        "Focus runs with an open end".to_owned()
+        "Focus started without a time limit".to_owned()
     } else {
         format!(
             "{} runs, {} left",
@@ -218,7 +226,7 @@ fn pomodoro(pad: &mut Pad, message: &Value, now: i64) -> Said {
                 session.halt(now);
                 Ok("Focus is paused".to_owned())
             } else if session.running() {
-                Ok("Focus already runs".to_owned())
+                Ok("Focus session already running".to_owned())
             } else {
                 Ok(begin(session, now))
             }
@@ -263,14 +271,13 @@ fn pomodoro(pad: &mut Pad, message: &Value, now: i64) -> Said {
                 session.reset();
                 if !session.sequence.trim().is_empty() && steps(&session.sequence).is_empty() {
                     return Ok(
-                        "Saved, but Slate cannot read that sequence. Write it like 25, 5, 50, 10"
-                            .to_owned(),
+                        "Saved. Use a sequence like 25, 5, 50, 10 so Slate can read it".to_owned(),
                     );
                 }
             }
             Ok("Saved on the PC".to_owned())
         }
-        _ => Err("Update Slate on the PC to do this".to_owned()),
+        _ => Err("Update Slate on the PC".to_owned()),
     }
 }
 
@@ -280,36 +287,36 @@ fn stopwatch(pad: &mut Pad, message: &Value, now: i64) -> Said {
         "pad.stopwatch.toggle" => {
             watch.toggle(now);
             Ok(if watch.running() {
-                "The stopwatch runs"
+                "Stopwatch started"
             } else {
-                "The stopwatch is stopped"
+                "Stopwatch stopped"
             }
             .to_owned())
         }
         "pad.stopwatch.lap" => {
             if !watch.running() {
-                return Err("The stopwatch is not running".to_owned());
+                return Err("Stopwatch not running".to_owned());
             }
             if watch.laps.len() >= MANY {
-                return Err(format!("There are already {MANY} laps"));
+                return Err(format!("Already {MANY} laps"));
             }
             watch.laps.push(watch.total(now));
             Ok(format!("Lap {}", watch.laps.len()))
         }
         "pad.stopwatch.reset" => {
             *watch = Default::default();
-            Ok("The stopwatch is reset".to_owned())
+            Ok("Stopwatch reset".to_owned())
         }
-        _ => Err("Update Slate on the PC to do this".to_owned()),
+        _ => Err("Update Slate on the PC".to_owned()),
     }
 }
 
 fn set_alarm(alarm: &mut Alarm, on: bool, now: i64, zone: Zone) -> String {
     alarm.at = if on { alarm.after(now, zone) } else { 0 };
     if on {
-        format!("The alarm is set for {}", alarm.time())
+        format!("Alarm set for {}", alarm.time())
     } else {
-        format!("The {} alarm is off", alarm.time())
+        format!("{} alarm off", alarm.time())
     }
 }
 
@@ -360,16 +367,16 @@ fn alarm(pad: &mut Pad, message: &Value, now: i64, zone: Zone) -> Said {
         }
         "pad.alarm.on" => {
             let on = message["on"].as_bool().ok_or("Say on or off")?;
-            let alarm = &mut pad.alarms[found.ok_or("That alarm is gone")?];
+            let alarm = &mut pad.alarms[found.ok_or("Alarm not found")?];
             Ok(set_alarm(alarm, on, now, zone))
         }
         "pad.alarm.remove" => {
-            pad.alarms.remove(found.ok_or("That alarm is gone")?);
+            pad.alarms.remove(found.ok_or("Alarm not found")?);
             hush(&mut pad.ringing, "alarm", &id);
             hush(&mut pad.snoozed, "alarm", &id);
-            Ok("The alarm is deleted".to_owned())
+            Ok("Alarm deleted".to_owned())
         }
-        _ => Err("Update Slate on the PC to do this".to_owned()),
+        _ => Err("Update Slate on the PC".to_owned()),
     }
 }
 
@@ -406,14 +413,14 @@ fn ring(pad: &mut Pad, message: &Value, now: i64) -> Said {
                 .timers
                 .iter_mut()
                 .find(|timer| ring.from == "timer" && timer.id == ring.of)
-                .ok_or("Only a timer starts again")?;
+                .ok_or("Only timers can be restarted")?;
             timer.reset();
             timer.start(now);
             let said = format!("{} runs again", timer.title());
             pad.ringing.remove(at);
             Ok(said)
         }
-        _ => Err("Update Slate on the PC to do this".to_owned()),
+        _ => Err("Update Slate on the PC".to_owned()),
     }
 }
 
@@ -438,10 +445,10 @@ fn date(pad: &mut Pad, message: &Value) -> Said {
             Ok(format!("{} is saved", date.name))
         }
         "pad.date.remove" => {
-            let gone = pad.dates.remove(found.ok_or("That date is gone")?);
+            let gone = pad.dates.remove(found.ok_or("Date not found")?);
             Ok(format!("{} is removed", gone.name))
         }
-        _ => Err("Update Slate on the PC to do this".to_owned()),
+        _ => Err("Update Slate on the PC".to_owned()),
     }
 }
 
@@ -471,7 +478,7 @@ fn note(pad: &mut Pad, message: &Value, today: i64) -> Said {
         }
         return Ok("Saved on the PC".to_owned());
     }
-    let at = found.ok_or("That note is gone")?;
+    let at = found.ok_or("Note not found")?;
     if act == "pad.note.remove" {
         let gone = pad.notes.remove(at);
         return Ok(format!("“{}” is deleted", gone.name));
@@ -480,7 +487,7 @@ fn note(pad: &mut Pad, message: &Value, today: i64) -> Said {
     note.turn(today);
     if act == "pad.note.untick" {
         note.items.iter_mut().for_each(|item| item.done = false);
-        return Ok("Everything is unticked".to_owned());
+        return Ok("All items unticked".to_owned());
     }
     let item = text(message, "item")?;
     let line = words(message, "text", LINE)?;
@@ -502,7 +509,7 @@ fn note(pad: &mut Pad, message: &Value, today: i64) -> Said {
         .items
         .iter()
         .position(|known| known.id == item)
-        .ok_or("That item is gone")?;
+        .ok_or("Item not found")?;
     match act {
         "pad.note.item.set" => {
             if let Some(line) = line {
@@ -518,7 +525,7 @@ fn note(pad: &mut Pad, message: &Value, today: i64) -> Said {
             let to = at
                 .checked_add_signed(by)
                 .filter(|to| *to < note.items.len())
-                .ok_or("It cannot move further")?;
+                .ok_or("Cannot move further")?;
             note.items.swap(at, to);
             Ok("Moved".to_owned())
         }
@@ -526,7 +533,7 @@ fn note(pad: &mut Pad, message: &Value, today: i64) -> Said {
             note.items.remove(at);
             Ok("Removed".to_owned())
         }
-        _ => Err("Update Slate on the PC to do this".to_owned()),
+        _ => Err("Update Slate on the PC".to_owned()),
     }
 }
 
@@ -543,7 +550,7 @@ fn prayer(pad: &mut Pad, message: &Value) -> Said {
         .as_deref()
         .is_some_and(|place| !place.is_empty() && prayer::place_of(place).is_none())
     {
-        return Err("A place looks like 30.04, 31.24, Home".to_owned());
+        return Err("Enter coordinates and a name, for example 30.04, 31.24, Home".to_owned());
     }
     let methods = METHODS.map(|method| method.0);
     let settings = &mut pad.prayer;
@@ -669,7 +676,7 @@ pub fn adopt(pad: &mut Pad, message: &Value, now: i64, zone: Zone) -> Said {
         }
         self::prayer(pad, &Value::Object(settings))?;
     }
-    Ok("The PC keeps the timers, alarms and notes now".to_owned())
+    Ok("Timers, alarms and notes are now stored on the PC".to_owned())
 }
 
 pub fn apply(pad: &mut Pad, message: &Value, now: i64, zone: Zone) -> Said {
@@ -685,7 +692,7 @@ pub fn apply(pad: &mut Pad, message: &Value, now: i64, zone: Zone) -> Said {
         "prayer" => prayer(pad, message),
         "key" => key(pad, message),
         "adopt" => adopt(pad, message, now, zone),
-        _ => Err("Update Slate on the PC to do this".to_owned()),
+        _ => Err("Update Slate on the PC".to_owned()),
     }
 }
 

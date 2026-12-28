@@ -71,9 +71,9 @@ class WeatherSheet : Sheet("Weather", wide = true) {
                 }
             }
             val chosen = weather.days.firstOrNull { it.date == day }
-            Heading(chosen?.let { "Hours of ${dayName(it)}" } ?: "Next hours")
+            Heading(chosen?.let { "Hourly forecast for ${dayName(it)}" } ?: "Next few hours")
             val hours = if (chosen == null) weather.hours.take(24) else weather.hours.filter { it.time.startsWith(chosen.date) }
-            if (hours.isEmpty()) Text("Hours are only known for the next two days.", color = palette.muted)
+            if (hours.isEmpty()) Text("Hourly forecasts cover the next two days.", color = palette.muted)
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(14.dp)) {
                 hours.forEach {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {

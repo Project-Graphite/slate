@@ -43,7 +43,7 @@ import com.projectgraphite.slate.link.PC_PORT
 import com.projectgraphite.slate.link.PairState
 import kotlinx.coroutines.delay
 
-private const val CLOSED = "Press “Pair a device” in Slate on the PC first, under Devices"
+private const val CLOSED = "On the PC, open Devices in Slate and select “Pair a device”"
 
 @Composable
 fun PairScreen() {
@@ -58,7 +58,7 @@ fun PairScreen() {
                 is PairState.Compare -> {
                     Text("Does ${now.pc} show this code?", style = Type.title)
                     Figure(now.code, Modifier.fillMaxWidth().height(120.dp))
-                    Text("Slate on the PC is asking whether to pair. If both codes match, choose OK or Pair there.", color = LocalPalette.current.muted)
+                    Text("Select OK or Pair on the PC only if the codes match.", color = LocalPalette.current.muted)
                     TextButton("Cancel", onClick = link::cancelPairing)
                 }
                 is PairState.Working -> {
@@ -109,10 +109,10 @@ private fun Search() {
     LaunchedEffect(allowed) { link.finder.search().collect { found[it.fingerprint] = it } }
     Text("Pair with your PC", style = Type.title)
     if (refused) {
-        Text("Slate may not reach devices on your network, so it cannot find the PC. Allow it here, or in Android's settings under Apps, Slate, Permissions.", color = palette.danger)
+        Text("Slate needs local network access to find your PC. Allow it here or in Android Settings under Apps > Slate > Permissions.", color = palette.danger)
         TextButton("Allow") { ask.launch(Manifest.permission.ACCESS_LOCAL_NETWORK) }
     }
-    Text("Start Slate on the PC. Use the same Wi-Fi, or a USB cable with USB cable switched on in Slate's window.", color = palette.muted)
+    Text("Open Slate on the PC. Use the same Wi-Fi network or enable USB cable under Devices on the PC and plug in this device.", color = palette.muted)
     val cable by produceState<Found?>(null) {
         while (true) {
             value = link.onCable()
@@ -125,7 +125,7 @@ private fun Search() {
     }
     if (found.isEmpty() && cable == null) {
         Line("Looking for a PC", color = palette.muted)
-        if (late) Text("No PC has answered yet. Open Slate on the PC and look under Devices: it shows the address to type below, and says so when Windows keeps this device out.")
+        if (late) Text("No PC found yet. Open Devices in Slate on the PC to check firewall access and find the address to enter below.")
     }
     cable?.let { pc ->
         val known = found[pc.fingerprint]

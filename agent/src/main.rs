@@ -37,7 +37,7 @@ use std::thread;
 fn main() {
     if let Err(error) = run() {
         log::write(&format!("stopped: {error}"));
-        tray::alert(&format!("Slate could not start.\n\n{error}"));
+        tray::alert(&format!("Couldn't start Slate.\n\n{error}"));
         std::process::exit(1);
     }
 }

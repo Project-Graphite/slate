@@ -61,7 +61,7 @@ class ActionSheet(private val onPick: (String, String, KeyAction) -> Unit) : She
                 TextButton("Use it", Modifier.fillMaxWidth(), strong = true, enabled = written.isNotEmpty()) { choose(written.take(16), "edit", KeyAction.Text(written)) }
             }
             Pick.LINK -> {
-                TextBox(written, "A web address, or several with one on each line", lines = 4) { written = it }
+                TextBox(written, "Enter one web address per line", lines = 4) { written = it }
                 TextButton("Use it", Modifier.fillMaxWidth(), strong = true, enabled = written.isNotEmpty()) { choose(written, "link", KeyAction.Link(written)) }
             }
             Pick.PAGE -> Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) {
@@ -89,11 +89,11 @@ fun BuildPicker(chosen: KeyAction?, onBuild: (String, String, KeyAction) -> Unit
             TextButton(chosen.on.words(), Modifier.fillMaxWidth()) { sheets.open(ActionSheet { _, _, action -> onBuild("On and off", "shuffle", chosen.copy(on = action)) }) }
             Heading("Next tap")
             TextButton(chosen.off.words(), Modifier.fillMaxWidth()) { sheets.open(ActionSheet { _, _, action -> onBuild("On and off", "shuffle", chosen.copy(off = action)) }) }
-            Heading("Switches itself back")
+            Heading("Reset automatically")
             Options(listOf(0, 10, 30, 60, 300, 1_800, 3_600), chosen.back, { if (it == 0) "Never" else if (it < 60) "After $it s" else "After ${it / 60} min" }) { onBuild("On and off", "shuffle", chosen.copy(back = it)) }
         }
         is KeyAction.Hold -> {
-            Heading("Held while your finger stays on the key")
+            Heading("Press and hold the key to keep it active")
             HotkeyPicker(chosen.keys) { onBuild("Push to talk", "mic", KeyAction.Hold(it)) }
         }
         is KeyAction.Folder -> FolderEditor(chosen.keys) { onBuild("Folder", "folder", KeyAction.Folder(it)) }
@@ -121,7 +121,7 @@ private fun StepsEditor(steps: List<Step>, onChange: (List<Step>) -> Unit) {
             GlyphButton("arrowDown", "Move step ${index + 1} later", enabled = index < steps.lastIndex) { onChange(steps.toMutableList().apply { add(index + 1, removeAt(index)) }) }
             GlyphButton("trash", "Remove step ${index + 1}") { onChange(steps.filterIndexed { at, _ -> at != index }) }
         }
-        Text("Wait before it", color = LocalPalette.current.muted, style = Type.small)
+        Text("Delay before step", color = LocalPalette.current.muted, style = Type.small)
         Options(listOf(0, 500, 1_000, 2_000, 5_000, 15_000), step.wait, { if (it == 0) "None" else if (it < 1_000) "½ s" else "${it / 1_000} s" }) { wait ->
             onChange(steps.mapIndexed { at, old -> if (at == index) old.copy(wait = wait) else old })
         }

@@ -16,7 +16,7 @@ pub static SERVICE: Service = Service {
     name: "Calendar links",
     about: "Events from a calendar's private ICS address",
     group: "Work and people",
-    help: "Google Calendar: Settings, your calendar, Secret address in iCal format. Outlook.com: Settings, Calendar, Shared calendars, Publish, ICS link. iCloud: share the calendar as a public calendar and copy the link. Anyone with the link can read the calendar, so Slate keeps it as a secret.",
+    help: "Google Calendar: Settings > your calendar > Secret address in iCal format. Outlook.com: Settings > Calendar > Shared calendars > Publish > ICS link. For iCloud, share the calendar publicly and copy the link. Anyone with the link can read your calendar. Slate stores it as a secret.",
     page: "",
     many: true,
     fields: &[
@@ -38,7 +38,7 @@ pub static SERVICE: Service = Service {
         let text = download(&Api::new("The calendar"), account)?;
         let today = (super::rest::now() / 86_400) as i64;
         Ok(format!(
-            "Read. {} events in the next six weeks",
+            "Found {} events in the next six weeks",
             ics::events(&text, today, today + 45).len()
         ))
     },
@@ -53,7 +53,7 @@ fn download(api: &Api, account: &Account) -> Result<String, String> {
     let reply = api.send("GET", &address, &[])?;
     match reply.body {
         Value::String(text) if reply.status == 200 && text.contains("BEGIN:VCALENDAR") => Ok(text),
-        _ => Err("That address did not give a calendar".to_owned()),
+        _ => Err("No calendar found. Check the ICS address".to_owned()),
     }
 }
 

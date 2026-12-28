@@ -18,9 +18,9 @@ pub struct Thrown {
 impl Thrown {
     pub fn back(&self) -> Result<PathBuf, String> {
         let to = free(&self.from);
-        fs::create_dir_all(to.parent().ok_or("The folder is gone")?)
+        fs::create_dir_all(to.parent().ok_or("Folder not found")?)
             .and_then(|()| fs::rename(&self.data, &to))
-            .map_err(|error| format!("Windows did not give it back: {error}"))?;
+            .map_err(|error| format!("Couldn't restore file: {error}"))?;
         let _ = fs::remove_file(&self.note);
         Ok(to)
     }
@@ -46,9 +46,7 @@ pub fn throw(path: &Path, patience: Duration) -> Result<Option<Thrown>, String> 
             .get(..2)
             .is_some_and(|start| start.eq_ignore_ascii_case(&drive))
     }) {
-        return Err(
-            "That drive has no recycle bin. Delete the file in its folder instead".to_owned(),
-        );
+        return Err("Drive has no recycle bin. Delete the file in its folder instead".to_owned());
     }
     let started = SystemTime::now() - Duration::from_secs(2);
     let from = path

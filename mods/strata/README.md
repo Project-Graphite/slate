@@ -1,29 +1,28 @@
 # Strata
 
-A Slate mod that shows the events, tasks and reminders kept in [Strata](https://strata.project-graphite.com) as Slate's calendar, and keeps
-Slate's notes in step with Strata. `strata/mod.json` and the built `slate-strata.exe` make the mod's folder.
+Use [Strata](https://strata.project-graphite.com) as Slate’s calendar for events, tasks and reminders. You can also sync quick notes.
+
+To package the mod, include `strata/mod.json` and `slate-strata.exe`.
 
 ## Settings
 
-| Key | Setting | |
+| Key | Setting | How to set it up |
 | --- | --- | --- |
-| `token` | Access token | From Strata, Settings, Developer. `items:read` to read, `items:write` to change |
-| `address` | Strata address | Empty for strata.project-graphite.com |
-| `notes` | Keep notes in Strata too | Off at first |
+| `token` | Access token | In Strata, open Settings > Developer and create a token. Select `items:read` to view items and `items:write` to edit them |
+| `address` | Strata address | Leave blank to use strata.project-graphite.com |
+| `notes` | Keep notes in Strata too | Off by default |
 
-Without a token nothing is sent to Strata. With `notes` off Strata is asked only when Slate asks for the calendar or a check.
+Slate sends nothing to Strata without a token. With `notes` off, it contacts Strata only for calendar requests and connection checks.
 
 ## Notes
 
-Quick notes are copied both ways, after a change in Slate and every five minutes. `links.json` in the mod's folder remembers which is which.
+When enabled, quick notes sync both ways after edits in Slate and every five minutes. The mod tracks matching notes in `links.json` in its data folder.
 
-- A note changed on both sides is kept twice.
-- A note deleted in Slate goes to Strata's trash. If two or more are linked and all of them are missing at once,
-  nothing is deleted and they come back from Strata.
-- One deleted in Strata is deleted in Slate only if it came from Strata and was not changed since.
-- A note longer than 10,000 letters, or a list over 200 items or with an item over 500 letters, stays in Strata only. A title is shortened to 80 letters in Slate.
+- If both apps make different changes to the same title or text, Slate keeps both versions.
+- Deleting a linked note in Slate moves it to Strata’s trash. If at least two notes are linked and all linked notes disappear from Slate together, Slate restores them from Strata instead.
+- Deleting a note in Strata removes it from Slate only if it came from Strata and hasn’t changed in Slate.
+- Slate imports up to 10,000 characters per note or 200 checklist items of up to 500 characters each. Longer notes and lists stay in Strata. Slate shortens imported titles to 80 characters.
 
-## Switched off
+## When note sync is off
 
-Notes stay as they are in both places. `links.json` is kept, so switching on again carries on: what was deleted in Slate meanwhile is then
-deleted in Strata.
+Turning off sync leaves notes in both apps and keeps `links.json`. When you turn sync back on, notes deleted in Slate while sync was off move to Strata’s trash unless the safeguard above applies.

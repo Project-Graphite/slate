@@ -157,7 +157,7 @@ fn raised(server: &Arc<Server>) {
                 launch(server, &url);
             }
         }
-        Err(error) => tray::alert(&format!("Slate could not open its window.\n\n{error}")),
+        Err(error) => tray::alert(&format!("Couldn't open Slate window.\n\n{error}")),
     }
 }
 
@@ -499,7 +499,9 @@ fn launch(server: &Server, url: &str) {
         )
     };
     if started.0 as usize <= 32 {
-        tray::alert("Slate shows its window with Microsoft Edge, and Edge did not start.");
+        tray::alert(
+            "Slate needs Microsoft Edge to display its window. Start Edge and reopen Slate.",
+        );
     }
 }
 

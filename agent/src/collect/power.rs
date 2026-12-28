@@ -50,7 +50,7 @@ impl Doing {
             Self::Hibernate => "The PC hibernates",
             Self::Restart => "The PC restarts",
             Self::ShutDown => "The PC shuts down",
-            Self::SignOut => "The PC signs out",
+            Self::SignOut => "Windows signs you out",
         }
     }
 
@@ -91,7 +91,7 @@ impl Power {
             "power.plan" => {
                 let (doing, after) = wanted(message)?;
                 if doing == Doing::Hibernate && !abilities::hibernates() {
-                    return Err("Hibernation is off in Windows on this PC".to_owned());
+                    return Err("Hibernation disabled on this PC".to_owned());
                 }
                 let (keep, cancelled) = channel();
                 *planned = Some(keep);

@@ -43,7 +43,7 @@ class NotesSheet(private val tile: String) : Sheet("Notes") {
             slate.store.changeTile(tile) { it.copy(options = if (id == null) it.options - SHOWN_NOTE else it.options + (SHOWN_NOTE to id)) }
         }
         PcAway()
-        Heading("This widget shows")
+        Heading("Widget shows")
         Choice("Its own note", chosen == null, Modifier.fillMaxWidth(), shown.text.lineSequence().first().ifEmpty { "Empty" }) { show(null) }
         notes.forEach { note ->
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
@@ -125,8 +125,8 @@ class NoteSheet(private val id: String) : Sheet("Note", wide = true) {
                 }
             }
             Heading("Ticks")
-            Options(listOf(false, true), note.daily, { if (it) "Clear every day" else "Stay" }) { daily -> slate.note(id, "save") { put("daily", daily) } }
-            TextButton("Untick everything", Modifier.fillMaxWidth(), "refresh") { slate.note(id, "untick") }
+            Options(listOf(false, true), note.daily, { if (it) "Clear every day" else "Keep" }) { daily -> slate.note(id, "save") { put("daily", daily) } }
+            TextButton("Untick all", Modifier.fillMaxWidth(), "refresh") { slate.note(id, "untick") }
         } else {
             SavedText(note.text, "Write a note", lines = 16) { text -> slate.note(id, "save") { put("text", text) } }
         }

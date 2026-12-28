@@ -140,11 +140,11 @@ pub fn start(
     }
     let device = device
         .or_else(|| nearest(hub))
-        .ok_or("Voice uses the microphone of your phone or tablet. Connect it first")?;
+        .ok_or("Connect a phone or tablet to use its microphone")?;
     *CURRENT.lock().unwrap() = Some(device.clone());
     if !model::here(config) {
         tell(hub, Some(&device), &json!({"t": "voice", "missing": true}));
-        return Err("Voice needs its speech model first. Download it once, under Voice".to_owned());
+        return Err("Download the speech model under Voice first".to_owned());
     }
     if let Some(near) = NEAR.lock().unwrap().get(&device)
         && !near.hears
@@ -164,7 +164,7 @@ pub fn start(
         return Ok(());
     }
     if let Some((_, None)) = hub.routes().get(&device) {
-        let why = "Slate on the device is older than Slate on the PC. Update it there first";
+        let why = "Update Slate on this device to match the PC version";
         tell(hub, Some(&device), &json!({"t": "voice", "failed": why}));
         return Err(why.to_owned());
     }
@@ -183,7 +183,7 @@ pub fn start(
             tell(
                 &hub,
                 Some(&late.device),
-                &json!({"t": "voice", "failed": "The microphone of this device did not open. Bring Slate to the front and try again"}),
+                &json!({"t": "voice", "failed": "Microphone unavailable. Open Slate on this device and try again"}),
             );
         }
     });
@@ -219,7 +219,7 @@ pub fn dictate(
     if on {
         start(hub, config, device, Ask::Start { dictates: true })?;
         stop(hub, None, Ask::Stop { tap: true });
-        Ok("Speak, and it is typed into the window in front")
+        Ok("Speak to type in the active window")
     } else {
         stop(hub, None, Ask::Stop { tap: false });
         Ok("Dictation stopped")
@@ -776,7 +776,9 @@ impl<'a> Listener<'a> {
         } else if did || !commands {
             self.end(Some(json!({"hold": false})));
         } else if loudest < DEAD {
-            self.end(Some(json!({"failed": "The microphone of this device gives no sound. Another app may be using it"})));
+            self.end(Some(
+                json!({"failed": "No audio from the microphone. Another app may be using it"}),
+            ));
         } else {
             self.end(Some(json!({"failed": "Nothing was heard"})));
         }
@@ -794,7 +796,7 @@ fn warm(config: &Arc<Config>) {
 
 pub fn listen(hub: &Hub, config: &Arc<Config>, hello: &Value, pipe: &mut dyn Pipe) {
     let device = hello["device"].as_str().unwrap_or_default();
-    let ready = json!({"ok": true, "say": "This device is the microphone for voice"});
+    let ready = json!({"ok": true, "say": "Using this device’s microphone for voice input"});
     if pipe.send(format!("{ready}\n").as_bytes()).is_err() {
         return;
     }

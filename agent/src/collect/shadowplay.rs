@@ -13,7 +13,7 @@ use windows::core::{HSTRING, PCWSTR, w};
 const KEY: PCWSTR = w!(r"Software\NVIDIA Corporation\Global\ShadowPlay\NVSPCAPS");
 const PATIENCE: Duration = Duration::from_secs(6);
 pub const PACE: Duration = Duration::from_secs(20);
-pub const BUSY: &str = "The NVIDIA app takes only a few requests a minute";
+pub const BUSY: &str = "The NVIDIA app limits requests. Try again in a minute";
 
 pub struct ShadowPlay {
     agent: Agent,
@@ -70,7 +70,7 @@ impl ShadowPlay {
             .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
             .and_then(|server| server["http"].as_str().map(str::to_owned))
             .filter(|url| url.starts_with("http://127.0.0.1:"))
-            .ok_or("The NVIDIA app is not running")?;
+            .ok_or("NVIDIA app not running")?;
         let text = self
             .agent
             .post(&url)
@@ -151,7 +151,7 @@ impl ShadowPlay {
                 return Ok(());
             }
         }
-        Err("The NVIDIA app did not do it. Its overlay may be off".to_owned())
+        Err("Check the NVIDIA overlay is enabled and try again".to_owned())
     }
 
     fn capture(&self, action: &str, enable: Option<bool>) -> Result<(), String> {

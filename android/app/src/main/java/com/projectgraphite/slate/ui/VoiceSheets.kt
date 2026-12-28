@@ -53,7 +53,7 @@ private fun String.phrases() = lines().map { it.trim() }.filter { it.isNotEmpty(
 @Composable
 private fun SlotHints() {
     val palette = LocalPalette.current
-    Text("One way of saying it on each line. Parts that change go in braces:", color = palette.muted, style = Type.small)
+    Text("Enter one phrase per line. Put variable parts in braces:", color = palette.muted, style = Type.small)
     voiceState()?.slots?.forEach { Text("${it.slot}  ${it.about}", color = palette.muted, style = Type.small) }
 }
 
@@ -62,11 +62,11 @@ private fun KeywordRow(known: String) {
     val slate = LocalSlate.current
     var word by remember(known) { mutableStateOf(known) }
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        TextBox(word, "A word to start with, like “slate”", Modifier.weight(1f), draft = false) { word = it }
+        TextBox(word, "Keyword, such as “slate”", Modifier.weight(1f), draft = false) { word = it }
         TextButton(if (word.isBlank() && known.isNotEmpty()) "Remove" else "Save", enabled = word.trim() != known, strong = true) { slate.act("voice.keyword") { put("keyword", word) } }
     }
     Text(
-        "Say “${known.ifEmpty { "slate" }}, open Files” in one go, or only the keyword and then the command. This keeps the microphone on while Slate is on the screen. The sound goes only to your PC, and nothing of it is kept.",
+        "Say “${known.ifEmpty { "slate" }}, open Files” or pause after the keyword. The microphone stays on while Slate is on screen. Audio goes only to your PC and is never saved.",
         color = LocalPalette.current.muted,
         style = Type.small,
     )
@@ -78,7 +78,7 @@ private fun ModelRow(model: VoiceModel) {
     val palette = LocalPalette.current
     val megabytes = { bytes: Long -> "${bytes / 1_000_000} MB" }
     val done = model.done
-    Text("Speech is understood on your PC by one speech model, ${megabytes(model.size)}. It is downloaded once and works without the internet after that.", color = palette.muted)
+    Text("Download the speech model (${megabytes(model.size)}) once. Your PC then recognises speech offline.", color = palette.muted)
     if (done != null) {
         Bar(done.toFloat() / model.size.coerceAtLeast(1), Modifier.fillMaxWidth())
         Text("${megabytes(done)} of ${megabytes(model.size)}", color = palette.muted, style = Type.small)
@@ -93,7 +93,7 @@ private fun switchedOff(): Boolean {
     val slate = LocalSlate.current
     val off by slate.link.topics.off.value.collectAsStateWithLifecycle()
     if (off?.topics?.contains("voice") != true) return false
-    Text("Voice commands are switched off: no device listens.", color = LocalPalette.current.muted)
+    Text("Voice commands are off. No device is listening for commands.", color = LocalPalette.current.muted)
     TextButton("Switch voice commands on", Modifier.fillMaxWidth(), strong = true) {
         slate.act("mods.turn") {
             put("id", "voice")
@@ -122,7 +122,7 @@ class VoiceCommandsSheet : Sheet("Voice commands", wide = true) {
         if (switchedOff()) return
         val known = voiceState() ?: return Text("Waiting for the PC", color = palette.muted)
         if (!known.model.ready) ModelRow(known.model)
-        Text("Hold ${known.shortcut?.let { "$it on the PC, or hold " }.orEmpty()}the Voice commands widget, and say one of these. A tap on a microphone works too. This device only listens: your PC does the rest, and the sound is not kept.", color = palette.muted)
+        Text("Hold ${known.shortcut?.let { "$it on the PC, or hold " }.orEmpty()}the Voice commands widget and speak, or tap a microphone. Your PC processes the audio without saving it.", color = palette.muted)
         ShortcutTrouble(known.keys, known.trouble)
         val hears = allowed(Manifest.permission.RECORD_AUDIO, "Allow the microphone") && known.model.ready
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
@@ -131,7 +131,7 @@ class VoiceCommandsSheet : Sheet("Voice commands", wide = true) {
         }
         val mods by slate.link.topics.mods.value.collectAsStateWithLifecycle()
         mods?.of("assistant")?.let { assistant ->
-            TextButton("${assistant.name}: its voice and what it can do", Modifier.fillMaxWidth(), assistant.icon.ifEmpty { "sparkle" }) { sheets.open(ViewSheet(assistant.id, JsonObject(emptyMap()), assistant.name)) }
+            TextButton("${assistant.name}: voice and features", Modifier.fillMaxWidth(), assistant.icon.ifEmpty { "sparkle" }) { sheets.open(ViewSheet(assistant.id, JsonObject(emptyMap()), assistant.name)) }
         }
         val suggestions by slate.voice.suggestions.collectAsStateWithLifecycle()
         LaunchedEffect(Unit) { slate.voice.suggest() }
@@ -160,8 +160,8 @@ class VoiceCommandsSheet : Sheet("Voice commands", wide = true) {
             }
         }
         Heading("While you speak")
-        SwitchRow("Lower the apps on the PC", "So music does not drown you out. They go back up right after.", known.quiet, Modifier.fillMaxWidth()) { on -> slate.act("voice.quiet") { put("on", on) } }
-        if (known.heard.isNotEmpty()) Heading("What was heard, until Slate closes on the PC")
+        SwitchRow("Lower app volume on the PC", "Slate restores the volume when you finish speaking.", known.quiet, Modifier.fillMaxWidth()) { on -> slate.act("voice.quiet") { put("on", on) } }
+        if (known.heard.isNotEmpty()) Heading("Voice history until Slate closes on the PC")
         known.heard.forEach { one ->
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -195,19 +195,19 @@ class VoiceTypingSheet : Sheet("Voice typing", wide = true) {
             val typing = (hearing as? Hearing.Listening)?.dictates == true
             TextButton(if (typing) "Stop typing" else "Start typing", Modifier.fillMaxWidth(), "dictate", strong = true) { slate.voice.tap(dictating = true) }
         }
-        Text("The PC types what you say into the window in front. Hold ${known.typingShortcut?.let { "$it on the PC, or " }.orEmpty()}the Voice typing widget while you speak, or tap it to start and to stop.", color = palette.muted, style = Type.small)
+        Text("Dictate into the active window on your PC. Hold ${known.typingShortcut?.let { "$it on the PC, or " }.orEmpty()}the Voice typing widget while speaking, or tap to start and again to stop.", color = palette.muted, style = Type.small)
         val typed = kept?.typed.orEmpty()
         if (typed.isNotEmpty()) {
             Heading("Just typed")
             typed.forEach { VoiceSentence(it.said, Modifier.fillMaxWidth().clip(ControlShape).background(palette.raised).padding(horizontal = 12.dp, vertical = 9.dp)) }
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                Text("Tap a word that came out wrong. The PC forgets these after 10 minutes.", Modifier.weight(1f), palette.muted, style = Type.small)
-                GlyphButton("trash", "Forget what was typed") { slate.act("dictation.clear") }
+                Text("Tap a misheard word to correct it. The PC clears it after 10 minutes.", Modifier.weight(1f), palette.muted, style = Type.small)
+                GlyphButton("trash", "Clear typed text") { slate.act("dictation.clear") }
             }
         }
         Heading("Your words")
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            TextBox(word, "A name or a word, spelled right", Modifier.weight(1f), draft = false) { word = it }
+            TextBox(word, "Correct spelling of a name or word", Modifier.weight(1f), draft = false) { word = it }
             TextButton("Add", enabled = word.isNotBlank(), strong = true) {
                 slate.scope.launch {
                     if (slate.perform("dictation.word") { put("write", word) }) word = ""
@@ -215,7 +215,7 @@ class VoiceTypingSheet : Sheet("Voice typing", wide = true) {
             }
         }
         val words = kept?.words.orEmpty()
-        if (words.isEmpty()) Text("Whatever sounds like it is then typed this way.", color = palette.muted, style = Type.small)
+        if (words.isEmpty()) Text("Used for matching speech", color = palette.muted, style = Type.small)
         else FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
             words.forEach { one -> Choice(one.write, null) { sheets.open(VoiceWordSheet(one)) } }
         }
@@ -252,11 +252,11 @@ class VoiceWordSheet(private val was: VoiceWord = VoiceWord(), private val said:
         }
         if (said.isNotEmpty()) {
             FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(3.dp)) { said.forEachIndexed { at, word -> VoiceSaid(word, at in chosen) { chosen = chosen.touched(at); everyday = false } } }
-            if (said.size > 1) Text("Tap the words beside it if they belong to it too.", color = palette.muted, style = Type.small)
+            if (said.size > 1) Text("Tap adjacent words to include them in the correction.", color = palette.muted, style = Type.small)
             TextBox(write, "The right spelling") { write = it }
             val raw = said.heardIn(chosen)
-            if (everyday) Text("“$raw” is an everyday word. From now on it would be typed as “$write” every time.", color = palette.muted, style = Type.small)
-            TextButton(if (everyday) "Save it all the same" else "Save", Modifier.fillMaxWidth(), strong = true, enabled = write.isNotBlank()) { save(write, listOf(raw), everyday) }
+            if (everyday) Text("“$raw” is a common word. Slate will replace it with “$write” every time.", color = palette.muted, style = Type.small)
+            TextButton(if (everyday) "Save anyway" else "Save", Modifier.fillMaxWidth(), strong = true, enabled = write.isNotBlank()) { save(write, listOf(raw), everyday) }
             if (chosen.singleOrNull()?.let { said[it].heard } != null) TextButton("Always write “$raw”", Modifier.fillMaxWidth()) { save(raw, emptyList(), true) }
             return
         }
@@ -280,7 +280,7 @@ class VoiceWordSheet(private val was: VoiceWord = VoiceWord(), private val said:
                 slate.voice.listen(learning = true)
             }
         }
-        Text("Say the word on its own, with a short pause after each time. What Slate hears is then typed as “${write.ifBlank { was.write }}”.", color = palette.muted, style = Type.small)
+        Text("Say the word, pausing briefly between repetitions. Slate will type “${write.ifBlank { was.write }}” when it hears it.", color = palette.muted, style = Type.small)
         TextButton("Save", Modifier.fillMaxWidth(), strong = !learns, enabled = write.isNotBlank()) { save(write, spellings.filterValues { it }.keys.toList(), true) }
         HoldButton("Hold to delete", Modifier.fillMaxWidth(), "trash") {
             slate.act("dictation.remove") { put("write", was.write) }
@@ -311,7 +311,7 @@ private class VoiceWordsSheet(private val one: VoiceCommand) : Sheet(one.name) {
         TextBox(words, "What you say", lines = 5) { words = it }
         SlotHints()
         TextButton("Save", Modifier.fillMaxWidth(), strong = true, enabled = words.isNotBlank()) { save(words.phrases()) }
-        if (one.changed) TextButton("Back to the usual words", Modifier.fillMaxWidth(), "undo") { save(emptyList()) }
+        if (one.changed) TextButton("Restore default phrases", Modifier.fillMaxWidth(), "undo") { save(emptyList()) }
     }
 }
 
@@ -331,7 +331,7 @@ class VoiceCommandSheet(private val start: VoiceCommand) : Sheet(if (start.id.is
         TextBox(one.name, "Name (optional)") { one = one.copy(name = it) }
         Heading("Do")
         StepList(one.then, rules?.devices.orEmpty()) { one = one.copy(then = it) }
-        SwitchRow("Ask before doing it", "Shows Yes and No first", one.ask, Modifier.fillMaxWidth()) { one = one.copy(ask = it) }
+        SwitchRow("Confirm before running", "Shows Yes and No first", one.ask, Modifier.fillMaxWidth()) { one = one.copy(ask = it) }
         TextButton("Save", Modifier.fillMaxWidth(), strong = true, enabled = words.isNotBlank() && one.then.isNotEmpty()) {
             slate.scope.launch {
                 if (slate.perform("voice.save") { put("command", wire.encodeToJsonElement(VoiceCommand.serializer(), one.copy(say = words.phrases()))) }) sheets.back()

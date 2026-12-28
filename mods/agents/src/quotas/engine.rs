@@ -92,7 +92,7 @@ impl State {
                     self.keep(
                         id,
                         name,
-                        &format!("{name} is limiting checks, so Slate waits before asking again"),
+                        &format!("{name} is limiting requests. Slate will try again later"),
                     );
                     wait
                 }
@@ -170,7 +170,7 @@ pub fn get_json(
     }
     let mut reply = request
         .call()
-        .map_err(|error| Outcome::Offline(format!("Could not reach {name}: {error}")))?;
+        .map_err(|error| Outcome::Offline(format!("{name} unavailable: {error}")))?;
     match reply.status().as_u16() {
         200..=299 => reply.body_mut().read_json().map_err(|_| unrecognized(name)),
         429 | 503 => Err(Outcome::Limited(
@@ -184,15 +184,13 @@ pub fn get_json(
             "{name} did not accept the sign-in"
         ))),
         status => Err(Outcome::Failed(format!(
-            "{name} could not be read (HTTP {status})"
+            "Couldn't read {name} (HTTP {status})"
         ))),
     }
 }
 
 pub fn unrecognized(name: &str) -> Outcome {
-    Outcome::Unrecognized(format!(
-        "{name} sent a reply this version of Slate does not understand"
-    ))
+    Outcome::Unrecognized(format!("Couldn't read response from {name}"))
 }
 
 pub fn window(name: &str, used: f64, resets: Value, minutes: Option<u64>) -> Value {

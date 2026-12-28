@@ -9,7 +9,7 @@ const filters = [
   ["all", tr("All"), () => true],
   ["on", tr("On"), (one) => one.on],
   ["off", tr("Off"), (one) => !one.on],
-  ["setup", tr("Needs setting up"), (one) => one.state === "setup" || one.state === "trouble"],
+  ["setup", tr("Setup needed"), (one) => one.state === "setup" || one.state === "trouble"],
 ];
 
 const dots = { ready: "dot on", trouble: "dot bad", setup: "dot warn", absent: "dot", off: "dot" };
@@ -28,14 +28,14 @@ const extras = {
   readings: sensorsPanel,
   extrascreen: extraScreenPanel,
   usb: usbPanel,
-  commands: elsewhere(tr("Commands"), tr("The programs and scripts a key can run."), "commands"),
-  rules: elsewhere(tr("Routines"), tr("Rules, what starts them and what they do."), "routines"),
-  senses: elsewhere(tr("Senses"), tr("Every automation, with a switch and a try button."), "senses"),
+  commands: elsewhere(tr("Commands"), tr("Programs and scripts a key can run."), "commands"),
+  rules: elsewhere(tr("Routines"), tr("Rule conditions and actions."), "routines"),
+  senses: elsewhere(tr("Senses"), tr("Test automations or turn them on and off."), "senses"),
   voice: elsewhere(tr("Voice commands"), tr("What you can say, and what it does."), "voice"),
-  profiles: elsewhere(tr("Layouts"), tr("Pictures of your windows and screens, to keep and to bring back."), "layouts"),
+  profiles: elsewhere(tr("Layouts"), tr("Save and restore window layouts and screen profiles."), "layouts"),
   timers: elsewhere(tr("Time and notes"), tr("Timers, alarms and what is ringing."), "time"),
   notes: elsewhere(tr("Time and notes"), tr("Notes and checklists."), "time"),
-  prayer: elsewhere(tr("Time and notes"), tr("How prayer times are worked out."), "time"),
+  prayer: elsewhere(tr("Time and notes"), tr("Prayer time calculation settings."), "time"),
 };
 
 const addressed = () => location.hash.split("/")[1] ?? null;
@@ -145,7 +145,7 @@ export function mods() {
       one.reads ? h("p", { class: "hint" }, tr(one.reads)) : null,
       one.on
         ? h("div", { class: "actions" }, h("button", { type: "button", "data-key": `check ${one.id}`, disabled: checking === one.id, onclick: () => check(one.id) }, checking === one.id ? tr("Checking") : tr("Check")))
-        : h("p", { class: "hint" }, tr("Switched off. Nothing of it runs on the PC or on your devices. What you set here is kept.")),
+        : h("p", { class: "hint" }, tr("This mod is off on the PC and all devices. Your settings are saved.")),
       one.on && panel ? panel() : null,
       one.link && one.state !== "ready"
         ? h("div", { class: "actions" }, h("button", { type: "button", "data-key": `get ${one.id}`, onclick: () => pc({ do: "mods.get", id: one.id }) }, tr("Get {name}", { name: tr(one.name) })))
@@ -209,7 +209,7 @@ export function mods() {
       found(offered),
       [...new Set(shown.map((one) => one.group))].map((name) => h("section", { class: "group" }, h("h3", null, tr(name)), h("div", { class: "list" }, shown.filter((one) => one.group === name).map(line)))),
       more,
-      shown.length || offered.length || more ? null : h("p", { class: "hint" }, tr("No mod matches.")),
+      shown.length || offered.length || more ? null : h("p", { class: "hint" }, tr("No matching mods.")),
     );
     if (jump) element.querySelector(`[data-key="open ${jump}"]`)?.scrollIntoView({ block: "start" });
   }

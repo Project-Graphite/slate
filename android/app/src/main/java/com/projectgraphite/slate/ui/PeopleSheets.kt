@@ -51,7 +51,7 @@ class FriendsSheet : Sheet("Steam friends", wide = true) {
         val slate = LocalSlate.current
         val now = rememberTick(60_000)
         val steam by slate.link.topics.people.steam.value.collectAsStateWithLifecycle()
-        val known = steam ?: return Quiet("Asking Steam.")
+        val known = steam ?: return Quiet("Checking Steam.")
         known.error?.let { Problem(it) }
         if (known.activity.isNotEmpty()) {
             Heading("Lately")
@@ -64,7 +64,7 @@ class FriendsSheet : Sheet("Steam friends", wide = true) {
                 Quiet("${event.name} $what, ${since(event.at, now)}")
             }
         }
-        Heading(if (known.asking) "${known.online} online, still asking Steam" else "${known.online} of ${known.total} online")
+        Heading(if (known.asking) "${known.online} online, still checking Steam" else "${known.online} of ${known.total} online")
         known.friends.forEach { FriendRow(it, true, now) }
     }
 }
@@ -77,7 +77,7 @@ class FriendSheet(private val id: String, name: String) : Sheet(name) {
         val slate = LocalSlate.current
         val now = rememberTick(60_000)
         val steam by slate.link.topics.people.steam.value.collectAsStateWithLifecycle()
-        val friend = steam?.friends?.firstOrNull { it.id == id } ?: return Quiet("This friend is no longer in the list.")
+        val friend = steam?.friends?.firstOrNull { it.id == id } ?: return Quiet("Friend no longer in the list")
         val games = read<List<SteamGame>>("steammore.games", id) { put("id", id) }
         FriendFace(friend, 72.dp, true)
         Text(friend.doing(now), style = Type.body, modifier = Modifier.align(Alignment.CenterHorizontally))

@@ -14,7 +14,7 @@ pub struct Kept {
 
 pub fn read() -> Result<Kept, String> {
     let steam = registry_text(HKEY_CURRENT_USER, STEAM, "SteamPath")
-        .ok_or("Steam is not installed on this PC")?;
+        .ok_or("Steam not installed on this PC")?;
     let signed_in = startup::registry(
         HKEY_CURRENT_USER,
         &format!(r"{STEAM}\ActiveProcess"),
@@ -25,7 +25,7 @@ pub fn read() -> Result<Kept, String> {
     let (me, file) = account(&Path::new(&steam).join("userdata"), signed_in)
         .ok_or("Sign in to Steam on this PC to see your friends")?;
     let text = fs::read_to_string(file)
-        .map_err(|error| format!("Slate could not read Steam's list of friends: {error}"))?;
+        .map_err(|error| format!("Couldn't read Steam's list of friends: {error}"))?;
     Ok(Kept {
         me: long(me),
         friends: friends(&text, me),

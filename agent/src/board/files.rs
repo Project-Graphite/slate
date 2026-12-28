@@ -43,7 +43,7 @@ impl Files {
     pub fn put(&self, device: &str, id: &str, bytes: &[u8]) -> io::Result<()> {
         let path = self
             .path(device, id)
-            .ok_or_else(|| io::Error::other("that is not a file name"))?;
+            .ok_or_else(|| io::Error::other("invalid file name"))?;
         if let Some(folder) = path.parent() {
             fs::create_dir_all(folder)?;
         }

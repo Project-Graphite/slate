@@ -5,7 +5,7 @@ import com.projectgraphite.slate.board.Kind
 enum class Mood(val caption: String) {
     IDLE("Just here"),
     HAPPY("Happy"),
-    HOT("The PC is working hard"),
+    HOT("PC working hard"),
     MUSIC("Listening"),
     SLEEPY("Asleep"),
 }

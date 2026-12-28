@@ -98,7 +98,7 @@ pub fn state(config: &Config) -> Value {
 }
 
 fn unpack(packed: &Path, into: &Path) -> Result<(), String> {
-    let unsaved = |error: io::Error| format!("The mod was not unpacked: {error}");
+    let unsaved = |error: io::Error| format!("Mod not unpacked: {error}");
     let part = into.with_extension("part");
     for old in [into, &part] {
         if old.exists() {
@@ -119,13 +119,13 @@ fn unpack(packed: &Path, into: &Path) -> Result<(), String> {
         return fs::rename(part, into).map_err(unsaved);
     }
     let _ = fs::remove_dir_all(part);
-    Err("The mod was not unpacked".to_owned())
+    Err("Mod not unpacked".to_owned())
 }
 
 fn bring(config: &Config, offer: &Offer, told: &impl Fn()) -> Result<(), String> {
     let folder = waiting(config);
     let packed = folder.join(format!("{}.zip", offer.id));
-    let asset = offer.asset.as_ref().ok_or("That mod is not published")?;
+    let asset = offer.asset.as_ref().ok_or("Mod not published")?;
     let wanted = Wanted {
         name: &offer.name,
         address: &asset.address,
@@ -148,7 +148,7 @@ pub fn get(
 ) -> Result<(), String> {
     let mut shelf = SHELF.lock().unwrap();
     if shelf.getting.is_some() {
-        return Err("Another mod is still on its way".to_owned());
+        return Err("Another mod is still being installed".to_owned());
     }
     let offer = shelf
         .offers
@@ -156,13 +156,13 @@ pub fn get(
         .flatten()
         .find(|one| one.id == id)
         .cloned()
-        .ok_or("That mod is not published")?;
+        .ok_or("Mod not published")?;
     (shelf.getting, shelf.trouble) = (Some((offer.id.clone(), 0)), None);
     let actions = actions.clone();
     thread::spawn(move || {
         let done = bring(actions.config(), &offer, &told).and_then(|()| {
             personal::swap(&actions, &offer.id, || place(actions.config(), &offer.id))
-                .map_err(|error| format!("The mod was not put in its place: {error}"))
+                .map_err(|error| format!("Couldn't install mod: {error}"))
         });
         let mut shelf = SHELF.lock().unwrap();
         shelf.getting = None;
@@ -184,7 +184,7 @@ pub fn remove(actions: &Actions, id: &str) -> Result<(), String> {
     }
     let marked = waiting(config).join(id);
     let leaving = marked.with_extension("leaving");
-    let unmarked = |error: io::Error| format!("The mod was not removed: {error}");
+    let unmarked = |error: io::Error| format!("Mod not removed: {error}");
     if marked.exists() {
         fs::remove_dir_all(&marked).map_err(unmarked)?;
     }
@@ -284,7 +284,7 @@ pub fn settle(config: &Config) {
             continue;
         }
         if let Err(why) = place(config, &id) {
-            log::write(&format!("The mod {id} was not put in its place: {why}"));
+            log::write(&format!("Mod {id} not applied: {why}"));
         }
     }
     let _ = fs::remove_dir(folder);

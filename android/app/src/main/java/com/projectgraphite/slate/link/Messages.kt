@@ -17,7 +17,7 @@ inline fun <reified T> JsonElement.understood(): T? = try {
     null
 }
 
-const val UNREADABLE = "Slate could not read what the PC sent"
+const val UNREADABLE = "Couldn't read what the PC sent"
 
 inline fun <reified T> JsonElement.read(): T = understood<T>() ?: throw ActionFailed(UNREADABLE)
 

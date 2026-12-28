@@ -40,7 +40,7 @@ val keySets = listOf(
         key("Reload", "ctrl+r", "refresh")
         key("Address", "ctrl+l", "link")
         key("Find", "ctrl+f", "search")
-        dial("Tab before" to "ctrl+shift+tab", "Next tab" to "ctrl+tab", "Normal size" to "ctrl+0")
+        dial("Prev tab" to "ctrl+shift+tab", "Next tab" to "ctrl+tab", "Normal size" to "ctrl+0")
     },
     programSet("code", "Code editors", "code.exe", "code - insiders.exe", "cursor.exe", "windsurf.exe") {
         key("Commands", "ctrl+shift+p", "sparkle")
@@ -51,7 +51,7 @@ val keySets = listOf(
         key("Format", "alt+shift+f", "sliders")
         key("Search all", "ctrl+shift+f", "search")
         key("Run", "f5", "play")
-        dial("Editor before" to "ctrl+pageup", "Next editor" to "ctrl+pagedown", "Side bar" to "ctrl+b")
+        dial("Prev editor" to "ctrl+pageup", "Next editor" to "ctrl+pagedown", "Side bar" to "ctrl+b")
     },
     programSet("photoshop", "Photoshop", "photoshop.exe") {
         key("Undo", "ctrl+z", "back")
@@ -73,7 +73,7 @@ val keySets = listOf(
         key("Ripple delete", "shift+delete", "trash")
         key("Select", "v", "cursor")
         key("Razor", "c", "scissors")
-        dial("Frame back" to "left", "Frame on" to "right", "Play" to "space")
+        dial("Frame back" to "left", "Next frame" to "right", "Play" to "space")
     },
     programSet("resolve", "DaVinci Resolve", "resolve.exe") {
         key("Play", "space", "play")
@@ -84,7 +84,7 @@ val keySets = listOf(
         key("Ripple delete", "shift+backspace", "trash")
         key("Select", "a", "cursor")
         key("Blade", "b", "scissors")
-        dial("Frame back" to "left", "Frame on" to "right", "Play" to "space")
+        dial("Frame back" to "left", "Next frame" to "right", "Play" to "space")
     },
     programSet("blender", "Blender", "blender.exe") {
         key("Grab", "g", "cursor")
@@ -95,7 +95,7 @@ val keySets = listOf(
         key("Edit mode", "tab", "edit")
         key("Add", "shift+a", "plus")
         key("Render", "f12", "image")
-        dial("Frame back" to "left", "Frame on" to "right", "Play" to "space")
+        dial("Frame back" to "left", "Next frame" to "right", "Play" to "space")
     },
     programSet("figma", "Figma", "figma.exe") {
         key("Move", "v", "cursor")
@@ -128,7 +128,7 @@ val keySets = listOf(
         key("Edit cell", "f2", "edit")
         key("Find", "ctrl+f", "search")
         key("Paste values", "ctrl+shift+v", "clipboard")
-        dial("Sheet before" to "ctrl+pageup", "Next sheet" to "ctrl+pagedown", "First cell" to "ctrl+home")
+        dial("Prev sheet" to "ctrl+pageup", "Next sheet" to "ctrl+pagedown", "First cell" to "ctrl+home")
     },
     programSet("word", "Word", "winword.exe") {
         key("Bold", "ctrl+b", "edit")

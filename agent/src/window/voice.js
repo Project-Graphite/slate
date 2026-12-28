@@ -7,7 +7,7 @@ const EVERY = 3000;
 const SOON = 600;
 const filters = [
   ["all", tr("All"), () => true],
-  ["changed", tr("Changed by you"), (one) => one.changed],
+  ["changed", tr("Customised"), (one) => one.changed],
   ["off", tr("Off"), (one) => !one.on],
 ];
 
@@ -103,8 +103,8 @@ export function voice() {
     redrawList();
   }
 
-  const box = (key, value, change) => field(tr("What you say, one way on each line"), h("textarea", { "data-key": key, rows: "3", value, placeholder: key === "voice phrases" ? tr("start work") : null, oninput: (event) => change(event.target.value) }));
-  const hints = () => h("details", { class: "hint" }, h("summary", null, tr("Parts that change, like a number or a name")), h("p", null, tr("Write them in braces, and what it does can use them too: "), state.slots.map((one) => `${one.slot} ${tr(one.about)}`).join("; "), "."));
+  const box = (key, value, change) => field(tr("Phrases, one per line"), h("textarea", { "data-key": key, rows: "3", value, placeholder: key === "voice phrases" ? tr("start work") : null, oninput: (event) => change(event.target.value) }));
+  const hints = () => h("details", { class: "hint" }, h("summary", null, tr("Changing parts, like a number or name")), h("p", null, tr("Write them in braces, and what it does can use them too: "), state.slots.map((one) => `${one.slot} ${tr(one.about)}`).join("; "), "."));
 
   function editor() {
     return h(
@@ -121,13 +121,13 @@ export function voice() {
       h("h2", null, draft.id ? tr("Edit {name}", { name: draft.name }) : tr("New command")),
       box("voice phrases", draft.say, (text) => (draft.say = text)),
       hints(),
-      h("h3", null, tr("What it does, in this order")),
+      h("h3", null, tr("Actions in order")),
       steps(draft.then, "voice", (then) => {
         draft.then = then;
         redrawList();
       }),
       field(tr("Name (optional)"), input("voice name", tr("Name"), draft.name, (text) => (draft.name = text), tr("The first line above"))),
-      h("label", null, h("input", { type: "checkbox", "data-key": "voice ask", checked: draft.ask, onchange: (event) => (draft.ask = event.target.checked) }), " ", tr("Ask before doing it")),
+      h("label", null, h("input", { type: "checkbox", "data-key": "voice ask", checked: draft.ask, onchange: (event) => (draft.ask = event.target.checked) }), " ", tr("Confirm before running")),
       h("div", { class: "actions" }, h("button", { type: "submit", class: "strong", "data-key": "voice save" }, tr("Save")), button("voice cancel", tr("Cancel"), () => ((draft = null), redrawList()), "quiet")),
     );
   }
@@ -143,17 +143,17 @@ export function voice() {
         name,
         h("p", null, quoted(one.say.slice(0, 2)), others > 0 ? ` ${others === 1 ? tr("and 1 more way") : tr("and {count} more ways", { count: others })}` : null),
         one.own ? h("p", null, one.then.map((step) => (step.kind === "message" || step.kind === "notify" ? step.text : tr(step.label || step.kind))).join(", ")) : null,
-        one.ask ? h("p", null, tr("Asks before doing it")) : null,
+        one.ask ? h("p", null, tr("Requires confirmation")) : null,
         changing ? h("div", { class: "editor" }, box(`phrases ${one.id}`, phrases.text, (text) => (phrases.text = text)), h("div", { class: "actions" }, button(`phrases save ${one.id}`, tr("Save"), async () => {
           if ((await send({ act: "voice.say", id: one.id, say: lines(phrases.text) })).ok) phrases = null;
           redrawList();
-        }, "strong"), one.changed ? button(`phrases usual ${one.id}`, tr("Back to the usual words"), async () => {
+        }, "strong"), one.changed ? button(`phrases usual ${one.id}`, tr("Restore default phrases"), async () => {
           await send({ act: "voice.say", id: one.id, say: [] });
           phrases = null;
           redrawList();
         }) : null, button(`phrases cancel ${one.id}`, tr("Cancel"), () => ((phrases = null), redrawList()), "quiet"))) : null,
       ),
-      changing ? null : button(`edit ${one.id}`, one.own ? tr("Edit") : tr("Change the words"), () => {
+      changing ? null : button(`edit ${one.id}`, one.own ? tr("Edit") : tr("Edit phrases"), () => {
         if (one.own) return edit({ ...structuredClone(one), say: one.say.join("\n") });
         phrases = { id: one.id, text: one.say.join("\n") };
         redrawList();
@@ -185,7 +185,7 @@ export function voice() {
             "section",
             { class: "group" },
             h("h3", null, tr("Your commands")),
-            h("div", { class: "list" }, own.map(row), h("div", { class: "row" }, words(tr("Say one thing and several happen"), h("p", null, tr("Open apps, a set of web pages or a folder, change the sound, turn to a page, or anything else Slate can do."))), button("voice add", tr("Add a command"), () => edit(blank()), "strong"))),
+            h("div", { class: "list" }, own.map(row), h("div", { class: "row" }, words(tr("Run several actions with one command"), h("p", null, tr("Open apps, web pages or folders, adjust the volume or switch pages."))), button("voice add", tr("Add a command"), () => edit(blank()), "strong"))),
           ),
       h(
         "section",
@@ -197,7 +197,7 @@ export function voice() {
           h("input", { type: "search", "data-key": "find command", "aria-label": tr("Search commands"), placeholder: tr("Search commands"), value: query, oninput: (event) => ((query = event.target.value), draw()) }),
           h("div", { class: "chips", role: "group", "aria-label": tr("Which commands to show") }, filters.map(([id, title, fits]) => h("button", { type: "button", "data-key": `filter ${id}`, "aria-pressed": String(filter === id), onclick: () => ((filter = id), draw()) }, `${title} ${state.commands.filter((one) => !one.own && fits(one)).length}`))),
         ),
-        ready.length ? h("div", { class: "list" }, [...new Set(ready.map((one) => one.group))].map((name) => folded(name, ready.filter((one) => one.group === name)))) : h("p", { class: "hint" }, tr("No command matches.")),
+        ready.length ? h("div", { class: "list" }, [...new Set(ready.map((one) => one.group))].map((name) => folded(name, ready.filter((one) => one.group === name)))) : h("p", { class: "hint" }, tr("No matching commands.")),
       ),
     ];
   }
@@ -224,7 +224,7 @@ export function voice() {
         { class: "row" },
         words(
           tr("Download the speech model"),
-          h("p", null, tr("Speech is understood on this PC, by one model of {size}. It is downloaded once and works without the internet after that.", { size: megabytes(size) })),
+          h("p", null, tr("Download the {size} speech model once. This PC then recognises speech offline.", { size: megabytes(size) })),
           done == null ? null : h("progress", { max: size, value: done, "aria-label": tr("Download the speech model") }),
           done == null ? null : h("p", null, tr("{done} of {size}", { done: megabytes(done), size: megabytes(size) })),
           failed ? h("p", { class: "bad" }, tr(failed)) : null,
@@ -239,7 +239,7 @@ export function voice() {
       "div",
       { class: "row" },
       words(title, h("p", null, about), trouble ? h("p", { class: "bad" }, tr(trouble)) : null),
-      h("input", { type: "text", readonly: true, "data-key": name, "aria-label": title, placeholder: tr("Click and press keys"), value: value ? shown(value) : "", onkeydown: (event) => caught(event, dictates) }),
+      h("input", { type: "text", readonly: true, "data-key": name, "aria-label": title, placeholder: tr("Click, then press keys"), value: value ? shown(value) : "", onkeydown: (event) => caught(event, dictates) }),
       value ? button(`${name} off`, tr("Remove"), () => send({ act: "voice.keys", keys: "", dictates }), "quiet") : null,
     );
 
@@ -261,7 +261,7 @@ export function voice() {
   function learnt() {
     if (word.before === null || kept.lesson === word.before) return;
     for (const { text, everyday } of kept.samples.slice(word.said.length)) {
-      word.said.push(everyday ? tr("“{text}”, an everyday word, so it is left out", { text }) : `“${text}”`);
+      word.said.push(everyday ? tr("Skipped common word “{text}”", { text }) : `“${text}”`);
       if (!everyday && !lines(word.heard).includes(text)) word.heard = [...lines(word.heard), text].join("\n");
     }
   }
@@ -286,13 +286,13 @@ export function voice() {
         },
       },
       field(tr("The right spelling"), input("word write", tr("The right spelling"), word.write, (text) => (word.write = text), tr("A name or a word"))),
-      field(tr("Also heard as, one on each line"), h("textarea", { "data-key": "word heard", rows: "3", value: word.heard, oninput: (event) => (word.heard = event.target.value) })),
-      word.sure ? h("p", { class: "hint" }, tr("There is an everyday word among these. It would be typed as {word} every time.", { word: word.write })) : null,
-      kept.learns || word.said.length ? h("p", { class: "hint" }, kept.learns ? tr("Say the word to your device, with a short pause after each time.") : tr("Heard:"), " ", word.said.join(", ")) : null,
+      field(tr("Misheard as, one per line"), h("textarea", { "data-key": "word heard", rows: "3", value: word.heard, oninput: (event) => (word.heard = event.target.value) })),
+      word.sure ? h("p", { class: "hint" }, tr("A common word is included. Slate will replace it with {word} every time.", { word: word.write })) : null,
+      kept.learns || word.said.length ? h("p", { class: "hint" }, kept.learns ? tr("Say the word to your device, pausing briefly between repetitions.") : tr("Heard:"), " ", word.said.join(", ")) : null,
       h(
         "div",
         { class: "actions" },
-        h("button", { type: "submit", class: "strong", "data-key": "word save" }, word.sure ? tr("Save it all the same") : tr("Save")),
+        h("button", { type: "submit", class: "strong", "data-key": "word save" }, word.sure ? tr("Save anyway") : tr("Save")),
         kept.learns ? button("word teach", tr("Listening, {count} of 3", { count: word.said.length + 1 }), () => run({ act: "dictation.learn", on: false }).then(refresh)) : button("word teach", tr("Say it three times"), teach),
         button("word cancel", tr("Cancel"), () => ((word = null), draw()), "quiet"),
         word.was ? button("word remove", tr("Remove"), () => run({ act: "dictation.remove", write: word.was }).then(() => ((word = null), refresh())), "danger") : null,
@@ -303,12 +303,12 @@ export function voice() {
   function types() {
     return group(
       tr("Voice typing"),
-      keys("voice dictation", tr("Shortcut to dictate"), tr("What you say is typed into the window in front. Hold it while you speak, or press it once to start and once to stop. “New line”, “new paragraph” and “scratch that” work too."), state.dictation, state.dictationTrouble, true),
-      word ? speller() : h("div", { class: "row" }, words(tr("Your words"), h("p", null, tr("Names and words that come out wrong. Write one the right way, and what sounds like it is typed like that."))), button("word add", tr("Add a word"), () => spell(""), "strong")),
+      keys("voice dictation", tr("Shortcut to dictate"), tr("Dictate into the active window. Hold the shortcut while speaking or press once to start and again to stop. Say “new line”, “new paragraph” or “scratch that” to edit."), state.dictation, state.dictationTrouble, true),
+      word ? speller() : h("div", { class: "row" }, words(tr("Your words"), h("p", null, tr("Enter the correct spelling of a misheard word or name."))), button("word add", tr("Add a word"), () => spell(""), "strong")),
       kept.words.length ? h("div", { class: "entry chips" }, kept.words.map((one) => button(`word ${one.write}`, one.write, () => spell(one.write, one.heard, one.write)))) : null,
       kept.typed.length
         ? [
-            h("div", { class: "row" }, words(tr("Just typed"), h("p", null, tr("Click a word that came out wrong. This is kept for 10 minutes and never saved."))), button("typed clear", tr("Clear"), () => send({ act: "dictation.clear" }))),
+            h("div", { class: "row" }, words(tr("Just typed"), h("p", null, tr("Click a misheard word to correct it. Text stays in memory for 10 minutes and is never saved."))), button("typed clear", tr("Clear"), () => send({ act: "dictation.clear" }))),
             kept.typed.map(({ at, said }) => h("div", { class: "entry said" }, parted(said).map((one, place) => button(`said ${at} ${place}`, one.text, () => spell(one.write ?? "", [one.heard ?? one.text]), one.heard ? "spelled" : null)))),
           ]
         : null,
@@ -323,18 +323,18 @@ export function voice() {
         { class: "row" },
         words(
           tr("Keyword"),
-          h("p", null, state.keyword ? tr("Say “{keyword}, open Slack” in one go, or only “{keyword}” and then the command.", { keyword: state.keyword }) : tr("Choose a word, and say it before a command: “slate, open Slack”.")),
-          h("p", null, tr("The device's microphone stays on for this while Slate is on its screen. The sound goes only to this PC, and nothing of it is kept.")),
-          h("p", null, tr("A word of two syllables or more, or an unusual one, is heard best.")),
+          h("p", null, state.keyword ? tr("Say “{keyword}, open Slack” or pause after “{keyword}” before giving the command.", { keyword: state.keyword }) : tr("Choose a keyword to start a command, such as “slate, open Slack”.")),
+          h("p", null, tr("Microphone stays on while Slate is on screen. Audio goes only to this PC and is never saved.")),
+          h("p", null, tr("Use an unusual word or one with at least two syllables.")),
         ),
         h("input", { type: "text", "data-key": "voice keyword", "aria-label": tr("Keyword"), placeholder: tr("slate"), value: state.keyword, onchange: (event) => send({ act: "voice.keyword", keyword: event.target.value }) }),
         state.keyword ? button("voice keyword off", tr("Remove"), () => send({ act: "voice.keyword", keyword: "" }), "quiet") : null,
       ),
-      keys("voice keys", tr("Shortcut for a command"), tr("Hold it while you speak and let go when you are done. Or press it once, and it stops when you stop talking."), state.keys, state.trouble, false),
-      h("div", { class: "row" }, words(tr("Lower the apps on the PC while you speak"), h("p", null, tr("So music does not drown you out. They go back up right after."))), toggle("voice quiet", tr("Lower the apps on the PC while you speak"), state.quiet, (on) => send({ act: "voice.quiet", on }))),
+      keys("voice keys", tr("Shortcut for a command"), tr("Hold the shortcut while speaking, or press once to listen until you stop talking."), state.keys, state.trouble, false),
+      h("div", { class: "row" }, words(tr("Lower app volume while speaking"), h("p", null, tr("Slate restores the volume when you finish speaking."))), toggle("voice quiet", tr("Lower app volume while speaking"), state.quiet, (on) => send({ act: "voice.quiet", on }))),
       store.pc.mods.some((one) => one.id === "assistant")
         ? null
-        : h("div", { class: "row" }, words(tr("Say it in your own words"), h("p", null, tr("The Assistant mod understands what you mean, answers questions about your PC and asks when it is not sure."))), button("voice assistant", tr("Show it"), () => (location.hash = "mods/assistant"))),
+        : h("div", { class: "row" }, words(tr("Say it in your own words"), h("p", null, tr("The Assistant answers questions about your PC and asks for clarification when needed."))), button("voice assistant", tr("Show it"), () => (location.hash = "mods/assistant"))),
     );
   }
 
@@ -352,7 +352,7 @@ export function voice() {
             },
           },
           input("voice typed", tr("What you would say"), typed, (text) => (typed = text), tr("volume 30")),
-          h("button", { type: "submit", class: "strong", "data-key": "voice say" }, tr("Do it")),
+          h("button", { type: "submit", class: "strong", "data-key": "voice say" }, tr("Run")),
         ),
         answered(),
       ),
@@ -369,7 +369,7 @@ export function voice() {
     if (!one) return;
     part(top, one.on, () => [
       h("header", null, h("h1", null, tr("Voice commands")), h("input", { type: "checkbox", class: "switch", role: "switch", "data-key": "voice on", "aria-label": tr("Voice commands"), checked: one.on, onchange: (event) => pc({ do: "mod", id: "voice", on: event.target.checked }).then(refresh) })),
-      h("p", { class: "hint" }, one.on ? tr("Say your keyword, or hold the shortcut or the Voice commands widget, and say a command. The microphone of your phone or tablet hears you, and this PC understands it without sending it anywhere.") : tr("Voice commands are switched off: no device listens.")),
+      h("p", { class: "hint" }, one.on ? tr("Say your keyword or hold the shortcut or Voice commands widget, then speak. Your phone or tablet sends audio only to this PC for processing.") : tr("Voice commands are off. No device is listening for commands.")),
     ]);
     const known = one.on ? state : null;
     part(start, known && [known.keyword, known.quiet, known.keys, known.trouble, known.model], () => (known ? [known.model.ready ? null : model(), starts()] : []));

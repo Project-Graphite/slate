@@ -34,7 +34,7 @@ static MOD: Mod = Mod::new(
     CONTROL,
     "extrascreen",
     "Extra screen",
-    "A device becomes one more screen of this PC, with touch",
+    "Use your device as a touchscreen display for this PC",
     icons::MONITOR,
     &[],
     &["extrascreen"],
@@ -134,11 +134,10 @@ fn refuse(pipe: &mut dyn Pipe, why: &str) {
 fn begin(config: &Config, hello: &Value) -> Result<(u64, Shown), String> {
     if !driver::installed() {
         return Err(
-            "Install the screen driver first: in Slate on the PC, under Mods, Extra screen"
-                .to_owned(),
+            "On the PC, open Mods in Slate and install the driver under Extra screen".to_owned(),
         );
     }
-    let wanted = wanted(hello).ok_or("The device did not say how big its screen is")?;
+    let wanted = wanted(hello).ok_or("The device did not report its screen size")?;
     let mut turn = TURN.lock().unwrap();
     if turn
         .device

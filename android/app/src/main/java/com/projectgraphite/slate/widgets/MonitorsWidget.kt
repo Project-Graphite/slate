@@ -80,9 +80,9 @@ fun MonitorLevel(screen: Monitor, what: String, value: Int, label: String) {
 fun MonitorsWidget(tile: Tile) {
     val state by LocalSlate.current.link.topics.monitors.value.collectAsStateWithLifecycle()
     Card(title = "Monitors", detail = MonitorsSheet()) {
-        val all = state?.monitors ?: return@Card Hint("Reading the monitors. This takes a few seconds")
+        val all = state?.monitors ?: return@Card Hint("Checking monitors. This takes a few seconds")
         val adjustable = all.filter { it.brightness != null }
-        if (adjustable.isEmpty()) return@Card Hint(if (all.isEmpty()) "No monitor found" else "No monitor lets the PC change its brightness")
+        if (adjustable.isEmpty()) return@Card Hint(if (all.isEmpty()) "No monitor found" else "No monitor supports brightness control from this PC")
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) {
             adjustable.forEach { screen ->
                 key(screen.id) {

@@ -50,7 +50,7 @@ class AppKeysSheet(private val tile: String) : Sheet("Keys for each app") {
             { from, to -> store.changeTile(tile) { it.copy(keys = moved(customised(it.keys, set), set, from, to)) } },
             { key -> if (key.dial.isEmpty()) key.label.ifEmpty { "Unnamed" } else "Dial ${key.dial}" },
         ) { edit(it) }
-        if (changed) HoldButton(if (keySets.any { it.id == set } || set.isEmpty()) "Hold to go back to the ready-made keys" else "Hold to delete these keys", Modifier.fillMaxWidth(), "refresh") {
+        if (changed) HoldButton(if (keySets.any { it.id == set } || set.isEmpty()) "Hold to restore default keys" else "Hold to delete keys", Modifier.fillMaxWidth(), "refresh") {
             store.changeTile(tile) { it.copy(keys = it.keys.filterNot { key -> key.set == set }) }
             if (keySets.none { it.id == set }) chosen = null
         }

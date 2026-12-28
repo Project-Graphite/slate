@@ -471,10 +471,10 @@ fn place(kept: &mut Kept, one: Entry, was: &str) {
 pub fn save(hub: &Hub, config: &Config, message: &Value) -> Result<Value, String> {
     let write = message["write"].as_str().unwrap_or_default().trim();
     if plain(write).is_empty() {
-        return Err("Write the word the way it should be typed".to_owned());
+        return Err("Enter the correct spelling".to_owned());
     }
     if write.chars().count() > LONGEST || write.contains('\n') {
-        return Err(format!("Use at most {LONGEST} letters on one line"));
+        return Err(format!("Use one line of up to {LONGEST} characters"));
     }
     let heard = message["heard"]
         .as_array()

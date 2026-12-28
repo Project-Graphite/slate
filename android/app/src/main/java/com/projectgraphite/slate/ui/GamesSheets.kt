@@ -45,7 +45,7 @@ class GamesSheet(private val firstOrder: String, private val firstSource: String
         val scope = rememberCoroutineScope()
         val games by slate.link.topics.games.value.collectAsStateWithLifecycle()
         var asked by remember { mutableStateOf(false) }
-        GlyphButton("refresh", "Look for games again", enabled = !asked && games?.scanning != true) {
+        GlyphButton("refresh", "Scan for games", enabled = !asked && games?.scanning != true) {
             asked = true
             scope.launch {
                 slate.perform("game.refresh")
@@ -91,7 +91,7 @@ class GameSheet(private val id: String, name: String) : Sheet(name) {
         val palette = LocalPalette.current
         val games by slate.link.topics.games.value.collectAsStateWithLifecycle()
         val known = games ?: return Text("Waiting for the PC", color = palette.muted)
-        val game = known.games.firstOrNull { it.id == id } ?: return Text("That game is no longer listed", color = palette.muted)
+        val game = known.games.firstOrNull { it.id == id } ?: return Text("Game no longer listed", color = palette.muted)
         val running = known.running?.takeIf { it.id == id }
         val now = rememberTick(30_000)
         Cover(game, Modifier.align(Alignment.CenterHorizontally).height(330.dp).aspectRatio(2f / 3f))
@@ -103,10 +103,10 @@ class GameSheet(private val id: String, name: String) : Sheet(name) {
         val from = GAME_SOURCE.choices.firstOrNull { it.first == game.source }?.second
         Line(listOfNotNull(from, "%.1f GB".format(Locale.ROOT, game.gb).takeIf { game.gb > 0 }).joinToString(", "), color = palette.muted)
         if (game.played > 0) Line("Last played ${ago(now - game.played * 1_000)}", color = palette.muted)
-        if (!game.ready) Text(if (game.source == "steam") "Steam has an update to install first." else "Windows cannot start this game right now. Check it in the Xbox app.", color = palette.muted)
+        if (!game.ready) Text(if (game.source == "steam") "Steam has an update to install first." else "Windows cannot start the game right now. Check the Xbox app.", color = palette.muted)
         if (game.source == "steam") TextButton("Open its store page on the PC", Modifier.fillMaxWidth(), "link") {
             slate.act("link") { put("url", "https://store.steampowered.com/app/${id.removePrefix("steam:")}") }
         }
-        HoldButton("Hold to hide this game", Modifier.fillMaxWidth()) { slate.act("game.hide") { put("game", id) } }
+        HoldButton("Hold to hide game", Modifier.fillMaxWidth()) { slate.act("game.hide") { put("game", id) } }
     }
 }
