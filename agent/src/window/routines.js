@@ -128,7 +128,7 @@ export function routines() {
     return [
       h("div", { class: "actions" }, button("add rule", tr("Add a rule"), () => edit(blank({ when: { kind: "app" } })), "strong"), select("preset", tr("Start from a template"), "", [["", tr("Start from a template")], ...presets.map((preset, at) => [String(at), tr(preset.name)])], (at) => at && edit({ ...structuredClone(presets[at]), name: tr(presets[at].name) })), button("add profile", tr("Add a profile"), () => edit(blank({}))), button("pause", known.paused ? tr("Resume the rules") : tr("Pause all for an hour"), () => send({ act: "rules.pause" }))),
       draft ? editor() : null,
-      group(tr("When this happens"), known.rules.filter((rule) => rule.when).map(line)),
+      group(tr("Automatic rules"), known.rules.filter((rule) => rule.when).map(line)),
       group(tr("Manual profiles"), known.rules.filter((rule) => !rule.when).map(line)),
     ];
   }

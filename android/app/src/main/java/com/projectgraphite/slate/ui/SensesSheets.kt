@@ -64,7 +64,7 @@ fun rememberAllowed(permission: String): Pair<Boolean, () -> Unit> {
     var granted by remember { mutableStateOf(context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         granted = it
-        if (it) slate.senses.allowed() else slate.notify("Not allowed. You can still allow it in Android's settings, under Apps, Slate, Permissions", false)
+        if (it) slate.senses.allowed() else slate.notify("Permission denied. Allow it in Android Settings under Apps > Slate > Permissions", false)
     }
     return granted to { ask.launch(permission) }
 }

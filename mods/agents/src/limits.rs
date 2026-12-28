@@ -44,7 +44,7 @@ fn window(window: &Value, read: u64, now: u64) -> Value {
             None => "At this rate, you’ll stay within the limit until reset".to_owned(),
             Some(out) if out <= now => "Limit may already be reached".to_owned(),
             Some(out) => format!(
-                "At this pace it runs out {} before the reset",
+                "At this rate, you'll reach the limit {} before reset",
                 span(resets - out)
             ),
         };
@@ -136,7 +136,7 @@ mod tests {
         assert_eq!(shown[1]["tone"], "danger");
         assert_eq!(
             shown[1]["sub"],
-            "Resets in 4 h 0 min. At this pace it runs out 3 h 45 min before the reset"
+            "Resets in 4 h 0 min. At this rate, you'll reach the limit 3 h 45 min before reset"
         );
         assert_eq!(shown[2]["sub"], "Has reset");
         assert_eq!(shown[2]["value"], "0%");

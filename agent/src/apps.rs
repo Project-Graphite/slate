@@ -287,7 +287,7 @@ pub fn web_link(typed: &str) -> std::result::Result<String, String> {
         || url.len() > 2_048
         || url.contains(|letter: char| letter.is_control() || letter == '"')
     {
-        return Err("That is not a web link".to_owned());
+        return Err("Not a web link".to_owned());
     }
     Ok(url)
 }

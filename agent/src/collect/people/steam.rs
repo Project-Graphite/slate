@@ -275,7 +275,7 @@ impl Steam {
                             settings.steam_tell.remove(&id);
                         }
                     })
-                    .map_err(|error| format!("The settings were not saved: {error}"))?;
+                    .map_err(|error| format!("Settings not saved: {error}"))?;
                 Ok(if on {
                     format!("Notifications on when {name} comes online")
                 } else {
@@ -431,7 +431,7 @@ pub fn bring_told(config: &Config) -> Result<(), String> {
                 .steam_tell
                 .extend(account.lines("tell").into_iter().map(str::to_owned));
         })
-        .map_err(|error| format!("The settings were not saved: {error}"))
+        .map_err(|error| format!("Settings not saved: {error}"))
 }
 
 #[cfg(test)]

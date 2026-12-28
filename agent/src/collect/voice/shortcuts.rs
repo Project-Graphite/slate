@@ -64,7 +64,7 @@ fn take(config: &Config, which: usize) -> Result<Option<VIRTUAL_KEY>, String> {
     let (with, key) = keys::shortcut(&wanted)?;
     unsafe { RegisterHotKey(None, which as i32, with | MOD_NOREPEAT, key.0.into()) }
         .map(|()| Some(key))
-        .map_err(|_| "Another program uses this shortcut. Choose another one".to_owned())
+        .map_err(|_| "Shortcut in use by another program. Choose another".to_owned())
 }
 
 pub fn watch(hub: &Arc<Hub>, config: &Config) {

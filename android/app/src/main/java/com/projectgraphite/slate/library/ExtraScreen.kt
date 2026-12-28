@@ -329,7 +329,7 @@ class ExtraScreen(private val context: Context, private val scope: CoroutineScop
                 codec
             }
             while (true) {
-                val (owner, index) = free.poll(1, TimeUnit.SECONDS) ?: throw IOException("The video decoder does not answer")
+                val (owner, index) = free.poll(1, TimeUnit.SECONDS) ?: throw IOException("Video decoder not responding")
                 synchronized(this) {
                     if (codec !== playing) return done()
                     if (owner !== playing) return@synchronized

@@ -78,7 +78,7 @@ pub fn act(server: &Arc<Server>, body: &Value) -> Result<Value, String> {
         server
             .config
             .update(change)
-            .map_err(|error| format!("The settings were not saved: {error}"))
+            .map_err(|error| format!("Settings not saved: {error}"))
     };
     let said = match body["do"].as_str().unwrap_or_default() {
         "mods.check" => {

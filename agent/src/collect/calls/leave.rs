@@ -178,12 +178,10 @@ pub fn leave(call: &Call) -> Result<String, String> {
         found != Err(Doubt::Nothing)
     });
     let at = found.map_err(|doubt| match doubt {
-        Doubt::Several => format!(
-            "Multiple calls are active in {name}. Leave the call on the PC"
-        ),
-        Doubt::Nothing if browser => format!(
-            "Slate could not find the leave button. Open the call tab in {name} on the PC and try again"
-        ),
+        Doubt::Several => format!("Multiple calls are active in {name}. Leave the call on the PC"),
+        Doubt::Nothing if browser => {
+            format!("Leave button not found. Open the call tab in {name} on the PC and try again")
+        }
         Doubt::Nothing => {
             format!("No button in {name} to leave without ending the call. Leave on the PC")
         }

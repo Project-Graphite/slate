@@ -185,9 +185,7 @@ impl Room {
             held.any(|held| held == family || held == act)
         };
         let name = off["mods"].as_array()?.iter().find(holds)?["name"].as_str()?;
-        Some(format!(
-            "That needs {name}, which is switched off in Slate on the PC"
-        ))
+        Some(format!("Needs {name}, which is off in Slate on the PC"))
     }
 
     pub fn learned(&self) -> BTreeMap<String, String> {

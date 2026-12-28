@@ -110,7 +110,7 @@ impl Desk {
     pub fn open(path: &Path) -> Self {
         let days = match fs::read(path) {
             Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|error| {
-                crate::log::write(&format!("The desk time is unreadable: {error}"));
+                crate::log::write(&format!("Couldn't read desk time: {error}"));
                 BTreeMap::new()
             }),
             Err(_) => BTreeMap::new(),

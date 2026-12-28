@@ -888,7 +888,7 @@ fn what_it_cannot_do_is_not_done_and_a_question_needs_the_language_model() {
     );
     let agreed = json!({"device": "lost", "text": "yes", "agreed": true});
     let gets = super::heard(&room, &agreed).unwrap();
-    assert!(gets["did"].as_str().unwrap().starts_with("Getting it"));
+    assert!(gets["did"].as_str().unwrap().starts_with("Downloading"));
     let itself = hear(
         "cheers for that pal",
         json!({"steps": [], "near": ["?thanked", "lock-pc"], "sure": 0.99, "like": 0.8}),
@@ -986,7 +986,7 @@ fn what_is_switched_off_is_named() {
     );
     assert_eq!(
         super::heard(&room, &json!({"device": "off", "text": "go live now"})),
-        Err("That needs OBS Studio, which is switched off in Slate on the PC".to_owned())
+        Err("Needs OBS Studio, which is off in Slate on the PC".to_owned())
     );
     assert_eq!(*pc.done.lock().unwrap(), Vec::<Value>::new());
 }

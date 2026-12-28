@@ -216,7 +216,7 @@ impl Coding {
         }
         let problems = match std::env::current_exe() {
             Ok(exe) => approvals::apply(&self.slate.folder, &self.gate.places, &exe, on),
-            Err(error) => vec![format!("The approval hooks were not changed: {error}")],
+            Err(error) => vec![format!("Approval hooks not changed: {error}")],
         };
         for problem in &problems {
             eprintln!("{problem}");

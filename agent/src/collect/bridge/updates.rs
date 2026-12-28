@@ -238,7 +238,7 @@ pub fn install() -> Result<String, String> {
     let name = program
         .file_name()
         .and_then(|name| name.to_str())
-        .ok_or("Slate's file name cannot be read")?;
+        .ok_or("Couldn't read Slate file name")?;
     let bytes = fetch(&release.program)?;
     let package = release.package.as_ref().map(fetch).transpose()?;
     save(folder, name, &bytes, package.as_deref())

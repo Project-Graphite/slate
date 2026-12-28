@@ -541,7 +541,7 @@ fn state(hub: &Hub, config: &Config, allowed: fn(&[Step]) -> bool) -> Value {
 fn change(config: &Config, edit: impl FnOnce(&mut Kept)) -> Result<(), String> {
     config
         .update(|settings| edit(&mut settings.senses))
-        .map_err(|error| format!("The settings were not saved: {error}"))?;
+        .map_err(|error| format!("Settings not saved: {error}"))?;
     leaving::wake();
     routines::wake_rules();
     Ok(())
@@ -633,7 +633,7 @@ fn act(hub: &Hub, config: &Config, message: &Value) -> Result<Value, String> {
                 .choices
                 .iter()
                 .find(|(value, _)| value == text("value"))
-                .ok_or("That is not one of the choices")?;
+                .ok_or("Invalid choice")?;
             change(config, |kept| {
                 kept.chosen
                     .entry(one.id.to_owned())

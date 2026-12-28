@@ -91,7 +91,7 @@ fn counted(pad: &mut Pad, news: &mut Vec<News>, now: i64, zone: Zone) {
         let text = if pad.pomodoro.running() {
             format!("{} now", pad.pomodoro.phase.title())
         } else if pad.pomodoro.breaks == Some(false) {
-            format!("Your {minutes} minutes are over")
+            format!("{minutes} minutes up")
         } else {
             "All rounds are done".to_owned()
         };
@@ -351,7 +351,7 @@ mod tests {
         pad.pomodoro.work = 90;
         pad.pomodoro.start(TUESDAY);
         let news = due(&mut pad, TUESDAY + 90 * MINUTE, &when());
-        assert_eq!(news[0].ring.text, "Your 90 minutes are over");
+        assert_eq!(news[0].ring.text, "90 minutes up");
         assert!(pad.pomodoro.idle());
         pad.ringing.clear();
         pad.pomodoro.work = 0;

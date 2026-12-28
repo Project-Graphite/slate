@@ -887,7 +887,12 @@ mod tests {
         let folder = Folder::new();
         folder.link(&[("a", linked("r", "old", false))]);
         let (address, _) = fake::server(vec![(403, "", "{}".to_owned())]);
-        assert!(folder.sync(&address).unwrap_err().contains("can only read"));
+        assert!(
+            folder
+                .sync(&address)
+                .unwrap_err()
+                .contains("Read-only Strata token")
+        );
         assert_eq!(folder.links().notes["a"].id, "r");
         assert!(folder.held().done.is_empty());
     }

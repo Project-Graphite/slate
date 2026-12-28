@@ -349,7 +349,7 @@ mod tests {
         );
         assert_eq!(
             spotify.act(&json!({"act": "spotify.queue"})),
-            Err("Update Helper on the PC to do this".to_owned())
+            Err("Update Helper on the PC".to_owned())
         );
         assert!(spotify.act(&json!({"act": "spotify.wipe"})).is_err());
     }

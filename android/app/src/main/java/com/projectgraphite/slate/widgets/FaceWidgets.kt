@@ -71,7 +71,7 @@ fun NextUpWidget(tile: Tile) {
     val source by slate.link.topics.calendar.value.collectAsStateWithLifecycle()
     Card(title = "Next up", detail = event?.let(::EventSheet) ?: MonthSheet()) {
         if (event == null && source.unconnected) return@Card Mend(CONNECT, onThePc("calendar"))
-        if (event == null) return@Card Hint(if (source == null) "Waiting for the PC" else "Nothing is planned")
+        if (event == null) return@Card Hint(if (source == null) "Waiting for the PC" else "Nothing scheduled")
         val call = event.callLink(details)
         val running = !event.allDay && event.starts <= now && event.ends > event.starts
         BoxWithConstraints(Modifier.fillMaxSize()) {

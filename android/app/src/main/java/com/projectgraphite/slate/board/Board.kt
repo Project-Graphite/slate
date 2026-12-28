@@ -70,7 +70,7 @@ enum class Kind(
     TYPING(Group.CONTROL, "keyboard", "Typing", "Type on the PC, with numbers and media keys", 4, 3, 2, 2),
     EXTRA_SCREEN(Group.CONTROL, "monitor", "Extra screen", "Use this device as a touchscreen display for your PC", 12, 8, 4, 3),
     WINDOW_PART(Group.CONTROL, "windowPart", "Part of a window", "Show part of a PC window live, such as a build or chat", 6, 4, 2, 1),
-    POWER(Group.CONTROL, "power", "Power", "Sleep, restart or shut down the PC, how long it is on and a waiting restart", 4, 3, 2, 2, listOf(POWER_SHOWS)),
+    POWER(Group.CONTROL, "power", "Power", "PC power controls, uptime and pending restarts", 4, 3, 2, 2, listOf(POWER_SHOWS)),
     WINDOWS(Group.CONTROL, "windows", "Open windows", "Open PC windows and their positions", 5, 6, 3, 2, listOf(WINDOW_TAP, MINIMISED_WINDOWS, WINDOW_SCREEN)),
     MONITORS(Group.PC, "monitor", "Monitors", "Brightness and contrast of each screen", 4, 4, 2, 2, listOf(MONITOR_CONTRAST)),
     NETWORK(Group.PC, "wifi", "Network", "Check connectivity, ping a host or wake a device", 4, 4, 2, 2, listOf(NETWORK_GRAPHS, NETWORK_WAKE)),

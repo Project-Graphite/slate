@@ -47,7 +47,7 @@ data class Seen(val things: List<SeenThing> = emptyList(), val answers: Map<Stri
     fun words(least: Float): String {
         val counted = things.filter { it.sure >= least }.groupingBy(SeenThing::name).eachCount().map { (name, count) -> if (count == 1) name else "$name ×$count" }
         val situation = names(least) - things.map(SeenThing::name).toSet() - "people"
-        return (counted + situation).joinToString(", ").ifEmpty { "nothing I know" }.let { "I see: $it" }
+        return (counted + situation).joinToString(", ").ifEmpty { "nothing I recognise" }.let { "I see: $it" }
     }
 }
 

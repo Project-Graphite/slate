@@ -146,8 +146,8 @@ fun Topics.warnings(low: Int, around: Around): List<Warning> = buildList {
     now(drives).orEmpty().filter { it.total > 0 && it.total - it.used < minOf(it.total * 0.05, 20.0) }.forEach {
         add(Warning(About.DISK, "${it.name} is nearly full", "${(it.total - it.used).roundToInt()} GB left"))
     }
-    now(machine)?.restart?.let { add(Warning(About.RESTART, "A restart is waiting", it)) }
-    if (now(network)?.online == false) add(Warning(About.OFFLINE, "The PC has no internet"))
+    now(machine)?.restart?.let { add(Warning(About.RESTART, "Restart pending", it)) }
+    if (now(network)?.online == false) add(Warning(About.OFFLINE, "PC has no internet"))
 }
 
 fun Topics.centre(): List<Topic<*>> = listOf(

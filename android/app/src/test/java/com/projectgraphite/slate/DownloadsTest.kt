@@ -41,7 +41,7 @@ class DownloadsTest {
         assertEquals(listOf("Paused in Steam", "Paused"), listOf(game("paused").words(), game("paused").words(brief = true)))
         assertEquals("Paused", Download("store:1", from = "Microsoft Store", stage = "paused", pauses = false).words())
         assertEquals("Stopped in Google Chrome", file(stage = "failed").words())
-        assertEquals("The disk is full", game("failed").copy(why = "The disk is full").words())
+        assertEquals("Disk full", game("failed").copy(why = "Disk full").words())
         assertEquals(listOf("Ready to play", "Downloaded", "Installed"), listOf(game("done"), file(stage = "done"), Download("store:1", stage = "done")).map { it.words() })
     }
 

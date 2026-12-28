@@ -185,7 +185,7 @@ pub fn keep(picture: &[u8], why: &str, series: &str) -> Result<Value, String> {
         _ => "",
     };
     let path = folder.join(format!("{}{why}.jpg", stamp()));
-    fs::write(&path, picture).map_err(|error| format!("The picture was not saved: {error}"))?;
+    fs::write(&path, picture).map_err(|error| format!("Picture not saved: {error}"))?;
     Ok(format!("Picture saved in {}", folder.display()).into())
 }
 

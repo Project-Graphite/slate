@@ -53,7 +53,7 @@ fn read() -> Result<Vec<Offer>, String> {
     let list = updates::asset(&release, LIST)
         .ok_or_else(|| format!("No mods are published for Slate {VERSION} yet"))?;
     let mut offers = serde_json::from_slice::<Vec<Offer>>(&updates::fetch(&list)?)
-        .map_err(|_| "The list of mods cannot be read")?;
+        .map_err(|_| "Couldn't read mod list")?;
     for one in &mut offers {
         one.asset = updates::asset(&release, &format!("{}.zip", one.id));
     }

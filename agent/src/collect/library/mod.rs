@@ -84,7 +84,7 @@ fn identifier<'a>(message: &'a Value, key: &str) -> Result<&'a str, String> {
                     .bytes()
                     .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
         })
-        .ok_or_else(|| "That is not something Slate listed".to_owned())
+        .ok_or_else(|| "Not listed by Slate".to_owned())
 }
 
 fn in_background(name: &str, work: impl FnOnce() + Send + 'static) {

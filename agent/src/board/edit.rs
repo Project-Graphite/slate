@@ -7,7 +7,7 @@ use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 pub const STACK_LIMIT: usize = 12;
-const GONE: &str = "That is no longer on the board";
+const GONE: &str = "No longer on the board";
 const NO_FIT: &str = "Does not fit";
 pub const LOCKED: &str = "Layout locked. Unlock in device settings";
 const NO_WIDGET: &str = "Widget unavailable on this device";
@@ -590,7 +590,7 @@ pub fn apply(board: &Board, op: &Value, context: &Context) -> Result<Board, Stri
                 .find(|template| template.id == id)
                 .ok_or("Page unavailable on this device")?;
             let page = template_page(template, context)
-                .ok_or("This PC lacks a feature required by this page")?;
+                .ok_or("Page requires a feature unavailable on this PC")?;
             let after = board.page(&text(op, "after")?)?;
             next.insert(page, &after.id);
         }
@@ -681,7 +681,7 @@ pub fn apply(board: &Board, op: &Value, context: &Context) -> Result<Board, Stri
         }
         "page.delete" => {
             if board.pages.len() < 2 {
-                return Err("The last page stays".to_owned());
+                return Err("Keep at least one page".to_owned());
             }
             let id = board.page(&text(op, "page")?)?.id.clone();
             next.pages.retain(|page| page.id != id);
@@ -742,7 +742,7 @@ pub fn tried(board: &Board, op: &Value, context: &Context) -> Option<Value> {
 }
 
 pub fn imported(mut board: Board, catalog: &Catalog) -> Result<Board, String> {
-    let not_layout = || "That file is not a Slate layout".to_owned();
+    let not_layout = || "Not a Slate layout".to_owned();
     let known = |tile: &Tile| {
         catalog.kind(&tile.kind).is_some_and(|kind| {
             tile.reading

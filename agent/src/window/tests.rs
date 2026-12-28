@@ -328,7 +328,7 @@ fn the_window_edits_with_no_device_connected() {
     assert_eq!(paired.shown(TABLET)["pages"].as_array().unwrap().len(), 2);
     assert_eq!(
         paired.window(json!({"op": "import", "board": "nonsense"})),
-        Err("That file is not a Slate layout".to_owned())
+        Err("Not a Slate layout".to_owned())
     );
 
     let kept = Boards::new(&paired.bench.folder);
@@ -536,7 +536,7 @@ fn an_edit_from_the_page_reaches_the_device() {
         "New"
     );
     let refused = post(json!({"device": TABLET, "op": {"op": "page.delete", "page": "a"}}));
-    assert!(refused.contains("The last page stays"), "{refused}");
+    assert!(refused.contains("Keep at least one page"), "{refused}");
 }
 
 #[test]
@@ -914,13 +914,13 @@ fn only_what_happened_is_logged() {
     window.record("audio.volume", &Ok(Value::Null));
     window.record("apps", &Ok(json!([])));
     window.record("icon", &Ok(json!("iVBOR")));
-    window.record("system", &Ok(json!("The PC is locked")));
+    window.record("system", &Ok(json!("PC locked")));
     window.record("keys", &Err("Windows refused".to_owned()));
     let done = window.state.lock().unwrap().done.clone();
     assert_eq!(done.len(), 2);
     assert_eq!(
         (&done[0]["ok"], &done[1]["said"]),
-        (&json!(false), &json!("The PC is locked"))
+        (&json!(false), &json!("PC locked"))
     );
 }
 
@@ -995,9 +995,7 @@ fn serve_made_up_data() {
     if std::env::var_os("SLATE_FIXTURE_AWAY").is_some() {
         server.hub.leave(paired.client);
     }
-    server
-        .window
-        .record("system", &Ok(json!("The PC is locked")));
+    server.window.record("system", &Ok(json!("PC locked")));
     server.window.record(
         "capture.clip",
         &Err("Instant replay is off, so there is nothing to save".to_owned()),

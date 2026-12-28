@@ -106,7 +106,7 @@ fn refusal(session: &Value) -> Option<&'static str> {
     if session["provider"] != "claude" {
         Some("Only Claude accepts prompts here. Open the session in Lattice to type")
     } else if session["state"] == "ended" {
-        Some("This session has ended. Continue it in Lattice")
+        Some("Session ended. Continue in Lattice")
     } else if !running && session["can_wake"] != true {
         Some("Claude isn’t waiting for a prompt. Open the session in Lattice to type")
     } else {
@@ -467,7 +467,7 @@ fn prompt(app: &App, id: &str, text: &str) -> Result<String, String> {
     Ok(if reply["prompt_path"] == "wake" {
         "Prompt sent".to_owned()
     } else {
-        "Prompt queued. It goes in when this turn ends".to_owned()
+        "Prompt queued for the end of this turn".to_owned()
     })
 }
 
@@ -502,7 +502,7 @@ fn snooze(app: &App, message: &Value) -> Result<String, String> {
 
 fn detail(app: &App, id: &str) -> Result<Value, String> {
     let now = snapshot(app)?;
-    let session = session(&now, id).ok_or("Beacon no longer has that session")?;
+    let session = session(&now, id).ok_or("Session not found in Beacon")?;
     let detail = app.ask(&json!({"op": "detail", "session_id": id}))?["detail"].take();
     let steps = list(&detail, "steps").collect::<Vec<_>>();
     Ok(json!({
@@ -610,7 +610,7 @@ mod tests {
         );
         assert_eq!(
             run(json!({"act": "agents.prompt", "session": "s", "text": "go on"})).unwrap(),
-            "Prompt queued. It goes in when this turn ends"
+            "Prompt queued for the end of this turn"
         );
         assert_eq!(
             run(json!({"act": "agents.cancel", "id": 8})).unwrap_err(),

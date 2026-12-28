@@ -341,7 +341,7 @@ fn health_log(log: &[u8; HEALTH_LOG_BYTES]) -> Value {
     let kelvin = u16::from_le_bytes([log[1], log[2]]);
     let warning = log[0];
     let problem = if warning & 0b0000_0100 != 0 {
-        Some("The drive reports that it is failing")
+        Some("Drive reports failure")
     } else if warning & 0b0000_1000 != 0 {
         Some("Drive read-only")
     } else if warning & 0b0000_0001 != 0 {
@@ -503,10 +503,7 @@ mod tests {
         assert_eq!(fine["written"], 1.0);
         assert_eq!(fine["healthy"], true);
         log[0] = 0b100;
-        assert_eq!(
-            health_log(&log)["problem"],
-            "The drive reports that it is failing"
-        );
+        assert_eq!(health_log(&log)["problem"], "Drive reports failure");
     }
 
     #[test]

@@ -398,7 +398,7 @@ impl Downloads {
             .map(|known| &known.found)
             .find(|found| message["id"] == found.id.as_str())
             .cloned()
-            .ok_or_else(|| "That is no longer in the list".to_owned())
+            .ok_or_else(|| "No longer in the list".to_owned())
     }
 
     fn act(&self, message: &Value) -> Result<Value, String> {
@@ -421,8 +421,8 @@ impl Downloads {
         store::switch(&products, pause)?;
         Ok(match others {
             _ if one.is_some() => Value::Null,
-            Some(others) if pause => format!("The {} is paused. {others}", store::NAME).into(),
-            _ if pause => format!("The {} is paused", store::NAME).into(),
+            Some(others) if pause => format!("{} paused. {others}", store::NAME).into(),
+            _ if pause => format!("{} paused", store::NAME).into(),
             _ => format!("{} downloads resumed", store::NAME).into(),
         })
     }
@@ -460,14 +460,14 @@ fn said(done: &Found) -> String {
 
 fn open(found: &Found) -> Result<Value, String> {
     if found.stage != Stage::Done {
-        return Err("That is not done yet".to_owned());
+        return Err("Not done yet".to_owned());
     }
     match &found.open {
         Open::Game => routines::ask(&json!({"act": "game.launch", "game": found.id})),
         Open::File(path) if path.exists() => {
             apps::execute(&path.display().to_string()).map(|()| "Opened on the PC".into())
         }
-        Open::File(_) => Err("That file is no longer there".to_owned()),
+        Open::File(_) => Err("File not found".to_owned()),
         Open::App(id) => apps::open(id).map(Value::from),
         Open::Nothing => Err("Nothing to open".to_owned()),
     }
@@ -768,7 +768,7 @@ mod tests {
         );
         assert_eq!(
             act("downloads.open"),
-            Err("That is no longer in the list".to_owned())
+            Err("No longer in the list".to_owned())
         );
         let gone = Found {
             open: Open::File(folder.0.join("private.zip")),
@@ -782,10 +782,7 @@ mod tests {
                 .look(0, found, |_| end.clone())
         };
         look(vec![gone.clone()], None);
-        assert_eq!(
-            act("downloads.open"),
-            Err("That is not done yet".to_owned())
-        );
+        assert_eq!(act("downloads.open"), Err("Not done yet".to_owned()));
         look(
             vec![],
             Some(Found {
@@ -793,10 +790,7 @@ mod tests {
                 ..gone
             }),
         );
-        assert_eq!(
-            act("downloads.open"),
-            Err("That file is no longer there".to_owned())
-        );
+        assert_eq!(act("downloads.open"), Err("File not found".to_owned()));
         assert!(!downloads.quiet());
     }
 

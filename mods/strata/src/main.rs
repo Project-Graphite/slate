@@ -196,7 +196,7 @@ mod tests {
         *kept.problem.lock().unwrap() = "Strata did not list its notes".to_owned();
         assert_eq!(
             kept.asked("check", &json!({})).unwrap(),
-            "Connected. 0 entries read, and changes work. Notes: Strata did not list its notes"
+            "Connected. 0 entries read. Editing enabled. Notes: Strata did not list its notes"
         );
     }
 

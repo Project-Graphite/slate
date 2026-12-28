@@ -43,9 +43,9 @@ pub struct Restored {
 }
 
 pub fn restored(text: &str, current: &Board, catalog: &Catalog) -> Result<Restored, String> {
-    let not_layout = |_| "That file is not a Slate layout".to_owned();
+    let not_layout = |_| "Not a Slate layout".to_owned();
     let mut whole: Value =
-        serde_json::from_str(text).map_err(|_| "That file is not a Slate layout".to_owned())?;
+        serde_json::from_str(text).map_err(|_| "Not a Slate layout".to_owned())?;
     if whole.get("slate").is_none() {
         let layout: Board = serde_json::from_value(whole).map_err(not_layout)?;
         let mut board = current.clone();

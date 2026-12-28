@@ -109,7 +109,7 @@ impl Feeds {
             }
             let name = account.text("name");
             if let Some(why) = &kept[&account.id].failed {
-                problems.push(format!("{name}: {why}. This is what it said last"));
+                problems.push(format!("{name}: {why}. Showing the last available data"));
             }
             match &kept[&account.id].text {
                 Ok(text) => events.extend(ics::events(text, from, to).into_iter().map(|event| {

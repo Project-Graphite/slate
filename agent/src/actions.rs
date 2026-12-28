@@ -358,7 +358,7 @@ impl Actions {
             "lock" => {
                 unsafe { LockWorkStation() }.map_err(|error| error.message())?;
                 until(Duration::from_secs(4), || abilities::now().locked)
-                    .then(|| "The PC is locked".to_owned())
+                    .then(|| "PC locked".to_owned())
                     .ok_or_else(|| "Couldn't lock PC".to_owned())
             }
             "displays-off" => {
@@ -372,7 +372,7 @@ impl Actions {
                 }
                 .map_err(|error| error.message())?;
                 until(Duration::from_secs(4), tray::displays_off)
-                    .then(|| "The displays are off".to_owned())
+                    .then(|| "Displays off".to_owned())
                     .ok_or_else(|| "Couldn't turn off the displays".to_owned())
             }
             "notifications" => {

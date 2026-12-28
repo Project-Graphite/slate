@@ -274,7 +274,7 @@ fn id_of<'a>(uri: &'a str, kind: &str) -> Result<&'a str, String> {
     uri.strip_prefix("spotify:")
         .and_then(|rest| rest.strip_prefix(kind)?.strip_prefix(':'))
         .filter(|id| !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_alphanumeric()))
-        .ok_or_else(|| "That is not something Spotify listed".to_owned())
+        .ok_or_else(|| "Not listed by Spotify".to_owned())
 }
 
 fn song(uri: &str) -> Result<&str, String> {
@@ -841,7 +841,7 @@ impl Web {
                     .flatten()
                     .take(MOST_SKIPS)
                     .position(|one| one["uri"] == uri)
-                    .ok_or("That is no longer in the queue")?;
+                    .ok_or("No longer in queue")?;
                 for _ in 0..=ahead {
                     self.request("POST", "/me/player/next", None)?;
                 }

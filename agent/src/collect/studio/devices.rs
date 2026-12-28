@@ -462,7 +462,7 @@ impl Devices {
                     }
                 })?;
                 if !found {
-                    return Err(format!("There is no profile called {name}"));
+                    return Err(format!("No profile called {name}"));
                 }
                 Ok(format!("{name} is deleted").into())
             }
@@ -646,7 +646,7 @@ impl Devices {
         let profile = self
             .store
             .read(|kept| at(&kept.profiles, name).map(|at| kept.profiles[at].clone()))
-            .ok_or_else(|| format!("There is no profile called {name}"))?;
+            .ok_or_else(|| format!("No profile called {name}"))?;
         let devices = all()?;
         let mut missed = Vec::new();
         for wanted in &profile.devices {
@@ -937,7 +937,7 @@ mod tests {
         assert_eq!(devices.act(&delete).unwrap(), "gaming is deleted");
         assert_eq!(
             devices.act(&delete).unwrap_err(),
-            "There is no profile called gaming"
+            "No profile called gaming"
         );
         std::fs::remove_dir_all(folder).unwrap();
     }

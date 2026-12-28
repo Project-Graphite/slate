@@ -73,7 +73,7 @@ fun unreached(error: IOException, online: Boolean): String = when {
     error.javaClass == IOException::class.java -> error.message.orEmpty()
     error.cause is CertificateException -> "Another PC answered at that address"
     error is SSLException -> "Check the address. Service is not Slate"
-    !online -> "This device has no network"
+    !online -> "Device has no network"
     error is UnknownHostException -> "Address not found. Check the PC address"
     error is SocketTimeoutException || error is NoRouteToHostException -> "The PC did not answer. It may be off, asleep or on another network"
     error is ConnectException -> "Slate is not running on the PC"

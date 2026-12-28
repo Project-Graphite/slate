@@ -311,7 +311,7 @@ fn install(adb: &Adb, serial: &str, package: &Path) -> Result<(), String> {
         return Err(format!("Place {PACKAGE} in the same folder as Slate.exe"));
     }
     ready(adb, serial)?;
-    let package = package.to_str().ok_or("The folder's name cannot be read")?;
+    let package = package.to_str().ok_or("Couldn't read folder name")?;
     let said = adb(&["-s", serial, "install", "-r", package])?;
     said.contains("Success")
         .then_some(())
@@ -611,7 +611,7 @@ pub fn window(config: &Config, body: &Value) -> Result<String, String> {
     let save = |change: &dyn Fn(&mut Usb)| {
         config
             .update(|settings| change(&mut settings.usb))
-            .map_err(|error| format!("The settings were not saved: {error}"))?;
+            .map_err(|error| format!("Settings not saved: {error}"))?;
         changed();
         Ok::<_, String>(())
     };

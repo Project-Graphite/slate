@@ -193,7 +193,7 @@ impl Manifest {
                 serde_json::from_str::<Self>(text.trim_start_matches('\u{feff}'))
                     .map_err(|error| error.to_string())
             })
-            .map_err(|error| format!("mod.json cannot be read: {error}"))?;
+            .map_err(|error| format!("Couldn't read mod.json: {error}"))?;
         manifest.fits(folder)?;
         if !manifest.get.is_empty() && !manifest.get.starts_with("https://") {
             return Err("get has to start with https://".to_owned());
@@ -205,13 +205,13 @@ impl Manifest {
         for key in &mut manifest.keys {
             if !plain(&key.id) || !ids.insert(key.id.clone()) {
                 return Err(format!(
-                    "the key id “{}” has to be its own, in small letters, digits and hyphens",
+                    "key ID “{}” must be unique and use only lowercase letters, digits and hyphens",
                     key.id
                 ));
             }
             if key.on.is_empty() && !(key.title_on.is_empty() && key.say.is_empty()) {
                 return Err(format!(
-                    "the key {} needs on, the name in state that says whether it is on",
+                    "set on for key {} to the name in state that says whether it is on",
                     key.id
                 ));
             }
@@ -221,7 +221,7 @@ impl Manifest {
             && manifest.state.is_empty()
             && (!manifest.dark.is_empty() || manifest.keys.iter().any(|key| !key.on.is_empty()))
         {
-            return Err("on and dark need state, the path they are read from".to_owned());
+            return Err("set state to the path on and dark are read from".to_owned());
         }
         Ok(manifest)
     }
@@ -230,12 +230,12 @@ impl Manifest {
         if self.run.is_empty() {
             if !on_this_pc(&self.address) {
                 return Err(
-                    "address has to be http://localhost: with a port. A mod only talks to this PC"
+                    "set address to http://localhost: and a port. Mods can only connect to this PC"
                         .to_owned(),
                 );
             }
             if !self.keys.is_empty() && self.press.is_empty() {
-                return Err("keys need press, the path a pressed key is sent to".to_owned());
+                return Err("set press to the path that receives key presses".to_owned());
             }
             let more = [
                 !self.widgets.is_empty(),
@@ -261,7 +261,7 @@ impl Manifest {
         for id in self.widgets.iter().map(|widget| &widget.id) {
             if !plain(id) || !ids.insert(id) {
                 return Err(format!(
-                    "the widget id “{id}” has to be its own, in small letters, digits and hyphens"
+                    "widget ID “{id}” must be unique and use only lowercase letters, digits and hyphens"
                 ));
             }
         }
@@ -293,7 +293,7 @@ impl Manifest {
 impl Personal {
     fn open(folder: &Path, id: String, taken: &HashSet<&str>) -> Self {
         let read = if !plain(&id) {
-            Err("the folder's name has to be small letters, digits and hyphens".to_owned())
+            Err("use only lowercase letters, digits and hyphens in the folder name".to_owned())
         } else if taken.contains(id.as_str()) {
             Err(format!("Name {id} already in use. Rename the folder"))
         } else {
@@ -393,7 +393,7 @@ impl Personal {
 
     fn trouble(&self, error: &ureq::Error) -> String {
         match error {
-            ureq::Error::StatusCode(404) => format!("Update {} on the PC to do this", self.name()),
+            ureq::Error::StatusCode(404) => format!("Update {} on the PC", self.name()),
             ureq::Error::StatusCode(code) => format!("{} answered {code}", self.name()),
             ureq::Error::Timeout(_) => format!("{} takes longer than usual to answer", self.name()),
             _ => format!("{} is not running on the PC", self.name()),
@@ -510,13 +510,13 @@ impl Personal {
             let mut offered = self.offered(&state).into_iter();
             let key = offered.find(|key| key.id == id).ok_or_else(|| {
                 format!(
-                    "{} has no key named {act}. Check that the mod is open and the key still exists",
+                    "{} has no key {act}. Check the mod is open and the key still exists",
                     self.name()
                 )
             })?;
             if key.choice && message["on"] == false {
                 return Err(format!(
-                    "{} cannot be switched off. Choose another one",
+                    "{} cannot be switched off. Choose another",
                     key.title
                 ));
             }
@@ -681,7 +681,7 @@ fn settle(actions: &Actions) {
             }
         })
     {
-        crate::log::write(&format!("The settings were not saved: {error}"));
+        crate::log::write(&format!("Settings not saved: {error}"));
     }
     for one in &gone {
         actions.abandon(&one.id);
@@ -796,10 +796,7 @@ pub mod tests {
             press("everything"),
             Err("The screens did not change".to_owned())
         );
-        assert_eq!(
-            press("wave"),
-            Err("Update Helper on the PC to do this".to_owned())
-        );
+        assert_eq!(press("wave"), Err("Update Helper on the PC".to_owned()));
         assert!(press("doors").unwrap_err().contains("no key"));
     }
 
@@ -908,7 +905,7 @@ pub mod tests {
         assert!(
             press("blue", json!(false))
                 .unwrap_err()
-                .contains("another one")
+                .contains("Choose another")
         );
         assert_eq!(press("blue", json!(true)), Ok(Value::Null));
         assert_eq!(press("music", json!(true)), Ok(json!("Done")));
@@ -934,13 +931,13 @@ pub mod tests {
                 "elsewhere",
                 "helper",
                 changed("address", json!("https://example.com")),
-                "only talks",
+                "can only connect",
             ),
             (
                 "tricked",
                 "helper",
                 changed("address", json!("http://localhost:80@example.com")),
-                "only talks",
+                "can only connect",
             ),
             (
                 "typo",
@@ -952,13 +949,13 @@ pub mod tests {
                 "no-press",
                 "helper",
                 changed("press", json!("")),
-                "keys need press",
+                "set press to",
             ),
             (
                 "no-state",
                 "helper",
                 changed("state", json!("")),
-                "need state",
+                "set state to",
             ),
             (
                 "twice",
@@ -967,16 +964,16 @@ pub mod tests {
                     "keys",
                     json!([{"id": "a", "title": "A"}, {"id": "a", "title": "B"}]),
                 ),
-                "has to be its own",
+                "must be unique",
             ),
             (
                 "no-on",
                 "helper",
                 changed("keys", json!([{"id": "a", "title": "A", "say": "lamp"}])),
-                "needs on",
+                "set on for key",
             ),
             ("taken", "media", good.clone(), "already"),
-            ("odd-name", "My mod", good.clone(), "small letters"),
+            ("odd-name", "My mod", good.clone(), "lowercase letters"),
         ];
         for (name, id, manifest, why) in cases {
             let (folder, config, registry) = with(name, id, &manifest);

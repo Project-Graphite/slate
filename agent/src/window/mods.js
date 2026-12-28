@@ -145,7 +145,7 @@ export function mods() {
       one.reads ? h("p", { class: "hint" }, tr(one.reads)) : null,
       one.on
         ? h("div", { class: "actions" }, h("button", { type: "button", "data-key": `check ${one.id}`, disabled: checking === one.id, onclick: () => check(one.id) }, checking === one.id ? tr("Checking") : tr("Check")))
-        : h("p", { class: "hint" }, tr("This mod is off on the PC and all devices. Your settings are saved.")),
+        : h("p", { class: "hint" }, tr("Mod off on the PC and all devices. Your settings are saved.")),
       one.on && panel ? panel() : null,
       one.link && one.state !== "ready"
         ? h("div", { class: "actions" }, h("button", { type: "button", "data-key": `get ${one.id}`, onclick: () => pc({ do: "mods.get", id: one.id }) }, tr("Get {name}", { name: tr(one.name) })))

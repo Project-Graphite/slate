@@ -611,12 +611,12 @@ impl Boards {
             let data = op["data"]
                 .as_str()
                 .and_then(unbase64)
-                .ok_or("That is not a picture")?;
+                .ok_or("Not a picture")?;
             let picture = looks::stored(&data)?;
             let id = files::print(&picture);
             self.files
                 .put(device, &id, &picture)
-                .map_err(|error| format!("The picture was not saved: {error}"))?;
+                .map_err(|error| format!("Picture not saved: {error}"))?;
             return Ok(id.into());
         }
         let has = has(server);
@@ -655,7 +655,7 @@ impl Boards {
                     .undo
                     .get_mut(device)
                     .and_then(|steps| steps.pop_if(|step| step.1 == before))
-                    .ok_or("There is nothing to undo")?;
+                    .ok_or("Nothing to undo")?;
                 let back = step.0.clone();
                 state.redo.entry(device.to_owned()).or_default().push(step);
                 back

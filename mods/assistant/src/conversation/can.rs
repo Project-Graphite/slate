@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
 const CANNOT: &str = "cannot-";
-const IN_ALL: &str = "Tell me what you want in your own words, or ask me anything. I run the sound, windows, games and calls, keep your time and notes, and know how the PC is doing. Here is where I can help";
+const IN_ALL: &str = "Ask about your PC or tell me in your own words to control audio, windows, games and calls. I can also manage timers and notes";
 const NOT_YET: &str = "Use the relevant app to send messages, buy or book things, manage files or read window contents.";
 
 #[derive(Debug, Deserialize)]
@@ -117,7 +117,7 @@ fn voices(room: &Room) -> Vec<Value> {
     let used = (!room.silent()).then(|| room.voice());
     let mut rows = vec![json!({
         "title": "No voice",
-        "sub": "Answers are only written",
+        "sub": "Text replies only",
         "note": used.is_none().then_some("In use"),
         "press": {"silent": true},
     })];
@@ -144,7 +144,7 @@ pub fn list(room: &Room) -> Vec<Value> {
         })
     });
     let mut rows = vec![
-        json!({"text": "Say it the way you would to a person. There are no commands to learn.", "as": "plain"}),
+        json!({"text": "Ask a question or describe what you want to do in your own words.", "as": "plain"}),
         talk::row(&*room.mind),
         json!({"head": "My voice"}),
     ];

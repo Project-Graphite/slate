@@ -627,7 +627,7 @@ impl Obs {
 
     pub fn stop_camera(&self) -> Result<String, String> {
         if !self.config.allows("obs") {
-            return Ok("OBS is switched off, so the camera was left alone".to_owned());
+            return Ok("OBS is off in Slate. The virtual camera is unchanged".to_owned());
         }
         if loopback(&place(&self.settings().0)) && !running() {
             return Ok("OBS is not open, so its camera is off".to_owned());
@@ -822,7 +822,7 @@ fn act(link: &mut Link, message: &Value) -> Result<String, Failure> {
             link,
             value,
             ["GetVirtualCamStatus", "StartVirtualCam", "StopVirtualCam"],
-            ["Virtual camera on", "The virtual camera is off"],
+            ["Virtual camera on", "Virtual camera off"],
         )?,
         "obs.pause" => {
             let status = link.request("GetRecordStatus", json!({}))?;
@@ -1051,7 +1051,7 @@ mod tests {
         );
         assert_eq!(
             act(&mut link, &json!({"act": "obs.camera", "value": false})).unwrap(),
-            "The virtual camera is off"
+            "Virtual camera off"
         );
     }
 
@@ -1146,7 +1146,7 @@ mod tests {
         );
         assert_eq!(
             obs.stop_camera().unwrap(),
-            "OBS is switched off, so the camera was left alone"
+            "OBS is off in Slate. The virtual camera is unchanged"
         );
         std::fs::remove_dir_all(folder).unwrap();
     }

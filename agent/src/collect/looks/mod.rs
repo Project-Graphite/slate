@@ -107,7 +107,7 @@ fn list(folder: &Path) -> Value {
 }
 
 fn read(folder: &Path, path: &Path) -> std::result::Result<Vec<u8>, String> {
-    let gone = |_| "That picture is no longer there".to_owned();
+    let gone = |_| "Picture not found".to_owned();
     let path = path.canonicalize().map_err(gone)?;
     if !path.starts_with(folder.canonicalize().map_err(gone)?) || !is_picture(&path) {
         return Err("Only pictures in the Pictures folder can be used".to_owned());
@@ -214,7 +214,7 @@ pub fn stored(bytes: &[u8]) -> std::result::Result<Vec<u8>, String> {
     } else {
         GUID_ContainerFormatJpeg
     };
-    resized(bytes, LARGEST_SIDE, &format).map_err(|_| "That is not a picture".to_owned())
+    resized(bytes, LARGEST_SIDE, &format).map_err(|_| "Not a picture".to_owned())
 }
 
 fn shown(bytes: &[u8], widest: u32, clear: bool) -> std::result::Result<Value, String> {
@@ -226,7 +226,7 @@ fn shown(bytes: &[u8], widest: u32, clear: bool) -> std::result::Result<Value, S
     };
     resized(bytes, widest, &format)
         .map(|bytes| base64(&bytes).into())
-        .map_err(|_| "That is not a picture".to_owned())
+        .map_err(|_| "Not a picture".to_owned())
 }
 
 fn resized(bytes: &[u8], widest: u32, format: &GUID) -> Result<Vec<u8>> {

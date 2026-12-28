@@ -602,7 +602,7 @@ fn fits(say: &[String], then: &[Step]) -> Result<(), String> {
             .find(|phrase| used && !slots(phrase).iter().any(|known| known == slot))
         {
             return Err(format!(
-                "What it does uses {{{slot}}}, so “{phrase}” needs {{{slot}}} too"
+                "The action uses {{{slot}}}. Add {{{slot}}} to “{phrase}”"
             ));
         }
     }
@@ -618,7 +618,7 @@ fn save(config: &Config, message: &Value) -> Result<Value, String> {
         return Err("Write what you want to say".to_owned());
     }
     if own.then.is_empty() {
-        return Err("Add what it should do".to_owned());
+        return Err("Add an action".to_owned());
     }
     fits(&own.say, &own.then)?;
     if own.name.is_empty() {
@@ -640,7 +640,7 @@ fn save(config: &Config, message: &Value) -> Result<Value, String> {
 fn change(config: &Config, edit: impl FnOnce(&mut Kept)) -> Result<(), String> {
     config
         .update(|settings| edit(&mut settings.voice))
-        .map_err(|error| format!("The settings were not saved: {error}"))
+        .map_err(|error| format!("Settings not saved: {error}"))
 }
 
 fn state(config: &Config) -> Value {
