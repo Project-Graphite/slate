@@ -37,7 +37,7 @@ fn notice(offers: &[Offer]) -> Option<Value> {
         [] => return None,
         [one] => (one.about, accept(one, true)),
         _ => (
-            "Choose what your devices may show. Nothing is on until you switch it on",
+            "Choose what your devices can show. All options are off by default",
             json!({"title": "Choose", "open": {"offers": true}, "strong": true}),
         ),
     };

@@ -35,7 +35,7 @@ private val microphoneFace = { devices: Devices ->
 
 val studioKeys = listOf(
     obsKey("Record", "record", does("obs.record")) { if (it.record.on) Face(on = true, label = "Recording", since = it.record.since, note = "Paused".takeIf { _ -> it.record.paused }) else Face(note = "Off") },
-    obsKey("Pause recording", "pause", does("obs.pause")) { if (it.record.paused) Face(on = true, label = "Carry on recording", icon = "play") else null },
+    obsKey("Pause recording", "pause", does("obs.pause")) { if (it.record.paused) Face(on = true, label = "Resume recording", icon = "play") else null },
     obsKey("Stream", "send", does("obs.stream"), careful = true) { if (it.stream.on) Face(on = true, label = "Live", since = it.stream.since) else Face(note = "Off") },
     obsKey("Replay buffer", "replay", does("obs.replay")) { Face(on = it.replay.on, note = if (!it.replay.there) "Not set up in OBS" else if (it.replay.on) "On" else "Off") },
     obsKey("Save replay", "download", does("obs.save")) { if (it.replay.on) null else Face(note = "Replay is off") },

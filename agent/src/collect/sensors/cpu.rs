@@ -27,7 +27,7 @@ pub static LIBRE_HARDWARE_MONITOR: Service = Service {
     name: "LibreHardwareMonitor",
     about: "CPU temperature and fan speeds from its web server",
     group: "Hardware",
-    help: "In LibreHardwareMonitor choose Options, then Remote web server, then Run. Only needed here when its port is not 8085.",
+    help: "In LibreHardwareMonitor, select Options > Remote web server > Run. Enter the port here only if it differs from 8085.",
     page: "https://github.com/LibreHardwareMonitor/LibreHardwareMonitor",
     many: false,
     fields: &[Field {
@@ -153,12 +153,14 @@ fn web(agent: &Agent, port: &str) -> Result<Cpu, String> {
     let port = port
         .trim()
         .parse::<u16>()
-        .map_err(|_| "The port is a number".to_owned())?;
+        .map_err(|_| "Enter a numeric port".to_owned())?;
     let tree = agent
         .get(format!("http://127.0.0.1:{port}/data.json"))
         .call()
         .and_then(|mut reply| reply.body_mut().read_json::<Value>())
-        .map_err(|_| format!("Nothing answers on port {port}. Run its web server"))?;
+        .map_err(|_| {
+            format!("No response on port {port}. Start the LibreHardwareMonitor web server")
+        })?;
     Ok(tree_readings(&tree))
 }
 
@@ -168,7 +170,7 @@ fn check(account: &Account) -> Result<String, String> {
         .temp
         .map(|temp| format!("The CPU is at {temp} °C"))
         .ok_or_else(|| {
-            "It answers, but gives no CPU temperature. Run it as administrator".to_owned()
+            "CPU temperature unavailable. Run LibreHardwareMonitor as administrator".to_owned()
         })
 }
 

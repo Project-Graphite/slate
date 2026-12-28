@@ -60,7 +60,7 @@ fun WindowPartWidget(tile: Tile, colour: Boolean) {
     val choose = { sheets.open(WindowPartSheet(PartPlace.Known(tile.id))) }
     val pin = remember(tile.options) { tile.pin }
     Card(padding = 0.dp) {
-        if (pin == null) Box(Modifier.padding(LocalStyle.current.inner)) { Invitation("One corner of a window on the PC, always in sight: a build, a render, a chat", "Choose a window", choose, "windowPart") }
+        if (pin == null) Box(Modifier.padding(LocalStyle.current.inner)) { Invitation("Watch part of a PC window live, such as a build or chat", "Choose a window", choose, "windowPart") }
         else key(pin) { Pinned(pin, colour, choose) }
     }
 }
@@ -98,10 +98,10 @@ fun WindowPartView(pin: WindowPin, seen: PartSeen, colour: Boolean, front: () ->
 
 private fun PartSeen.said() = when (state) {
     PartState.WAITING, PartState.LIVE -> "Waiting for the PC" to ""
-    PartState.GONE -> "Closed on the PC" to "It comes back here when it opens again. Tap to choose another."
+    PartState.GONE -> "Closed on the PC" to "The preview returns when the window reopens. Tap to choose another."
     PartState.MINIMISED -> "Minimised on the PC" to "Tap to open it and see it here."
-    PartState.PROTECTED -> "Protected" to "Its program does not let this window be shown."
-    PartState.FAILED -> "No picture right now" to "Windows gives none of this window."
+    PartState.PROTECTED -> "Protected" to "The app blocks previews of this window."
+    PartState.FAILED -> "No picture right now" to "Windows can’t provide a preview of this window."
     PartState.REFUSED -> "Not shown" to say
 }
 

@@ -59,7 +59,7 @@ impl OpenWindows {
             None if action == "window.front" => return Err(format!("{action} needs window")),
             None => (
                 Some(number(unsafe { GetForegroundWindow() })),
-                "No window is in front",
+                "No active window",
             ),
         };
         let open = list()
@@ -104,7 +104,7 @@ impl OpenWindows {
                     !IsWindow(Some(handle)).as_bool() || !IsWindowVisible(handle).as_bool()
                 })
                 .then(|| format!("{app} is closed"))
-                .ok_or_else(|| format!("{app} is still open. It may be asking you something"))?
+                .ok_or_else(|| format!("{app} is still open. Check the PC for a prompt"))?
             }
             "window.top" => {
                 let on = message["value"].as_bool().unwrap_or(!on_top(handle));
@@ -414,9 +414,9 @@ fn put_back(
         }
     }
     let gone = spots.len() - placed - stuck.len();
-    let mut said = format!("{placed} of {} windows are back", spots.len());
+    let mut said = format!("Restored {placed} of {} windows", spots.len());
     if gone > 0 {
-        said.push_str(&format!(", {gone} are not open"));
+        said.push_str(&format!(", {gone} not open"));
     }
     if stuck.is_empty() {
         Ok(said)

@@ -188,7 +188,7 @@ fn added(mut targets: Vec<String>, target: &str) -> Result<Vec<String>, String> 
         return Err(format!("{target} is already being watched"));
     }
     if targets.len() >= MOST_TARGETS {
-        return Err(format!("Remove one first. {MOST_TARGETS} is the most"));
+        return Err(format!("Limit reached ({MOST_TARGETS}). Remove one first"));
     }
     targets.push(target.to_owned());
     Ok(targets)

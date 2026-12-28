@@ -50,7 +50,7 @@ impl Presence {
         };
         self.kept = last;
         config::write(path, last.to_string().as_bytes())
-            .map_err(|error| format!("When you were last here was not saved: {error}"))
+            .map_err(|error| format!("Could not save your last visit: {error}"))
     }
 
     pub fn step(&mut self, now: u64, camera: Option<bool>, used: u64) -> Found {

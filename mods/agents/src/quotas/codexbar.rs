@@ -147,7 +147,7 @@ fn cards(reply: &Value, now: u64) -> Vec<Value> {
                 .as_str()
                 .or_else(|| item["error"]["message"].as_str())
                 .map(str::to_owned)
-                .or_else(|| windows.is_empty().then(|| "CodexBar has no measured limits".to_owned()));
+                .or_else(|| windows.is_empty().then(|| "No usage limits available from CodexBar".to_owned()));
             let at = if usage["updatedAt"].is_string() {
                 usage["updatedAt"].clone()
             } else {

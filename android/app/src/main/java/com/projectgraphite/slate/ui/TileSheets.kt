@@ -255,14 +255,14 @@ private fun ModFilters(tile: Tile) {
     }
 }
 
-class PlacesSheet : Sheet("Weather place") {
+class PlacesSheet : Sheet("Weather location") {
     @Composable
     override fun ColumnScope.Content() {
         val slate = LocalSlate.current
         val sheets = LocalSheets.current
         var query by remember { mutableStateOf("") }
         TextBox(query, "City", draft = false) { query = it }
-        if (query.length > 1) asked("No city has that name", query) {
+        if (query.length > 1) asked("No matching cities", query) {
             delay(350)
             slate.listed<FoundPlace>("places") { put("query", query.trim()) }
         }?.forEach { place ->
@@ -328,7 +328,7 @@ class KeySheet(private val tile: String, private val known: DeckKey?, private va
                     slate.copiedKey = key
                     slate.notify("Copied. Paste it in any set of keys", true)
                 }
-                GlyphButton("image", "Own icon") { sheets.open(MarkSheet(key.icon) { icon -> draft = draft?.copy(icon = icon) }) }
+                GlyphButton("image", "Custom icon") { sheets.open(MarkSheet(key.icon) { icon -> draft = draft?.copy(icon = icon) }) }
             }
             if (board.pages.any { page -> page.tiles.any { it.id == tile && it.kind == Kind.APP_KEYS } }) {
                 Options(dialSlots, dialSlots.first { it.first == key.dial }, { it.second }) { draft = key.copy(dial = it.first) }
@@ -354,7 +354,7 @@ class KeySheet(private val tile: String, private val known: DeckKey?, private va
     }
 }
 
-class MarkSheet(private val chosen: String, private val onChoose: (String) -> Unit) : Sheet("Own icon") {
+class MarkSheet(private val chosen: String, private val onChoose: (String) -> Unit) : Sheet("Custom icon") {
     @Composable
     override fun ColumnScope.Content() = OwnMark(chosen, onChoose)
 }
@@ -409,7 +409,7 @@ fun ColumnScope.AppPicker(chosen: String?, onChoose: (PcApp) -> Unit) {
     val slate = LocalSlate.current
     var query by remember { mutableStateOf("") }
     TextBox(query, "Search the PC's apps", draft = false) { query = it }
-    val shown = asked("The PC listed no apps") { slate.listed<PcApp>("apps") } ?: return
+    val shown = asked("No apps listed on the PC") { slate.listed<PcApp>("apps") } ?: return
     val found = shown.filter { it.name.contains(query.trim(), ignoreCase = true) }
     if (found.isEmpty()) Text("Nothing matches", color = LocalPalette.current.muted)
     LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -53,7 +53,7 @@ pub fn grok_sign_in(file: &Value, now: u64) -> Result<Option<(String, &'static s
     }
     match best {
         Some((_, _, token, plan)) => Ok(Some((token, plan))),
-        None if expired => Err("The sign-in expired. It renews when Grok runs".to_owned()),
+        None if expired => Err("Sign-in expired. Run Grok to refresh it".to_owned()),
         None => Ok(None),
     }
 }
@@ -376,7 +376,7 @@ pub fn cline_sign_in(file: &Value, now: u64) -> Result<Option<Cline>, String> {
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || "-_".contains(c))
     {
-        return Err("The Cline sign-in names no account".to_owned());
+        return Err("No account found for this Cline sign-in".to_owned());
     }
     Ok(Some(Cline {
         token: token.to_owned(),

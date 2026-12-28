@@ -113,7 +113,7 @@ fn state(live: &Live) -> Vec<Value> {
         (share(&stats) >= Some(0.9), "The memory is almost full"),
         (
             live.topic("machine")["restart"].is_string(),
-            "Windows waits for a restart",
+            "Windows needs a restart",
         ),
     ]
     .into_iter()

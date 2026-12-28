@@ -125,8 +125,8 @@ class NoteSheet(private val id: String) : Sheet("Note", wide = true) {
                 }
             }
             Heading("Ticks")
-            Options(listOf(false, true), note.daily, { if (it) "Clear every day" else "Stay" }) { daily -> slate.note(id, "save") { put("daily", daily) } }
-            TextButton("Untick everything", Modifier.fillMaxWidth(), "refresh") { slate.note(id, "untick") }
+            Options(listOf(false, true), note.daily, { if (it) "Clear every day" else "Keep" }) { daily -> slate.note(id, "save") { put("daily", daily) } }
+            TextButton("Untick all", Modifier.fillMaxWidth(), "refresh") { slate.note(id, "untick") }
         } else {
             SavedText(note.text, "Write a note", lines = 16) { text -> slate.note(id, "save") { put("text", text) } }
         }

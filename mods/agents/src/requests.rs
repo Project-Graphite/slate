@@ -8,7 +8,7 @@ fn list<'a>(from: &'a Value, key: &str) -> impl Iterator<Item = &'a Value> {
 pub fn wants(card: &Value) -> String {
     match card["kind"].as_str() {
         Some("question") => "Has a question".to_owned(),
-        Some("plan") => "Wants to start its plan".to_owned(),
+        Some("plan") => "Ready to start the plan".to_owned(),
         Some("reply") => "Finished its turn".to_owned(),
         _ => format!("Wants to use {}", card["tool"].as_str().unwrap_or_default()),
     }
@@ -121,7 +121,7 @@ impl Sheet<'_> {
         };
         match kind {
             "reply" => {
-                rows.push(write("What should it do next", "Send", "answer"));
+                rows.push(write("Next instruction", "Send", "answer"));
                 buttons.push(button("Let it finish", card, act, "deny"));
             }
             "question" => {
@@ -155,13 +155,13 @@ impl Sheet<'_> {
             _ => {
                 if let Some(covers) = self.always.as_str() {
                     rows.push(
-                        json!({"text": format!("Always allow covers: {covers}"), "as": "quiet"}),
+                        json!({"text": format!("Always allow applies to: {covers}"), "as": "quiet"}),
                     );
                 }
                 let plan = kind == "plan";
                 rows.push(write(
                     if plan {
-                        "What should change in the plan"
+                        "Requested plan changes"
                     } else {
                         "Message for the agent if you deny"
                     },

@@ -20,7 +20,7 @@ class MonitorsSheet : Sheet("Monitors") {
         val palette = LocalPalette.current
         val state by slate.link.topics.monitors.value.collectAsStateWithLifecycle()
         val personal by slate.link.topics.personal.value.collectAsStateWithLifecycle()
-        val all = state?.monitors ?: return Text("Reading the monitors. This takes a few seconds.", color = palette.muted)
+        val all = state?.monitors ?: return Text("Checking monitors. This takes a few seconds.", color = palette.muted)
         if (all.isEmpty()) Text("No monitor found.", color = palette.muted)
         all.forEach { screen ->
             key(screen.id) {

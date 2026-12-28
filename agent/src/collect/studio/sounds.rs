@@ -144,7 +144,7 @@ impl Sounds {
             .map_err(|why| format!("{name} did not play: {why}"))?;
         if shared && !started.in_call {
             return Err(format!(
-                "Only you hear {name}. The call could not be reached"
+                "Only you can hear {name}. Could not play it in the call"
             ));
         }
         Ok(format!("{name} is playing").into())

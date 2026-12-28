@@ -102,7 +102,7 @@ fun PrayerWidget(tile: Tile) {
         if (prayers == null) return@Card Hint("Waiting for the PC")
         val later = prayers.today.firstOrNull { it.name != "Sunrise" && it.at > now }
         val next = later ?: prayers.tomorrow.firstOrNull { it.name != "Sunrise" && it.at > now }
-        if (next == null) return@Card Hint("Choose a place for the weather in Slate on the PC, or type one in the prayer times")
+        if (next == null) return@Card Hint("Select a weather location in Slate on the PC or enter one in Prayer times")
         val left = "${next.name} in ${span((next.at - now + 59_999) / 60_000)}"
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val shown = prayers.today.filter { it.name != "Sunrise" || tile.shows(PRAYER_SUNRISE) }
@@ -122,7 +122,7 @@ fun PrayerWidget(tile: Tile) {
                         Line(time(prayer.at), style = Type.strong, color = color)
                     }
                 }
-                Line(if (prayers.estimated) "$left, estimated this far north or south" else left, Modifier.padding(top = 6.dp), Type.small, palette.muted)
+                Line(if (prayers.estimated) "$left, estimated for this latitude" else left, Modifier.padding(top = 6.dp), Type.small, palette.muted)
             }
         }
     }

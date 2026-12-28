@@ -223,7 +223,7 @@ fn restart(all: &[Running], group: &[&Running], top: &Running) -> Result<String,
     if HOSTS.iter().any(|host| name.eq_ignore_ascii_case(host)) {
         return Err(format!("{name} runs scripts. Restart it on the PC"));
     }
-    let path = path(top).ok_or_else(|| format!("Windows does not say where {name} is"))?;
+    let path = path(top).ok_or_else(|| format!("Windows could not locate {name}"))?;
     if path.contains(r"\WindowsApps\") {
         return Err(format!("{name} is a Store app. Restart it on the PC"));
     }
@@ -254,7 +254,7 @@ fn restart(all: &[Running], group: &[&Running], top: &Running) -> Result<String,
     if until(Duration::from_secs(4), back) {
         Ok(format!("{name} restarted"))
     } else {
-        Err(format!("{name} closed but is not running again"))
+        Err(format!("{name} closed but did not restart"))
     }
 }
 
@@ -262,7 +262,7 @@ fn refusal(act: &str, name: &str) -> Option<String> {
     if is_protected(name) {
         Some(format!("Windows needs {name}"))
     } else if matches!(act, "process.end" | "process.tree") && name.eq_ignore_ascii_case(SHELL) {
-        Some("Everything on the desktop runs under Explorer. Restart it instead".to_owned())
+        Some("Explorer manages the desktop. Restart it instead".to_owned())
     } else {
         None
     }
@@ -306,7 +306,7 @@ pub fn act(message: &Value) -> Result<Value, String> {
         }));
     }
     if act == "process.show" {
-        let path = path(top).ok_or_else(|| format!("Windows does not say where {name} is"))?;
+        let path = path(top).ok_or_else(|| format!("Windows could not locate {name}"))?;
         return show_in_explorer(&format!("/select,\"{path}\""), name).map(Value::from);
     }
     if let Some(why) = refusal(act, name) {
@@ -342,7 +342,7 @@ pub fn act(message: &Value) -> Result<Value, String> {
             match end(&tree) {
                 0 => Err(format!("{name} can't be ended")),
                 done => Ok(format!(
-                    "{name} and what it started are closed{}",
+                    "Closed {name} and its child processes{}",
                     count(done, tree.len())
                 )),
             }

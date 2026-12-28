@@ -25,7 +25,7 @@ private fun reading(reading: Reading, icon: String, hot: Int? = null) = Ready("R
 @Composable
 private fun Slate.restartFace(): Face? {
     val machine by link.topics.machine.value.collectAsStateWithLifecycle()
-    return machine?.let { Face(on = it.restart != null, label = if (it.restart != null) "Restart waiting" else "No restart waiting") }
+    return machine?.let { Face(on = it.restart != null, label = if (it.restart != null) "Restart pending" else "No restart pending") }
 }
 
 val systemKeys = listOf(
@@ -41,7 +41,7 @@ val systemKeys = listOf(
     reading(Reading.DISK, "folder", 90),
     reading(Reading.NETWORK, "download"),
     reading(Reading.UPTIME, "clock"),
-    Ready("Readings", "Restart waiting", "refresh", taskManager("restart"), topics = { listOf(machine) }) { restartFace() },
+    Ready("Readings", "Restart pending", "refresh", taskManager("restart"), topics = { listOf(machine) }) { restartFace() },
     Ready(
         "System",
         "Restart Explorer",

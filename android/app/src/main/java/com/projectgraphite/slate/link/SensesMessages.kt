@@ -72,7 +72,7 @@ data class SenseNow(
     val states: List<String> = emptyList(),
 ) {
     val words get() = when (here) {
-        null -> "Nobody is known to be at the desk"
+        null -> "No one detected at the desk"
         true -> "At the desk for ${seated / 60} min"
         false -> "Away for ${gone / 60} min"
     }

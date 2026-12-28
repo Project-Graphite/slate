@@ -135,7 +135,7 @@ pub fn scan(picture: &[u8], into: &str, language: &str) -> Result<Value, String>
         .collect::<Vec<_>>()
         .join("\n");
     if text.trim().is_empty() {
-        return Err("There is no text to read. Hold it closer and in good light".to_owned());
+        return Err("No text detected. Move closer and improve the lighting".to_owned());
     }
     match into {
         "note" => {
@@ -164,7 +164,7 @@ pub fn scan(picture: &[u8], into: &str, language: &str) -> Result<Value, String>
         }
         _ => {
             clipboard::copy(&text)?;
-            Ok(format!("{} lines are on the PC's clipboard", lines.len()).into())
+            Ok(format!("Copied {} lines to the PC’s clipboard", lines.len()).into())
         }
     }
 }
@@ -173,12 +173,12 @@ pub fn keep(picture: &[u8], why: &str, series: &str) -> Result<Value, String> {
     let mut folder = looks::pictures()?.join("Slate");
     if !series.is_empty() {
         if !series.bytes().all(|byte| byte.is_ascii_digit()) {
-            return Err("That time-lapse has no proper name".to_owned());
+            return Err("Invalid time-lapse name".to_owned());
         }
         folder.push(format!("Time-lapse {series}"));
     }
     fs::create_dir_all(&folder)
-        .map_err(|error| format!("The folder for pictures was not made: {error}"))?;
+        .map_err(|error| format!("Could not create the pictures folder: {error}"))?;
     let why = match why {
         "moved" => " moved",
         "light" => " light",

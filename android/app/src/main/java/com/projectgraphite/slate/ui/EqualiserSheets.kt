@@ -214,7 +214,7 @@ class EqualiserSheet(private val id: String, name: String) : Sheet("$name equali
             Setting("Frequency", log10(band.frequency), log10(LOWEST), log10(LOWEST) + DECADES, { hertz(10f.pow(it)) }) { save(band.key, rounded(10f.pow(it).coerceIn(LOWEST, 20_000f)), "frequency") }
             Setting("Width (Q)", log10(band.q), log10(0.5f), 1f, { "%.2f".format(Locale.ROOT, 10f.pow(it)) }) { save(band.key, rounded(10f.pow(it).coerceIn(0.5f, 10f)), "qFactor") }
         }
-        HoldButton("Hold to go back to the preset", Modifier.fillMaxWidth(), "refresh") { slate.act("sonar.reset") { put("channel", id) } }
+        HoldButton("Hold to restore the preset", Modifier.fillMaxWidth(), "refresh") { slate.act("sonar.reset") { put("channel", id) } }
     }
 }
 
@@ -270,6 +270,6 @@ class EffectsSheet(private val id: String, name: String) : Sheet("$name effects"
             Heading("Listening on")
             Options(listOf("headphones", "speakers"), factor, { it.replaceFirstChar(Char::uppercase) }) { slate.effect(id, JsonPrimitive(it), "formFactor") }
         }
-        HoldButton("Hold to go back to the preset", Modifier.fillMaxWidth(), "refresh") { slate.act("sonar.reset") { put("channel", id) } }
+        HoldButton("Hold to restore the preset", Modifier.fillMaxWidth(), "refresh") { slate.act("sonar.reset") { put("channel", id) } }
     }
 }

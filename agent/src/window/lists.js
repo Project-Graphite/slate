@@ -55,7 +55,7 @@ export function networkPanel() {
   ];
 }
 
-const warnings = [["0", tr("As each device is set")], ...[5, 10, 15, 20, 30, 50].map((level) => [String(level), `${level}%`])];
+const warnings = [["0", tr("Device default")], ...[5, 10, 15, 20, 30, 50].map((level) => [String(level), `${level}%`])];
 
 export function batteriesPanel(draw) {
   let known = [];
@@ -71,13 +71,13 @@ export function batteriesPanel(draw) {
   load();
   return () =>
     group(
-      tr("What this PC has seen"),
+      tr("Detected devices"),
       known.map((one) =>
         h(
           "div",
           { class: "row" },
           words(one.name),
-          h("input", { type: "text", "data-key": `label ${one.name}`, "aria-label": tr("Own name for {name}", { name: one.name }), placeholder: tr("Own name"), value: one.label ?? "", onchange: (event) => set({ name: one.name, label: event.target.value }) }),
+          h("input", { type: "text", "data-key": `label ${one.name}`, "aria-label": tr("Custom name for {name}", { name: one.name }), placeholder: tr("Name"), value: one.label ?? "", onchange: (event) => set({ name: one.name, label: event.target.value }) }),
           picker(`warn ${one.name}`, tr("Warn below"), warnings, String(one.warn ?? 0), (warn) => set({ name: one.name, warn: Number(warn) })),
           toggle(`shown ${one.name}`, tr("Show {name}", { name: one.name }), !one.hidden, (shown) => set({ name: one.name, hidden: !shown })),
         ),

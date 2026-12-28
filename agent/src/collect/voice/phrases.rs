@@ -8,11 +8,11 @@ pub const SLOTS: [(&str, &str); 8] = [
     ("clock", "A time of day, like half past seven"),
     ("text", "Any words"),
     ("app", "An app on the PC"),
-    ("page", "A page of the device"),
+    ("page", "A page on the device"),
     ("game", "A game"),
     (
         "routine",
-        "A profile, layout, job or command of yours, by name",
+        "The name of your profile, layout, job or command",
     ),
 ];
 const LOOSE: u32 = 3;

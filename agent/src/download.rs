@@ -81,7 +81,7 @@ pub fn download(wanted: &Wanted, place: &Path, told: impl Fn(u64)) -> Result<(),
     {
         fs::remove_file(&draft).map_err(unsaved)?;
         return Err(format!(
-            "{} did not arrive as it was published. Download it again",
+            "{} failed verification. Download it again",
             wanted.name
         ));
     }

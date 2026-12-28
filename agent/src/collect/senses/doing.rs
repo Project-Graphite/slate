@@ -198,7 +198,7 @@ fn lasted(seconds: u64) -> String {
 fn late() -> String {
     let seated = SHARED.room.lock().unwrap().now.found.seated;
     format!(
-        "It is {}. You have sat here for {}",
+        "It is {}. You’ve been sitting for {}",
         at(clock().minute.into()),
         lasted(seated)
     )

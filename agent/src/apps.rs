@@ -299,7 +299,7 @@ pub fn web_links(typed: &str) -> std::result::Result<Vec<String>, String> {
         .map(web_link)
         .collect::<std::result::Result<Vec<_>, _>>()?;
     if links.is_empty() {
-        return Err("Write the address of a web page".to_owned());
+        return Err("Enter a web address".to_owned());
     }
     Ok(links)
 }

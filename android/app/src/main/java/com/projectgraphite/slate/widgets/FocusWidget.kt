@@ -91,14 +91,14 @@ private fun FocusLength(minutes: Int, modifier: Modifier, onStart: () -> Unit) {
     val palette = LocalPalette.current
     BoxWithConstraints(
         modifier.clip(ControlShape).background(palette.raised)
-            .clickable(role = Role.Button, onClickLabel = if (minutes == 0) "Focus with an open end" else "Focus for $minutes minutes", onClick = rememberPress(onStart)),
+            .clickable(role = Role.Button, onClickLabel = if (minutes == 0) "Focus with no time limit" else "Focus for $minutes minutes", onClick = rememberPress(onStart)),
         Alignment.Center,
     ) {
         val named = maxHeight >= 64.dp
         val size = with(LocalDensity.current) { minOf(maxHeight * if (named) 0.46f else 0.62f, maxWidth * 0.4f, 64.dp).toSp() }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(if (minutes == 0) "∞" else "$minutes", style = Type.figure.copy(fontSize = size, lineHeight = size), maxLines = 1, softWrap = false)
-            if (named) Text(if (minutes == 0) "open end" else "min", color = palette.muted, style = Type.small, maxLines = 1)
+            if (named) Text(if (minutes == 0) "no limit" else "min", color = palette.muted, style = Type.small, maxLines = 1)
         }
     }
 }
@@ -111,7 +111,7 @@ private fun FocusRuns(session: Pomodoro, quiet: Quiet, wide: Boolean, room: Dp, 
     val foot = @Composable { modifier: Modifier ->
         Row(modifier, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             Hushed(session, quiet, wide)
-            if (!session.running) TextButton("Carry on", onClick = onResume)
+            if (!session.running) TextButton("Resume", onClick = onResume)
             TextButton("End", onClick = onEnd)
         }
     }
@@ -133,7 +133,7 @@ private fun RowScope.Hushed(session: Pomodoro, quiet: Quiet, wide: Boolean) {
     val sheets = LocalSheets.current
     val palette = LocalPalette.current
     if (quiet.deafened) Glyph("headphonesOff", tint = palette.muted, size = 18.dp, description = "Discord is deafened")
-    if (quiet.started) Glyph("music", tint = palette.muted, size = 18.dp, description = "Your focus music plays")
+    if (quiet.started) Glyph("music", tint = palette.muted, size = 18.dp, description = "Focus music playing")
     if (quiet.why.isEmpty()) Spacer(stretch)
     else Box(stretch.heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = "More", onClick = rememberPress { sheets.open(TimeSheet(TimeTool.FOCUS)) }), Alignment.CenterStart) {
         Text(quiet.why.values.joinToString(". "), color = palette.muted, style = Type.small, maxLines = 2)

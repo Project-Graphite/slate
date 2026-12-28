@@ -280,7 +280,7 @@ pub fn elevate(mode: &str) -> Result<u32, String> {
     unsafe {
         ShellExecuteExW(&mut asked).map_err(|error| {
             if error.code() == ERROR_CANCELLED.to_hresult() {
-                "Windows was not allowed to, so nothing changed".to_owned()
+                "Permission denied. No changes were made".to_owned()
             } else {
                 error.message()
             }
@@ -309,7 +309,7 @@ pub fn switch(on: bool) -> Result<String, String> {
     match elevate("--sensor-install")? as i32 {
         0 => {}
         NOT_ADMINISTRATOR => {
-            return Err("This only works when your own account is an administrator".to_owned());
+            return Err("Use a Windows administrator account".to_owned());
         }
         NO_DRIVER => {
             return Err(format!(
@@ -328,7 +328,7 @@ pub fn switch(on: bool) -> Result<String, String> {
     match (reading["temp"].as_u64(), reading["error"].as_str()) {
         (Some(temp), _) => Ok(format!("CPU temperature is on: {temp} °C")),
         (None, Some(error)) => Err(error.to_owned()),
-        (None, None) => Err("The helper answered without a temperature".to_owned()),
+        (None, None) => Err("The helper did not report a temperature".to_owned()),
     }
 }
 

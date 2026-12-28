@@ -244,10 +244,10 @@ fn said(name: &str, device: &Kept, message: &Value) -> String {
     } else if message["warn"].is_u64() {
         match device.warn {
             Some(warn) => format!("{name} warns at {warn}%"),
-            None => format!("{name} uses the usual warning level"),
+            None => format!("{name} uses the default warning level"),
         }
     } else if message["icon"].is_string() {
-        format!("The icon of {name} is changed")
+        format!("Updated the icon for {name}")
     } else {
         format!("The device is called {name}")
     }
@@ -264,7 +264,7 @@ fn report(kept: &BTreeMap<String, Kept>, now: u64) -> String {
         })
         .min()
         .map_or_else(
-            || "No device has reported a level yet".to_owned(),
+            || "No battery levels reported yet".to_owned(),
             |(level, name)| format!("{name} is at {level}%"),
         )
 }

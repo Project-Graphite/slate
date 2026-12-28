@@ -29,7 +29,7 @@ pub fn wake_problem() -> Option<&'static str> {
     unsafe {
         let mut scheme = std::ptr::null_mut();
         if PowerGetActiveScheme(None, &mut scheme).is_err() {
-            return Some("Windows did not say whether timers may wake this PC");
+            return Some("Windows could not verify whether timers can wake this PC");
         }
         let (mut plugged, mut battery) = (0, 0);
         let read = PowerReadACValueIndex(
@@ -48,7 +48,7 @@ pub fn wake_problem() -> Option<&'static str> {
         );
         LocalFree(Some(HLOCAL(scheme.cast())));
         if read.is_err() || other != 0 {
-            Some("Windows did not say whether timers may wake this PC")
+            Some("Windows could not verify whether timers can wake this PC")
         } else if plugged != 1 {
             Some(
                 "Windows does not let alarms wake this PC. Turn on Allow wake timers in Power Options, under Sleep",

@@ -59,7 +59,7 @@ class PrivacySheet : Sheet("Microphone and camera") {
         else TextButton(if (known.muted) "Unmute the microphone" else "Mute the microphone", Modifier.fillMaxWidth(), if (known.muted) "micOff" else "mic", strong = known.muted) { slate.muteMicrophone() }
         val listening = known.listening(quiet)
         if (listening.isEmpty()) Text("No app is using it.", color = palette.muted)
-        listening.forEach { AppRow(it, if (known.muted == true) "Using it, but it is muted" else "Listening now") }
+        listening.forEach { AppRow(it, if (known.muted == true) "In use, muted" else "Listening now") }
         Heading("Camera")
         val watching = known.camera
         if (watching == null) Text("Slate cannot tell whether the camera is in use.", color = palette.muted)
@@ -85,12 +85,12 @@ class PrivacyAppSheet(private val app: String) : Sheet(app) {
         val quiet = app in board.preferences.quietApps
         val uses = listOfNotNull("microphone".takeIf { app in known.mic }, "camera".takeIf { app in known.camera.orEmpty() })
         Text(if (uses.isEmpty()) "Not using the microphone or camera now." else "Using the ${uses.joinToString(" and the ")}.", color = palette.muted)
-        TextButton("Bring its window to front", Modifier.fillMaxWidth(), "monitor") { slate.act("privacy.show") { put("app", app) } }
+        TextButton("Bring window to front", Modifier.fillMaxWidth(), "monitor") { slate.act("privacy.show") { put("app", app) } }
         if (app in known.mic && known.muted != null) {
             TextButton(if (known.muted) "Unmute the microphone" else "Mute the microphone", Modifier.fillMaxWidth(), if (known.muted) "micOff" else "mic") { slate.muteMicrophone() }
         }
-        Heading("Microphone sign")
+        Heading("Mic indicator")
         Options(listOf(false, true), quiet, { if (it) "Ignore this app" else "Show this app" }) { slate.quieten(app, it) }
-        Text("An ignored app does not light the sign. Use this for apps that always hold the microphone.", color = palette.muted, style = Type.small)
+        Text("Ignored apps won’t trigger the indicator. Use this for apps that keep the microphone open.", color = palette.muted, style = Type.small)
     }
 }

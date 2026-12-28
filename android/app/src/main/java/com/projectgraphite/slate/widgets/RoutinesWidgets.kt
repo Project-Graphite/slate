@@ -49,7 +49,7 @@ val routinesKeys by lazy {
             if (state?.paused != null) Face(on = true, label = "Resume rules", icon = "play", note = "Paused") else null
         },
         opens("Layouts", "windows", "profiles", ProfilesSheet()),
-        Ready("Routines", "Keep where the windows are", "plus", does("layout.keep")),
+        Ready("Routines", "Save window layout", "plus", does("layout.keep")),
         opens("Your commands", "keyboard", "commands", CommandsSheet()),
         desktop("Next desktop", "forward", "next"),
         desktop("Previous desktop", "back", "previous"),
@@ -109,7 +109,7 @@ fun RulesWidget() {
         if (known.rules.isEmpty()) return@Card Hint("Tap to add a rule, or add one in Slate on the PC, under Routines")
         Column(Modifier.fillMaxSize(), Arrangement.spacedBy(8.dp)) {
             LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
-                if (known.held.isEmpty()) item { Text(if (known.paused != null) "Paused" else "No rule holds now", color = palette.muted, style = Type.small) }
+                if (known.held.isEmpty()) item { Text(if (known.paused != null) "Paused" else "No active rules", color = palette.muted, style = Type.small) }
                 items(known.held, { it.id }) { rule ->
                     Column(Modifier.fillMaxWidth().heightIn(min = 40.dp)) {
                         Line(rule.name, style = Type.strong)

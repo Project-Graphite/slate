@@ -13,7 +13,7 @@ use windows::core::{HSTRING, PCWSTR, w};
 const KEY: PCWSTR = w!(r"Software\NVIDIA Corporation\Global\ShadowPlay\NVSPCAPS");
 const PATIENCE: Duration = Duration::from_secs(6);
 pub const PACE: Duration = Duration::from_secs(20);
-pub const BUSY: &str = "The NVIDIA app takes only a few requests a minute";
+pub const BUSY: &str = "The NVIDIA app limits requests. Try again in a minute";
 
 pub struct ShadowPlay {
     agent: Agent,
@@ -151,7 +151,7 @@ impl ShadowPlay {
                 return Ok(());
             }
         }
-        Err("The NVIDIA app did not do it. Its overlay may be off".to_owned())
+        Err("Check that the NVIDIA overlay is enabled and try again".to_owned())
     }
 
     fn capture(&self, action: &str, enable: Option<bool>) -> Result<(), String> {

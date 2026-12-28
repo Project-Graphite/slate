@@ -574,7 +574,7 @@ fun ConnectionBubble(board: Board, state: LinkState, upright: Boolean) {
     val sheets = LocalSheets.current
     when (state) {
         is LinkState.Away -> {
-            Bubble("${state.pc} is away", "refresh", named = true, tint = palette.danger) {
+            Bubble("${state.pc} is disconnected", "refresh", named = true, tint = palette.danger) {
                 slate.link.retry()
                 sheets.open(PcSheet())
             }

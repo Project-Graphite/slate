@@ -3,7 +3,7 @@ import { h, redraw, pc } from "/app.js";
 import { button } from "/steps.js";
 
 const MOVES = 700;
-const STRENGTHS = [tr("Saves power"), tr("Balanced"), tr("Fast"), tr("Fastest")];
+const STRENGTHS = [tr("Power saver"), tr("Balanced"), tr("Fast"), tr("Fastest")];
 
 const run = (message) => pc({ do: "routine", message });
 
@@ -113,14 +113,14 @@ export function layouts() {
     return h(
       "section",
       { class: "group" },
-      h("h3", null, layout ? layout.name : tr("Your windows now")),
+      h("h3", null, layout ? layout.name : tr("Current windows")),
       picture(state.areas, state.now, layout?.places),
       missing.length ? h("p", { class: "hint" }, tr("Not open: {apps}", { apps: missing.join(", ") })) : null,
-      h("div", { class: "actions" }, layout ? button("layout apply", tr("Put them there"), () => send({ act: "layout.apply", name: layout.name }), "strong") : button("layout keep", tr("Keep how your windows are now"), () => keep("layout", "layout.keep"), "strong")),
+      h("div", { class: "actions" }, layout ? button("layout apply", tr("Restore layout"), () => send({ act: "layout.apply", name: layout.name }), "strong") : button("layout keep", tr("Save current window layout"), () => keep("layout", "layout.keep"), "strong")),
       layout ? named("layout", layout.name) : null,
       state.layouts.length
         ? h("div", { class: "tiles windowed" }, card("layout now", tr("Now"), !layout, () => choose("layout", null), picture(state.areas, state.now)), state.layouts.map((one) => card(`layout ${one.name}`, one.name, one === layout, () => choose("layout", one.name), picture(state.areas, one.places))))
-        : h("p", { class: "hint" }, tr("One click later puts every window back in its place, on the screen it was on.")),
+        : h("p", { class: "hint" }, tr("Restore each window to its saved position and screen.")),
     );
   }
 
@@ -137,17 +137,17 @@ export function layouts() {
       { class: "group" },
       h("h3", null, tr("Screens")),
       state.trial
-        ? h("div", { class: "notice" }, tr("The screens go back by themselves unless you keep them."), " ", button("keep", tr("Keep"), () => send({ act: "display.keep" }), "strong"), " ", button("back", tr("Go back"), () => send({ act: "display.back" })))
+        ? h("div", { class: "notice" }, tr("Select Keep or your previous display settings will be restored automatically."), " ", button("keep", tr("Keep"), () => send({ act: "display.keep" }), "strong"), " ", button("back", tr("Go back"), () => send({ act: "display.back" })))
         : null,
       state.displays.length
         ? h("div", { class: "tiles windowed" }, state.displays.map((one) => card(`display ${one.name}`, one.now ? tr("{name}, now", { name: one.name }) : one.name, one === saved, () => choose("display", one === saved ? null : one.name), drawn(one))))
-        : h("p", { class: "hint" }, tr("Keep which screens are on, their size and their speed, and change back with one click.")),
+        : h("p", { class: "hint" }, tr("Save active screens, resolutions and refresh rates as a profile.")),
       saved ? h("p", { class: "hint" }, saved.screens.map((one) => `${one.name}: ${one.width} × ${one.height}, ${one.hertz} Hz`).join(". ")) : null,
       h(
         "div",
         { class: "actions" },
-        saved && !saved.now ? button("display apply", tr("Change to these screens"), () => send({ act: "display.apply", name: saved.name }), "strong") : null,
-        state.displays.some((one) => one.now) ? null : button("display keep", tr("Keep the screens as they are now"), () => keep("display", "display.save")),
+        saved && !saved.now ? button("display apply", tr("Apply screen profile"), () => send({ act: "display.apply", name: saved.name }), "strong") : null,
+        state.displays.some((one) => one.now) ? null : button("display keep", tr("Save current screen profile"), () => keep("display", "display.save")),
       ),
       saved ? named("display", saved.name) : null,
     );
@@ -156,7 +156,7 @@ export function layouts() {
   function speed() {
     if (state.plans.length < 2) return null;
     const ranked = state.plans.toSorted((one, other) => (one.strength ?? 9) - (other.strength ?? 9));
-    return h("section", { class: "group" }, h("h3", null, tr("How hard the PC works")), h("div", { class: "chips" }, ranked.map((plan) => h("button", { type: "button", class: "quiet", "data-key": `plan ${plan.id}`, "aria-pressed": String(plan.active), onclick: () => send({ act: "powerplan.set", name: plan.name }) }, STRENGTHS[plan.strength] ?? plan.name))));
+    return h("section", { class: "group" }, h("h3", null, tr("Power plans")), h("div", { class: "chips" }, ranked.map((plan) => h("button", { type: "button", class: "quiet", "data-key": `plan ${plan.id}`, "aria-pressed": String(plan.active), onclick: () => send({ act: "powerplan.set", name: plan.name }) }, STRENGTHS[plan.strength] ?? plan.name))));
   }
 
   function draw() {

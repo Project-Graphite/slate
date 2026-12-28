@@ -8,7 +8,7 @@ enum class Moment(val title: String, val icon: String) {
     ANSWER("Answer", "question"),
     MUTE("Mute", "mic"),
     LEAVE("Leave call", "callEnd"),
-    FILM("Pause or play", "play"),
+    FILM("Play or pause", "play"),
     COUCH("Couch remote", "couch"),
     CLIP("Save clip", "replay"),
     DRIVE("Eject", "eject"),

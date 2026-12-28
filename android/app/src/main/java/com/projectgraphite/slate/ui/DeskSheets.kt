@@ -43,7 +43,7 @@ class PrayerSheet(private val id: String) : Sheet("Prayer times") {
         val palette = LocalPalette.current
         PcAway()
         val prayers = pcData(slate.link.topics.pad.prayers) ?: return Line("Waiting for the PC", color = palette.muted)
-        if (prayers.today.isEmpty()) Text("No place yet. Type one below, or choose a place for the weather in Slate on the PC.", color = palette.muted)
+        if (prayers.today.isEmpty()) Text("Enter a location below or select a weather location in Slate on the PC.", color = palette.muted)
         else {
             listOf(prayers.today to "Today", prayers.tomorrow to "Tomorrow").forEach { (times, title) ->
                 Heading(title)
@@ -54,9 +54,9 @@ class PrayerSheet(private val id: String) : Sheet("Prayer times") {
                     }
                 }
             }
-            if (prayers.estimated) Text("Estimated, the sun does not go low enough here", style = Type.small, color = palette.muted)
+            if (prayers.estimated) Text("Estimated for this latitude", style = Type.small, color = palette.muted)
             Line(
-                if (prayers.typed.isNotBlank()) "For the typed place ${prayers.place.orEmpty()}" else "For the PC's weather place ${prayers.place.orEmpty()}",
+                if (prayers.typed.isNotBlank()) "Custom location: ${prayers.place.orEmpty()}" else "Weather location: ${prayers.place.orEmpty()}",
                 style = Type.small,
                 color = palette.muted,
             )
@@ -66,11 +66,11 @@ class PrayerSheet(private val id: String) : Sheet("Prayer times") {
         Options(METHODS, METHODS.firstOrNull { it.first == prayers.method }, { it?.second.orEmpty() }) { chosen -> chosen?.let { set("method", it.first) } }
         Heading("Asr")
         Options(listOf("standard", "hanafi"), prayers.asr, { if (it == "hanafi") "Hanafi" else "Standard" }) { set("asr", it) }
-        Heading("Far north and south")
+        Heading("High latitudes")
         Options(listOf("angle", "midnight"), prayers.high, { if (it == "midnight") "Middle of the night" else "By angle" }) { set("high", it) }
-        Heading("Notice at each time")
+        Heading("Prayer notifications")
         Options(listOf("off", "quiet", "sound"), prayers.notice, { if (it == "off") "Off" else if (it == "quiet") "Silent" else "With sound" }) { set("notice", it) }
-        Heading("Place, if not the weather place")
+        Heading("Custom location (overrides weather)")
         SavedText(prayers.typed, "30.04, 31.24, Home") { set("place", it) }
         MoreSettings(id, Kind.PRAYER)
     }
@@ -101,7 +101,7 @@ class ComputersSheet : Sheet("Computers") {
             }
         }
         Heading("Which PC to use")
-        Options(listOf(false, true), follow, { if (it) "Whichever answers" else "By hand" }) {
+        Options(listOf(false, true), follow, { if (it) "First to respond" else "Manual" }) {
             slate.link.trust.follow = it
             follow = it
         }

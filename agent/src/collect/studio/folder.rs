@@ -533,7 +533,7 @@ impl Folder {
         let sound = self.find(id)?;
         if sound.linked {
             return Err(format!(
-                "{} is kept outside the folder, so it cannot join a group",
+                "{} is outside the soundboard folder and cannot be grouped",
                 sound.name
             ));
         }
@@ -554,7 +554,7 @@ impl Folder {
         self.refresh();
         drop(hands);
         Ok(if group.is_empty() {
-            format!("{} is in no group", sound.name)
+            format!("{} is not in a group", sound.name)
         } else {
             format!("{} is in {group}", sound.name)
         })
@@ -653,7 +653,7 @@ impl Folder {
                 })
                 .ok_or("That sound is gone")?;
             self.forget_linked(|one| one == id)?;
-            let said = format!("{} is removed. Its file stays where it is", sound.name);
+            let said = format!("Removed {}. The original file is unchanged", sound.name);
             (Some(Gone::Linked(entry)), said)
         } else {
             let thrown = recycle::throw(&sound.path, LETTING_GO)?;
@@ -678,7 +678,7 @@ impl Folder {
     pub fn undo(&self) -> Result<String, String> {
         let _hands = self.hands.lock().unwrap();
         let mut held = self.gone.lock().unwrap();
-        let (_, name, gone) = held.as_ref().ok_or("There is nothing to bring back")?;
+        let (_, name, gone) = held.as_ref().ok_or("Nothing to restore")?;
         match gone {
             Gone::File(thrown) => {
                 thrown.back()?;
@@ -704,14 +704,14 @@ impl Folder {
     pub fn open(&self) -> Result<String, String> {
         process::show_in_explorer(
             &format!("\"{}\"", self.made("")?.display()),
-            "The folder of your sounds",
+            "Soundboard folder",
         )
     }
 
     pub fn choose(&self) -> Result<String, String> {
         let picked = std::thread::spawn(pick_folder)
             .join()
-            .map_err(|_| "Windows did not show its folders".to_owned())?
+            .map_err(|_| "Windows could not open the folder picker".to_owned())?
             .map_err(|error| error.message())?;
         let Some(folder) = picked else {
             return Ok(String::new());

@@ -11,7 +11,8 @@ use std::thread;
 pub const FACT: &str = "?talk";
 const SYSTEM: &str = "You are Slate, a friendly assistant people talk to beside their gaming PC. Your answer is read aloud, so give a direct answer in one or two short sentences, without lists. You know general facts, but nothing about this person: not their files, lists, orders or friends. You can only talk: you cannot do things or look things up.";
 const EARLIER: usize = 3;
-const NEEDS: &str = "I need a bigger language model to answer that. It is 700 MB, comes once and runs on this PC. Get it?";
+const NEEDS: &str =
+    "I need a larger language model to answer that. It runs on this PC. Download it now (700 MB)?";
 const COMES: &str = "Getting it. Ask me again in a few minutes";
 const LOOKS_UP: &str = "Look it up";
 const LOOKED_UP: [&str; 6] = [
@@ -274,12 +275,12 @@ pub fn row(mind: &dyn Mind) -> Value {
     let (note, button) = match mind.talks() {
         Talks::Ready => (
             None,
-            json!({"title": "Delete the language model", "press": {"talk": false}, "confirm": "Delete the 700 MB language model? I can then only answer about the PC."}),
+            json!({"title": "Delete the language model", "press": {"talk": false}, "confirm": "Delete the 700 MB language model? I’ll only be able to answer questions about the PC."}),
         ),
         Talks::Coming(part) => (Some(format!("{part} % is here")), Value::Null),
         Talks::Missing => (
             None,
-            json!({"title": "Get it, 700 MB", "press": {"talk": true}, "strong": true}),
+            json!({"title": "Download 700 MB", "press": {"talk": true}, "strong": true}),
         ),
         Talks::Failed(why) => (
             Some(why),
@@ -288,7 +289,7 @@ pub fn row(mind: &dyn Mind) -> Value {
     };
     json!({
         "title": "Ask me anything",
-        "sub": "What a word means, why something happens, a sum, or what to play tonight. I answer from memory, without the internet, and can be wrong",
+        "sub": "Ask for definitions, explanations, calculations or game suggestions. I answer offline and can make mistakes.",
         "note": note,
         "icon": "message",
         "buttons": if button.is_null() { json!([]) } else { json!([button]) },
@@ -348,8 +349,7 @@ impl Conversation<'_> {
             let waits = match mind.talks() {
                 Talks::Ready => None,
                 Talks::Coming(part) => {
-                    let answer =
-                        format!("The language model for that is still coming, {part} % is here");
+                    let answer = format!("The language model is {part} % downloaded");
                     return Ok(json!({"text": said, "answer": answer, "then": []}));
                 }
                 Talks::Missing => Some(NEEDS.to_owned()),

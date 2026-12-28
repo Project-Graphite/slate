@@ -173,7 +173,7 @@ fun PagesWidget(tile: Tile) {
     val pages = board.pages.filter { only.isEmpty() || it.name.lowercase() in only }
     val labels = tile[PAGE_LABELS]
     Card(padding = 6.dp) {
-        if (pages.isEmpty()) return@Card Hint("No page has those names")
+        if (pages.isEmpty()) return@Card Hint("No matching pages")
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val columns = (maxWidth / 104.dp).toInt().coerceIn(1, pages.size)
             Column(Modifier.fillMaxSize(), Arrangement.spacedBy(6.dp)) {

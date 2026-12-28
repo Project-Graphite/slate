@@ -407,7 +407,7 @@ private fun Levels(room: Int, colour: Boolean) {
     Part {
         One(onClick = { sheets.open(out.sheet) }) {
             Line(out.name.ifEmpty { "Sound" }, Modifier.weight(1f), Type.label, LocalPalette.current.muted)
-            if (out.devices.count { !it.excluded } > 1) GlyphButton("refresh", "Swap the output") {
+            if (out.devices.count { !it.excluded } > 1) GlyphButton("refresh", "Switch output") {
                 slate.act(out.swaps) { put(if (sonar == null) "side" else "channel", "output") }
             }
         }
@@ -454,7 +454,7 @@ private fun Brightness(board: Board) {
         }
         Level(
             "This device", slate.lit ?: own.takeIf { it > 0 } ?: android, false, { Glyph("tablet") }, { sheets.open(SettingsSheet(DEVICE)) }, { set(it.coerceAtLeast(1)) },
-            end = { if (own > 0) GlyphButton("undo", "Leave the brightness to Android", size = 36.dp, glyph = 18.dp) { set(0) } },
+            end = { if (own > 0) GlyphButton("undo", "Use Android brightness settings", size = 36.dp, glyph = 18.dp) { set(0) } },
         ) { slate.lit = it.coerceAtLeast(1) }
     }
 }
@@ -466,7 +466,7 @@ private fun Away(state: LinkState) {
     Part(PcSheet()) {
         One {
             Glyph("monitor", tint = LocalPalette.current.danger, size = 26.dp)
-            Told("${away.pc} is away", away.reason, Modifier.weight(1f))
+            Told("${away.pc} is disconnected", away.reason, Modifier.weight(1f))
         }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(8.dp)) {
             if (slate.link.trust.macs.isNotEmpty()) TextButton("Wake the PC", Modifier.weight(1f), "power", strong = true, onClick = slate.bridge::wakeThePc)
@@ -530,7 +530,7 @@ private fun Recordings() {
             TextButton("Stop") { slate.act("capture.record") }
         }
         if (studio?.record?.on == true) Run(if (studio.record.paused) "Recording paused" else "Recording", studio.record.time(now), listOfNotNull("OBS", studio.program).joinToString(", ")) {
-            GlyphButton(if (studio.record.paused) "play" else "pause", if (studio.record.paused) "Carry on recording" else "Pause recording") { slate.act("obs.pause") }
+            GlyphButton(if (studio.record.paused) "play" else "pause", if (studio.record.paused) "Resume recording" else "Pause recording") { slate.act("obs.pause") }
             TextButton("Stop") { slate.act("obs.record") }
         }
         if (studio?.stream?.on == true) Run("Live", studio.stream.time(now), listOfNotNull("OBS", studio.program).joinToString(", ")) {
@@ -579,7 +579,7 @@ private fun OnTheCouch() {
     Part {
         One(CLOCK, onClick = { slate.couch.update { it.turned(true) } }) {
             Glyph("couch")
-            Told("Couch remote", "${film.app} fills the screen", Modifier.weight(1f))
+            Told("Couch remote", "${film.app} is in full screen", Modifier.weight(1f))
             Glyph("maximise", tint = LocalPalette.current.muted, size = 20.dp)
         }
     }
@@ -685,7 +685,7 @@ private fun Timers(connected: Boolean) {
         Clock(timer.name.ifEmpty { "Timer" }, span(rest + 999), rest.toFloat() / timer.millis, timer.running, "Stop the timer", { on(timer.id, if (timer.running) "timer.pause" else "timer.start") }) { on(timer.id, "timer.reset") }
     } + listOfNotNull(
         kept.pomodoro.takeIf { !it.idle }?.let { session ->
-            Clock(session.title, session.reading(now), if (session.open) null else session.remaining(now).toFloat() / session.length, session.running, "End the focus", { slate.pad("pomodoro.toggle") }) { slate.pad("pomodoro.reset") }
+            Clock(session.title, session.reading(now), if (session.open) null else session.remaining(now).toFloat() / session.length, session.running, "End focus", { slate.pad("pomodoro.toggle") }) { slate.pad("pomodoro.reset") }
         },
         kept.stopwatch.takeIf { it.running }?.let { watch -> Clock("Stopwatch", span(watch.total(now)), null, true, null, { slate.pad("stopwatch.toggle") }) {} },
     )
@@ -700,7 +700,7 @@ private fun Timers(connected: Boolean) {
                     clock.share?.let { Bar(it, Modifier.fillMaxWidth().height(4.dp)) }
                 }
                 if (connected) {
-                    GlyphButton(if (clock.going) "pause" else "play", if (clock.going) "Pause" else "Carry on", onClick = clock.toggle)
+                    GlyphButton(if (clock.going) "pause" else "play", if (clock.going) "Pause" else "Resume", onClick = clock.toggle)
                     clock.reset?.let { GlyphButton("close", it, onClick = clock.stop) }
                 }
             }

@@ -12,7 +12,7 @@
     {
       "id": "sessions",
       "name": "Beacon sessions",
-      "about": "Live sessions, and what waits for you",
+      "about": "Live sessions and pending requests",
       "icon": "bell",
       "width": 3,
       "height": 3,

@@ -226,7 +226,7 @@ impl Film {
             "film.sleep" => {
                 let left = front
                     .left()
-                    .ok_or_else(|| format!("{} does not say how long this lasts", front.name()))?;
+                    .ok_or_else(|| format!("{} does not report the duration", front.name()))?;
                 ask(&json!({"act": "sleeptimer.start", "minutes": (left / 60_000 + 1).min(480)}))
             }
             other => Err(format!("unknown action {other}")),

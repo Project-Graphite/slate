@@ -258,7 +258,7 @@ pub fn listed(found: Vec<(&'static str, Vec<Session>)>) -> Vec<Session> {
 
 pub fn messages(found: &[Session], id: &str, titles: bool) -> Result<Value, String> {
     if !titles {
-        return Err("Chat text stays on the PC. To read it here, switch on Show chat titles and last words in the settings of Coding agents".to_owned());
+        return Err("Chat text stays on the PC. To view it here, enable Show chat titles and recent text in Coding agents settings".to_owned());
     }
     let session = found
         .iter()

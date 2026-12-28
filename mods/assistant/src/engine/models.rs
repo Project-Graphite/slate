@@ -234,7 +234,7 @@ impl Server {
 
 fn fetch(place: &Path, mut came: impl FnMut(u64)) -> Result<(), String> {
     let lost =
-        |error: &dyn std::fmt::Display| format!("The language model did not arrive: {error}");
+        |error: &dyn std::fmt::Display| format!("Could not download the language model: {error}");
     let hash = HashAlgorithmNames::Sha256()
         .and_then(|name| HashAlgorithmProvider::OpenAlgorithm(&name)?.CreateHash())
         .map_err(|error| lost(&error))?;
@@ -264,7 +264,7 @@ fn fetch(place: &Path, mut came: impl FnMut(u64)) -> Result<(), String> {
         .map_err(|error| lost(&error))?;
     if found != TALK_SHA256 {
         let _ = fs::remove_file(part);
-        return Err(lost(&"it is not whole. Try again"));
+        return Err(lost(&"incomplete download. Try again"));
     }
     fs::rename(part, place).map_err(|error| lost(&error))
 }
@@ -325,7 +325,7 @@ impl Mind for Models {
     fn drop_talk(&self) -> Result<(), String> {
         self.talks.running.lock().unwrap().clear();
         fs::remove_file(self.talks.folder.join(TALK))
-            .map_err(|error| format!("The language model is still there: {error}"))
+            .map_err(|error| format!("Could not delete the language model: {error}"))
     }
 
     fn wake_talk(&self) -> Result<(), String> {
@@ -360,7 +360,7 @@ impl Mind for Models {
             .iter()
             .find(|part| !self.folder.join(part).is_file())
             .map_or(Ok(()), |part| {
-                Err(format!("{part} is missing. Get the assistant again"))
+                Err(format!("{part} is missing. Reinstall the Assistant"))
             })
     }
 
@@ -406,7 +406,7 @@ impl Mind for Models {
                 .collect::<Vec<Vec<f32>>>();
             (views.len() == sentences.len())
                 .then_some(views)
-                .ok_or_else(|| "The sentence model answered something else".to_owned())
+                .ok_or_else(|| "Unexpected response from the sentence model".to_owned())
         })
     }
 

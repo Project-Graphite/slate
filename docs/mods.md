@@ -38,7 +38,7 @@ An HTTP mod requires `name`, `about` and `address`. Add `press` if you define `k
 | `state` | Path for reading app state. Slate polls about once a second while a device is connected |
 | `press` | Path that receives the pressed key’s ID |
 | `keys` | Keys available while the app runs |
-| `dark` | State field that turns off screens on devices showing Slate when `true`, regardless of **Off with the PC** |
+| `dark` | State field that turns off screens on devices showing Slate when `true`, regardless of **Screen off when PC** |
 | `spotify` | Route Spotify controls through this app. See [below](#spotify) |
 
 Use only lowercase English letters, digits and hyphens in folder names and key IDs (`id`). Give each key a unique ID. Built-in names such as `media` are reserved for Slate.

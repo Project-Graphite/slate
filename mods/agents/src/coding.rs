@@ -124,7 +124,7 @@ fn sessions_view(
     } else {
         (working > 0).then(|| format!("{working} working"))
     };
-    json!({"note": note, "empty": "No agent is doing anything", "rows": rows, "now": waiting + working > 0})
+    json!({"note": note, "empty": "No active agents", "rows": rows, "now": waiting + working > 0})
 }
 
 fn session_view(session: &Session, titles: bool, talk: Result<Value, String>, now: u64) -> Value {
@@ -276,9 +276,7 @@ impl Coding {
         let counted =
             sessions::counted(&Reader::default().read(&self.slate.lines("claude"), now_ms()));
         Ok(if self.slate.on("approvals") {
-            format!(
-                "{counted}. Agents ask on your devices; start a new agent session after switching this on"
-            )
+            format!("{counted}. Start a new agent session to receive requests on your devices")
         } else {
             counted
         })

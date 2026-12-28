@@ -26,9 +26,9 @@ const ON_STEAM: &str = "1905180";
 pub static SERVICE: Service = Service {
     id: "obs",
     name: "OBS on another PC",
-    about: "Not needed for OBS on this PC. Slate finds that by itself",
+    about: "Slate automatically detects OBS on this PC",
     group: "Studio",
-    help: "On the other PC, open Tools in OBS, then WebSocket Server Settings, and turn the server on. Its address and password are shown there.",
+    help: "On the other PC, open OBS and go to Tools > WebSocket Server Settings. Enable the server and check the address and password there.",
     page: "",
     many: false,
     fields: &[
@@ -57,7 +57,7 @@ pub static SERVICE: Service = Service {
             .request("GetVersion", json!({}))
             .map_err(Failure::said)?;
         Ok(format!(
-            "OBS {} answered",
+            "Connected to OBS {}",
             version["obsVersion"].as_str().unwrap_or_default()
         ))
     },
@@ -174,13 +174,13 @@ fn missing(running: bool, serves: bool, found: bool) -> Option<(&'static str, Va
     Some(match (running, serves) {
         (true, true) => return None,
         (true, false) => (
-            "The WebSocket server of OBS is off. Turn it on in OBS, under Tools, or close OBS and Slate can do it",
+            "Enable the WebSocket server under Tools in OBS, or close OBS so Slate can enable it",
             Value::Null,
         ),
         _ if !found => ("OBS is not installed on this PC", Value::Null),
         (false, true) => ("OBS is closed", open("Open OBS")),
         (false, false) => (
-            "OBS is closed, and the WebSocket server that Slate talks to is off",
+            "OBS is closed and its WebSocket server is disabled",
             open("Turn it on and open OBS"),
         ),
     })
@@ -222,8 +222,7 @@ impl Link {
         if wanted.is_object() {
             let password = password.ok_or_else(|| {
                 Failure::Refused(
-                    "OBS asks for a password. Give it in Slate on the PC, under Mods, OBS"
-                        .to_owned(),
+                    "Enter the OBS password in Slate on the PC under Mods > OBS".to_owned(),
                 )
             })?;
             identify["authentication"] = answer(
@@ -250,7 +249,7 @@ impl Link {
         match self.socket.receive(patience).map_err(lost)? {
             Some(text) => serde_json::from_str(&text)
                 .map(Some)
-                .map_err(|_| Failure::Lost("OBS sent something else".to_owned())),
+                .map_err(|_| Failure::Lost("Unexpected response from OBS".to_owned())),
             None => Ok(None),
         }
     }
@@ -734,7 +733,7 @@ fn act(link: &mut Link, message: &Value) -> Result<String, Failure> {
             link.request(set, json!({"sceneName": name}))?;
             let now = link.request(get, json!({}))?;
             if now[key] != name {
-                return Err(Failure::Refused("OBS kept the old scene".to_owned()));
+                return Err(Failure::Refused("OBS could not switch scenes".to_owned()));
             }
             format!(
                 "{name} is {}",
@@ -852,7 +851,7 @@ fn act(link: &mut Link, message: &Value) -> Result<String, Failure> {
         "obs.transition" => {
             let name = needs("name")?;
             link.request("SetCurrentSceneTransition", json!({"transitionName": name}))?;
-            format!("Scenes now change with {name}")
+            format!("Scene transition set to {name}")
         }
         "obs.duration" => {
             let millis = number()?.clamp(50., 20_000.) as u64;

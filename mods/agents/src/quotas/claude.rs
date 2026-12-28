@@ -37,7 +37,7 @@ pub fn sign_in(folder: &Path, now: u64) -> Result<Option<SignIn>, String> {
         .as_u64()
         .is_some_and(|expires| expires < now + MARGIN)
     {
-        return Err("The sign-in expired. It renews when Claude Code runs".to_owned());
+        return Err("Sign-in expired. Run Claude Code to refresh it".to_owned());
     }
     Ok(Some(SignIn {
         token: token.to_owned(),
@@ -105,9 +105,9 @@ pub fn read(agent: &Agent, url: &str, token: &str, card: Value, now: u64) -> Out
             card["extra"] = extra(&reply).into();
             Outcome::Read(card)
         }
-        Err(Outcome::Refused(_)) => Outcome::Refused(
-            "Claude did not accept the sign-in. It renews when Claude Code runs".to_owned(),
-        ),
+        Err(Outcome::Refused(_)) => {
+            Outcome::Refused("Run Claude Code to refresh your sign-in and try again".to_owned())
+        }
         Err(other) => other,
     }
 }

@@ -248,7 +248,7 @@ impl Media {
                     .ok_or("That player is gone")?;
                 format!("Showing {}", app_name(id))
             }
-            None => "Following what plays".to_owned(),
+            None => "Following the active player".to_owned(),
         };
         *self.chosen.lock().unwrap() = id.map(str::to_owned);
         if let Some(wake) = &*self.wake.lock().unwrap() {
@@ -318,7 +318,7 @@ impl Media {
         };
         match done.and_then(|done| done.join()) {
             Ok(true) => {}
-            Ok(false) => return Err("The player refused".to_owned()),
+            Ok(false) => return Err("The player declined the request".to_owned()),
             Err(error) => return Err(error.message()),
         }
         let changed = |state: &Value| match action {

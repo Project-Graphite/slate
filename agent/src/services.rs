@@ -391,12 +391,12 @@ impl Services {
                 Ok(carried.map_or(said, |text| format!("{text} is on the clipboard")))
             }
             "service.paste" => {
-                let key = pasted(service.id).ok_or("Nothing is pasted there")?;
+                let key = pasted(service.id).ok_or("Nothing to paste")?;
                 let text = clipboard::text().unwrap_or_default();
                 let text = text.trim();
                 if !is_key(text) {
                     return Err(format!(
-                        "The clipboard holds no {}. Copy it on the page first",
+                        "Copy the {} from the page first",
                         service
                             .fields
                             .iter()

@@ -119,7 +119,7 @@ class Senses(private val context: Context, private val slate: Slate) {
 
     private fun lacks(sensor: String): String? = when (sensor) {
         "camera" -> if (context.cameraId(front = true) == null) "This device has no front camera" else "Allow the camera on the device, under Senses".takeUnless { may(Manifest.permission.CAMERA) }
-        "sight" -> lacks("camera") ?: "Install Understanding on this device. It is a module of Project Graphite".takeUnless { slate.understanding.here }
+        "sight" -> lacks("camera") ?: "Install Project Graphite’s Understanding module on this device".takeUnless { slate.understanding.here }
         "motion" -> "This device has no motion sensor".takeIf { sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) == null }
         else -> "This version of Slate does not know this sensor"
     }
@@ -376,7 +376,7 @@ class Senses(private val context: Context, private val slate: Slate) {
             alone { context.watch(PHOTO_WIDTH, rotation) { image, degrees -> if (++frames == SETTLE) taken.complete(image.jpeg(degrees)) } }
         }
         try {
-            withTimeoutOrNull(8_000) { taken.await() } ?: throw ActionFailed("The camera gave no picture")
+            withTimeoutOrNull(8_000) { taken.await() } ?: throw ActionFailed("No image from the camera. Try again")
         } finally {
             opened?.cancel()
         }
@@ -386,7 +386,7 @@ class Senses(private val context: Context, private val slate: Slate) {
         lacks("sight")?.let { throw ActionFailed(it) }
         teaching.value = true
         try {
-            withTimeoutOrNull(8_000) { while (watching != SHARP_WIDTH) delay(50) } ?: throw ActionFailed("The camera gave no picture")
+            withTimeoutOrNull(8_000) { while (watching != SHARP_WIDTH) delay(50) } ?: throw ActionFailed("No image from the camera. Try again")
             repeat(PICTURES) {
                 slate.understanding.show(name, shoot())
                 delay(700)

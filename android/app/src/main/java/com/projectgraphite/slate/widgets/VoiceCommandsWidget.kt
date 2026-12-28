@@ -129,7 +129,7 @@ fun VoiceCommandsWidget() {
         is Hearing.Working -> if (hearing.words.isEmpty()) "One moment" to "" else hearing.words to "One moment"
         is Hearing.Done -> hearing.did to quoted(hearing.words)
         is Hearing.Answered -> if (hearing.listens) hearing.words.ifEmpty { "Still listening" } to "" else hearing.answer.told.ifEmpty { "Hold and speak" } to quoted(hearing.answer.text)
-        else -> if (state?.model?.ready == false) "Get the speech model" to "Tap to download it to the PC once" else "Hold and speak" to (suggestions.firstOrNull()?.let { "Try “$it”" } ?: state?.keyword?.ifEmpty { null }?.let { "Or say “$it” and a command" } ?: state?.shortcut?.let { "Or hold $it on the PC" } ?: "Or tap, and stop talking when you are done")
+        else -> if (state?.model?.ready == false) "Get the speech model" to "Tap to download it to the PC once" else "Hold and speak" to (suggestions.firstOrNull()?.let { "Try “$it”" } ?: state?.keyword?.ifEmpty { null }?.let { "Or say “$it” and a command" } ?: state?.shortcut?.let { "Or hold $it on the PC" } ?: "Or tap and speak until you’re done")
     }
     DisposableEffect(Unit) { onDispose { slate.voice.button = Rect.Zero } }
     Card(title = "Voice commands", detail = VoiceCommandsSheet()) {

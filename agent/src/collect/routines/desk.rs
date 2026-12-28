@@ -99,7 +99,7 @@ pub fn set_plan(message: &Value) -> Result<Value, String> {
         .find(|scheme| {
             Some(format!("{scheme:?}").as_str()) == wanted || Some(name(scheme).as_str()) == wanted
         })
-        .ok_or("That speed is not on this PC any more")?;
+        .ok_or("This power plan is no longer available")?;
     let said = name(&scheme);
     let done = unsafe { PowerSetActiveScheme(None, Some(&scheme)) };
     if done != ERROR_SUCCESS || active() != Some(scheme) {
@@ -184,17 +184,17 @@ pub fn go(message: &Value) -> Result<Value, String> {
                     }
                 })
             }) {
-                return Err("Windows did not do it".to_owned());
+                return Err("Windows could not change desktops".to_owned());
             }
             if to == "new" {
-                format!("Desktop {} is new", count + 1)
+                format!("Created desktop {}", count + 1)
             } else {
                 format!("Desktop {at} is closed")
             }
         }
         _ => {
             let wanted = message["number"].as_u64().ok_or("Choose a desktop")? as usize;
-            let (at, count) = before.ok_or("Windows does not say which desktops there are")?;
+            let (at, count) = before.ok_or("Windows could not list the desktops")?;
             if !(1..=count).contains(&wanted) {
                 return Err(format!("There is no desktop {wanted}"));
             }

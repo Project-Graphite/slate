@@ -147,7 +147,7 @@ fn view(state: &Value, now: u64) -> Value {
     buttons.push(json!({"title": "Beacon settings", "open": {"config": true}}));
     json!({
         "note": snoozed.then_some("Snoozed"),
-        "empty": "No agent is doing anything",
+        "empty": "No active agents",
         "rows": rows,
         "buttons": buttons,
         "now": list(state, "requests").next().is_some()
@@ -193,7 +193,7 @@ fn session_view(state: &Value, id: &Value, detail: Result<Value, String>, now: u
             match detail["cannot"].as_str() {
                 Some(why) => rows.push(json!({"text": why, "as": "quiet"})),
                 None => rows.push(json!({"write": {
-                    "hint": if standing(session).0 == "Working" { "Goes in when this turn ends" } else { "What should it do next" },
+                    "hint": if standing(session).0 == "Working" { "Goes in when this turn ends" } else { "Next instruction" },
                     "lines": 6,
                     "send": "Send",
                     "press": {"act": "agents.prompt", "session": id},
@@ -266,7 +266,7 @@ fn about_view(state: &Value, id: &Value, detail: Result<Value, String>, now: u64
         json!({"title": "End snooze", "press": {"act": "agents.snooze", "session": id, "minutes": 0}})
     };
     let dismiss = if list(state, "hidden").any(|hidden| hidden["id"] == *id) {
-        json!({"title": "Bring back", "icon": "refresh", "press": {"act": "agents.undismiss", "session": id}})
+        json!({"title": "Restore", "icon": "refresh", "press": {"act": "agents.undismiss", "session": id}})
     } else {
         json!({"title": "Dismiss", "icon": "close", "press": {"act": "agents.dismiss", "session": id}})
     };
@@ -290,7 +290,7 @@ fn config_view(state: &Value) -> Value {
         json!({"title": title, "value": value, "buttons": buttons})
     };
     json!({"title": "Beacon settings", "again": 2000, "rows": [
-        choice("Call a quiet session stalled after", "stallMinutes", &[("5 min", 5.into()), ("10 min", 10.into()), ("20 min", 20.into()), ("30 min", 30.into())]),
+        choice("Mark idle sessions as stalled after", "stallMinutes", &[("5 min", 5.into()), ("10 min", 10.into()), ("20 min", 20.into()), ("30 min", 30.into())]),
         choice("Clear a finished session after", "clearMinutes", &[("Never", 0.into()), ("5 min", 5.into()), ("10 min", 10.into()), ("30 min", 30.into()), ("60 min", 60.into())]),
         choice("Answer sessions nobody is watching", "unattended", &[("No", false.into()), ("Yes", true.into())]),
     ]})

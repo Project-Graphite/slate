@@ -629,7 +629,7 @@ pub fn act(config: &Config, message: &Value) -> Result<Value, String> {
             let back = message["back"] != false;
             change(&mut |kept| {
                 rules::adopt(kept, &message["rules"], back)
-                    .map(|added| format!("{added} page rules are now rules"))
+                    .map(|added| format!("Imported {added} page rules"))
             })?
         }
         "rules.pause" => {

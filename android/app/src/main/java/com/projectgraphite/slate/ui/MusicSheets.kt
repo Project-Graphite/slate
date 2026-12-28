@@ -103,7 +103,7 @@ class NowPlayingSheet(private val colour: Boolean) : Sheet("Now playing", wide =
                     GlyphButton(if (player.playing) "pause" else "play", "${if (player.playing) "Pause" else "Play"} ${player.app}") { slate.act("media.toggle") { put("player", player.id) } }
                 }
             }
-            if (!playing.followed) TextButton("Follow whatever is playing", Modifier.fillMaxWidth(), "refresh") { slate.act("media.choose") }
+            if (!playing.followed) TextButton("Follow the active player", Modifier.fillMaxWidth(), "refresh") { slate.act("media.choose") }
         }
         val known = spotify ?: return
         if (known.full) {

@@ -42,7 +42,7 @@ const LINGER: u64 = 4_000;
 const REPORTED: u64 = 8_000;
 const ROUNDED: u64 = 10_000;
 const LOOK: &str = "look";
-const ABSENT: &str = "No device is sensing. Open Slate on one";
+const ABSENT: &str = "No sensors active. Open Slate on a device";
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -108,7 +108,7 @@ static MOD: Mod = Mod::new(
     DEVICES,
     "senses",
     "Senses",
-    "What a device sees and feels starts things on the PC",
+    "Use device sensors to trigger actions on the PC",
     icons::SPARKLE,
     &["senses", "sensing", leaving::TOPIC],
     &["senses"],
@@ -338,7 +338,7 @@ fn unseeing() -> Option<String> {
         .iter()
         .any(|report| report.watching.contains(CAMERA))
     {
-        return Some("The camera has not seen you yet. Turn it to your seat".to_owned());
+        return Some("Point the camera at your seat so Slate can detect you".to_owned());
     }
     reports
         .iter()
@@ -654,7 +654,7 @@ fn act(hub: &Hub, config: &Config, message: &Value) -> Result<Value, String> {
                 return Err("Open Slate on a device to see it there".to_owned());
             }
             SHARED.watch.lock().unwrap().rehearse(now_ms())?;
-            Ok("Look at your device. Nothing is really done".into())
+            Ok("Check the preview on your device. No actions will run".into())
         }
         "senses.stay" => {
             SHARED.room.lock().unwrap().stayed = now_ms();
@@ -666,7 +666,7 @@ fn act(hub: &Hub, config: &Config, message: &Value) -> Result<Value, String> {
                 kept.on.clear();
                 kept.leaving.on = false;
             })?;
-            Ok("Every automation is off".into())
+            Ok("All automations are off".into())
         }
         "senses.tune" => {
             let sensor = text("sensor");
@@ -685,14 +685,14 @@ fn act(hub: &Hub, config: &Config, message: &Value) -> Result<Value, String> {
         "senses.look" => look(message),
         "senses.record" => {
             if config.read(|settings| settings.senses.record.is_none()) {
-                return Err("This PC does not record what the sensors read".to_owned());
+                return Err("This PC is not recording sensor data".to_owned());
             }
             let on = message["on"] == true;
             change(config, |kept| kept.record = Some(on))?;
             Ok(if on {
-                "What the sensors read is kept on the PC"
+                "Sensor data is now saved on this PC"
             } else {
-                "What the sensors read is no longer kept"
+                "Sensor recording stopped"
             }
             .into())
         }
@@ -711,7 +711,7 @@ fn act(hub: &Hub, config: &Config, message: &Value) -> Result<Value, String> {
         }
         "senses.forget" => {
             record::forget(&config.folder().join(RECORD))?;
-            Ok("The record is deleted".into())
+            Ok("Sensor data deleted".into())
         }
         "senses.report" => {
             let device = message["client"]
@@ -774,9 +774,7 @@ fn health(actions: &Actions) -> Health {
         .count()
         + usize::from(leaving::watches(actions.config()))
     {
-        0 if recording(actions.config()) => {
-            Health::Ready("What the sensors read is kept".to_owned())
-        }
+        0 if recording(actions.config()) => Health::Ready("Recording sensor data".to_owned()),
         0 => Health::Setup("Nothing is switched on yet".to_owned()),
         1 => Health::Ready("1 automation is on".to_owned()),
         count => Health::Ready(format!("{count} automations are on")),

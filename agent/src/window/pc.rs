@@ -161,7 +161,7 @@ pub fn act(server: &Arc<Server>, body: &Value) -> Result<Value, String> {
             if !server.hub.send(text("id")?, "{\"t\":\"update\"}\n".into()) {
                 return Err("The device is not connected".to_owned());
             }
-            "Look at the device. It may ask once whether Slate may update itself".to_owned()
+            "Check the device. Android may ask for permission to install the update".to_owned()
         }
         "tablet.rename" => {
             server.rename(text("id")?, text("name")?)?;
@@ -178,7 +178,7 @@ pub fn act(server: &Arc<Server>, body: &Value) -> Result<Value, String> {
         "update.install" => updates::install()?,
         "tablet.forget" => {
             server.forget(text("id")?)?;
-            "The device is forgotten".to_owned()
+            "Device unpaired".to_owned()
         }
         "discord.connect" => {
             if let Some(why) = server.actions.mods.refuses("discord") {

@@ -90,7 +90,7 @@ impl Clipboard {
                     })
                     .ok_or_else(|| format!("There is no snippet called {name}"))?;
                 if unsafe { GetForegroundWindow() }.is_invalid() {
-                    return Err("No window is in front to paste into".to_owned());
+                    return Err("Select a window on the PC to paste into".to_owned());
                 }
                 copy(&text)?;
                 keys::press("ctrl+v")?;
@@ -103,7 +103,7 @@ impl Clipboard {
                 };
                 let name = field("name")?.trim();
                 if name.is_empty() || name.chars().count() > NAMED {
-                    return Err(format!("A snippet name has 1 to {NAMED} letters"));
+                    return Err(format!("Use 1 to {NAMED} characters for the snippet name"));
                 }
                 typed(&text)?;
                 let snippet = Snippet {
@@ -160,7 +160,7 @@ fn typed(text: &str) -> Result<&str, String> {
     if text.is_empty() {
         Err("There is no text".to_owned())
     } else if text.chars().count() > TYPED {
-        Err(format!("That is over {TYPED} letters, which is too long"))
+        Err(format!("Shorten the text to {TYPED} characters or fewer"))
     } else {
         Ok(text)
     }
@@ -273,7 +273,7 @@ pub fn copy(text: &str) -> Result<(), String> {
     written
         .is_some_and(|bytes| unicode(&bytes) == text)
         .then_some(())
-        .ok_or_else(|| "The PC's clipboard did not keep the text".to_owned())
+        .ok_or_else(|| "Could not copy the text to the PC’s clipboard. Try again".to_owned())
 }
 
 fn picture() -> Result<String, String> {

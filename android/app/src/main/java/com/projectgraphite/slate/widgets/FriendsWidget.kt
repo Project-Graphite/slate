@@ -126,13 +126,13 @@ fun FriendsWidget(tile: Tile) {
     val now = rememberTick(60_000)
     val palette = LocalPalette.current
     Card(title = "Steam friends", detail = FriendsSheet()) {
-        val known = steam ?: return@Card Hint("Asking Steam")
+        val known = steam ?: return@Card Hint("Checking Steam")
         val offline = tile.shows(FRIENDS_OFFLINE)
         val friends = remember(known.friends, offline) { known.friends.filter { it.state != 0 || offline } }
         Column(Modifier.fillMaxSize()) {
             known.error?.let { Line(it, style = Type.small, color = palette.danger) }
             if (friends.isEmpty()) {
-                if (known.error == null) Hint(if (known.asking) "Asking Steam" else "No friend is online")
+                if (known.error == null) Hint(if (known.asking) "Checking Steam" else "No friends online")
             } else LazyColumn { items(friends, { it.id }) { FriendRow(it, tile.shows(FRIENDS_PICTURES), now) } }
         }
     }

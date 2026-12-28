@@ -357,7 +357,7 @@ fn question(want: &Want) -> String {
         Is::Choice => "Which one?".to_owned(),
         Is::On => "On or off?".to_owned(),
         Is::Number => "What number?".to_owned(),
-        Is::Percent => "How many percent?".to_owned(),
+        Is::Percent => "What percentage?".to_owned(),
         Is::Seconds | Is::Minutes => "For how long?".to_owned(),
         Is::Time => "At what time?".to_owned(),
         Is::Date => "On which day?".to_owned(),
@@ -433,7 +433,7 @@ fn read(want: &Want, said: &str, task: &str, live: &Live, given: &Given) -> Resu
                 Err(Trouble::Unknown(format!("{} is not open", capital(said))))
             }
             Pick::None => Err(Trouble::Unknown(format!(
-                "I know no {} called “{said}”",
+                "I couldn’t find a {} called “{said}”",
                 want.kind
             ))),
         },
@@ -1086,7 +1086,7 @@ impl Conversation<'_> {
                 Some("board") => {
                     if live.tablet["guarded"] == true {
                         return Err(
-                            "Settings and editing are behind your PIN. Change that on the device"
+                            "Your PIN protects settings and editing. Change this on the device"
                                 .to_owned(),
                         );
                     }
@@ -1135,7 +1135,7 @@ impl Conversation<'_> {
                     }
                     Pick::None => {
                         out.answers
-                            .push(format!("I know no {kind} called “{name}”"));
+                            .push(format!("I couldn’t find a {kind} called “{name}”"));
                         return Ok(true);
                     }
                 }
@@ -1384,7 +1384,7 @@ impl Conversation<'_> {
         let turn = self
             .turn()
             .filter(|turn| !turn.back.is_empty())
-            .ok_or("There is nothing to take back")?;
+            .ok_or("Nothing to undo")?;
         if !sure {
             let live = looking(self.room, self.device, "");
             let backs = turn.back.iter().rev();
@@ -1409,24 +1409,24 @@ impl Conversation<'_> {
             let task = KNOWN
                 .tasks
                 .get(&back.task)
-                .ok_or("That cannot be taken back")?;
+                .ok_or("This action can’t be undone")?;
             self.room.read_now(&task.topics());
             let live = looking(self.room, self.device, "");
             if back.has_grown(&live) {
-                return Err("It was changed since, so it stays".to_owned());
+                return Err("This has changed since then, so I left it as it is".to_owned());
             }
             let mut values = back.given.clone();
             for (key, name) in &back.later {
-                let want = task.want(key).ok_or("That cannot be taken back")?;
+                let want = task.want(key).ok_or("This action can’t be undone")?;
                 match pick(want, name, &live, &values) {
                     Pick::One(held) => drop(values.insert(key.clone(), *held)),
-                    _ => return Err(format!("“{name}” is not there any more")),
+                    _ => return Err(format!("“{name}” is no longer available")),
                 }
             }
             self.perform(task, &values, &live)?;
             did.push(
                 worded(&task.done, task, &values, &live)
-                    .unwrap_or_else(|| format!("Taken back: {done}")),
+                    .unwrap_or_else(|| format!("Undone: {done}")),
             );
         }
         TURNS.lock().unwrap().remove(self.device);
@@ -1708,7 +1708,7 @@ impl Conversation<'_> {
         {
             return Some(self.run(said, std::slice::from_ref(&one.meant), false, &[]));
         }
-        let why = format!("I do not know what “{}” is. Say its name", them.said);
+        let why = format!("Which “{}” do you mean? Say its name", them.said);
         Some(Ok(json!({"text": said, "answer": why, "unknown": true})))
     }
 

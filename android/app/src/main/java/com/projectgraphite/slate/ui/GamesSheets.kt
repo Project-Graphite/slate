@@ -45,7 +45,7 @@ class GamesSheet(private val firstOrder: String, private val firstSource: String
         val scope = rememberCoroutineScope()
         val games by slate.link.topics.games.value.collectAsStateWithLifecycle()
         var asked by remember { mutableStateOf(false) }
-        GlyphButton("refresh", "Look for games again", enabled = !asked && games?.scanning != true) {
+        GlyphButton("refresh", "Scan for games", enabled = !asked && games?.scanning != true) {
             asked = true
             scope.launch {
                 slate.perform("game.refresh")

@@ -108,7 +108,7 @@ pub fn presets() -> Vec<Rule> {
             vec![step("page")],
         ),
         ready(
-            "Pause what plays when I lock the PC",
+            "Pause playback when I lock the PC",
             group("all", vec![when("locked"), when("music")]),
             vec![run("Play or pause", json!({"act": "media.toggle"}))],
         ),

@@ -73,7 +73,7 @@ class ClipboardSheet : Sheet("Clipboard") {
         }
         TextButton("Copy text to the PC", Modifier.fillMaxWidth(), "copy") { sheets.open(SendTextSheet()) }
         Heading("Snippets")
-        if (clipboard.snippets.isEmpty()) Text("Saved snippets stay on the PC. Tap one to paste it into the window in front.", color = palette.muted)
+        if (clipboard.snippets.isEmpty()) Text("Snippets stay on the PC. Tap one to paste into the active window.", color = palette.muted)
         clipboard.snippets.forEach { snippet ->
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 Choice(snippet.name, null, Modifier.weight(1f), firstLine(snippet.text)) { slate.act("clip.paste") { put("name", snippet.name) } }
@@ -93,7 +93,7 @@ class CopiedTextSheet : Sheet("Copied text", wide = true) {
         val clipboard = clipboardNow()
         val text = clipboard?.text ?: return Text("The text is no longer on the PC's clipboard.", color = palette.muted)
         if (clipboard.savable) TextButton("Save as a snippet", Modifier.fillMaxWidth(), "download") { sheets.open(SaveCopiedSheet()) }
-        if (clipboard.length > text.codePointCount(0, text.length)) Text("Only the start of ${clipboard.length} letters is shown.", color = palette.muted, style = Type.small)
+        if (clipboard.length > text.codePointCount(0, text.length)) Text("Showing part of the text (${clipboard.length} characters total).", color = palette.muted, style = Type.small)
         Text(text, style = Type.body)
     }
 }
@@ -114,7 +114,7 @@ class SendTextSheet : Sheet("Copy to the PC") {
         val scope = rememberCoroutineScope()
         var text by remember { mutableStateOf("") }
         TextBox(text, "Text to copy", lines = 8) { text = it }
-        if (text.isNotEmpty() && !fitsSnippet(text)) Text("That is over $SNIPPET_TEXT letters, which is too long.", color = LocalPalette.current.danger)
+        if (text.isNotEmpty() && !fitsSnippet(text)) Text("Use up to $SNIPPET_TEXT characters.", color = LocalPalette.current.danger)
         TextButton("Copy to the PC", Modifier.fillMaxWidth(), "send", strong = true, enabled = fitsSnippet(text)) {
             scope.launch { if (slate.perform("clip.copy") { put("text", text) }) sheets.back() }
         }
@@ -146,13 +146,13 @@ class SnippetSheet(private val snippet: Snippet?) : Sheet(snippet?.name ?: "New 
         val known = clipboardNow()?.snippets.orEmpty()
         var name by remember { mutableStateOf(snippet?.name.orEmpty()) }
         var text by remember { mutableStateOf(snippet?.text.orEmpty()) }
-        if (snippet != null) TextButton("Paste into the window in front", Modifier.fillMaxWidth(), "send") { slate.act("clip.paste") { put("name", snippet.name) } }
+        if (snippet != null) TextButton("Paste into the active window", Modifier.fillMaxWidth(), "send") { slate.act("clip.paste") { put("name", snippet.name) } }
         Heading("Name")
         TextBox(name, "Name") { name = it.take(SNIPPET_NAME) }
         Heading("Text")
         TextBox(text, "Text", lines = 8) { text = it }
         if (name.trim() != snippet?.name && known.any { it.name == name.trim() }) Text("This replaces the snippet with that name.", color = LocalPalette.current.muted)
-        if (text.isNotEmpty() && !fitsSnippet(text)) Text("That is over $SNIPPET_TEXT letters, which is too long.", color = LocalPalette.current.danger)
+        if (text.isNotEmpty() && !fitsSnippet(text)) Text("Use up to $SNIPPET_TEXT characters.", color = LocalPalette.current.danger)
         TextButton("Save", Modifier.fillMaxWidth(), "check", strong = true, enabled = fitsName(name) && fitsSnippet(text)) {
             scope.launch {
                 val saved = slate.perform("clip.save") {

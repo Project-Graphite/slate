@@ -298,7 +298,7 @@ impl Quotas {
             }
             let saved = json!({"next": state.next, "card": state.card}).to_string();
             if let Err(error) = crate::common::write(&kept, saved.as_bytes()) {
-                eprintln!("The Claude limits were not kept: {error}");
+                eprintln!("Could not save Claude limits: {error}");
             }
         }
         state.card.clone().unwrap_or_default()
@@ -536,7 +536,7 @@ impl Quotas {
         match result.recv_timeout(REFRESH_PATIENCE) {
             Ok(failed) if failed.is_empty() => Ok("Limits are up to date".to_owned()),
             Ok(failed) => Err(failed.join(". ")),
-            Err(_) => Ok("The limits are still being read and will follow".to_owned()),
+            Err(_) => Ok("Still loading plan limits".to_owned()),
         }
     }
 }

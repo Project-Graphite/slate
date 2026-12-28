@@ -155,13 +155,13 @@ begin
   Data := ExpandConstant('{localappdata}\Slate{#Variant}');
   Forget := False;
   if not UninstallSilent() and DirExists(Data) then
-    Forget := MsgBox('Also delete your Slate settings, paired devices and saved sign-ins?' + #13#10#13#10 + 'Choose No to keep them for a later install.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
+    Forget := MsgBox('Also delete Slate settings, device pairings and saved sign-ins?' + #13#10#13#10 + 'Choose No to keep them for a later install.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
   Report := ExpandConstant('{tmp}\left.txt');
   Options := '--uninstall "' + Report + '"';
   if Forget then
     Options := Options + ' --forget';
   if not Exec(ExpandConstant('{app}\Slate.exe'), Options, '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
-    SuppressibleMsgBox('Slate could not clean up after itself. Its temperature helper, firewall rules and mods may still be there.', mbError, MB_OK, IDOK)
+    SuppressibleMsgBox('Uninstall incomplete. The CPU temperature helper, firewall rules and mods may still be installed.', mbError, MB_OK, IDOK)
   else if LoadStringsFromFile(Report, Left) then
   begin
     Said := '';

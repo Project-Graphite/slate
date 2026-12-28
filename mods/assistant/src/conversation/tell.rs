@@ -169,7 +169,7 @@ fn word(kind: &str, value: &str) -> String {
         ("checks", "pending") => "the checks are still running",
         ("checks", _) => "there are no checks",
         ("review", "approved") => "approved",
-        ("review", "changes") => "changes were asked for",
+        ("review", "changes") => "changes were requested",
         ("review", "required") => "waiting for a review",
         ("review", _) => "no review is needed",
         ("agent", "starting") => "is starting",
@@ -275,9 +275,9 @@ pub fn written(value: &Value, format: &str, live: &Live) -> String {
             _ => format!("was {} days ago", live.today() - whole),
         }),
         "mix" => Some(match (number.unwrap_or_default() * 100.).round() as i64 {
-            0 => "Game and voices are equally loud".to_owned(),
-            voices @ 1.. => format!("The voices are {voices} % ahead of the game"),
-            game => format!("The game is {} % ahead of the voices", -game),
+            0 => "The chat mix is centred".to_owned(),
+            voices @ 1.. => format!("The mix is {voices} % towards chat"),
+            game => format!("The mix is {} % towards the game", -game),
         }),
         "repo" => text(value).rsplit('/').next().map(str::to_owned),
         "lines" => value.as_array().map(|all| {
@@ -389,7 +389,7 @@ pub fn spoken(text: &str) -> String {
         (" km/h", " kilometres an hour"),
         (" ml", " millilitres"),
         (" ms", " milliseconds"),
-        (" rpm", " turns a minute"),
+        (" rpm", " revolutions per minute"),
         ("“", ""),
         ("”", ""),
     ] {

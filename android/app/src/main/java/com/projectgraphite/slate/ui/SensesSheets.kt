@@ -81,7 +81,7 @@ fun sensesOff(): Boolean {
     val slate = LocalSlate.current
     val off by slate.link.topics.off.value.collectAsStateWithLifecycle()
     if (off?.topics?.contains("senses") != true) return false
-    Text("Senses is switched off: no sensor or camera is used.", color = LocalPalette.current.muted)
+    Text("Senses is off and uses no sensors or cameras.", color = LocalPalette.current.muted)
     TextButton("Switch Senses on", Modifier.fillMaxWidth(), strong = true) {
         slate.act("mods.turn") {
             put("id", "senses")
@@ -107,11 +107,11 @@ class SensesSheet : Sheet("Senses", wide = true) {
         val known = state ?: return Text("Waiting for the PC", color = palette.muted)
         val automations = known.automations.filter { it.on || !it.covered }
         Choice("When you leave", null, Modifier.fillMaxWidth(), if (known.leaving.on) known.leaving.words else "Off", "leave") { sheets.open(LeavingSheet()) }
-        Text("Switch on what you like. The play button does the real thing at once.", color = palette.muted)
+        Text("Choose automations to enable. The play button runs the action immediately.", color = palette.muted)
         Text((listOf(known.now.words) + known.now.states).joinToString(", "))
         allowed(Manifest.permission.CAMERA, "Allow the camera")
         if (context.backCamera() != null) TextButton("Scan text, a receipt or a cover", Modifier.fillMaxWidth(), "camera") { sheets.open(ScanSheet()) }
-        Heading("Watch what the sensors notice for five minutes, without doing anything")
+        Heading("Monitor sensors for five minutes without running actions")
         FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
             known.sensors.forEach { sensor ->
                 Choice(sensor.title, sensor.id in known.looking) {
@@ -142,8 +142,8 @@ class SensesSheet : Sheet("Senses", wide = true) {
                 }
             }
         }
-        if (known.leaving.on || automations.any { it.on }) HoldButton("Hold to switch every automation off", Modifier.fillMaxWidth()) { slate.act("senses.none") }
-        Heading("How easily a sensor reacts, 5 is the most")
+        if (known.leaving.on || automations.any { it.on }) HoldButton("Hold to turn off all automations", Modifier.fillMaxWidth()) { slate.act("senses.none") }
+        Heading("Sensor sensitivity (5 is highest)")
         known.sensors.forEach { sensor ->
             Line(sensor.title)
             Options((1..5).toList(), sensor.tuned, { "$it" }) { value ->
@@ -155,8 +155,8 @@ class SensesSheet : Sheet("Senses", wide = true) {
         }
         if (slate.understanding.here) TextButton("Teach the camera what you do", Modifier.fillMaxWidth(), "camera") { sheets.open(SituationsSheet()) }
         known.record?.let { recording ->
-            Heading("To improve Senses later")
-            SwitchRow("Keep what the sensors read", "Uses every sensor and the front camera all the time. Only numbers are kept: of the camera just how bright 16 by 12 spots are, and no sound. They stay on your PC, where you can delete them.", recording) { on ->
+            Heading("Data to improve Senses")
+            SwitchRow("Record sensor data", "While Slate is on screen, all sensors and the front camera run continuously. Slate saves only a 16 × 12 grid of camera brightness values and no audio. Sensor data stays on your PC, where you can delete it.", recording) { on ->
                 slate.act("senses.record") { put("on", on) }
             }
         }
@@ -252,7 +252,7 @@ class ScanSheet(into: String = "") : Sheet("Scan with the camera", wide = true) 
         val bytes = withTimeoutOrNull(8_000) {
             shots.send(picture)
             picture.await()
-        } ?: throw ActionFailed("The camera gave no picture")
+        } ?: throw ActionFailed("No image from the camera. Try again")
         return Base64.getEncoder().encodeToString(bytes)
     }
 
@@ -269,8 +269,8 @@ class ScanSheet(into: String = "") : Sheet("Scan with the camera", wide = true) 
         val slate = LocalSlate.current
         val context = LocalContext.current
         val palette = LocalPalette.current
-        if (!allowed(Manifest.permission.CAMERA, "Allow the camera")) return Text("The picture goes only to your PC, which reads the text itself.", color = palette.muted)
-        val (size, sensor) = remember { context.backCamera() } ?: return Text("This device has no camera on its back", color = palette.muted)
+        if (!allowed(Manifest.permission.CAMERA, "Allow the camera")) return Text("Only your PC receives the picture and recognises the text.", color = palette.muted)
+        val (size, sensor) = remember { context.backCamera() } ?: return Text("This device has no rear camera", color = palette.muted)
         LocalConfiguration.current
         val tall = upright(sensor, ContextCompat.getDisplayOrDefault(context).rotation, front = false) % 180 != 0
         AndroidView(
@@ -301,7 +301,7 @@ class ScanSheet(into: String = "") : Sheet("Scan with the camera", wide = true) 
         }
         Options(Scan.entries, into, { it.title }) { into = it }
         if (into != Scan.PICTURE) {
-            Heading("Language of the text")
+            Heading("Text language")
             Options(listOf("", "en-us", "ar-sa"), language, { if (it.isEmpty()) "As on the PC" else if (it == "ar-sa") "Arabic" else "English" }) { language = it }
         }
         TextButton(if (into == Scan.PICTURE) "Take the picture" else "Scan", Modifier.fillMaxWidth(), "camera", strong = true, enabled = surface != null) {
@@ -315,7 +315,7 @@ class ScanSheet(into: String = "") : Sheet("Scan with the camera", wide = true) 
                 }.jsonPrimitive.content
             }
         }
-        Heading(if (every == 0) "Time-lapse, while this page is open" else "Time-lapse, $taken taken")
+        Heading(if (every == 0) "Time-lapse while this page is open" else "Time-lapse, $taken taken")
         Options(listOf(0, 5, 15, 60, 300), every, { if (it == 0) "Off" else if (it < 60) "Every $it s" else "Every ${it / 60} min" }) { every = it }
         LaunchedEffect(every, surface != null) {
             taken = 0

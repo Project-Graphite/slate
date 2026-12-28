@@ -163,7 +163,9 @@ pub fn run(kept: &Kept, nudged: &Receiver<()>) {
         if on && let Some(strata) = Strata::of(&kept.slate) {
             let problem = match pass(&strata, &kept.slate) {
                 Ok(0) => String::new(),
-                Ok(long) => format!("Notes too long for Slate, kept only in Strata: {long}"),
+                Ok(long) => format!(
+                    "These notes exceed Slate’s length limit and remain in Strata only: {long}"
+                ),
                 Err(why) => why,
             };
             if !problem.is_empty() {

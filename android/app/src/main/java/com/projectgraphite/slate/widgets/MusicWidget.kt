@@ -225,7 +225,7 @@ fun SavedButton(spotify: Spotify, colour: Boolean) {
     }
 }
 
-fun withoutSpotify(why: String) = "$why. Likes, playlists and Spotify's own volume are missing"
+fun withoutSpotify(why: String) = "$why. Likes, playlists and Spotify volume are unavailable"
 
 @Composable
 fun PlayerVolume(app: String) {
@@ -422,9 +422,9 @@ fun LyricsView(media: Media, modifier: Modifier, large: Boolean) {
     if (known.status != "ok") {
         return Hint(
             when (known.status) {
-                "instrumental" -> "This one is instrumental"
+                "instrumental" -> "Instrumental track"
                 "none" -> "No lyrics found for this song"
-                else -> "Lyrics could not be fetched. Slate tries again in a minute"
+                else -> "Lyrics unavailable. Slate will try again in a minute"
             },
             modifier,
         )

@@ -20,7 +20,7 @@ impl Thrown {
         let to = free(&self.from);
         fs::create_dir_all(to.parent().ok_or("The folder is gone")?)
             .and_then(|()| fs::rename(&self.data, &to))
-            .map_err(|error| format!("Windows did not give it back: {error}"))?;
+            .map_err(|error| format!("Windows could not restore the file: {error}"))?;
         let _ = fs::remove_file(&self.note);
         Ok(to)
     }

@@ -71,7 +71,7 @@ class WindowSheet(private val window: Long, app: String) : Sheet(app) {
         if (!found.minimised && slate.link.topics.offers(Kind.WINDOW_PART, off)) {
             val page = LocalPage.current
             val sheets = LocalSheets.current
-            TextButton("Keep a part of it on this page", Modifier.fillMaxWidth(), "windowPart") { sheets.open(FrameSheet(found, state.alone(found), PartPlace.New(page))) }
+            TextButton("Show part of this window here", Modifier.fillMaxWidth(), "windowPart") { sheets.open(FrameSheet(found, state.alone(found), PartPlace.New(page))) }
         }
         Choice("Keep on top", found.top, Modifier.fillMaxWidth()) { send("window.top") { put("value", !found.top) } }
         HoldButton("Hold to close", Modifier.fillMaxWidth(), "close") { send("window.close") {} }

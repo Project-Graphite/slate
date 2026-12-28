@@ -5,10 +5,10 @@ use std::time::Duration;
 
 pub static SERVICE: Service = Service {
     id: "callout",
-    name: "Web address to call",
-    about: "A webhook of another program or service that a rule or a key can call",
+    name: "Webhook URL",
+    about: "Send a webhook request from a rule or key",
     group: "Control the PC",
-    help: "Slate sends a POST with a JSON body such as {\"text\": \"the message\"}. Checking sends one",
+    help: "Slate sends a POST request with JSON such as {\"text\": \"the message\"}. Check sends a test request.",
     page: "",
     many: true,
     fields: &[

@@ -26,7 +26,7 @@ static USB: Mod = Mod::new(
     DEVICES,
     "usb",
     "USB cable",
-    "Uses the cable of a device as soon as it is plugged in",
+    "Automatically connects devices over USB",
     icons::LINK,
     &[],
     &[],
@@ -83,7 +83,8 @@ fn wireless(address: &str) -> Result<SocketAddrV4, String> {
         .ok()
         .filter(|address| address.ip().is_private() || address.ip().is_link_local())
         .ok_or_else(|| {
-            "Give the address and port the device shows, for example 192.168.1.5:41234".to_owned()
+            "Enter the IP address and port shown on the device, for example 192.168.1.5:41234"
+                .to_owned()
         })
 }
 
@@ -173,7 +174,7 @@ fn fed(path: &Path, arguments: &[&str], input: &str, patience: Duration) -> Resu
 fn started(config: &Config) -> Result<PathBuf, String> {
     let folder = config.read(|settings| settings.usb.adb.clone());
     let path = locate(&folder, |name| env::var(name).ok()).ok_or_else(|| {
-        "adb was not found. Install Android platform-tools or give its folder".to_owned()
+        "adb not found. Install Android SDK Platform-Tools or enter the folder path".to_owned()
     })?;
     let mut server = command(&path, &["start-server"])
         .stdout(Stdio::null())
@@ -207,9 +208,9 @@ enum Outcome {
 impl Outcome {
     fn words(&self) -> &str {
         match self {
-            Self::Linked => "On the USB cable",
-            Self::Missing => "Slate is not installed on it",
-            Self::Waiting => "Unlock it and allow USB debugging",
+            Self::Linked => "USB connected",
+            Self::Missing => "Slate is not installed on this device",
+            Self::Waiting => "Unlock the device and allow USB debugging",
             Self::Failed(why) => why,
         }
     }
@@ -262,7 +263,7 @@ fn ignore(usb: &mut Usb, serial: &str, on: bool) {
 
 fn ready(adb: &Adb, serial: &str) -> Result<(), String> {
     if serial.is_empty() {
-        return Err("Choose which device first".to_owned());
+        return Err("Select a device first".to_owned());
     }
     let found = listed(&adb(&["devices", "-l"])?)
         .into_iter()
@@ -291,7 +292,7 @@ fn link(adb: &Adb, serial: &str) -> Result<(), String> {
     if !ruled(adb, serial)? {
         adb(&["-s", serial, "reverse", &rule(), &rule()])?;
         if !ruled(adb, serial)? {
-            return Err("adb did not keep the connection".to_owned());
+            return Err("The adb connection was lost".to_owned());
         }
     }
     Ok(())
@@ -307,7 +308,7 @@ fn unlink(adb: &Adb, serial: &str) -> Result<(), String> {
 
 fn install(adb: &Adb, serial: &str, package: &Path) -> Result<(), String> {
     if !package.is_file() {
-        return Err(format!("{PACKAGE} is not beside Slate.exe"));
+        return Err(format!("Place {PACKAGE} in the same folder as Slate.exe"));
     }
     ready(adb, serial)?;
     let package = package.to_str().ok_or("The folder's name cannot be read")?;
@@ -372,7 +373,7 @@ fn track() -> io::Result<TcpStream> {
     server.read_exact(&mut answer)?;
     if answer != *b"OKAY" {
         return Err(io::Error::other(
-            "This adb is too old. Update Android platform-tools",
+            "Update Android SDK Platform-Tools to get a newer version of adb",
         ));
     }
     let first = told(&mut server)?;
@@ -393,7 +394,7 @@ fn settle(adb: &Adb, tablet: &Tablet) -> Outcome {
     match tablet.state.as_str() {
         "device" => {}
         "unauthorized" | "authorizing" => return Outcome::Waiting,
-        state => return Outcome::Failed(format!("It is {state}")),
+        state => return Outcome::Failed(format!("Device status: {state}")),
     }
     if !adb(&["-s", &tablet.serial, "shell", "pm", "path", APP])
         .is_ok_and(|path| path.starts_with("package:"))
@@ -576,7 +577,7 @@ pub fn health() -> Result<String, String> {
     };
     match (said(true), said(false)) {
         (linked, other) if linked.is_empty() && other.is_empty() => {
-            Ok("Waiting for a cable".to_owned())
+            Ok("Waiting for a USB connection".to_owned())
         }
         (linked, other) if linked.is_empty() => Err(other),
         (linked, _) => Ok(linked),
@@ -647,7 +648,7 @@ pub fn window(config: &Config, body: &Value) -> Result<String, String> {
                 body["code"].as_str().unwrap_or_default().trim(),
             )?;
             Ok(
-                "Paired. Now connect with the address on the first Wireless debugging screen"
+                "Paired. Connect using the IP address and port on the main Wireless debugging screen"
                     .to_owned(),
             )
         }
@@ -658,7 +659,7 @@ pub fn window(config: &Config, body: &Value) -> Result<String, String> {
                 body["address"].as_str().unwrap_or_default(),
             )?;
             save(&|usb| usb.serial.clone_from(&address))?;
-            Ok("Connected without a cable".to_owned())
+            Ok("Connected wirelessly".to_owned())
         }
         "usb.install" => {
             let path = started(config)?;

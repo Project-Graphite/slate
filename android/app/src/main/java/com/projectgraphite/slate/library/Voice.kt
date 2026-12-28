@@ -161,8 +161,8 @@ class Voice(private val slate: Slate) {
 
     fun press(dictating: Boolean = false, learning: Boolean = false) {
         began = Hearing.Listening(dictates = dictating, learns = learning)
-        if (slate.link.topics.off.value.value?.topics?.contains("voice") == true) return fail("Voice commands are switched off. Switch them on under Settings, Automations")
-        if (slate.link.state.value !is LinkState.Connected) return fail("This needs the PC")
+        if (slate.link.topics.off.value.value?.topics?.contains("voice") == true) return fail("Turn on Voice commands in Settings under Automations")
+        if (slate.link.state.value !is LinkState.Connected) return fail("Connect to the PC first")
         refresh()
         if (!permitted.value) return hush(Hearing.Barred)
         refusal.value?.let { return fail(it) }

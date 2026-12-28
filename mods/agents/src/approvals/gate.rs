@@ -279,7 +279,7 @@ impl Gate {
     }
 
     pub fn act(&self, message: &Value) -> Result<Value, String> {
-        let gone = "Nothing to answer. It was answered already or it expired";
+        let gone = "Request already answered or expired";
         let id = message["id"].as_u64().ok_or(gone)?;
         let mut list = self.pending.lock().unwrap();
         let at = list

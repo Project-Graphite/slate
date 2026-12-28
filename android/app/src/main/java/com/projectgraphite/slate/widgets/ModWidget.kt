@@ -153,13 +153,13 @@ fun ModWidget(tile: Tile) {
     Card(title = view?.title?.ifEmpty { null } ?: kind?.name ?: mod?.name ?: modName(id), corner = if (note.isEmpty()) null else ({ Line(note.take(LONGEST_LINE), style = Type.small, color = palette.muted) })) {
         val shown = view
         when {
-            id.isEmpty() -> Hint("No widget of a mod is chosen")
+            id.isEmpty() -> Hint("Select a mod widget")
             mods == null -> Hint("Waiting for the PC")
             mod == null -> {
                 val all = kept("mods", 30_000) { offered<ModListed>("mods.list") }
                 val listed = all.firstOrNull { it.id == id }
                 if (all.isEmpty()) Hint("Waiting for the PC")
-                else if (listed == null) Mend("${modName(id)} is not on the PC", Fix("Look for it on the PC", "mods.show"))
+                else if (listed == null) Mend("${modName(id)} is not on the PC", Fix("Check Mods on the PC", "mods.show"))
                 else Mend("${listed.name} is off", Fix("Switch on", "mods.on", id))
             }
             kind == null -> Hint("${mod.name} no longer has this widget")

@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.flowOf
 const val HOT_CPU = 90
 const val HOT_GPU = 85
 
-enum class Sign(val caption: String) { ON("On now"), WORKS("Working"), MOUSE("The mouse is here"), CALLS("Needs you") }
+enum class Sign(val caption: String) { ON("On now"), WORKS("Working"), MOUSE("Pointer on screen"), CALLS("Attention") }
 
 class Signal<T : Any>(val source: StateFlow<T?>, val topic: String? = null, private val read: (T) -> Sign?) {
     val sign get() = source.value?.let(read)

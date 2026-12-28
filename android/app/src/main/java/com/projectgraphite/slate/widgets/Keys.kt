@@ -95,7 +95,7 @@ private fun sonarSwap(label: String, icon: String, side: String) = Ready("Sound"
     val device = if (side == "output" && sonar?.mode == "stream") sonar?.streams?.get("monitoring") else sonar?.routes?.get(if (side == "mic") "mic" else "game")
     val devices = sonar?.let { if (side == "mic") it.inputs else it.outputs }.orEmpty()
     devices.firstOrNull { it.id == device }?.let { current ->
-        Face(note = if (devices.any { !it.excluded && it.id != current.id }) current.name else "No other allowed in Sonar")
+        Face(note = if (devices.any { !it.excluded && it.id != current.id }) current.name else "No other device enabled in Sonar")
     }
 }
 

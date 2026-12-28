@@ -148,7 +148,7 @@ pub fn get(
 ) -> Result<(), String> {
     let mut shelf = SHELF.lock().unwrap();
     if shelf.getting.is_some() {
-        return Err("Another mod is still on its way".to_owned());
+        return Err("Another mod is still being installed".to_owned());
     }
     let offer = shelf
         .offers
@@ -162,7 +162,7 @@ pub fn get(
     thread::spawn(move || {
         let done = bring(actions.config(), &offer, &told).and_then(|()| {
             personal::swap(&actions, &offer.id, || place(actions.config(), &offer.id))
-                .map_err(|error| format!("The mod was not put in its place: {error}"))
+                .map_err(|error| format!("Could not install the mod: {error}"))
         });
         let mut shelf = SHELF.lock().unwrap();
         shelf.getting = None;

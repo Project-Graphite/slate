@@ -10,8 +10,8 @@ pub const STACK_LIMIT: usize = 12;
 const GONE: &str = "That is no longer on the board";
 const NO_FIT: &str = "It does not fit there";
 pub const LOCKED: &str = "The layout is locked. Unlock it in the device settings";
-const NO_WIDGET: &str = "This device has no such widget";
-const NO_CHOICE: &str = "That choice does not exist";
+const NO_WIDGET: &str = "This widget is unavailable on this device";
+const NO_CHOICE: &str = "Choose an option from the list";
 
 pub struct Context<'a> {
     pub catalog: &'a Catalog,
@@ -367,7 +367,7 @@ fn restacked(known: &[Tile], value: &Value, catalog: &Catalog) -> Result<Vec<Til
         .filter_map(Value::as_str)
         .collect();
     if names.len() > STACK_LIMIT {
-        return Err(format!("A stack holds {STACK_LIMIT} widgets"));
+        return Err(format!("A stack can hold up to {STACK_LIMIT} widgets"));
     }
     let mut left = known.to_vec();
     names
@@ -591,9 +591,9 @@ pub fn apply(board: &Board, op: &Value, context: &Context) -> Result<Board, Stri
                 .templates
                 .iter()
                 .find(|template| template.id == id)
-                .ok_or("This device has no such page")?;
+                .ok_or("This page is unavailable on this device")?;
             let page = template_page(template, context)
-                .ok_or("The PC does not have what this page needs")?;
+                .ok_or("This PC lacks a feature required by this page")?;
             let after = board.page(&text(op, "after")?)?;
             next.insert(page, &after.id);
         }
@@ -786,7 +786,7 @@ pub fn imported(mut board: Board, catalog: &Catalog) -> Result<Board, String> {
             .iter()
             .any(|page| !page.tiles.iter().all(|tile| page.accepts(tile, catalog)))
     {
-        return Err("That layout has widgets that do not fit the grid".to_owned());
+        return Err("Some widgets in this layout don’t fit the grid".to_owned());
     }
     Ok(board)
 }

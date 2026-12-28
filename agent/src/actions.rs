@@ -181,7 +181,7 @@ impl Actions {
         };
         let window = self.window.get().ok_or("Slate is still starting")?;
         (window.show)(id);
-        Ok(format!("Go on at the PC. Slate is open there at {name}"))
+        Ok(format!("Continue on the PC. Slate has opened {name}"))
     }
 
     pub fn allows(&self, action: &str) -> bool {
@@ -263,7 +263,7 @@ impl Actions {
                 if let Some(program) = message["program"].as_str()
                     && front::program().as_deref() != Some(program)
                 {
-                    return Err("Another app is in front now".to_owned());
+                    return Err("Another app is now active".to_owned());
                 }
                 keys::press(text("keys")?).map(Value::from)
             }
@@ -359,7 +359,7 @@ impl Actions {
                 unsafe { LockWorkStation() }.map_err(|error| error.message())?;
                 until(Duration::from_secs(4), || abilities::now().locked)
                     .then(|| "The PC is locked".to_owned())
-                    .ok_or_else(|| "Windows did not lock".to_owned())
+                    .ok_or_else(|| "Windows could not lock the PC".to_owned())
             }
             "displays-off" => {
                 unsafe {
@@ -373,7 +373,7 @@ impl Actions {
                 .map_err(|error| error.message())?;
                 until(Duration::from_secs(4), tray::displays_off)
                     .then(|| "The displays are off".to_owned())
-                    .ok_or_else(|| "The displays stayed on".to_owned())
+                    .ok_or_else(|| "Windows could not turn off the displays".to_owned())
             }
             "notifications" => {
                 apps::execute("ms-settings:notifications")?;
@@ -390,7 +390,7 @@ impl Actions {
             }
             "hibernate" => {
                 if !abilities::hibernates() {
-                    return Err("Hibernation is off in Windows on this PC".to_owned());
+                    return Err("Hibernation is disabled on this PC".to_owned());
                 }
                 std::thread::spawn(|| {
                     std::thread::sleep(Duration::from_millis(500));
@@ -450,13 +450,13 @@ fn open_drive(drive: &str) -> Result<String, String> {
 pub fn sleep() -> Result<(), String> {
     unsafe { SetSuspendState(false, false, false) }
         .then_some(())
-        .ok_or_else(|| "Windows refused to sleep".to_owned())
+        .ok_or_else(|| "Windows could not put the PC to sleep".to_owned())
 }
 
 pub fn hibernate() -> Result<(), String> {
     unsafe { SetSuspendState(true, false, false) }
         .then_some(())
-        .ok_or_else(|| "Windows refused to hibernate".to_owned())
+        .ok_or_else(|| "Windows could not hibernate".to_owned())
 }
 
 pub fn shutdown(arguments: &[&str]) -> Result<(), String> {
@@ -467,7 +467,7 @@ pub fn shutdown(arguments: &[&str]) -> Result<(), String> {
         .map_err(|error| error.to_string())?;
     match done.code() {
         Some(0) => Ok(()),
-        Some(1116) => Err("Nothing was about to shut down".to_owned()),
+        Some(1116) => Err("No shutdown was scheduled".to_owned()),
         _ => Err(format!("Windows refused: {done}")),
     }
 }
@@ -535,13 +535,16 @@ pub fn permit(access: Access, message: &Value) -> Result<(), String> {
         {
             Ok(())
         }
-        Access::Media if family(message) == "sound" => {
-            Err("This device may play sounds, not change them. Change that on the PC".to_owned())
+        Access::Media if family(message) == "sound" => Err(
+            "This device can play sounds but cannot edit them. Change permissions on the PC"
+                .to_owned(),
+        ),
+        Access::Media => Err(
+            "This device can only control media and audio. Change permissions on the PC".to_owned(),
+        ),
+        Access::Look => {
+            Err("This device has view-only access. Change permissions on the PC".to_owned())
         }
-        Access::Media => {
-            Err("This device may only control media and sound. Change that on the PC".to_owned())
-        }
-        Access::Look => Err("This device may only look. Change that on the PC".to_owned()),
     }
 }
 

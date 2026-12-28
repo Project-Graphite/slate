@@ -42,7 +42,7 @@ pub fn shortcut(combo: &str) -> Result<(HOT_KEY_MODIFIERS, VIRTUAL_KEY), String>
     }
     let alone = key == VK_PAUSE || (VK_F1.0..=VK_F24.0).contains(&key.0);
     if !alone && !with.contains(MOD_CONTROL) && !with.contains(MOD_ALT) && !with.contains(MOD_WIN) {
-        return Err("Add Ctrl, Alt or Win, so the key still types".to_owned());
+        return Err("Add Ctrl, Alt or Win so you can still type the key normally".to_owned());
     }
     Ok((with, key))
 }
@@ -52,7 +52,7 @@ pub fn press(combo: &str) -> Result<String, String> {
     if send(&strokes) {
         Ok(format!("Pressed {}", combo.replace('+', " + ")))
     } else {
-        Err("Windows blocked the keys. The app in front may be running as administrator".to_owned())
+        Err("Windows blocked the keys. The active app may be running as administrator".to_owned())
     }
 }
 

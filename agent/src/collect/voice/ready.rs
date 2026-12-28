@@ -184,7 +184,7 @@ fn ready() -> Vec<Ready> {
         does(
             CALLS,
             "undeafen",
-            "Hear the call again",
+            "Undeafen me",
             &["undeafen", "undeafen me", "let me hear"],
             json!({"act": "discord.deafen", "value": false}),
         ),
@@ -252,7 +252,7 @@ fn ready() -> Vec<Ready> {
         one(
             APPS,
             "type",
-            "Type into the app in front",
+            "Type in the active app",
             &["type {text}"],
             run("Type “{text}”", json!({"act": "input.text", "text": "{text}"})),
         ),
@@ -280,21 +280,21 @@ fn ready() -> Vec<Ready> {
         does(
             WINDOWS,
             "left",
-            "Window to the left half",
+            "Snap window left",
             &["window left", "snap left", "move this left"],
             json!({"act": "window.snap", "side": "left"}),
         ),
         does(
             WINDOWS,
             "right",
-            "Window to the right half",
+            "Snap window right",
             &["window right", "snap right", "move this right"],
             json!({"act": "window.snap", "side": "right"}),
         ),
         does(
             WINDOWS,
             "across",
-            "Window to the next screen",
+            "Move to the next screen",
             &["next screen", "other screen", "move this to the next screen", "move this to the other screen"],
             json!({"act": "window.move"}),
         ),
@@ -416,7 +416,7 @@ fn ready() -> Vec<Ready> {
         does(
             PC,
             "stay",
-            "Cancel sleep or shut down",
+            "Cancel sleep or shutdown",
             &["cancel the shutdown", "cancel shut down", "cancel sleep", "do not shut down"],
             json!({"act": "power.cancel"}),
         ),
@@ -486,7 +486,7 @@ fn ready() -> Vec<Ready> {
         one(
             DEVICE,
             "screen-off",
-            "Screen of this device off",
+            "Turn off this screen",
             &["screen off", "turn off the screen", "turn the screen off", "tablet off", "turn off the tablet"],
             tool("Screen off", "dark"),
         ),

@@ -249,7 +249,7 @@ class Slate(context: Context, val scope: CoroutineScope) {
     }
 
     fun openCamera() {
-        if (store.board.value.preferences.kiosk) return notify("This device is locked to Slate, so its camera app stays closed", false)
+        if (store.board.value.preferences.kiosk) return notify("Unlock this device from Slate to open the camera app", false)
         try {
             app.startActivity(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (_: ActivityNotFoundException) {

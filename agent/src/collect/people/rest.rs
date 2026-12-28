@@ -83,7 +83,7 @@ impl Api {
 
     fn limited(&self, seconds: u64) -> String {
         format!(
-            "{} asked to slow down. Try again in {} min",
+            "{} is limiting requests. Try again in {} min",
             self.name,
             seconds.div_ceil(60).max(1)
         )

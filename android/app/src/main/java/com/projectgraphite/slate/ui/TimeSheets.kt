@@ -143,8 +143,8 @@ class TimerSheet(private val id: String) : Sheet("Timer") {
             }
         }
         Heading("When it ends")
-        Options(listOf(true, false), timer.sound, { if (it) "Sounds" else "Stays quiet" }) { save { put("sound", it) } }
-        Heading("And then")
+        Options(listOf(true, false), timer.sound, { if (it) "Sounds" else "Silent" }) { save { put("sound", it) } }
+        Heading("Next action")
         TextButton(timer.then?.words() ?: "Do nothing more", Modifier.fillMaxWidth()) {
             sheets.open(ActionSheet { _, _, action ->
                 if (action.runs() == null && action !is KeyAction.Folder && action !is KeyAction.Tool) slate.notify("That cannot run when a timer ends", false)
@@ -195,7 +195,7 @@ private fun Dates(dates: List<Until>) {
         }
     }
     Heading("Add a date")
-    TextBox(name, "What is it") { name = it }
+    TextBox(name, "Name") { name = it }
     TextButton("Choose the day", Modifier.fillMaxWidth(), "calendar", enabled = name.isNotBlank()) {
         val today = LocalDate.now()
         DatePickerDialog(context, { _, year, month, day ->

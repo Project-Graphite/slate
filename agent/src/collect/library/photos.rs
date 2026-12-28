@@ -28,7 +28,7 @@ pub static SERVICE: Service = Service {
     name: "Photo frame",
     about: "Pictures from folders on this PC or from an Immich album",
     group: "Media",
-    help: "For folders, list one full path per line. For Immich, give its address, an API key and the name of an album. Pictures are shrunk on this PC before they are sent.",
+    help: "Enter one full folder path per line. For Immich, enter the server address, API key and album name. This PC resizes pictures before sending them.",
     page: "",
     many: false,
     fields: &[
@@ -46,7 +46,7 @@ pub static SERVICE: Service = Service {
         },
         Field {
             key: "subfolders",
-            title: "Include folders inside them",
+            title: "Include subfolders",
             ask: Ask::Switch,
             needed: false,
         },
@@ -249,7 +249,9 @@ fn allowed(folder: &Path) -> Result<(), String> {
     };
     let home = env::var_os("USERPROFILE").and_then(|path| fs::canonicalize(path).ok());
     if real.parent().is_none() || home.is_some_and(|home| home.starts_with(&real)) {
-        return Err(format!("{shown} is too much. Choose a folder of pictures"));
+        return Err(format!(
+            "Choose a specific picture folder instead of {shown}"
+        ));
     }
     if [
         "SystemRoot",

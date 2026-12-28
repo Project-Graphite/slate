@@ -61,7 +61,7 @@ class TrackpadSheet(private val tile: String? = null) : Sheet("Trackpad", wide =
         val source = tiles.firstOrNull { it.id == tile } ?: tiles.firstOrNull { it.kind == Kind.TRACKPAD }
         PadSurface(padSetup(source), Modifier.weight(1f).fillMaxWidth())
         MouseButtons()
-        Text("Two fingers scroll and pinch. Hold, then move, to drag. Three fingers switch apps and desktops.", color = LocalPalette.current.muted, style = Type.small)
+        Text("Use two fingers to scroll or pinch to zoom. Hold and drag to move items. Use three fingers to switch apps and desktops.", color = LocalPalette.current.muted, style = Type.small)
     }
 }
 
@@ -145,12 +145,12 @@ class PowerSheet : Sheet("Power") {
         val plan = rememberPlan()
         if (plan != null) {
             Figure(left(plan), Modifier.fillMaxWidth().heightIn(min = 90.dp, max = 90.dp))
-            Text("${plan.words()} when this reaches zero.", color = LocalPalette.current.muted)
+            Text("${plan.words()} when the countdown ends.", color = LocalPalette.current.muted)
             TextButton("Cancel", Modifier.fillMaxWidth(), "close", strong = true) { slate.act("power.cancel") }
         }
         Heading("After")
         Options(listOf(10, 300, 900, 1_800, 3_600, 7_200), delay, { if (it < 60) "$it s" else "${it / 60} min" }) { delay = it }
-        Heading("Hold to plan")
+        Heading("Hold to schedule")
         val pc by slate.link.topics.pc.value.collectAsStateWithLifecycle()
         powers(pc?.abilities.orEmpty().toSet()).forEach { (what, name, icon) -> HoldButton(name, Modifier.fillMaxWidth(), icon) { slate.plan(what, delay) } }
     }

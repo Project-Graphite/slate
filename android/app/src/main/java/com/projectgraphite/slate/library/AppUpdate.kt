@@ -38,7 +38,7 @@ fun InputStream.copyExactly(to: OutputStream, size: Long) {
     var left = size
     while (left > 0) {
         val read = read(part, 0, minOf(left, part.size.toLong()).toInt())
-        if (read < 0) throw EOFException("The app did not arrive whole")
+        if (read < 0) throw EOFException("Incomplete update. Try again")
         to.write(part, 0, read)
         left -= read
     }
@@ -55,7 +55,7 @@ class AppUpdate(private val context: Context, private val slate: Slate) {
     fun offer(version: String) {
         if (version == offered) return
         offered = version
-        val card = NoticeCard("Slate $version is ready for this device", "The PC hands it over. Tap to read more.", tag = "update", opens = true, lasts = true, buttons = listOf(CardButton("Update now")))
+        val card = NoticeCard("Slate $version is ready for this device", "Get the update from your PC. Tap for details.", tag = "update", opens = true, lasts = true, buttons = listOf(CardButton("Update now")))
         slate.cards.say(card) { event ->
             if (event == CardEvent.Opened) slate.sheets.open(UpdateSheet(version))
             if (event is CardEvent.Pressed) start()
@@ -126,7 +126,7 @@ class AppUpdate(private val context: Context, private val slate: Slate) {
                         questions.trySend(it)
                     }
                     PackageInstaller.STATUS_SUCCESS -> trySend(null)
-                    PackageInstaller.STATUS_FAILURE_ABORTED -> trySend("The update was not allowed")
+                    PackageInstaller.STATUS_FAILURE_ABORTED -> trySend("Allow the update on this device and try again")
                     else -> trySend(intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "Android did not install the update")
                 }
             }

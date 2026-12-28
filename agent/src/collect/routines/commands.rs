@@ -64,7 +64,7 @@ pub fn number(command: &Command, given: Option<f64>) -> Result<Option<f64>, Stri
     let takes = command.args.iter().any(|arg| arg.contains("{value}"));
     let Some([low, high, step]) = command.range else {
         return if takes {
-            Err("Give the command a lowest and a highest number".to_owned())
+            Err("Enter minimum and maximum values for the command".to_owned())
         } else {
             Ok(None)
         };
@@ -308,7 +308,7 @@ pub fn clean(mut command: Command) -> Result<Command, String> {
         .range
         .is_some_and(|[low, high, step]| high < low || step < 0.0)
     {
-        return Err("The highest number has to be above the lowest".to_owned());
+        return Err("The maximum must exceed the minimum".to_owned());
     }
     Ok(command)
 }

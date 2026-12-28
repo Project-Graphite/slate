@@ -106,7 +106,10 @@ impl Endpoint {
 
     fn lean(&self, position: f64) -> Result<(), String> {
         if self.channels().map_err(failed)?.is_none() {
-            return Err(format!("{} has no left and right", self.name));
+            return Err(format!(
+                "{} does not support left and right balance",
+                self.name
+            ));
         }
         let loudest = scalar(f64::from(self.level().map_err(failed)?));
         let (left, right) = sides(position);
@@ -185,7 +188,7 @@ fn found(id: &str) -> Result<Endpoint, String> {
     all()?
         .into_iter()
         .find(|endpoint| endpoint.id == wanted)
-        .ok_or_else(|| "That device is gone".to_owned())
+        .ok_or_else(|| "That device is no longer available".to_owned())
 }
 
 fn is_heard(name: &str, software: bool, microphones: &[String]) -> bool {
@@ -429,7 +432,7 @@ impl Devices {
                 audio::set_default(&device.id, roles).map_err(failed)?;
                 let flow = if device.input { eCapture } else { eRender };
                 if default_id(flow, roles[0]).as_ref() != Some(&device.id) {
-                    return Err("Windows kept the old device".to_owned());
+                    return Err("Windows could not switch audio devices".to_owned());
                 }
                 Ok(format!(
                     "{} is now the {}{}",
@@ -505,7 +508,7 @@ impl Devices {
     fn restore(&self) -> Result<Value, String> {
         let wanted = self.store.read(|kept| kept.silenced.clone());
         if wanted.is_empty() {
-            return Err("Slate muted nothing that is still muted".to_owned());
+            return Err("No devices left for Slate to unmute".to_owned());
         }
         let mut opened = 0;
         for device in all()? {
@@ -519,7 +522,7 @@ impl Devices {
         }
         self.store.update(|kept| kept.silenced.clear())?;
         match opened {
-            0 => Err("Those devices are gone".to_owned()),
+            0 => Err("Those devices are no longer available".to_owned()),
             1 => Ok("1 device is on again".into()),
             more => Ok(format!("{more} devices are on again").into()),
         }
@@ -702,7 +705,7 @@ impl Devices {
         self.store.update(|kept| change(&mut kept.duck, message))?;
         let duck = self.store.read(|kept| kept.duck.clone());
         Ok(if duck.on {
-            format!("Apps drop to {}% while you talk", duck.percent)
+            format!("App volume drops to {}% while you talk", duck.percent)
         } else {
             "Ducking is off".to_owned()
         }

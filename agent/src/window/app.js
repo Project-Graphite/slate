@@ -106,7 +106,7 @@ export async function post(path, body) {
     const response = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     reply = await response.json();
   } catch {
-    reply = { ok: false, error: tr("Slate did not answer. Open the window again from the tray") };
+    reply = { ok: false, error: tr("Slate did not respond. Reopen it from the system tray") };
   }
   if (!reply.ok) {
     toast(reply.error, true);
@@ -240,7 +240,7 @@ document.addEventListener(
 );
 
 curtain.querySelector("h1").textContent = tr("This window is closed");
-curtain.querySelector("p").textContent = tr("Slate stopped serving it. Open it again from the tray icon.");
+curtain.querySelector("p").textContent = tr("Reopen Slate from its system tray icon.");
 
 const events = new EventSource("/events");
 let lost;

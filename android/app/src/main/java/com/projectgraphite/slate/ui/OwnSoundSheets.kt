@@ -30,16 +30,16 @@ class OwnSoundsSheet : Sheet("Soundboard") {
         Heading("Who hears the sounds")
         if (call != null) {
             val (on, expect) = expecting(call.on)
-            Options(listOf(false, true), on, { if (it) "You and the call" else "You" }) { chosen -> expect(chosen) { slate.perform("sound.call") { put("on", chosen) } } }
+            Options(listOf(false, true), on, { if (it) "Everyone" else "You" }) { chosen -> expect(chosen) { slate.perform("sound.call") { put("on", chosen) } } }
         }
         Text(
-            if (call != null) "The call hears them when it uses “${call.microphone}” as its microphone."
-            else "Only you. For a call to hear them, the PC needs a virtual microphone, such as the one of SteelSeries Sonar, VoiceMeeter or VB-Cable.",
+            if (call != null) "Others in the call can hear the sounds if you select “${call.microphone}” as the call microphone."
+            else "Only you can hear the sounds. To share them in a call, use a virtual microphone such as SteelSeries Sonar, VoiceMeeter or VB-Cable.",
             color = LocalPalette.current.muted,
             style = Type.small,
         )
         Heading("Sounds")
-        Text("Every sound file in the folder on the PC is a key here, and a folder inside it is a group. Hold a key to change it.", color = LocalPalette.current.muted, style = Type.small)
+        Text("Each sound file on the PC becomes a key. Subfolders become groups. Hold a key to edit it.", color = LocalPalette.current.muted, style = Type.small)
         TextButton("Open the folder on the PC", Modifier.fillMaxWidth(), "folder") { slate.act("sound.folder") }
     }
 }
@@ -99,7 +99,7 @@ class OwnSoundSheet(private val id: String, name: String) : Sheet(name) {
                 }
             }
         }
-        Heading(if (sound.linked) "Its file stays on the PC" else "The file goes to the recycle bin of the PC")
+        Heading(if (sound.linked) "Its file stays on the PC" else "The file moves to the PC’s Recycle Bin")
         HoldButton(if (sound.linked) "Hold to remove" else "Hold to delete", Modifier.fillMaxWidth(), "trash", danger = true) {
             slate.act("sound.delete") { put("id", id) }
             sheets.close()

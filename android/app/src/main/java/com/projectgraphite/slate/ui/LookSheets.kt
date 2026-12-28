@@ -111,7 +111,7 @@ fun StartOnBoot() {
     var allowed by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
     val asked = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { allowed = Settings.canDrawOverlays(context) }
     if (on && !allowed) {
-        Text("Android lets Slate open itself only if it may show over other apps.", color = LocalPalette.current.muted, style = Type.small)
+        Text("Allow Slate to display over other apps so it can open automatically.", color = LocalPalette.current.muted, style = Type.small)
         TextButton("Allow it", Modifier.fillMaxWidth(), "check") { asked.launch(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))) }
     }
 }
@@ -193,14 +193,14 @@ fun FontChooser() {
 @Composable
 fun OwnMark(chosen: String, onChoose: (String) -> Unit) {
     var letters by remember { mutableStateOf(chosen.removePrefix(MARK_TEXT).takeIf { it != chosen }.orEmpty()) }
-    TextBox(letters, "Or an emoji, or up to three letters", draft = false) { typed ->
+    TextBox(letters, "Emoji or up to three letters", draft = false) { typed ->
         letters = typed.take(8)
         if (letters.isNotBlank()) onChoose(MARK_TEXT + letters.trim())
     }
-    PictureSources("look.icon", "Web address, for its icon") { onChoose(MARK_PICTURE + it) }
+    PictureSources("look.icon", "Website address for the icon") { onChoose(MARK_PICTURE + it) }
 }
 
-class PageLookSheet(private val id: String) : Sheet("Look of this page") {
+class PageLookSheet(private val id: String) : Sheet("Page appearance") {
     @Composable
     override fun ColumnScope.Content() {
         val store = LocalSlate.current.store
@@ -217,7 +217,7 @@ class PageLookSheet(private val id: String) : Sheet("Look of this page") {
                 SettingView(setting, shown, if (page.look.changes(setting)) ({ set { looking(setting, "") } }) else null) { chosen -> set { looking(setting, chosen) } }
             }
         }
-        if (page.look.isNotEmpty()) TextButton("As everywhere", Modifier.fillMaxWidth(), "undo") { set { emptyMap() } }
+        if (page.look.isNotEmpty()) TextButton("Use default", Modifier.fillMaxWidth(), "undo") { set { emptyMap() } }
     }
 }
 
@@ -230,20 +230,20 @@ fun PageExtras(page: Page) {
     val sheets = LocalSheets.current
     val board by store.board.collectAsStateWithLifecycle()
     val change = { edit: (Page) -> Page -> store.change { known -> known.update(edit(known.pages.first { it.id == page.id })) } }
-    TextButton("Look of this page", Modifier.fillMaxWidth(), "image") { sheets.open(PageLookSheet(page.id)) }
+    TextButton("Page appearance", Modifier.fillMaxWidth(), "image") { sheets.open(PageLookSheet(page.id)) }
     val drops = board.dropped?.id == page.id
     TextButton("Make this the home page", Modifier.fillMaxWidth(), "home", enabled = !drops && board.preferences.homePage != page.id) {
         store.change { it.copy(preferences = it.preferences.copy(homePage = page.id)) }
     }
-    TextButton(if (drops) "Put this page back in the dock" else "Drop this page from the top", Modifier.fillMaxWidth(), if (drops) "undo" else "arrowDown", enabled = board.pages[board.homeIndex()].id != page.id) {
+    TextButton(if (drops) "Put this page back in the dock" else "Use as swipe-down page", Modifier.fillMaxWidth(), if (drops) "undo" else "arrowDown", enabled = board.pages[board.homeIndex()].id != page.id) {
         store.change { it.copy(preferences = it.preferences.copy(dropPage = if (drops) "" else page.id)) }
     }
     Heading("Grid")
     Options(grids, page.columns to page.rows, { "${it.first} by ${it.second}" }) { (columns, rows) ->
         val sized = page.sized(columns, rows)
-        if (sized == null) slate.notify("Move or shrink the widgets first, they do not fit", false) else change { sized }
+        if (sized == null) slate.notify("Move or shrink widgets to fit the new grid", false) else change { sized }
     }
-    if (page.fitted.isNotEmpty()) TextButton("Arrange other screen sizes by themselves again", Modifier.fillMaxWidth(), "refresh") { change { it.copy(fitted = emptyMap()) } }
+    if (page.fitted.isNotEmpty()) TextButton("Auto-arrange other screen sizes", Modifier.fillMaxWidth(), "refresh") { change { it.copy(fitted = emptyMap()) } }
 }
 
 class LayoutsSheet : Sheet("Saved pages and backup") {
@@ -273,7 +273,7 @@ class LayoutsSheet : Sheet("Saved pages and backup") {
                     val back = restored(text, store.board.value)
                     if (!slate.link.synced) return@launch slate.sync.away()
                     withContext(Dispatchers.IO) { back.files.forEach(slate.pictures::put) }
-                    if (store.changeUndoably { back.board }) slate.notify("The backup is back", true)
+                    if (store.changeUndoably { back.board }) slate.notify("Backup restored", true)
                 } catch (error: IOException) {
                     slate.notify("The file could not be read: ${error.message}", false)
                 } catch (refused: Refused) {
@@ -282,7 +282,7 @@ class LayoutsSheet : Sheet("Saved pages and backup") {
             }
         }
         Heading("Saved pages")
-        if (board.saved.isEmpty()) Text("Save the pages you have now under a name, and switch between them.", color = palette.muted)
+        if (board.saved.isEmpty()) Text("Save all pages and widgets together to switch between layouts.", color = palette.muted)
         board.saved.forEach { layout ->
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 Choice(layout.name, layout.pages == board.pages, Modifier.weight(1f)) { store.changeUndoably { it.copy(pages = layout.pages) } }
@@ -298,8 +298,8 @@ class LayoutsSheet : Sheet("Saved pages and backup") {
         }
         UndoButton(board)
         Heading("Backup")
-        Text("Pages, settings, notes, timers and pictures. Passwords and keys are never in it.", color = palette.muted)
+        Text("Includes pages, settings, notes, timers and pictures. Passwords and keys are always excluded.", color = palette.muted)
         TextButton("Save to a file", Modifier.fillMaxWidth(), "download") { saving.launch("slate-backup.json") }
-        TextButton("Bring back from a file", Modifier.fillMaxWidth(), "refresh") { opening.launch(arrayOf("*/*")) }
+        TextButton("Restore from file", Modifier.fillMaxWidth(), "refresh") { opening.launch(arrayOf("*/*")) }
     }
 }

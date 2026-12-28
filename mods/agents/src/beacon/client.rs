@@ -104,11 +104,11 @@ fn refusal(session: &Value) -> Option<&'static str> {
         )
     );
     if session["provider"] != "claude" {
-        Some("Only Claude sessions take a prompt from here. Open it in Lattice to type")
+        Some("Only Claude accepts prompts here. Open the session in Lattice to type")
     } else if session["state"] == "ended" {
         Some("This session has ended. Continue it in Lattice")
     } else if !running && session["can_wake"] != true {
-        Some("Claude is not waiting for a prompt. Open it in Lattice to type")
+        Some("Claude isn’t waiting for a prompt. Open the session in Lattice to type")
     } else {
         None
     }
@@ -160,7 +160,7 @@ fn in_words(suggestion: &Value) -> Option<String> {
 fn whole(text: &str) -> String {
     let mut shown = text.chars().take(BLOCK_CHARS).collect::<String>();
     if shown.len() < text.len() {
-        shown.push_str("\n\nCut here. The rest is only on the PC.");
+        shown.push_str("\n\nView the rest on the PC.");
     }
     shown
 }
@@ -225,7 +225,7 @@ pub fn blocks(pending: &Value) -> Vec<Value> {
                     edit["new_string"].as_str().unwrap_or_default(),
                 );
                 let title = if edit["replace_all"] == true {
-                    "Change, every place it appears"
+                    "Replace all occurrences"
                 } else {
                     "Change"
                 };
@@ -307,7 +307,7 @@ fn pending(snapshot: &Value, message: &Value) -> Result<Value, String> {
                 && (message["session"].is_null() || pending["session_id"] == message["session"])
         })
         .cloned()
-        .ok_or_else(|| "Nothing to answer. It was answered already or it expired".to_owned())
+        .ok_or_else(|| "Request already answered or expired".to_owned())
 }
 
 fn confirmed(app: &App, done: impl Fn(&Value) -> bool) -> Result<Value, String> {
@@ -378,7 +378,7 @@ pub fn act(app: &App, message: &Value) -> Result<Value, String> {
             if hide {
                 "Dismissed"
             } else {
-                "Back in the list"
+                "Restored to the list"
             }
             .to_owned()
         }

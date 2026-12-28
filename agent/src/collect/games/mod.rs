@@ -35,9 +35,9 @@ const NOTHING_FOR: Duration = Duration::from_secs(7 * 24 * 3_600);
 pub static SERVICE: Service = Service {
     id: "games",
     name: "Games",
-    about: "Names to hide or change",
+    about: "Hide or rename games",
     group: "Device and PC",
-    help: "Slate lists installed games from Steam, Xbox, Epic, GOG, Ubisoft Connect, EA, Battle.net and Riot. Every other game comes from the library of the NVIDIA app, so a game that is missing here has to be found or added there.",
+    help: "Slate lists installed games from Steam, Xbox, Epic, GOG, Ubisoft Connect, EA, Battle.net and Riot. For other games, scan for them or add them in the NVIDIA app.",
     page: "",
     many: false,
     fields: &[

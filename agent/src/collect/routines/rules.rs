@@ -120,11 +120,13 @@ impl Condition {
     fn check(&self, depth: usize) -> Result<(), String> {
         if matches!(self.kind.as_str(), "all" | "any") {
             if self.of.is_empty() || depth > 2 {
-                return Err("A group needs a condition, and groups go three deep".to_owned());
+                return Err(
+                    "Add a condition to each group. Nest groups up to three levels deep".to_owned(),
+                );
             }
             return self.of.iter().try_for_each(|child| child.check(depth + 1));
         }
-        let kind = kind(&self.kind).ok_or("Choose what the rule waits for")?;
+        let kind = kind(&self.kind).ok_or("Choose a condition for the rule")?;
         if !kind.ops.is_empty() && !kind.ops.contains(&self.op.as_str()) {
             return Err(format!("Choose how to compare for “{}”", kind.title));
         }
@@ -148,7 +150,7 @@ impl Condition {
                     || (self.op.starts_with('<') && release < value) =>
             {
                 Err(
-                    "Release at must not be above the limit for “Above”, or below it for “Below”"
+                    "The reset threshold must be at or below an “Above” limit and at or above a “Below” limit"
                         .to_owned(),
                 )
             }
@@ -206,7 +208,7 @@ impl Rule {
             return Err("Give the rule a name".to_owned());
         }
         if self.then.is_empty() {
-            return Err("Say what the rule does".to_owned());
+            return Err("Choose an action for the rule".to_owned());
         }
         for step in self.then.iter().chain(&self.after) {
             let complete = match step.kind.as_str() {
@@ -417,7 +419,7 @@ impl Engine {
                     track.started.push(now);
                     if track.started.len() == TURNS {
                         crate::log::write(&format!(
-                            "rule {} is turning itself on and off, so it waits",
+                            "rule {} paused because it kept switching on and off",
                             rule.name
                         ));
                     }

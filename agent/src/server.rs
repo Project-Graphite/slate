@@ -111,7 +111,7 @@ impl Server {
         }
         self.hub
             .broadcast(format!("{}\n", json!({"t": "rest"})).into());
-        Ok("Asked the devices to rest their screens".to_owned())
+        Ok("Asked connected devices to dim their screens".to_owned())
     }
 
     pub fn forget(&self, id: &str) -> Result<(), String> {
@@ -272,7 +272,7 @@ impl Server {
                     }
                 }
             })
-            .map_err(|error| format!("The access was not saved: {error}"))?;
+            .map_err(|error| format!("Could not save permissions: {error}"))?;
         self.hub.drop_device(id);
         Ok(())
     }

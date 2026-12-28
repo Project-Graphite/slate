@@ -51,7 +51,7 @@ private fun windowKey(label: String, icon: String, action: String, side: String?
         topics = { listOf(openWindows) },
     ) {
         val open by link.topics.openWindows.value.collectAsStateWithLifecycle()
-        open?.let { state -> state.front?.let(face) ?: Face(note = "No window in front") }
+        open?.let { state -> state.front?.let(face) ?: Face(note = "No active window") }
     }
 
 val windowsKeys = listOf(
@@ -89,7 +89,7 @@ fun WindowsWidget(tile: Tile) {
                             GlyphButton(if (minimised) "maximise" else "arrowDown", if (minimised) "Restore" else "Minimise") {
                                 expect(!minimised) { slate.perform(if (minimised) "window.restore" else "window.minimise") { put("window", window.id) } }
                             }
-                            GlyphButton("more", "What it can do") { sheets.open(WindowSheet(window.id, window.app)) }
+                            GlyphButton("more", "Available actions") { sheets.open(WindowSheet(window.id, window.app)) }
                         }
                     }
                 }

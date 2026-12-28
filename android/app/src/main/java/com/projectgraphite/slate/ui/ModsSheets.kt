@@ -20,7 +20,7 @@ class ModsSheet : Sheet("Mods") {
         val slate = LocalSlate.current
         val scope = rememberCoroutineScope()
         var turned by remember { mutableStateOf<List<ModListed>?>(null) }
-        val listed = asked("The PC listed no mods") { slate.listed<ModListed>("mods.list") }
+        val listed = asked("No mods listed on the PC") { slate.listed<ModListed>("mods.list") }
         val mods = turned ?: listed ?: return
         mods.groupBy { it.group }.forEach { (group, all) ->
             Heading(group)

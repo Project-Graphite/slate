@@ -39,7 +39,7 @@ const TOGGLES: [(&str, &str); 5] = [
     ("echo_cancellation", "Echo cancellation"),
     ("automatic_gain_control", "Automatic gain control"),
     ("qos", "Quality of service priority"),
-    ("silence_warning", "The silence warning"),
+    ("silence_warning", "Silence warning"),
 ];
 const TICK: Duration = Duration::from_millis(500);
 const HELD: Duration = Duration::from_secs(3);
@@ -679,7 +679,7 @@ impl Discord {
             },
         };
         if !snowflake(&app.id) || app.secret.is_empty() {
-            return Err("The application id or secret does not look right".to_owned());
+            return Err("Check the application ID and client secret".to_owned());
         }
         let same = old.filter(|old| old.id == app.id && old.secret == app.secret);
         if same.is_some() && self.status() == "ready" {
@@ -705,7 +705,7 @@ impl Discord {
             "ready" | "asleep" => Ok("Discord is connected".to_owned()),
             "connecting" => Ok(self
                 .problem()
-                .unwrap_or_else(|| "Discord is slow to answer, Slate keeps waiting".to_owned())),
+                .unwrap_or_else(|| "Still waiting for Discord to respond".to_owned())),
             _ => Err(self
                 .problem()
                 .unwrap_or_else(|| "Discord did not connect".to_owned())),
@@ -726,9 +726,9 @@ impl Discord {
             ));
         }
         let begun = self.begun.lock().unwrap().clone();
-        let id = begun.ok_or("The clipboard holds no application ID. Copy it on the page first")?;
+        let id = begun.ok_or("Copy the application ID from the page first")?;
         if !is_secret(text) {
-            return Err("The clipboard holds no client secret. Copy it on the page first".into());
+            return Err("Copy the client secret from the page first".into());
         }
         let done = self.connect(Source::Typed {
             id,
@@ -793,7 +793,7 @@ impl Discord {
         };
         let now = self.set_voice(rpc, previous.clone())?;
         if now["mute"] != previous["mute"] || now["mode"]["type"] != previous["mode"]["type"] {
-            return Err("Discord did not put your mic back".to_owned());
+            return Err("Discord could not restore your mic settings".to_owned());
         }
         self.update(|live| live.held = None);
         Ok(true)
@@ -873,7 +873,7 @@ impl Discord {
                 let _one = self.talking.lock().unwrap();
                 let released = self.release(&rpc, Some(client))?;
                 Ok(if released && stop == "talk.stop" {
-                    "Your mic is back to how it was".into()
+                    "Mic settings restored".into()
                 } else {
                     Value::Null
                 })
@@ -947,7 +947,7 @@ impl Discord {
                         }
                         .into()
                     })
-                    .ok_or_else(|| refused("your mute"))
+                    .ok_or_else(|| refused("your mute setting"))
             }
             "discord.deafen" => {
                 let on = next(&voice["deaf"]);
@@ -961,7 +961,7 @@ impl Discord {
                         }
                         .into()
                     })
-                    .ok_or_else(|| refused("your deafen"))
+                    .ok_or_else(|| refused("your deafen setting"))
             }
             "discord.mode" => {
                 let mode = message["mode"].as_str().unwrap_or_else(|| {
@@ -1068,7 +1068,7 @@ impl Discord {
                     .iter()
                     .find(|known| known["id"] == sound)
                     .and_then(|known| known["name"].as_str().map(str::to_owned))
-                    .ok_or("That sound is no longer there")?;
+                    .ok_or("That sound is no longer available")?;
                 rpc.ask(
                     "PLAY_SOUNDBOARD_SOUND",
                     json!({"sound_id": sound, "guild_id": message["server"].as_str().unwrap_or("0")}),
@@ -1108,7 +1108,7 @@ impl Discord {
             _ => now[field] == value,
         };
         done.then_some(name)
-            .ok_or_else(|| "Discord did not change that person".to_owned())
+            .ok_or_else(|| "Discord could not update this person’s settings".to_owned())
     }
 
     fn becomes(&self, rpc: &Rpc, wanted: Option<&str>) -> Result<Option<String>, String> {

@@ -8,7 +8,7 @@ Enable **When you leave** to pause music, switch off supported lights, lock the 
 
 - Choose a delay of 10 seconds, 30 seconds (default), 1 minute or 5 minutes.
 - Deselect any actions you don’t want. All start selected.
-- **Try it now** tests camera detection and previews the actions without running them.
+- **Preview now** tests camera detection and previews the actions without running them.
 
 When **Leaving in 5** appears, select **Stay**, touch the device or use the keyboard or mouse to cancel.
 
@@ -24,8 +24,8 @@ Older individual actions for music, lights, locking and displays stay listed unt
 
 - **Customise an automation** on the PC or tap the button beside it on Android to change timing, triggers and return actions.
 - **Try** runs the action immediately.
-- **Look without doing anything** previews sensor readings for five minutes without running actions.
-- **How easily a sensor reacts** sets sensitivity from 1 to 5 for each sensor.
+- **Test sensors** previews sensor readings for five minutes without running actions.
+- **Sensor sensitivity** ranges from 1 to 5 for each sensor.
 - Allow camera access on Android’s Senses page. During normal use, sensors run only for active features or previews. **You are at the desk** uses the camera after 12 seconds of inactivity while Slate is visible. Using either device stops it.
 
 Look directly at the device to wake a dimmed page or clock. The screen must still be on. It stays lit for 15 seconds to two minutes after you look away. Slate ignores knocks while you hold, touch or type on the device.
@@ -43,8 +43,8 @@ The PC keeps readings locally in `sensed`. It saves a 16 × 12 grid of brightnes
 - `<day>-<device>.jsonl.gz` records time, detections, motion, light, magnetic readings, camera brightness and movement and face counts each second. Around jolts it includes accelerometer (`forces`, 1/500 m/s²) and gyroscope (`turns`, 1/1000 rad/s) samples as four 16-bit values (milliseconds, x, y, z).
 - `<day>-pc.jsonl` records changes to activity, presence, automations, lock state, playback, volume, full-screen mode and gaming. It excludes song, window and game names.
 
-Use **A device senses something** or **You are at the desk** as a rule condition.
+Use **A sensor is triggered** or **You are at the desk** as a rule condition.
 
-**Object recognition** requires [Understanding](https://github.com/Project-Graphite/modules/tree/main/understanding) on Android. Choose **A device is in some state** and enter `sees cup`, `sees cat`, `sees person` or `sees people` for more than one person. Recognition runs only when a rule needs it.
+**Object recognition** requires [Understanding](https://github.com/Project-Graphite/modules/tree/main/understanding) on Android. Choose **Device sensor state** and enter `sees cup`, `sees cat`, `sees person` or `sees people` for more than one person. Recognition runs only when a rule needs it.
 
 Use **Teach the camera what you do** in Senses to add activities with ten pictures each. Say “what do you see” to check the result. Images stay on the device and aren’t saved.

@@ -31,7 +31,7 @@ private class CallsSheet : Sheet("Leave a call") {
     override fun ColumnScope.Content() {
         val slate = LocalSlate.current
         val calls by slate.link.topics.calls.going.value.collectAsStateWithLifecycle()
-        if (calls.isNullOrEmpty()) Text("No call is going on.", color = LocalPalette.current.muted)
+        if (calls.isNullOrEmpty()) Text("No active call.", color = LocalPalette.current.muted)
         calls?.forEach { call ->
             TextButton(listOfNotNull(call.name, call.place).joinToString(" · "), Modifier.fillMaxWidth(), "callEnd") { slate.act("call.leave") { put("call", call.id) } }
         }

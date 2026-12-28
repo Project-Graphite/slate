@@ -193,19 +193,19 @@ export function pad() {
       row(
         tr("Minutes of focus"),
         null,
-        [["25", 25], ["50", 50], ["90", 90], [tr("Open end"), 0]].map(([label, work]) => button(`pomodoro start ${work}`, label, () => send("pad.pomodoro.start", { work }), pomodoro.work === work ? "strong" : null)),
+        [["25", 25], ["50", 50], ["90", 90], [tr("No limit"), 0]].map(([label, work]) => button(`pomodoro start ${work}`, label, () => send("pad.pomodoro.start", { work }), pomodoro.work === work ? "strong" : null)),
       ),
-      row(tr("Breaks in between"), null, toggle("pomodoro breaks", tr("Breaks in between"), pomodoro.breaks, (breaks) => set("breaks", breaks))),
+      row(tr("Break intervals"), null, toggle("pomodoro breaks", tr("Break intervals"), pomodoro.breaks, (breaks) => set("breaks", breaks))),
       pomodoro.breaks
         ? [
             row(
               tr("Focus and breaks"),
-              tr("Minutes, then how many rounds"),
+              tr("Set the minutes for each interval and the number of rounds"),
               [["work", tr("Focus")], ["pause", tr("Short break")], ["rest", tr("Long break")], ["rounds", tr("Rounds")]].map(([key, label]) =>
                 field(label, number(`pomodoro ${key}`, label, pomodoro[key], (value) => set(key, value))),
               ),
             ),
-            row(tr("Own sequence"), tr("Like 25, 5, 50, 10"), input("pomodoro sequence", tr("Sequence"), pomodoro.sequence, (sequence) => set("sequence", sequence))),
+            row(tr("Custom sequence"), tr("Like 25, 5, 50, 10"), input("pomodoro sequence", tr("Sequence"), pomodoro.sequence, (sequence) => set("sequence", sequence))),
           ]
         : null,
       row(
@@ -298,8 +298,8 @@ export function pad() {
       row(tr("Method"), null, select("prayer method", tr("Method"), known.method, known.methods.map(([id, name]) => [id, tr(name)]), (value) => set("method", value))),
       row(tr("Asr"), null, select("prayer asr", tr("Asr"), known.asr, [["standard", tr("Standard")], ["hanafi", tr("Hanafi")]], (value) => set("asr", value))),
       row(tr("High latitudes"), null, select("prayer high", tr("High latitudes"), known.high, [["angle", tr("By the angle")], ["midnight", tr("Middle of the night")]], (value) => set("high", value))),
-      row(tr("Notice at each time"), null, select("prayer notice", tr("Notice at each time"), known.notice, [["off", tr("Off")], ["quiet", tr("Without sound")], ["sound", tr("With sound")]], (value) => set("notice", value))),
-      row(tr("Place"), known.place ? tr("Now used: {place}", { place: known.place }) : tr("Choose a weather place, or type one here"), input("prayer place", tr("30.04, 31.24, Home"), known.typed, (value) => set("place", value))),
+      row(tr("Prayer notifications"), null, select("prayer notice", tr("Prayer notifications"), known.notice, [["off", tr("Off")], ["quiet", tr("Without sound")], ["sound", tr("With sound")]], (value) => set("notice", value))),
+      row(tr("Place"), known.place ? tr("Current location: {place}", { place: known.place }) : tr("Choose a weather location or enter coordinates"), input("prayer place", tr("30.04, 31.24, Home"), known.typed, (value) => set("place", value))),
       known.today.length ? row(known.today.map((time) => `${tr(time.name)} ${short(time.at)}`).join(", "), known.estimated ? tr("Estimated for this latitude") : null) : null,
     );
   }

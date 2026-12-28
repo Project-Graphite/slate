@@ -72,9 +72,9 @@ enum class Route(val title: String, val how: String, val icon: String) {
 fun unreached(error: IOException, online: Boolean): String = when {
     error.javaClass == IOException::class.java -> error.message.orEmpty()
     error.cause is CertificateException -> "Another PC answered at that address"
-    error is SSLException -> "What answered there is not Slate"
+    error is SSLException -> "Check the address. The service that responded isn’t Slate"
     !online -> "This device has no network"
-    error is UnknownHostException -> "There is no such address"
+    error is UnknownHostException -> "Address not found. Check the PC address"
     error is SocketTimeoutException || error is NoRouteToHostException -> "The PC did not answer. It may be off, asleep or on another network"
     error is ConnectException -> "Slate is not running on the PC"
     else -> "The connection was lost"
@@ -317,7 +317,7 @@ class Link(context: Context, private val scope: CoroutineScope) {
             } catch (error: ActionFailed) {
                 PairState.Failed(error.message.orEmpty())
             } catch (_: SerializationException) {
-                PairState.Failed("The PC sent something Slate does not understand")
+                PairState.Failed("Slate could not read the PC’s response")
             }
             ensureActive()
             currentPairing.value = outcome
@@ -362,7 +362,7 @@ class Link(context: Context, private val scope: CoroutineScope) {
                 "closed" -> "Pairing is closed. Press “Pair a device” in Slate on the PC, under Devices."
                 "declined" -> "The PC declined."
                 "busy" -> "The PC is already pairing another device."
-                "version" -> "The PC runs a different version of Slate."
+                "version" -> "Update Slate so both devices run the same version."
                 else -> "The PC refused."
             },
         )
@@ -389,7 +389,7 @@ class Link(context: Context, private val scope: CoroutineScope) {
             } catch (error: IOException) {
                 why(error)
             } catch (_: SerializationException) {
-                "The PC sent something Slate does not understand"
+                "Slate could not read the PC’s response"
             } catch (error: ActionFailed) {
                 error.message.orEmpty()
             }

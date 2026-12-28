@@ -14,8 +14,8 @@ class UpdateSheet(private val version: String) : Sheet("Update Slate on this dev
     override fun ColumnScope.Content() {
         val update = LocalSlate.current.appUpdate
         val running by update.running.collectAsStateWithLifecycle()
-        Text("The PC has Slate $version, and this device has ${BuildConfig.VERSION_NAME}. The PC hands the new one over.")
-        Text("Android may ask once whether Slate may install apps. If Slate may show over other apps, it opens again by itself. If not, open it yourself.", color = LocalPalette.current.muted)
+        Text("This PC can send Slate $version to your device, which currently runs ${BuildConfig.VERSION_NAME}.")
+        Text("Android may ask for permission to install apps. Slate reopens automatically if it can display over other apps. Otherwise, reopen Slate after the update.", color = LocalPalette.current.muted)
         TextButton(if (running) "Updating" else "Update now", Modifier.fillMaxWidth(), "download", strong = true, enabled = !running, onClick = update::start)
     }
 }

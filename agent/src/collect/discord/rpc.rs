@@ -208,7 +208,7 @@ impl Rpc {
             Ok(first) => Err(Failure::Refused(
                 first["data"]["message"]
                     .as_str()
-                    .unwrap_or("the application id was not accepted")
+                    .unwrap_or("the application ID was not accepted")
                     .to_owned(),
             )),
             Err(RecvTimeoutError::Timeout) => Err(Failure::Silent),

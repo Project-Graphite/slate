@@ -89,7 +89,7 @@ impl Service {
                 ureq::Error::StatusCode(404 | 409) => {
                     "It was already answered on the PC".to_owned()
                 }
-                error => format!("OpenCode did not take the answer: {error}"),
+                error => format!("OpenCode rejected the response: {error}"),
             })
     }
 }

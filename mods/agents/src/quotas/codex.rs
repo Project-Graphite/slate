@@ -32,7 +32,7 @@ pub fn read(mut command: Command, now: u64) -> Outcome {
     match ask(&mut command) {
         Ok(reply) => match limits(&reply, now) {
             Some(card) => Outcome::Read(card),
-            None => Outcome::Unrecognized("Codex gave no measured limits".to_owned()),
+            None => Outcome::Unrecognized("Codex returned no usage limits".to_owned()),
         },
         Err(why) => Outcome::Failed(format!("The live Codex limits could not be read: {why}")),
     }

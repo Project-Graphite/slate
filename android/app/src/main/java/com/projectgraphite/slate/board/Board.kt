@@ -47,37 +47,37 @@ enum class Kind(
     val options: List<Option> = emptyList(),
 ) {
     CLOCK(Group.TIME, "clock", "Clock", "Time and date", 4, 3, 2, 1, listOf(SECONDS, CLOCK_BLINK, DATE, CLOCK_HOURS, CLOCK_DATE_STYLE, CLOCK_ALIGN, CLOCK_WEEK, CLOCK_WEATHER, CLOCK_STATUS)),
-    CALENDAR(Group.TIME, "calendar", "Month", "This month, with a dot on busy days", 4, 4, 3, 3, listOf(weekNumbers, MONTH_LIST)),
-    AGENDA(Group.TIME, "calendar", "Agenda", "Events and tasks from your calendar, or only the next one with a countdown", 4, 6, 2, 1, listOf(agendaShows, agendaDays, agendaTasks, NEXT_ALL_DAY)),
-    FOCUS(Group.TIME, "focus", "Focus", "Work without interruptions, with a length you choose", 4, 4, 2, 2),
+    CALENDAR(Group.TIME, "calendar", "Month", "This month, with dots on scheduled days", 4, 4, 3, 3, listOf(weekNumbers, MONTH_LIST)),
+    AGENDA(Group.TIME, "calendar", "Agenda", "Show your agenda or count down to the next event", 4, 6, 2, 1, listOf(agendaShows, agendaDays, agendaTasks, NEXT_ALL_DAY)),
+    FOCUS(Group.TIME, "focus", "Focus", "Start a focus session for as long as you choose", 4, 4, 2, 2),
     TIMER(Group.TIME, "clock", "Timer", "Countdown with a sound or an action at the end", 3, 4, 2, 2, listOf(MINUTES, TIMER_SHOWS, TIMER_PRESETS)),
     NOTE(Group.PERSONAL, "note", "Note", "Text and checklists kept on the PC", 4, 4, 2, 2, listOf(NOTE_SIZE, NOTE_ALIGN)),
-    WEATHER(Group.TIME, "partCloud", "Weather", "Now, the next hours and five days", 4, 4, 2, 2, listOf(WEATHER_VIEW, WEATHER_DETAILS)),
-    MEDIA(Group.SOUND, "music", "Now playing", "Cover, position and controls", 5, 4, 3, 2, listOf(playerVolume, playerQueue, playerLike, playerSaved, playerName, playerBars, coverSize)),
-    LYRICS(Group.SOUND, "lyrics", "Lyrics", "Words of the song from lrclib.net, looked up only while shown", 4, 6, 3, 2, listOf(lyricSize)),
-    STAT(Group.PC, "dashboard", "Reading", "One number from the PC", 2, 2, 2, 1, listOf(READING, BAR, graphSpan, STAT_LOOK, STAT_LIMIT) + STAT_MORE),
-    GRAPH(Group.PC, "dashboard", "Graph", "One reading over the last minutes", 4, 3, 2, 2, listOf(READING, FILL, graphSpan)),
-    PROCESSES(Group.PC, "dashboard", "Processes", "What uses the PC, with a way to end it", 5, 6, 3, 3),
+    WEATHER(Group.TIME, "partCloud", "Weather", "Hourly and five-day forecasts with current conditions", 4, 4, 2, 2, listOf(WEATHER_VIEW, WEATHER_DETAILS)),
+    MEDIA(Group.SOUND, "music", "Now playing", "Cover art, playback progress and controls", 5, 4, 3, 2, listOf(playerVolume, playerQueue, playerLike, playerSaved, playerName, playerBars, coverSize)),
+    LYRICS(Group.SOUND, "lyrics", "Lyrics", "Song lyrics from lrclib.net, fetched only while visible", 4, 6, 3, 2, listOf(lyricSize)),
+    STAT(Group.PC, "dashboard", "Reading", "A single PC statistic", 2, 2, 2, 1, listOf(READING, BAR, graphSpan, STAT_LOOK, STAT_LIMIT) + STAT_MORE),
+    GRAPH(Group.PC, "dashboard", "Graph", "Recent history of a PC statistic", 4, 3, 2, 2, listOf(READING, FILL, graphSpan)),
+    PROCESSES(Group.PC, "dashboard", "Processes", "View resource usage and end processes", 5, 6, 3, 3),
     DRIVES(Group.PC, "folder", "Disks", "Space and activity of each disk", 4, 3, 2, 2),
-    MIXER(Group.SOUND, "mixer", "Windows mixer", "A fader for every app you hear", 8, 6, 3, 3, listOf(ONE_APP, APP_ORDER, METERS, MICROPHONE, SYSTEM_SOUNDS, COMPACT)),
+    MIXER(Group.SOUND, "mixer", "Windows mixer", "Volume controls for apps playing audio", 8, 6, 3, 3, listOf(ONE_APP, APP_ORDER, METERS, MICROPHONE, SYSTEM_SOUNDS, COMPACT)),
     SONAR(Group.SOUND, "headphones", "Sonar mixer", "SteelSeries Sonar's six channels", 7, 6, 4, 3, SONAR_CHANNELS.values + listOf(CHANNEL_APPS, PRESET_NAMES, CHAT_MIX, METERS, COMPACT)),
     ROUTING(Group.SOUND, "speaker", "Sonar routing", "Output, microphone and voice preset", 5, 6, 3, 3),
     KEYS(Group.CONTROL, "keyboard", "Keys", "Apps, hotkeys, links and actions", 6, 4, 1, 1, listOf(KEY_NAMES, KEY_COLUMNS)),
-    BATTERIES(Group.PC, "battery", "Batteries", "Every wireless device, lowest first", 3, 4, 2, 2, listOf(batteryOrder)),
-    DISCORD(Group.WORK, "message", "Discord", "Your call, mute and channels to join", 4, 5, 2, 2, listOf(DISCORD_IDLE, DISCORD_WORDS, DISCORD_FACES, DISCORD_TALK)),
+    BATTERIES(Group.PC, "battery", "Batteries", "Wireless device battery levels, lowest first", 3, 4, 2, 2, listOf(batteryOrder)),
+    DISCORD(Group.WORK, "message", "Discord", "Call controls and voice channels", 4, 5, 2, 2, listOf(DISCORD_IDLE, DISCORD_WORDS, DISCORD_FACES, DISCORD_TALK)),
     TRACKPAD(Group.CONTROL, "cursor", "Trackpad", "Move, click and scroll on the PC", 6, 5, 3, 3, listOf(PAD_SPEED, PAD_SCROLL, PAD_TAPS)),
-    COUCH(Group.CONTROL, "couch", "Couch remote", "Film controls, volume and pointer for the PC, from the sofa", 5, 6, 3, 2),
+    COUCH(Group.CONTROL, "couch", "Couch remote", "Control playback, volume and the PC pointer", 5, 6, 3, 2),
     TYPING(Group.CONTROL, "keyboard", "Typing", "Type on the PC, with numbers and media keys", 4, 3, 2, 2),
-    EXTRA_SCREEN(Group.CONTROL, "monitor", "Extra screen", "This device as one more screen of the PC, with touch", 12, 8, 4, 3),
-    WINDOW_PART(Group.CONTROL, "windowPart", "Part of a window", "One corner of the PC, live: a build, a render, a chat", 6, 4, 2, 1),
+    EXTRA_SCREEN(Group.CONTROL, "monitor", "Extra screen", "Use this device as a touchscreen display for your PC", 12, 8, 4, 3),
+    WINDOW_PART(Group.CONTROL, "windowPart", "Part of a window", "Show part of a PC window live, such as a build or chat", 6, 4, 2, 1),
     POWER(Group.CONTROL, "power", "Power", "Sleep, restart or shut down the PC, how long it is on and a waiting restart", 4, 3, 2, 2, listOf(POWER_SHOWS)),
-    WINDOWS(Group.CONTROL, "windows", "Open windows", "What is open on the PC, and where", 5, 6, 3, 2, listOf(WINDOW_TAP, MINIMISED_WINDOWS, WINDOW_SCREEN)),
+    WINDOWS(Group.CONTROL, "windows", "Open windows", "Open PC windows and their positions", 5, 6, 3, 2, listOf(WINDOW_TAP, MINIMISED_WINDOWS, WINDOW_SCREEN)),
     MONITORS(Group.PC, "monitor", "Monitors", "Brightness and contrast of each screen", 4, 4, 2, 2, listOf(MONITOR_CONTRAST)),
-    NETWORK(Group.PC, "wifi", "Network", "Connection, ping and wake a device", 4, 4, 2, 2, listOf(NETWORK_GRAPHS, NETWORK_WAKE)),
-    PRIVACY(Group.PC, "mic", "Microphone and camera", "Which app is listening or watching", 3, 3, 2, 1, listOf(PRIVACY_NAMES)),
-    CLIPBOARD(Group.CONTROL, "clipboard", "Clipboard", "What the PC copied, and saved snippets", 4, 4, 2, 2, listOf(COPIED, SNIPPETS)),
+    NETWORK(Group.PC, "wifi", "Network", "Check connectivity, ping a host or wake a device", 4, 4, 2, 2, listOf(NETWORK_GRAPHS, NETWORK_WAKE)),
+    PRIVACY(Group.PC, "mic", "Microphone and camera", "See which apps use the mic or camera", 3, 3, 2, 1, listOf(PRIVACY_NAMES)),
+    CLIPBOARD(Group.CONTROL, "clipboard", "Clipboard", "PC clipboard and saved snippets", 4, 4, 2, 2, listOf(COPIED, SNIPPETS)),
     GAMES(Group.PC, "game", "Games", "Your installed games, ready to launch", 6, 5, 3, 2, listOf(GAME_ORDER, GAME_SOURCE, GAME_TITLES)),
-    DOWNLOADS(Group.PC, "download", "Downloads", "What is downloading and installing, and how long it takes", 5, 4, 2, 1),
+    DOWNLOADS(Group.PC, "download", "Downloads", "Download and installation progress and time estimates", 5, 4, 2, 1),
 
     OBS(Group.SOUND, "record", "OBS Studio", "Scenes, sources, sound, recording and stream", 6, 5, 2, 2, listOf(OBS_SHOWS)),
     OUTPUTS(Group.SOUND, "speaker", "Sound devices", "Every output and microphone, with level and balance", 5, 5, 3, 2, listOf(OUTPUTS_WHICH)),
@@ -88,22 +88,22 @@ enum class Kind(
 
     WEB_PAGE(Group.WEB, "link", "Web page", "A page by its address", 6, 5, 2, 2, PAGE_OPTIONS),
 
-    FRIENDS(Group.PC, "game", "Steam friends", "Who is online and what they play", 4, 5, 2, 2, listOf(FRIENDS_OFFLINE, FRIENDS_PICTURES)),
+    FRIENDS(Group.PC, "game", "Steam friends", "See who’s online and what they’re playing", 4, 5, 2, 2, listOf(FRIENDS_OFFLINE, FRIENDS_PICTURES)),
 
-    RULES(Group.CONTROL, "refresh", "Rules", "What your rules do right now, with a pause", 4, 4, 2, 2),
-    SENSES(Group.CONTROL, "eye", "Senses", "What this device sees and feels, and what that starts", 4, 4, 2, 2),
+    RULES(Group.CONTROL, "refresh", "Rules", "See active rules and pause them", 4, 4, 2, 2),
+    SENSES(Group.CONTROL, "eye", "Senses", "See sensor activity and the actions it triggers", 4, 4, 2, 2),
     VOICE_COMMANDS(Group.CONTROL, "mic", "Voice commands", "Hold and say what the PC should do", 3, 3, 2, 1),
 
-    DICTATION(Group.CONTROL, "dictate", "Voice typing", "Speak, and the PC types it into the window in front", 3, 3, 2, 1),
-    APP_KEYS(Group.CONTROL, "keyboard", "App keys", "Keys that follow the app in front on the PC", 5, 4, 2, 1, listOf(KEY_NAMES, APP_DIAL)),
+    DICTATION(Group.CONTROL, "dictate", "Voice typing", "Dictate into the active window on the PC", 3, 3, 2, 1),
+    APP_KEYS(Group.CONTROL, "keyboard", "App keys", "Shortcuts for the active PC app", 5, 4, 2, 1, listOf(KEY_NAMES, APP_DIAL)),
 
-    PRAYER(Group.TIME, "clock", "Prayer times", "Today's times, worked out on the PC", 3, 5, 2, 2, listOf(PRAYER_SUNRISE)),
+    PRAYER(Group.TIME, "clock", "Prayer times", "Today’s prayer times, calculated on the PC", 3, 5, 2, 2, listOf(PRAYER_SUNRISE)),
     PET(Group.PERSONAL, "sparkle", "Pet", "A small companion that reacts to your PC", 3, 3, 2, 2, listOf(PET_CAPTION, PET_COLOUR, PET_SOUNDS, PET_LOAD, PET_CPU, PET_MUSIC, PET_SLEEP)),
     TITLE(Group.LAYOUT, "note", "Title", "A heading for part of a page", 4, 1, 1, 1, listOf(TITLE_WORDS, TITLE_ALIGN, TITLE_SIZE)),
-    STACK(Group.LAYOUT, "copy", "Stack", "Several widgets in one place, turning by themselves", 4, 4, 2, 2, listOf(STACK_TURN, STACK_ORDER, STACK_DOTS)),
-    IN_USE(Group.LAYOUT, "bolt", "In use", "Widgets for what the PC is doing right now", 8, 6, 3, 2),
+    STACK(Group.LAYOUT, "copy", "Stack", "Widgets that rotate automatically", 4, 4, 2, 2, listOf(STACK_TURN, STACK_ORDER, STACK_DOTS)),
+    IN_USE(Group.LAYOUT, "bolt", "In use", "Widgets based on current PC activity", 8, 6, 3, 2),
     PAGES(Group.LAYOUT, "dashboard", "Page buttons", "Buttons that open your pages", 6, 1, 1, 1, listOf(PAGE_LABELS, PAGE_ONLY)),
-    MOD(Group.MODS, "sparkle", "From a mod", "A widget of one of your mods", 4, 4, 2, 1, listOf(MOD_WIDGET, MOD_FILTERS)),
+    MOD(Group.MODS, "sparkle", "From a mod", "A widget from one of your mods", 4, 4, 2, 1, listOf(MOD_WIDGET, MOD_FILTERS)),
 }
 
 @Serializable
@@ -267,7 +267,7 @@ enum class CardPlace(val title: String, val across: Int, val above: Boolean) {
     BOTTOM_RIGHT("Bottom right", 1, false),
 }
 
-enum class LongText(val title: String) { SCROLL("Scrolls"), ONCE("Scrolls once"), CUT("Is cut off") }
+enum class LongText(val title: String) { SCROLL("Scrolls"), ONCE("Scrolls once"), CUT("Truncate") }
 
 enum class Dock(val title: String) { BUBBLES("Bubbles"), NAMES("Names"), ICONS("Icons") }
 
@@ -283,7 +283,7 @@ enum class Pace(val title: String) { AUTO("Slower on battery"), FAST("Always fas
 
 enum class Awake(val title: String) { ALWAYS("Always"), CHARGING("While charging"), NEVER("Follow Android") }
 
-enum class ScreenOff(val title: String) { NEVER("Never, only dims"), SLEEPS("Shuts down or sleeps"), LOCKS("Shuts down, sleeps or is locked") }
+enum class ScreenOff(val title: String) { NEVER("Never, dim only"), SLEEPS("Shuts down or sleeps"), LOCKS("Shuts down, sleeps or is locked") }
 
 enum class Tone(val title: String) { OFF("Off"), RISING("Rising"), FALLING("Falling"), BEEPS("Beeps"), DINGDONG("Ding dong"), BELL("Bell") }
 

@@ -11,7 +11,7 @@
 | Batteries | Check battery levels and history, pin devices and set low battery alerts |
 | Reading, Graph, Disks, Processes | Track CPU, GPU, memory, network and disk activity, check disk health and manage processes |
 | Power | Check uptime and pending restarts. Schedule sleep, restart, shutdown or sign-out, or run them now |
-| Agenda, Month | See upcoming events and reminders. Choose **Only the next, large** for a countdown. Add **Strata** to edit events and tasks |
+| Agenda, Month | See upcoming events and reminders. Choose **Next event, large** for a countdown. Add **Strata** to edit events and tasks |
 | Trackpad, Typing | Use your device as a touchpad and keyboard |
 | Couch remote | Control playback, volume and the pointer. See [Hands-on tools](#hands-on-tools) |
 | Extra screen | Extend your desktop to a touchscreen. See [Extra screen](#extra-screen) |
@@ -57,13 +57,13 @@ In **Dock and pages**, choose the dock position. **Floating** overlays a compact
 
 The **small dock** shows up to five shortcuts based on what you’re doing, such as leaving a call, saving a clip or opening a finished download.
 
-Hold a shortcut to hide it. Restore it in **Dock and pages** or turn off **Buttons for the moment** to hide the small dock.
+Hold a shortcut to hide it. Restore it in **Dock and pages** or turn off **Contextual buttons** to hide the small dock.
 
 Swipe down from the top for the **control centre**. Adjust volume and brightness, manage calls and downloads, or check reminders and alerts.
 
 Slate warns you about low batteries, CPU temperatures of 90 °C, GPU temperatures of 85 °C, low memory or disk space, lost internet access and pending restarts.
 
-To replace the control centre, select **Drop this page from the top** on any page except Home. This removes the page from the dock.
+To replace the control centre, select **Use as swipe-down page** on any page except Home. This removes the page from the dock.
 
 Swipe up from the bottom for the **apps of the PC**. Tap an open window to switch to it or its cross to close it. Check your PC for prompts to save changes. You’ll also find **Favourites**, **Likely next**, **Recent**, **Games** and **All apps**.
 
@@ -149,7 +149,7 @@ Tap a key to play a sound. Tap again to stop it or set it to restart. Tap the cr
 
 Hold a key to edit or delete a sound. On the PC, use **Mods** > **Soundboard** to import, reorder and route sounds. Deleted files go to the Recycle Bin. Select **Undo** within 30 seconds to restore one.
 
-Only you hear sounds by default. For **You and the call**, select a virtual microphone from SteelSeries Sonar, VoiceMeeter or VB-Cable in your call app. Slate doesn’t install a virtual microphone.
+Only you hear sounds by default. For **Everyone**, select a virtual microphone from SteelSeries Sonar, VoiceMeeter or VB-Cable in your call app. Slate doesn’t install a virtual microphone.
 
 ## Recording
 
@@ -181,7 +181,7 @@ Slate sends one alert when a download of at least 1 GB finishes if a device disp
 - **Focus.** Choose a duration or tap **End** to finish. Slate groups routine notifications until the session ends. Alarms, timers, reminders, questions and calls still come through.
   Tap the widget to set breaks, music and Discord options. Windows Do Not Disturb is separate.
 - **Time and notes.** Manage timers, alarms, notes, checklists and prayer times on the PC. Alarms can wake the PC if Windows allows wake timers. Slate doesn’t set Android alarms. Your device rings only while Slate is open and connected.
-- **Pages that follow the PC.** Under **Automations** > **Routines**, combine **An app is in front** or **An app fills the screen** with **Turn to a page**.
+- **Automatic page switching.** Under **Automations** > **Routines**, combine **An app is active** or **An app is in full screen** with **Go to a page**.
 
 The PC releases held keys and mouse buttons when the device disconnects or stops answering.
 
@@ -206,7 +206,7 @@ Only one device can act as an extra screen at a time. Select **Remove** under **
 
 ## Part of a window
 
-Add **Part of a window**, select a window and drag a frame around the area to watch. You can also select **Keep a part of it on this page** in **Open windows**.
+Add **Part of a window**, select a window and drag a frame around the area to watch. You can also select **Show part of this window here** in **Open windows**.
 
 - **The preview follows the window** when you move or resize it. Tap to restore a minimised window. If a covered browser window freezes, leave a strip visible. Some apps block capture.
 - **Slate reconnects** when the app reopens a matching window.

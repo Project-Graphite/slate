@@ -92,7 +92,7 @@ impl State {
                     self.keep(
                         id,
                         name,
-                        &format!("{name} is limiting checks, so Slate waits before asking again"),
+                        &format!("{name} is limiting requests. Slate will try again later"),
                     );
                     wait
                 }
@@ -190,9 +190,7 @@ pub fn get_json(
 }
 
 pub fn unrecognized(name: &str) -> Outcome {
-    Outcome::Unrecognized(format!(
-        "{name} sent a reply this version of Slate does not understand"
-    ))
+    Outcome::Unrecognized(format!("Slate could not read the response from {name}"))
 }
 
 pub fn window(name: &str, used: f64, resets: Value, minutes: Option<u64>) -> Value {

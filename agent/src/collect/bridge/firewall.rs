@@ -80,7 +80,7 @@ pub fn keeps_devices_out() -> Result<bool, String> {
 pub fn let_devices_in() -> Result<String, String> {
     match helper::elevate("--let-devices-in")? {
         0 => Ok("Your devices can reach this PC now".to_owned()),
-        _ => Err("Windows did not change its firewall".to_owned()),
+        _ => Err("Windows could not update the firewall settings".to_owned()),
     }
 }
 

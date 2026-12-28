@@ -26,7 +26,7 @@ fn text<'a>(message: &'a Value, key: &str) -> Result<&'a str, String> {
 fn words(message: &Value, key: &str, most: usize) -> Result<Option<String>, String> {
     match message[key].as_str() {
         Some(text) if text.chars().count() > most => {
-            Err(format!("The {key} is longer than {most} letters"))
+            Err(format!("Limit the {key} to {most} characters"))
         }
         found => Ok(found.map(str::to_owned)),
     }
@@ -36,7 +36,13 @@ fn number(message: &Value, key: &str, range: std::ops::RangeInclusive<i64>) -> R
     message[key]
         .as_i64()
         .filter(|number| range.contains(number))
-        .ok_or_else(|| format!("The {key} is between {} and {}", range.start(), range.end()))
+        .ok_or_else(|| {
+            format!(
+                "Enter a value for {key} between {} and {}",
+                range.start(),
+                range.end()
+            )
+        })
 }
 
 fn maybe(
@@ -72,7 +78,9 @@ fn slot<T>(
 ) -> Result<&mut T, String> {
     let at = match found {
         Some(at) => at,
-        None if list.len() >= MANY => return Err(format!("There are already {MANY} of them")),
+        None if list.len() >= MANY => {
+            return Err(format!("Limit reached ({MANY}). Remove an item first"));
+        }
         None => {
             list.push(make());
             list.len() - 1
@@ -173,7 +181,7 @@ fn timer(pad: &mut Pad, message: &Value, now: i64) -> Said {
 fn begin(session: &mut Pomodoro, now: i64) -> String {
     session.start(now);
     if session.open() {
-        "Focus runs with an open end".to_owned()
+        "Focus started without a time limit".to_owned()
     } else {
         format!(
             "{} runs, {} left",
@@ -218,7 +226,7 @@ fn pomodoro(pad: &mut Pad, message: &Value, now: i64) -> Said {
                 session.halt(now);
                 Ok("Focus is paused".to_owned())
             } else if session.running() {
-                Ok("Focus already runs".to_owned())
+                Ok("A focus session is already running".to_owned())
             } else {
                 Ok(begin(session, now))
             }
@@ -263,8 +271,7 @@ fn pomodoro(pad: &mut Pad, message: &Value, now: i64) -> Said {
                 session.reset();
                 if !session.sequence.trim().is_empty() && steps(&session.sequence).is_empty() {
                     return Ok(
-                        "Saved, but Slate cannot read that sequence. Write it like 25, 5, 50, 10"
-                            .to_owned(),
+                        "Saved. Use a sequence like 25, 5, 50, 10 so Slate can read it".to_owned(),
                     );
                 }
             }
@@ -280,7 +287,7 @@ fn stopwatch(pad: &mut Pad, message: &Value, now: i64) -> Said {
         "pad.stopwatch.toggle" => {
             watch.toggle(now);
             Ok(if watch.running() {
-                "The stopwatch runs"
+                "Stopwatch started"
             } else {
                 "The stopwatch is stopped"
             }
@@ -406,7 +413,7 @@ fn ring(pad: &mut Pad, message: &Value, now: i64) -> Said {
                 .timers
                 .iter_mut()
                 .find(|timer| ring.from == "timer" && timer.id == ring.of)
-                .ok_or("Only a timer starts again")?;
+                .ok_or("Only timers can be restarted")?;
             timer.reset();
             timer.start(now);
             let said = format!("{} runs again", timer.title());
@@ -480,7 +487,7 @@ fn note(pad: &mut Pad, message: &Value, today: i64) -> Said {
     note.turn(today);
     if act == "pad.note.untick" {
         note.items.iter_mut().for_each(|item| item.done = false);
-        return Ok("Everything is unticked".to_owned());
+        return Ok("All items unticked".to_owned());
     }
     let item = text(message, "item")?;
     let line = words(message, "text", LINE)?;
@@ -543,7 +550,7 @@ fn prayer(pad: &mut Pad, message: &Value) -> Said {
         .as_deref()
         .is_some_and(|place| !place.is_empty() && prayer::place_of(place).is_none())
     {
-        return Err("A place looks like 30.04, 31.24, Home".to_owned());
+        return Err("Enter coordinates and a name, for example 30.04, 31.24, Home".to_owned());
     }
     let methods = METHODS.map(|method| method.0);
     let settings = &mut pad.prayer;
@@ -669,7 +676,7 @@ pub fn adopt(pad: &mut Pad, message: &Value, now: i64, zone: Zone) -> Said {
         }
         self::prayer(pad, &Value::Object(settings))?;
     }
-    Ok("The PC keeps the timers, alarms and notes now".to_owned())
+    Ok("Timers, alarms and notes are now stored on the PC".to_owned())
 }
 
 pub fn apply(pad: &mut Pad, message: &Value, now: i64, zone: Zone) -> Said {

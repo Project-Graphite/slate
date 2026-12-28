@@ -62,7 +62,7 @@ export function senses() {
         { class: "row" },
         words(
           tr("Leaving"),
-          h("p", null, tr("When the camera of a device saw you go and nobody uses the PC, the device counts down from 5. A touch, a key or the mouse stops it. The screens, the music and the lights come back with you. The PC stays locked until you sign in.")),
+          h("p", null, tr("When the camera detects you’ve left and the PC is idle, a five-second countdown starts. Touch the device or use the keyboard or mouse to cancel. Displays, music and lights return when you do. Sign in to unlock the PC.")),
           blocked ? h("p", { class: "bad" }, tr(blocked)) : null,
         ),
         h("input", { type: "checkbox", class: "switch", role: "switch", "data-key": "leaving", "aria-label": tr("Leaving"), checked: on, onchange: (event) => set({ on: event.target.checked }) }),
@@ -70,17 +70,17 @@ export function senses() {
       h(
         "div",
         { class: "row" },
-        words(tr("After you are gone for"), after === 10 ? h("p", null, tr("The front camera stays on for this, while Slate is on the device's screen.")) : null),
-        h("div", { class: "segments", role: "group", "aria-label": tr("After you are gone for") }, times.map((time) => h("button", { type: "button", "data-key": `after ${time.value}`, "aria-pressed": String(time.value === after), onclick: () => set({ after: time.value }) }, tr(time.title)))),
+        words(tr("After I leave"), after === 10 ? h("p", null, tr("The front camera stays on while Slate is on screen.")) : null),
+        h("div", { class: "segments", role: "group", "aria-label": tr("After I leave") }, times.map((time) => h("button", { type: "button", "data-key": `after ${time.value}`, "aria-pressed": String(time.value === after), onclick: () => set({ after: time.value }) }, tr(time.title)))),
       ),
       h("div", { class: "entry chips", role: "group", "aria-label": tr("What happens") }, parts.map((part) => h("button", { type: "button", "data-key": `part ${part.id}`, "aria-pressed": String(part.on), onclick: () => set({ part: part.id, does: !part.on }) }, tr(part.title)))),
-      h("div", { class: "row" }, words(tr("See it first"), h("p", null, tr("The device counts down and then says what would have happened. Nothing is done."))), button("rehearse", tr("Try it now"), () => send({ act: "senses.rehearse" }))),
+      h("div", { class: "row" }, words(tr("Preview"), h("p", null, tr("The device counts down and previews the actions without running them."))), button("rehearse", tr("Preview now"), () => send({ act: "senses.rehearse" }))),
     );
   }
 
   function now() {
     const { here, gone, seated, states } = state.now;
-    const place = here === null ? tr("Nobody has touched the PC for a while, and no camera is looking") : here ? tr("You are at the desk, seated for {time}", { time: span(seated) }) : tr("Nobody is at the desk, for {time}", { time: span(gone) });
+    const place = here === null ? tr("PC idle. No camera active") : here ? tr("Seated for {time}", { time: span(seated) }) : tr("Away from the desk for {time}", { time: span(gone) });
     const watching = (device) => {
       const missing = Object.entries(device.missing).map(([sensor, why]) => `${titled(sensor)}: ${tr(why)}`);
       return h("div", { class: "row" }, h("span", { class: missing.length ? "dot warn" : device.watching.length ? "dot on" : "dot" }), words(device.name, h("p", null, device.watching.length ? tr("Watching: {sensors}", { sensors: device.watching.map(titled).join(", ") }) : tr("No sensor is in use")), missing.map((why) => h("p", { class: "bad" }, why))));
@@ -90,8 +90,8 @@ export function senses() {
 
   function look() {
     return group(
-      tr("Look without doing anything"),
-      h("div", { class: "row" }, words(tr("Watch what the sensors notice for five minutes"), h("p", null, tr("Choose sensors, then knock on the desk or lift the device. What is noticed is listed below. No automation needs to be on.")))),
+      tr("Test sensors"),
+      h("div", { class: "row" }, words(tr("Monitor sensors for five minutes"), h("p", null, tr("Select sensors, then knock on the desk or lift the device. Detected activity appears below, even with automations off.")))),
       h(
         "div",
         { class: "entry chips", role: "group", "aria-label": tr("Sensors to watch") },
@@ -146,14 +146,14 @@ export function senses() {
       ),
       [...new Set(shown.map((one) => one.group))].map((name) => group(tr(name), shown.filter((one) => one.group === name).map(row))),
       shown.length ? null : h("p", { class: "hint" }, tr("No automation matches.")),
-      state.leaving.on || state.automations.some((one) => one.on) ? h("div", { class: "actions" }, button("none", tr("Switch every automation off"), () => send({ act: "senses.none" }), "danger")) : null,
+      state.leaving.on || state.automations.some((one) => one.on) ? h("div", { class: "actions" }, button("none", tr("Turn off all automations"), () => send({ act: "senses.none" }), "danger")) : null,
     ];
   }
 
   function rest() {
     return [
       group(
-        tr("How easily a sensor reacts"),
+        tr("Sensor sensitivity"),
         state.sensors.map((sensor) =>
           h(
             "div",
@@ -166,18 +166,18 @@ export function senses() {
       state.record === null
         ? null
         : group(
-            tr("To improve Senses later"),
+            tr("Data to improve Senses"),
             h(
               "div",
               { class: "row" },
               words(
-                tr("Keep what the sensors read"),
-                h("p", null, tr("Uses every sensor and the front camera all the time, while Slate is on the device's screen. Only numbers are kept: of the camera just how bright 16 by 12 spots are, and no sound. It also notes when the PC was in use, locked, full screen, in a game or playing something, and the volume.")),
-                h("p", null, tr("They stay on this PC, in “sensed” in Slate's settings folder. At 2 GB the oldest days are deleted.")),
+                tr("Record sensor data"),
+                h("p", null, tr("While Slate is on screen, all sensors and the front camera run continuously. Slate saves only a 16 × 12 grid of camera brightness values and no audio. Slate logs sensor readings, PC activity, lock status, full-screen use, games, playback and volume.")),
+                h("p", null, tr("Data stays on this PC in the “sensed” subfolder of Slate’s settings folder. At 2 GB, Slate deletes the oldest days first.")),
               ),
-              h("input", { type: "checkbox", class: "switch", role: "switch", "data-key": "record", "aria-label": tr("Keep what the sensors read"), checked: state.record, onchange: (event) => send({ act: "senses.record", on: event.target.checked }) }),
+              h("input", { type: "checkbox", class: "switch", role: "switch", "data-key": "record", "aria-label": tr("Record sensor data"), checked: state.record, onchange: (event) => send({ act: "senses.record", on: event.target.checked }) }),
             ),
-            state.recorded ? h("div", { class: "row" }, words(tr("Kept so far"), h("p", null, `${Math.ceil(state.recorded / 1e6)} MB`)), button("forget", tr("Delete"), () => confirm(tr("Delete everything the sensors read so far?")) && send({ act: "senses.forget" }), "danger")) : null,
+            state.recorded ? h("div", { class: "row" }, words(tr("Data saved"), h("p", null, `${Math.ceil(state.recorded / 1e6)} MB`)), button("forget", tr("Delete"), () => confirm(tr("Delete all recorded sensor data?")) && send({ act: "senses.forget" }), "danger")) : null,
           ),
       group(tr("Time at the desk"), state.desk.map((day) => h("div", { class: "row" }, words(date(day.day), h("p", null, tr("{time}, breaks: {count}", { time: span(day.seconds), count: day.stands })))))),
     ];
@@ -192,8 +192,8 @@ export function senses() {
         "p",
         { class: "hint" },
         one.on
-          ? tr("What a device sees and feels starts things on the PC, while Slate is on its screen. Every automation starts switched off. “Try” does the real thing at once.")
-          : tr("Senses is switched off: no sensor or camera is used. Switch it on to choose automations."),
+          ? tr("Device sensors can trigger actions on the PC while Slate is on screen. All automations are off by default. “Try” runs the action immediately.")
+          : tr("Senses is off and uses no sensors or cameras. Turn it on to choose automations."),
       ),
     ]);
     const known = one.on ? state : null;

@@ -30,16 +30,16 @@ class LeavingSheet : Sheet("When you leave") {
         val state by slate.link.topics.senses.state.value.collectAsStateWithLifecycle()
         if (sensesOff()) return
         val leaving = state?.leaving ?: return Text("Waiting for the PC", color = palette.muted)
-        SwitchRow("Do it when I leave", "This device counts down first. Touch it to stay.", leaving.on, Modifier.fillMaxWidth()) { on ->
+        SwitchRow("Enable when I leave", "Tap the device during the countdown to cancel.", leaving.on, Modifier.fillMaxWidth()) { on ->
             slate.act("senses.leaving") { put("on", on) }
         }
         if (leaving.on && allowed(Manifest.permission.CAMERA, "Allow the camera")) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             Glyph(if (leaving.blocked == null) "check" else "warning", tint = if (leaving.blocked == null) palette.positive else palette.warning, size = 18.dp)
-            Text(leaving.blocked ?: "Ready. The camera knows how it looks when you are here.", Modifier.weight(1f), color = palette.muted, style = Type.small)
+            Text(leaving.blocked ?: "Ready. The camera recognises when you’re here.", Modifier.weight(1f), color = palette.muted, style = Type.small)
         }
-        Heading("How long after you are gone")
+        Heading("Delay after leaving")
         Segments(leaving.times.map { "${it.value}" to it.title }, "${leaving.after}") { chosen -> slate.act("senses.leaving") { put("after", chosen.toInt()) } }
-        Text(if (leaving.after == WATCHED) "The front camera stays on for this." else "The front camera looks only while nobody uses the PC.", color = palette.muted, style = Type.small)
+        Text(if (leaving.after == WATCHED) "The front camera stays on while Slate is on screen." else "The front camera is active only when the PC is idle.", color = palette.muted, style = Type.small)
         Heading("What happens")
         FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp), maxItemsInEachRow = 2) {
             leaving.parts.forEach { part ->
@@ -52,9 +52,9 @@ class LeavingSheet : Sheet("When you leave") {
             }
             if (leaving.parts.size % 2 == 1) Spacer(Modifier.weight(1f))
         }
-        Text("It is all undone when you are back, except the lock.", color = palette.muted, style = Type.small)
-        Heading("See it first")
-        TextButton("Try it now", Modifier.fillMaxWidth(), "play") { slate.act("senses.rehearse") }
-        Text("Shows what would happen. Nothing is really done.", color = palette.muted, style = Type.small)
+        Text("When you return, Slate reverses these actions. Sign in to unlock the PC.", color = palette.muted, style = Type.small)
+        Heading("Preview")
+        TextButton("Preview now", Modifier.fillMaxWidth(), "play") { slate.act("senses.rehearse") }
+        Text("Preview the countdown without running any actions.", color = palette.muted, style = Type.small)
     }
 }

@@ -261,7 +261,7 @@ private fun AppRow(apps: List<PcApp>, cell: Dp, start: (PcApp) -> Unit, more: (P
     apps.forEach { app ->
         key(app.id) {
             Column(
-                Modifier.width(cell).clip(ControlShape).combinedClickable(onClickLabel = tr("Open ${app.name}"), onLongClickLabel = tr("What it can do"), onLongClick = { more(app) }, onClick = rememberPress { start(app) }).padding(vertical = 8.dp, horizontal = 4.dp),
+                Modifier.width(cell).clip(ControlShape).combinedClickable(onClickLabel = tr("Open ${app.name}"), onLongClickLabel = tr("Available actions"), onLongClick = { more(app) }, onClick = rememberPress { start(app) }).padding(vertical = 8.dp, horizontal = 4.dp),
                 Arrangement.spacedBy(6.dp),
                 Alignment.CenterHorizontally,
             ) {
@@ -380,7 +380,7 @@ private class PcAppSheet(private val app: PcApp, private val start: () -> Unit) 
         if (app.game) TextButton("About this game", Modifier.fillMaxWidth(), "info") { sheets.open(GameSheet(app.id, app.name)) }
         TextButton("Hide from this panel", Modifier.fillMaxWidth(), "eye") {
             sheets.close()
-            if (slate.prefer { copy(topApps = topApps - app.id, hiddenApps = hiddenApps - app.id + app.id) }) slate.notify("${app.name} is hidden. Find it at the end of the panel", true)
+            if (slate.prefer { copy(topApps = topApps - app.id, hiddenApps = hiddenApps - app.id + app.id) }) slate.notify("${app.name} is hidden. Find it under Hidden apps", true)
         }
     }
 }

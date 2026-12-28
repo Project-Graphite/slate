@@ -154,7 +154,7 @@ impl Book {
             .zip(day_of(to))
             .is_none_or(|(from, to)| !(1..=100).contains(&(to - from)))
         {
-            return Err("Those dates do not look right".to_owned());
+            return Err("Check the dates and try again".to_owned());
         }
         let mut known = self.known(FRESH);
         if let Some(source) = self.source() {
@@ -216,7 +216,7 @@ impl Book {
                 let calendar = calendar()?;
                 let colour = message["colour"].as_str().unwrap_or_default().to_owned();
                 if !colour.is_empty() && !is_colour(&colour) {
-                    return Err("A colour looks like #8899aa".to_owned());
+                    return Err("Enter a hex colour such as #8899aa".to_owned());
                 }
                 Box::new(move |prefs| {
                     if colour.is_empty() {
@@ -230,7 +230,7 @@ impl Book {
                 let lead = message["minutes"]
                     .as_i64()
                     .filter(|lead| (-1..=FURTHEST).contains(lead))
-                    .ok_or("Choose how long before")?;
+                    .ok_or("Choose a reminder time")?;
                 Box::new(move |prefs| prefs.lead = lead)
             }
             Some("calendar.sound") => {
@@ -367,7 +367,7 @@ fn compose(
         calendars.push(calendar(
             format!("followed:{}", followed["id"].as_str().unwrap_or_default()),
             name,
-            "Followed, read only",
+            "Subscribed calendar, read-only",
         ));
         if let Some(why) = followed["lastError"].as_str() {
             problems.push(format!("{name}: {why}"));
@@ -377,7 +377,7 @@ fn compose(
         calendars.push(calendar(
             format!("link:{id}"),
             name,
-            "Calendar link, read only",
+            "Calendar link, read-only",
         ));
     }
     let events = known

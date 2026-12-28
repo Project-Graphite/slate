@@ -162,7 +162,7 @@ fun rememberGameStage(preferences: Preferences, state: LinkState, fingers: Finge
 
 private fun Slate.withoutPage(name: String, title: String, change: (Preferences, Boolean) -> Preferences) {
     val turn = { on: Boolean -> store.change { it.copy(preferences = change(it.preferences, on)) } }
-    if (turn(false)) cards.say(NoticeCard(title, "“Dock and pages” in the settings brings it back.", tag = "gamepage:$name", buttons = listOf(CardButton("Undo")))) { event ->
+    if (turn(false)) cards.say(NoticeCard(title, "Restore it in Settings under “Dock and pages”.", tag = "gamepage:$name", buttons = listOf(CardButton("Undo")))) { event ->
         if (event is CardEvent.Pressed) turn(true)
         true
     }
@@ -276,11 +276,11 @@ private fun PutAway(game: RunningGame, stage: GameStage) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton("Close for now", strong = true, onClick = stage::leave)
             TextButton("Never for this game") {
-                slate.withoutPage(game.name, "No page for ${game.name} any more") { kept, on -> kept.copy(gamesWithoutPage = if (on) kept.gamesWithoutPage - game.name else kept.gamesWithoutPage - game.name + game.name) }
+                slate.withoutPage(game.name, "Game page disabled for ${game.name}") { kept, on -> kept.copy(gamesWithoutPage = if (on) kept.gamesWithoutPage - game.name else kept.gamesWithoutPage - game.name + game.name) }
             }
-            TextButton("Never for any game") { slate.withoutPage("", "No page for games any more") { kept, on -> kept.copy(gamePage = on) } }
+            TextButton("Never for any game") { slate.withoutPage("", "Game pages disabled") { kept, on -> kept.copy(gamePage = on) } }
         }
-    } else GlyphButton("close", "Put the game page away") { asks = true }
+    } else GlyphButton("close", "Hide game page") { asks = true }
 }
 
 @Composable

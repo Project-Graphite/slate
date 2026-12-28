@@ -63,23 +63,23 @@ They appear under **Action** when you add a key.
 
 Use **Layouts** to save and restore window positions. Open it in device settings, from **Open windows** or under **Automations** on the PC.
 
-- Select **Keep how your windows are now** to save a layout. Renaming it preserves existing keys and rules.
-- Tap a layout to preview it, then **Put them there** to move open windows. Dashed outlines mark apps you need to open yourself.
+- Select **Save current window layout** to save a layout. Renaming it preserves existing keys and rules.
+- Tap a layout to preview it, then **Restore layout** to move open windows. Dashed outlines mark apps you need to open yourself.
 - **Screens** saves active displays, resolutions and refresh rates. Slate restores the previous settings automatically unless you confirm the changes.
-- **How hard the PC works** changes the Windows power plan. Use **Desktops** on Android to switch, create or close virtual desktops.
+- **Power plans** switches the Windows power plan. Use **Desktops** on Android to switch, create or close virtual desktops.
 
 You can also apply layouts with keys and rules.
 
 ## Devices
 
-- **Following the PC.** Under **When nobody touches it**, enable **Off with the PC** to turn off the screen on shutdown, restart or sleep, and optionally on lock. Allow Slate to lock the Android screen.
+- **Following the PC.** Under **When nobody touches it**, enable **Screen off when PC** to turn off the screen on shutdown, restart or sleep, and optionally on lock. Allow Slate to lock the Android screen.
   Keep Slate in the foreground. While charging, the device wakes automatically when Slate reconnects. Enter your PIN if prompted. After an unexpected disconnect, the screen turns off after a minute without touch.
 - **USB cable.** Enable **USB cable** under **Devices** on the PC. You need `adb` on the PC and USB debugging permission on Android. Slate switches automatically between USB when connected and Wi-Fi when unplugged. You can pair over USB. Under **Mods** > **USB cable**, exclude devices or install `Slate.apk` from the folder containing `Slate.exe`.
 - **Device permissions.** Under **Devices**, choose full access, media and sound only, or view only. All three show widget content. Media access allows soundboard playback and volume changes, but no file edits, additions or deletions. Only full-access devices receive mod requests, including coding agent approvals.
 
 ## Results
 
-Check results and errors under **Messages and sound** > **What was done**. Choose whether to show results on Android, Windows or both. If you turn both off, errors still appear.
+Check results and errors under **Messages and sound** > **Action history**. Choose whether to show results on Android, Windows or both. If you turn both off, errors still appear.
 
 Tap a card or swipe sideways to dismiss it. Questions and alarms stay until you respond. During focus sessions, routine notifications wait. Check the history for background errors and connection changes.
 
@@ -91,7 +91,7 @@ Cards appear even during Windows Do Not Disturb. Notifications received while th
 
 ## Updates
 
-Slate automatically checks GitHub for updates once a day. You choose when to install them under **This PC**. Slate verifies the SHA-256 checksum before installation. To stop automatic checks, turn off **Look for updates**.
+Slate automatically checks GitHub for updates once a day. You choose when to install them under **This PC**. Slate verifies the SHA-256 checksum before installation. To stop automatic checks, turn off **Automatic update checks**.
 
 Your PC also provides Android updates. Select **Update now** on Android or **Update the app** under **Devices** on the PC. Android asks for permission to install apps and may ask you to confirm an update.
 

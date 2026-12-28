@@ -106,7 +106,7 @@ suspend fun <T> Context.camera(front: Boolean, use: suspend (Lens) -> T): T {
                     object : CameraDevice.StateCallback() {
                         override fun onOpened(camera: CameraDevice) = waiting.resume(camera)
 
-                        override fun onDisconnected(camera: CameraDevice) = gone(camera, "Another app took the camera")
+                        override fun onDisconnected(camera: CameraDevice) = gone(camera, "Another app is using the camera")
 
                         override fun onError(camera: CameraDevice, error: Int) = gone(camera, "The camera stopped, error $error")
 

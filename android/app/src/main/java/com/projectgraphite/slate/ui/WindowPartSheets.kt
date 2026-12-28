@@ -132,7 +132,7 @@ private fun SmallWindow(window: OpenWindow, colour: Boolean, onClick: () -> Unit
     }
 }
 
-class FrameSheet(private val window: OpenWindow, private val alone: Boolean, private val place: PartPlace) : Sheet("Drag a frame over the part", wide = true) {
+class FrameSheet(private val window: OpenWindow, private val alone: Boolean, private val place: PartPlace) : Sheet("Drag to select an area", wide = true) {
     @Composable
     override fun ColumnScope.Content() {
         val slate = LocalSlate.current

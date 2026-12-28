@@ -30,7 +30,7 @@ fun MachineWidget() {
         Column(Modifier.fillMaxSize(), Arrangement.spacedBy(6.dp)) {
             Figure(span(now - known.booted * 1_000), Modifier.weight(1f).fillMaxWidth(), limit = 44.dp)
             Line("Started ${moment(known.booted)}", style = Type.small, color = palette.muted)
-            Line(known.restart?.let { "Restart waiting for $it" } ?: "No restart waiting", style = Type.small, color = if (known.restart == null) palette.muted else palette.warning)
+            Line(known.restart?.let { "Restart waiting for $it" } ?: "No restart pending", style = Type.small, color = if (known.restart == null) palette.muted else palette.warning)
         }
     }
 }

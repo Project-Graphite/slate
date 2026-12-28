@@ -54,7 +54,7 @@ export function soundsPanel(draw) {
       adding = file.name;
       draw();
       if (file.size > LARGEST) {
-        toast(tr("{name} is larger than {size}. Put it in the folder yourself", { name: file.name, size: megabytes(LARGEST) }), true);
+        toast(tr("{name} exceeds {size}. Copy it directly to the soundboard folder", { name: file.name, size: megabytes(LARGEST) }), true);
         continue;
       }
       let data;
@@ -185,15 +185,15 @@ export function soundsPanel(draw) {
           "p",
           null,
           state.call
-            ? tr("The call hears them too when it uses “{microphone}” as its microphone.", { microphone: state.call.microphone })
-            : tr("Only you. For a call to hear them, this PC needs a virtual microphone, such as the one of SteelSeries Sonar, VoiceMeeter or VB-Cable."),
+            ? tr("Others in the call can hear the sounds if you select “{microphone}” as the call microphone.", { microphone: state.call.microphone })
+            : tr("Only you can hear the sounds. To share them in a call, use a virtual microphone such as SteelSeries Sonar, VoiceMeeter or VB-Cable."),
         ),
       ),
       state.call
         ? h(
             "div",
             { class: "segments", role: "group", "aria-label": tr("Who hears the sounds") },
-            [[false, tr("You")], [true, tr("You and the call")]].map(([on, title]) => h("button", { type: "button", class: "quiet", "data-key": `call ${on}`, "aria-pressed": String(state.call.on === on), onclick: () => run("sound.call", { on }) }, title)),
+            [[false, tr("You")], [true, tr("Everyone")]].map(([on, title]) => h("button", { type: "button", class: "quiet", "data-key": `call ${on}`, "aria-pressed": String(state.call.on === on), onclick: () => run("sound.call", { on }) }, title)),
           )
         : null,
     );
@@ -202,7 +202,7 @@ export function soundsPanel(draw) {
     return h(
       "div",
       { class: "row" },
-      h("div", { class: "words" }, h("strong", null, tr("No sounds yet")), h("p", null, tr("Drop files here, or start with five short ones made for Slate."))),
+      h("div", { class: "words" }, h("strong", null, tr("No sounds yet")), h("p", null, tr("Drop audio files here or add five sample sounds."))),
       button("starters", tr("Add five sounds"), () => run("sound.starters")),
     );
   }
@@ -218,8 +218,8 @@ export function soundsPanel(draw) {
     if (shown && !state.groups.includes(shown)) shown = null;
     const listed = state.sounds.filter((sound) => !shown || sound.group === shown);
     const left = [
-      state.more ? tr("{count} more files are not shown. Slate shows 500 sounds.", { count: state.more }) : null,
-      state.others ? tr("{count} other files in the folder are not sounds Slate can play.", { count: state.others }) : null,
+      state.more ? tr("Showing 500 sounds. {count} more files are hidden.", { count: state.more }) : null,
+      state.others ? tr("Slate can’t play {count} other files in this folder.", { count: state.others }) : null,
     ].filter(Boolean);
     element = h(
       "section",
@@ -245,7 +245,7 @@ export function soundsPanel(draw) {
         h(
           "div",
           { class: "row" },
-          h("div", { class: "words" }, h("strong", null, tr("The folder of your sounds")), h("p", null, state.folder)),
+          h("div", { class: "words" }, h("strong", null, tr("Soundboard folder")), h("p", null, state.folder)),
           button("add sounds", adding ? tr("Adding {name}", { name: adding }) : tr("Add files"), () => files.click(), "strong"),
           button("open sounds", tr("Open"), () => run("sound.folder")),
           button("choose sounds", tr("Change"), () => run("sound.choose")),
