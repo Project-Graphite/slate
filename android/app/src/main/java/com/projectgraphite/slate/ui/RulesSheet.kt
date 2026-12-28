@@ -204,7 +204,7 @@ class RulesSheet : Sheet("Rules", wide = true) {
                 }
             }
         }
-        if (rules.isNotEmpty()) Heading("When this happens")
+        if (rules.isNotEmpty()) Heading("Automatic rules")
         rules.forEach { row(it) }
         TextButton("Add a rule", Modifier.fillMaxWidth(), "plus") { sheets.open(RuleSheet(PcRule(`when` = PcCondition("app")))) }
         TextButton("Start from a template", Modifier.fillMaxWidth(), "sparkle") { sheets.open(PresetSheet()) }

@@ -13,7 +13,7 @@ const SYSTEM: &str = "You are Slate, a friendly assistant people talk to beside 
 const EARLIER: usize = 3;
 const NEEDS: &str =
     "I need a larger language model to answer that. It runs on this PC. Download it now (700 MB)?";
-const COMES: &str = "Getting it. Ask me again in a few minutes";
+const COMES: &str = "Downloading. Ask me again in a few minutes";
 const LOOKS_UP: &str = "Look it up";
 const LOOKED_UP: [&str; 6] = [
     "look it up",

@@ -111,14 +111,14 @@ fn timer(pad: &mut Pad, message: &Value, now: i64) -> Said {
     let name = words(message, "name", NAME)?;
     let act = message["act"].as_str().unwrap_or_default();
     if act == "pad.timer.remove" {
-        let at = found.ok_or("That timer is gone")?;
+        let at = found.ok_or("Timer not found")?;
         let gone = pad.timers.remove(at);
         hush(&mut pad.ringing, "timer", &id);
         hush(&mut pad.snoozed, "timer", &id);
         return Ok(format!("{} is deleted", gone.title()));
     }
     if found.is_none() && !matches!(act, "pad.timer.start" | "pad.timer.save") {
-        return Err("That timer is gone".to_owned());
+        return Err("Timer not found".to_owned());
     }
     let timer = slot(&mut pad.timers, found, || Countdown {
         id: id.clone(),
@@ -391,10 +391,10 @@ fn ring(pad: &mut Pad, message: &Value, now: i64) -> Said {
         }
         return Ok(match find(&pad.ringing) {
             Some(at) => format!("{} is stopped", pad.ringing.remove(at).title),
-            None => "It has already stopped".to_owned(),
+            None => "Already stopped".to_owned(),
         });
     }
-    let at = find(&pad.ringing).ok_or("It has already stopped")?;
+    let at = find(&pad.ringing).ok_or("Already stopped")?;
     match act {
         "pad.ring.snooze" => {
             let minutes = maybe(message, "minutes", 1..=60)?.unwrap_or(SNOOZE);
@@ -740,7 +740,7 @@ mod tests {
         assert!(pad.ringing.is_empty() && pad.timers[0].running());
         assert_eq!(
             act(&mut pad, json!({"act": "pad.ring.stop", "id": "r"})),
-            Ok("It has already stopped".to_owned())
+            Ok("Already stopped".to_owned())
         );
         pad.ringing.push(Ring {
             id: "a".to_owned(),

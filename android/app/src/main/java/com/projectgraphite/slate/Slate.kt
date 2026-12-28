@@ -89,7 +89,7 @@ import kotlinx.serialization.json.put
 val LocalSlate = staticCompositionLocalOf<Slate> { error("Slate is not provided") }
 
 const val HISTORY_MILLIS = 180_000L
-const val CHANGES_NEED_THE_PC = "Changes need the PC"
+const val CHANGES_NEED_THE_PC = "Connect to the PC to make changes"
 private const val REPEAT = 10_000L
 
 class App : Application() {

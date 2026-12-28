@@ -169,7 +169,7 @@ class CentreTest {
         said("machine", """{"restart":"Windows updates"}""")
         said("network", """{"online":false}""")
         said("batteries", """[{"name":"Mouse","level":9},{"name":"Keyboard","level":80}]""")
-        assertEquals(listOf("Mouse", "C: is nearly full", "A restart is waiting", "The PC has no internet"), warned().map { it.title })
+        assertEquals(listOf("Mouse", "C: is nearly full", "Restart pending", "PC has no internet"), warned().map { it.title })
     }
 
     @Test

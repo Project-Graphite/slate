@@ -117,7 +117,7 @@ impl Leaving {
     pub fn change(&mut self, message: &Value, parts: &[String]) -> Result<(), String> {
         if let Some(after) = message["after"].as_u64() {
             if !TIMES.iter().any(|(seconds, ..)| *seconds == after) {
-                return Err("That is not one of the times".to_owned());
+                return Err("Invalid time".to_owned());
             }
             self.after = after;
         }

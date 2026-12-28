@@ -107,7 +107,7 @@ impl Public {
             .filter(|refused| refused.patience > PATIENCE)
             .map(|refused| {
                 format!(
-                    "{}. Slate asks again in {} min",
+                    "{}. Slate will try again in {} min",
                     refused.why,
                     refused
                         .patience
@@ -347,7 +347,7 @@ mod tests {
         public.refused.as_mut().unwrap().patience = PATIENCE * 2;
         assert_eq!(
             public.trouble().unwrap(),
-            "Steam asked to slow down. Slate asks again in 2 min"
+            "Steam asked to slow down. Slate will try again in 2 min"
         );
     }
 }

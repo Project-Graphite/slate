@@ -196,7 +196,7 @@ pub fn go(message: &Value) -> Result<Value, String> {
             let wanted = message["number"].as_u64().ok_or("Choose a desktop")? as usize;
             let (at, count) = before.ok_or("Couldn't list desktops")?;
             if !(1..=count).contains(&wanted) {
-                return Err(format!("There is no desktop {wanted}"));
+                return Err(format!("Desktop {wanted} not found"));
             }
             press(&steps(at, wanted))?;
             arrived((wanted, count))?

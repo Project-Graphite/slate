@@ -64,7 +64,7 @@ export function pictureInput(label, widest, use) {
       try {
         data = await shrunk(file.files[0], widest);
       } catch {
-        return toast(tr("That is not a picture"), true);
+        return toast(tr("Not a picture"), true);
       }
       const id = await kept(data);
       if (id) use(id);

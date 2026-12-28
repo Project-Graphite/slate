@@ -52,8 +52,8 @@ impl Refused {
     fn answered(status: u16, body: &Value) -> Self {
         let why = match status {
             401 => "Strata rejected the token. Create a new one and connect it under Mods on the PC".to_owned(),
-            403 => "The Strata token can only read. Make one with items:write and connect it on the PC, under Mods".to_owned(),
-            404 => "Strata no longer has that item".to_owned(),
+            403 => "Read-only Strata token. Make one with items:write and connect it on the PC, under Mods".to_owned(),
+            404 => "Item not found in Strata".to_owned(),
             _ => body["message"]
                 .as_str()
                 .or_else(|| body["message"][0].as_str())
@@ -175,14 +175,14 @@ impl Strata {
 
     pub fn check(&self, from: &str, to: &str) -> Result<String, String> {
         if !self.token.starts_with("strata_pat_") {
-            return Err("That is not a Strata access token. It starts with strata_pat_".to_owned());
+            return Err("Not a Strata access token. Tokens start with strata_pat_".to_owned());
         }
         let found = self.agenda(from, to)?.len();
         Ok(if self.writable() {
-            format!("Connected. {found} entries read, and changes work")
+            format!("Connected. {found} entries read. Editing enabled")
         } else {
             format!(
-                "Connected. {found} entries read. This token can only read: tick items:write to change things"
+                "Connected. {found} entries read. Read-only token: tick items:write to make changes"
             )
         })
     }
@@ -327,7 +327,7 @@ impl Strata {
         let id = id(message, "id")?;
         let before = self.event(id)?;
         if before["repeatRule"].is_string() {
-            return Err("This event repeats. Edit the series to change all occurrences".to_owned());
+            return Err("Repeating event. Edit the series to change all occurrences".to_owned());
         }
         let body = shifted(
             &before,
@@ -613,7 +613,7 @@ mod tests {
             strata
                 .check("2026-12-01", "2026-12-02")
                 .unwrap_err()
-                .starts_with("That is not")
+                .starts_with("Not a Strata access token")
         );
     }
 
@@ -678,7 +678,12 @@ mod tests {
             "An event cannot end before it starts"
         );
         let (strata, _) = at(vec![(403, "{}")]);
-        assert!(strata.act(&message).unwrap_err().contains("can only read"));
+        assert!(
+            strata
+                .act(&message)
+                .unwrap_err()
+                .contains("Read-only Strata token")
+        );
     }
 
     #[test]
@@ -708,7 +713,7 @@ mod tests {
             strata
                 .act(&json!({"act": "agenda.shift", "id": ID, "days": 1}))
                 .unwrap_err()
-                .contains("repeats")
+                .contains("Repeating event")
         );
     }
 

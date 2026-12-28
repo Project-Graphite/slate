@@ -468,7 +468,7 @@ pub fn act(config: &Config, message: &Value) -> Result<Value, String> {
         }
         "display.back" => {
             if !settle(false) {
-                return Err("There is nothing to undo".to_owned());
+                return Err("Nothing to undo".to_owned());
             }
             "Restoring previous settings".to_owned()
         }

@@ -371,7 +371,7 @@ impl Sonar {
                     .collect::<Vec<_>>();
                 if others.is_empty() {
                     format!(
-                        "There is no other {}",
+                        "No other {}",
                         if flow == "capture" {
                             "microphone"
                         } else {
@@ -1298,10 +1298,7 @@ mod tests {
         });
         assert_eq!(sonar.swap("output").unwrap(), "Output is three");
         assert_eq!(sonar.swap("output").unwrap(), "Output is one");
-        assert_eq!(
-            sonar.swap("mic").unwrap_err(),
-            "There is no other microphone"
-        );
+        assert_eq!(sonar.swap("mic").unwrap_err(), "No other microphone");
     }
 
     #[test]

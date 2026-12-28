@@ -217,7 +217,7 @@ class MonthSheet(private val start: LocalDate? = null, private val numbered: Boo
                 Line(longDay.format(selected), style = Type.headline)
                 val planned = loaded[month].orEmpty().filter { it.covers(selected) }
                 LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (planned.isEmpty()) item { Line("Nothing is planned", color = palette.muted) }
+                    if (planned.isEmpty()) item { Line("Nothing scheduled", color = palette.muted) }
                     items(planned) { event ->
                         val clock = clockFormat()
                         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {

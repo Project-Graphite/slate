@@ -182,14 +182,14 @@ fn parse(text: &str) -> Result<Node, String> {
         return Ok(Node::Map(Vec::new()));
     }
     serde_json::from_str(text)
-        .map_err(|_| "it is not plain JSON, so Slate left it alone".to_owned())
+        .map_err(|_| "invalid JSON, so Slate left the file unchanged".to_owned())
 }
 
 pub fn change(agent: &str, text: &str, install: Option<(&Run, u64, bool)>) -> Result<Node, String> {
     let Node::Map(mut root) = parse(text)? else {
-        return Err("it is not a JSON object, so Slate left it alone".to_owned());
+        return Err("not a JSON object, so Slate left the file unchanged".to_owned());
     };
-    let odd = "its hooks are not in the usual shape, so Slate left it alone";
+    let odd = "unrecognised hook format, so Slate left the file unchanged";
     let had = root.iter().any(|(name, _)| name == "hooks");
     if !had {
         root.push(("hooks".to_owned(), Node::Map(Vec::new())));
@@ -318,7 +318,7 @@ pub fn added(
 ) -> Result<String, String> {
     match agent {
         "codex-ask" if text.contains(TOML_HEADER) && !calls_slate(&server(text)) => {
-            Err("it already has a server called slate, so Slate left it alone".to_owned())
+            Err("a server named slate already exists, so Slate left the file unchanged".to_owned())
         }
         "codex-ask" => {
             let mut kept = without_server(text);
@@ -332,7 +332,7 @@ pub fn added(
             ))
         }
         "pi" | "gentle" if !text.is_empty() && !text.contains(EXTENSION_MARK) => {
-            Err("it is not Slate's file, so Slate left it alone".to_owned())
+            Err("not a Slate file, so Slate left it unchanged".to_owned())
         }
         "pi" | "gentle" => Ok(extension(agent, run)),
         _ => pretty(&change(agent, text, Some((run, seconds, linux)))?),
@@ -410,7 +410,7 @@ pub fn put(agent: &str, path: &Path, run: &Run, seconds: u64) -> Result<(), Stri
     }
     write(path, &next).map_err(|error| at(error.to_string()))?;
     if read(path)?.as_deref() != Some(next.as_str()) {
-        return Err(at("the change did not stay".to_owned()));
+        return Err(at("the change wasn't saved".to_owned()));
     }
     Ok(())
 }
@@ -529,7 +529,7 @@ fn targets(places: &Places, agent: &str, base: &Path, run: &Run) -> Vec<(PathBuf
 pub fn apply(folder: &Path, places: &Places, exe: &Path, on: bool) -> Vec<String> {
     let mut settings = match Settings::read(folder) {
         Ok(settings) => settings,
-        Err(error) => return vec![format!("The approval hooks were not changed: {error}")],
+        Err(error) => return vec![format!("Approval hooks not changed: {error}")],
     };
     let slashed = |path: &Path| path.to_string_lossy().replace('\\', "/");
     let run = Run {
@@ -559,7 +559,7 @@ pub fn apply(folder: &Path, places: &Places, exe: &Path, on: bool) -> Vec<String
         let mut files = Vec::new();
         for path in stale {
             if let Err(why) = take_if_reached(id, &path) {
-                problems.push(format!("A {name} hook stays. {why}"));
+                problems.push(format!("A {name} hook is still installed. {why}"));
                 files.push(path.display().to_string());
             }
         }

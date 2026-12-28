@@ -25,7 +25,7 @@ pub fn sign_in(folder: &Path, now: u64) -> Result<Option<SignIn>, String> {
         return Ok(None);
     };
     let file = serde_json::from_slice::<Value>(&bytes)
-        .map_err(|_| "The Claude Code sign-in file cannot be read".to_owned())?;
+        .map_err(|_| "Couldn't read Claude Code sign-in file".to_owned())?;
     let account = &file["claudeAiOauth"];
     let Some(token) = account["accessToken"]
         .as_str()

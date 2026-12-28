@@ -97,7 +97,7 @@ fun AgendaWidget(tile: Tile) {
             }
             source.unconnected -> Mend(CONNECT, onThePc("calendar"))
             source == null -> Hint("Waiting for the PC")
-            else -> Hint(problem ?: "Nothing is planned")
+            else -> Hint(problem ?: "Nothing scheduled")
         }
     }
 }

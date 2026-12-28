@@ -526,7 +526,7 @@ impl Mods {
                 settings.offered = Some(&settings.off - &settings.introduced);
             }
         }) {
-            crate::log::write(&format!("The settings were not saved: {error}"));
+            crate::log::write(&format!("Settings not saved: {error}"));
         }
         self.all.write().unwrap().extend(more);
         self.switched.write().unwrap().extend(switched);
@@ -557,7 +557,7 @@ impl Mods {
     pub fn answered(&self, ids: &[&str]) -> Result<(), String> {
         self.config
             .update(|settings| ids.iter().for_each(|id| settings.answered(id)))
-            .map_err(|error| format!("The settings were not saved: {error}"))
+            .map_err(|error| format!("Settings not saved: {error}"))
     }
 
     fn off(&self) -> impl Iterator<Item = &'static Mod> + '_ {
@@ -738,7 +738,7 @@ impl Mods {
                 settings.switch(one.id, on);
                 settings.answered(one.id);
             })
-            .map_err(|error| format!("The settings were not saved: {error}"))?;
+            .map_err(|error| format!("Settings not saved: {error}"))?;
         self.apply();
         self.checked.lock().unwrap().remove(one.id);
         for (_, run) in self

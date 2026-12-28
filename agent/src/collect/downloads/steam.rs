@@ -119,7 +119,7 @@ impl Steam {
                     at: millis(*at),
                     rate: rate.filter(|_| stage == Stage::Downloading),
                     why: if stage == Stage::Failed && manifest.result == DISK_FULL {
-                        "The disk is full"
+                        "Disk full"
                     } else {
                         ""
                     },
@@ -404,7 +404,7 @@ mod tests {
                 (Stage::Downloading, ""),
                 (Stage::Paused, ""),
                 (Stage::Waiting, ""),
-                (Stage::Failed, "The disk is full"),
+                (Stage::Failed, "Disk full"),
                 (Stage::Failed, ""),
             ]
         );

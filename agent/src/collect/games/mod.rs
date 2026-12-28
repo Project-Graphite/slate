@@ -283,7 +283,7 @@ impl Games {
                 let hidden = entries[0].values.entry("hidden".to_owned()).or_default();
                 *hidden = format!("{hidden}\n{name}").trim().to_owned();
             })
-            .map_err(|error| format!("The settings were not saved: {error}"))?;
+            .map_err(|error| format!("Settings not saved: {error}"))?;
         Ok(format!(
             "{name} is hidden. Bring it back in Slate on the PC, under Mods"
         ))

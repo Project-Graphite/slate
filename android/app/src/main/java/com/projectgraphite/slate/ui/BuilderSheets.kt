@@ -161,7 +161,7 @@ private class FolderKeySheet(key: DeckKey, private val onChange: (DeckKey) -> Un
 class FolderSheet(private val keys: List<DeckKey>) : Sheet("Folder", wide = true) {
     @Composable
     override fun ColumnScope.Content() {
-        if (keys.isEmpty()) Text("This folder has no keys yet. Edit the key to add some.", color = LocalPalette.current.muted)
+        if (keys.isEmpty()) Text("No keys yet. Edit the key to add some.", color = LocalPalette.current.muted)
         val columns = columnsFor(keys.size.coerceAtLeast(1), 700f, 400f).coerceIn(2, 5)
         keys.chunked(columns).forEach { row ->
             Row(Modifier.fillMaxWidth().height(104.dp), Arrangement.spacedBy(10.dp)) {

@@ -254,7 +254,7 @@ impl Config {
                 }
             }
         })
-        .map_err(|error| format!("The settings were not saved: {error}"))
+        .map_err(|error| format!("Settings not saved: {error}"))
     }
 }
 
@@ -365,17 +365,17 @@ impl Services {
                 if let Some(one) = self.off(config, service.id) {
                     return Err(format!("{} is switched off in Slate on the PC", one.name));
                 }
-                self.check(service, &known.ok_or("That is no longer set up")?)
+                self.check(service, &known.ok_or("No longer set up")?)
             }
             "service.remove" => {
-                let account = known.ok_or("That is no longer set up")?;
+                let account = known.ok_or("No longer set up")?;
                 config
                     .update(|settings| {
                         if let Some(entries) = settings.services.get_mut(service.id) {
                             entries.retain(|entry| entry.id != account.id);
                         }
                     })
-                    .map_err(|error| format!("The settings were not saved: {error}"))?;
+                    .map_err(|error| format!("Settings not saved: {error}"))?;
                 for field in service.fields {
                     account.drop_secret(field.key);
                 }
@@ -466,12 +466,12 @@ impl Services {
                     None => entries.push(entry),
                 }
             })
-            .map_err(|error| format!("The settings were not saved: {error}"))?;
+            .map_err(|error| format!("Settings not saved: {error}"))?;
         if let Some(one) = off {
             return Ok(format!("Saved. Switch {} on to use it", one.name));
         }
         self.check(service, &account)
-            .map_err(|why| format!("Saved, but it does not work yet. {why}"))
+            .map_err(|why| format!("Settings saved. Setup incomplete. {why}"))
     }
 
     fn check(&self, service: &Service, account: &Account) -> Result<String, String> {
@@ -692,7 +692,7 @@ mod tests {
             "Fill in the access code"
         );
         let wrong = save(Value::Null, json!({"name": "Attic", "code": "no"})).unwrap_err();
-        assert_eq!(wrong, "Saved, but it does not work yet. The code is wrong");
+        assert_eq!(wrong, "Settings saved. Setup incomplete. The code is wrong");
         let account = config.account("test-printer").unwrap();
         assert_eq!(
             save(json!(account.id), json!({"code": "right"})).unwrap(),

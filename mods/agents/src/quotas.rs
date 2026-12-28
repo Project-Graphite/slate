@@ -385,7 +385,7 @@ impl Quotas {
             ("grok", "Grok"),
             HEALTHY,
             || {
-                let auth = json_file(&file).ok_or("The Grok sign-in file cannot be read")?;
+                let auth = json_file(&file).ok_or("Couldn't read Grok sign-in file")?;
                 Ok(remote::grok_sign_in(&auth, now)?.map(|(token, plan)| {
                     fallback.set(plan);
                     token
@@ -786,7 +786,7 @@ fn antigravity(home: &Path) -> Result<Value, String> {
     text.ok()
         .and_then(|bytes| serde_json::from_slice(&bytes).ok())
         .and_then(|reply| antigravity_limits(&reply, now_ms()))
-        .ok_or_else(|| "agy gave no usage".to_owned())
+        .ok_or_else(|| "agy returned no usage data".to_owned())
 }
 
 fn failed_antigravity(kept: &Value, error: String) -> Value {
@@ -1081,9 +1081,9 @@ mod tests {
     #[test]
     fn antigravity_keeps_its_last_reading_and_says_why_it_is_old() {
         let kept = json!({"name": "Antigravity", "windows": [{"name": "Week"}]});
-        let card = failed_antigravity(&kept, "agy gave no usage".to_owned());
+        let card = failed_antigravity(&kept, "agy returned no usage data".to_owned());
         assert_eq!(card["windows"], kept["windows"]);
-        assert_eq!(card["error"], "agy gave no usage");
+        assert_eq!(card["error"], "agy returned no usage data");
         assert_eq!(
             failed_antigravity(&Value::Null, "x".to_owned())["windows"],
             json!([])

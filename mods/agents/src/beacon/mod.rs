@@ -185,7 +185,7 @@ fn session_view(state: &Value, id: &Value, detail: Result<Value, String>, now: u
                         let cancel = (prompt["status"] == "queued").then(|| json!([{"title": "Cancel", "icon": "close", "press": {"act": "agents.cancel", "id": prompt["id"]}}]));
                         json!({
                             "title": prompt["text"],
-                            "sub": prompt["reason"].as_str().unwrap_or("Goes in when this turn ends"),
+                            "sub": prompt["reason"].as_str().unwrap_or("Queued until this turn ends"),
                             "buttons": cancel,
                         })
                     }),
@@ -193,7 +193,7 @@ fn session_view(state: &Value, id: &Value, detail: Result<Value, String>, now: u
             match detail["cannot"].as_str() {
                 Some(why) => rows.push(json!({"text": why, "as": "quiet"})),
                 None => rows.push(json!({"write": {
-                    "hint": if standing(session).0 == "Working" { "Goes in when this turn ends" } else { "Next instruction" },
+                    "hint": if standing(session).0 == "Working" { "Queued until this turn ends" } else { "Next instruction" },
                     "lines": 6,
                     "send": "Send",
                     "press": {"act": "agents.prompt", "session": id},

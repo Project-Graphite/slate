@@ -12,9 +12,9 @@ fun importedBoard(text: String): Board {
     val board = try {
         decodeBoard(text)
     } catch (_: SerializationException) {
-        throw Refused("That file is not a Slate layout")
+        throw Refused("Not a Slate layout")
     } catch (_: IllegalArgumentException) {
-        throw Refused("That file is not a Slate layout")
+        throw Refused("Not a Slate layout")
     }
     val ids = board.pages.map { it.id } + board.tiles.map { it.id }
     if (board.pages.isEmpty() || ids.size != ids.toSet().size || board.pages.any { page -> !page.tiles.all(page::accepts) }) {

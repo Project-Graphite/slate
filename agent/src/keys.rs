@@ -9,7 +9,7 @@ use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThre
 pub fn strokes(combo: &str, down: bool, up: bool) -> Result<Vec<INPUT>, String> {
     let keys = combo
         .split('+')
-        .map(|name| code(name.trim()).ok_or_else(|| format!("There is no key called “{name}”")))
+        .map(|name| code(name.trim()).ok_or_else(|| format!("No key called “{name}”")))
         .collect::<Result<Vec<_>, _>>()?;
     if keys.is_empty() || keys.len() > 6 {
         return Err("A hotkey has one to six keys".to_owned());
@@ -36,7 +36,7 @@ pub fn shortcut(combo: &str) -> Result<(HOT_KEY_MODIFIERS, VIRTUAL_KEY), String>
             _ => return Err("A shortcut has one key besides Ctrl, Alt, Shift and Win".to_owned()),
         };
     }
-    let key = code(last.trim()).ok_or_else(|| format!("There is no key called “{last}”"))?;
+    let key = code(last.trim()).ok_or_else(|| format!("No key called “{last}”"))?;
     if [VK_CONTROL, VK_MENU, VK_RMENU, VK_SHIFT, VK_LWIN].contains(&key) {
         return Err("Add one more key to Ctrl, Alt, Shift or Win".to_owned());
     }

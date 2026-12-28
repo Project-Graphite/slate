@@ -268,7 +268,7 @@ class Voice(private val slate: Slate) {
         when {
             answer.whole -> show(Hearing.Answered(answer, listens = heard && answer.waits))
             answer.did != null -> show(Hearing.Done(answer.text, answer.did))
-            pressed -> fail("That is not one of your commands")
+            pressed -> fail("Unknown command")
             else -> show(Hearing.Quiet)
         }
     }

@@ -215,7 +215,7 @@ class SenseTest {
         assertEquals(setOf("person"), seen.names(0.85f))
         val usual = Seen(answers = mapOf("situation" to SeenAnswer("nothing", 0.99f)))
         assertEquals(emptySet<String>(), usual.names(0.6f))
-        assertEquals("I see: nothing I know", usual.words(0.6f))
+        assertEquals("I see: nothing I recognise", usual.words(0.6f))
     }
 
     @Test

@@ -241,7 +241,7 @@ impl Book {
         };
         self.config
             .update(|settings| change(&mut settings.calendar))
-            .map_err(|error| format!("The settings were not saved: {error}"))?;
+            .map_err(|error| format!("Settings not saved: {error}"))?;
         self.changes.fetch_add(1, Ordering::Relaxed);
         Ok("Saved on the PC".into())
     }
@@ -310,7 +310,7 @@ fn fetch(read: impl FnOnce(&str, &str) -> Result<Value, String>, last: &Known) -
                 problem: Some(if last.events.is_empty() {
                     why
                 } else {
-                    format!("{why}. This is what it said last")
+                    format!("{why}. Showing the last available data")
                 }),
                 ..last.clone()
             }
@@ -568,7 +568,11 @@ mod tests {
         assert_eq!(value["events"].as_array().unwrap().len(), 2);
         assert_eq!(value["feeds"][0]["title"], "Trip");
         assert_eq!(value["writable"], false);
-        assert!(value["problems"].to_string().contains("said last"));
+        assert!(
+            value["problems"]
+                .to_string()
+                .contains("last available data")
+        );
     }
 
     #[test]

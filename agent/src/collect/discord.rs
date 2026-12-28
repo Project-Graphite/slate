@@ -856,7 +856,7 @@ impl Discord {
                     json!({"mute": false, "mode": {"type": "VOICE_ACTIVITY"}}),
                 );
                 match opened {
-                    Ok(voice) if voice["mute"] == false => Ok("Your mic is open".into()),
+                    Ok(voice) if voice["mute"] == false => Ok("Mic open".into()),
                     opened => {
                         self.release(&rpc, Some(client))?;
                         Err(opened
@@ -939,14 +939,7 @@ impl Discord {
                 }
                 let now = self.set_voice(rpc, wanted)?;
                 (now["mute"] == on)
-                    .then(|| {
-                        if on {
-                            "You are muted"
-                        } else {
-                            "You are unmuted"
-                        }
-                        .into()
-                    })
+                    .then(|| if on { "Muted" } else { "Unmuted" }.into())
                     .ok_or_else(|| refused("your mute setting"))
             }
             "discord.deafen" => {
@@ -1768,11 +1761,11 @@ mod tests {
         let (discord, _) = connected("mute");
         assert_eq!(
             discord.act(&json!({"act": "discord.mute"})),
-            Ok("You are unmuted".into())
+            Ok("Unmuted".into())
         );
         assert_eq!(
             discord.act(&json!({"act": "discord.mute"})),
-            Ok("You are muted".into())
+            Ok("Muted".into())
         );
         std::fs::remove_dir_all(discord.config.folder()).unwrap();
     }
@@ -1781,7 +1774,7 @@ mod tests {
     fn holding_to_talk_opens_the_mic_and_letting_go_puts_it_back() {
         let (discord, heard) = connected("talk");
         let talk = |act: &str, client: u64| discord.act(&json!({"act": act, "client": client}));
-        assert_eq!(talk("talk.start", 1), Ok("Your mic is open".into()));
+        assert_eq!(talk("talk.start", 1), Ok("Mic open".into()));
         assert_eq!(talk("talk.start", 1), Ok(Value::Null));
         assert!(talk("talk.start", 2).is_err());
         assert_eq!(talk("talk.gone", 2), Ok(Value::Null));

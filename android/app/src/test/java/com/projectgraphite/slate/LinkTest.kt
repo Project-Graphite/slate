@@ -27,7 +27,7 @@ class LinkTest {
     @Test
     fun aFailedConnectionIsToldInPlainWords() {
         assertEquals("The PC closed the connection", unreached(IOException("The PC closed the connection"), false))
-        assertEquals("This device has no network", unreached(ConnectException("ENETUNREACH"), false))
+        assertEquals("Device has no network", unreached(ConnectException("ENETUNREACH"), false))
         assertEquals("Slate is not running on the PC", unreached(ConnectException("ECONNREFUSED"), true))
         assertEquals("The PC did not answer. It may be off, asleep or on another network", unreached(SocketTimeoutException(), true))
         assertEquals("Another PC answered at that address", unreached(SSLHandshakeException("").apply { initCause(CertificateException()) }, true))

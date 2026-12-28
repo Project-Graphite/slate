@@ -124,7 +124,7 @@ fn change(
     let said = edit(&mut draft)?;
     config
         .update(|settings| settings.routines = draft)
-        .map_err(|error| format!("The settings were not saved: {error}"))?;
+        .map_err(|error| format!("Settings not saved: {error}"))?;
     Ok(said)
 }
 
@@ -149,7 +149,7 @@ fn keep(config: &Config, windows: &[Spot]) -> Result<Value, String> {
             name: name.clone(),
             windows: windows.to_vec(),
         });
-        Ok(format!("Kept as {name}"))
+        Ok(format!("Saved as {name}"))
     })
     .map(Value::from)
 }
@@ -329,7 +329,7 @@ static MODS: [Mod; 3] = [
         CONTROL,
         "rules",
         "Routines",
-        "When this happens on the PC, do that",
+        "Run actions when something happens on the PC",
         icons::REFRESH,
         &["rules"],
         &["rules", "callout"],
@@ -349,7 +349,7 @@ static MODS: [Mod; 3] = [
         CONTROL,
         "profiles",
         "Layouts",
-        "Puts your windows back where they were, and changes screens, speed and desktops",
+        "Restore window layouts and switch screen profiles, power plans and desktops",
         icons::MONITOR,
         &["profiles"],
         &["layout", "display", "powerplan", "desktop"],
@@ -485,10 +485,10 @@ mod tests {
             spot("Z:\\none\\chat.exe", [0.7, 0.0, 0.3, 1.0], false),
         ];
         assert!(keep(&config, &[]).is_err());
-        assert_eq!(keep(&config, &windows).unwrap(), "Kept as Editor and Chat");
+        assert_eq!(keep(&config, &windows).unwrap(), "Saved as Editor and Chat");
         assert_eq!(
             keep(&config, &windows).unwrap(),
-            "Kept as Editor and Chat 2"
+            "Saved as Editor and Chat 2"
         );
         std::fs::remove_dir_all(folder).unwrap();
     }

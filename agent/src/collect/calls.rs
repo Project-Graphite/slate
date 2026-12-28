@@ -289,7 +289,7 @@ fn chosen<'a>(calls: &'a [Call], wanted: Option<&str>) -> Result<&'a Call, Strin
         (None, []) => Err("No app is in a call".to_owned()),
         (None, [call]) => Ok(call),
         (None, calls) => Err(format!(
-            "Calls are going on in {}. Choose which one to leave",
+            "Calls are active in {}. Choose a call to leave",
             calls
                 .iter()
                 .map(|call| call.name.as_str())
@@ -556,7 +556,7 @@ mod tests {
         assert!(chosen(&calls, Some("teams")).is_err());
         assert_eq!(
             chosen(&calls, None).unwrap_err(),
-            "Calls are going on in Zoom and Slack. Choose which one to leave"
+            "Calls are active in Zoom and Slack. Choose a call to leave"
         );
         assert_eq!(chosen(&calls[..1], None).unwrap().id, "zoom");
         assert_eq!(chosen(&[], None).unwrap_err(), "No app is in a call");

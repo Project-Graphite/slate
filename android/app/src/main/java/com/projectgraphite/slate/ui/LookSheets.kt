@@ -121,7 +121,7 @@ data class PcPicture(val name: String, val path: String)
 
 suspend fun Slate.fetched(action: String, build: JsonObjectBuilder.() -> Unit): String? = try {
     val bytes = Base64.decode(link.act(action, build).jsonPrimitive.content, Base64.DEFAULT)
-    withContext(Dispatchers.IO) { pictures.add(bytes) }.also { if (it == null) notify("That is not a picture", false) }
+    withContext(Dispatchers.IO) { pictures.add(bytes) }.also { if (it == null) notify("Not a picture", false) }
 } catch (error: ActionFailed) {
     notify(error.message.orEmpty(), false)
     null
@@ -136,7 +136,7 @@ fun PictureSources(webAction: String, webHint: String, onChoose: (String) -> Uni
     val picked = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { from ->
         if (from != null) slate.scope.launch {
             val id = withContext(Dispatchers.IO) { slate.pictures.add(context, from) }
-            if (id == null) slate.notify("That is not a picture", false) else onChoose(id)
+            if (id == null) slate.notify("Not a picture", false) else onChoose(id)
         }
     }
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {

@@ -69,7 +69,7 @@ pub fn presets() -> Vec<Rule> {
         Rule {
             rest: 5,
             ..ready(
-                "An event is about to start",
+                "Event about to start",
                 level("soon", "", 5.0),
                 told("{detail} starts soon"),
             )

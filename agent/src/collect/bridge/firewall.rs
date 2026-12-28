@@ -52,7 +52,7 @@ fn networks(policy: &INetFwPolicy2) -> Result<i32, String> {
 
 pub fn keeps_devices_out() -> Result<bool, String> {
     let program = std::env::current_exe().map_err(|error| error.to_string())?;
-    let program = program.to_str().ok_or("Slate's folder cannot be read")?;
+    let program = program.to_str().ok_or("Couldn't read Slate folder")?;
     let rules = values(HKEY_LOCAL_MACHINE, RULES)
         .iter()
         .filter_map(|name| registry(HKEY_LOCAL_MACHINE, RULES, name, RRF_RT_REG_SZ))

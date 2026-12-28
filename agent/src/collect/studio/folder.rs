@@ -488,7 +488,7 @@ impl Folder {
                     sounds.retain(|sound| !which(&sound.id));
                 }
             })
-            .map_err(|error| format!("The settings were not saved: {error}"))
+            .map_err(|error| format!("Settings not saved: {error}"))
     }
 
     pub fn find(&self, id: &str) -> Result<Sound, String> {
@@ -692,7 +692,7 @@ impl Folder {
                         .or_default()
                         .push(entry.clone());
                 })
-                .map_err(|error| format!("The settings were not saved: {error}"))?,
+                .map_err(|error| format!("Settings not saved: {error}"))?,
         }
         let said = format!("{name} is back");
         *held = None;
