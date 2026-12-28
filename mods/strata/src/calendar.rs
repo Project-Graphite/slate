@@ -308,11 +308,7 @@ impl Strata {
             Some(id) => self.send("PATCH", &format!("events/{id}"), Some(&body))?,
             None => self.send("POST", "me/events", Some(&body))?,
         };
-        let event = self.event(
-            saved["id"]
-                .as_str()
-                .ok_or("Couldn't save event")?,
-        )?;
+        let event = self.event(saved["id"].as_str().ok_or("Couldn't save event")?)?;
         if ["title", "startsOn", "startTime"]
             .iter()
             .any(|key| event[*key] != body[*key])

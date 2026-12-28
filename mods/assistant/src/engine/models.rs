@@ -233,8 +233,7 @@ impl Server {
 }
 
 fn fetch(place: &Path, mut came: impl FnMut(u64)) -> Result<(), String> {
-    let lost =
-        |error: &dyn std::fmt::Display| format!("Couldn't download language model: {error}");
+    let lost = |error: &dyn std::fmt::Display| format!("Couldn't download language model: {error}");
     let hash = HashAlgorithmNames::Sha256()
         .and_then(|name| HashAlgorithmProvider::OpenAlgorithm(&name)?.CreateHash())
         .map_err(|error| lost(&error))?;

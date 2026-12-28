@@ -86,9 +86,7 @@ impl Service {
             .send_json(body)
             .map(drop)
             .map_err(|error| match error {
-                ureq::Error::StatusCode(404 | 409) => {
-                    "Already answered on the PC".to_owned()
-                }
+                ureq::Error::StatusCode(404 | 409) => "Already answered on the PC".to_owned(),
                 error => format!("OpenCode rejected the response: {error}"),
             })
     }
