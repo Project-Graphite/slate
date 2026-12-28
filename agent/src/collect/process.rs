@@ -223,7 +223,7 @@ fn restart(all: &[Running], group: &[&Running], top: &Running) -> Result<String,
     if HOSTS.iter().any(|host| name.eq_ignore_ascii_case(host)) {
         return Err(format!("{name} runs scripts. Restart it on the PC"));
     }
-    let path = path(top).ok_or_else(|| format!("Windows could not locate {name}"))?;
+    let path = path(top).ok_or_else(|| format!("Couldn't locate {name}"))?;
     if path.contains(r"\WindowsApps\") {
         return Err(format!("{name} is a Store app. Restart it on the PC"));
     }
@@ -306,7 +306,7 @@ pub fn act(message: &Value) -> Result<Value, String> {
         }));
     }
     if act == "process.show" {
-        let path = path(top).ok_or_else(|| format!("Windows could not locate {name}"))?;
+        let path = path(top).ok_or_else(|| format!("Couldn't locate {name}"))?;
         return show_in_explorer(&format!("/select,\"{path}\""), name).map(Value::from);
     }
     if let Some(why) = refusal(act, name) {

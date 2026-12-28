@@ -179,7 +179,7 @@ impl Sonar {
         let open = under("ProgramData", SHORTCUT)
             .then(|| json!({"title": "Open SteelSeries GG", "act": "sonar.open"}));
         if !abilities::sonar_found() {
-            ("SteelSeries GG is not installed on this PC", Value::Null)
+            ("SteelSeries GG not installed on this PC", Value::Null)
         } else if self.fetch(&gg()).is_ok() {
             ("Sonar is off in SteelSeries GG", open.into())
         } else {
@@ -399,7 +399,7 @@ impl Sonar {
             .find(|known| known["id"] == id)
             .and_then(|known| known["name"].as_str())
             .map(str::to_owned)
-            .ok_or_else(|| "That device is no longer available".to_owned())
+            .ok_or_else(|| "Device no longer available".to_owned())
     }
 
     fn route(&self, channel: &str, device: &str) -> Result<Value, String> {
@@ -429,7 +429,7 @@ impl Sonar {
         {
             Ok(format!("{label} is {name}").into())
         } else {
-            Err("Sonar could not switch devices".to_owned())
+            Err("Sonar device switch failed".to_owned())
         }
     }
 
@@ -445,7 +445,7 @@ impl Sonar {
         {
             Ok(format!("The {mix} mix is {name}").into())
         } else {
-            Err("Sonar could not switch devices".to_owned())
+            Err("Sonar device switch failed".to_owned())
         }
     }
 
@@ -545,7 +545,7 @@ impl Sonar {
         list(&self.ask("configs/selected")?)
             .find(|preset| preset["virtualAudioDevice"] == api)
             .cloned()
-            .ok_or_else(|| "Sonar has no preset on that channel".to_owned())
+            .ok_or_else(|| "No Sonar preset on channel".to_owned())
     }
 
     fn change(&self, channel: &str, patch: &Value) -> Result<Value, String> {
@@ -556,7 +556,7 @@ impl Sonar {
         if holds(&self.selected(api)?["data"], patch) {
             Ok(format!("{name} is updated").into())
         } else {
-            Err(format!("Sonar could not update {name}"))
+            Err(format!("{name} not updated in Sonar"))
         }
     }
 
@@ -565,14 +565,14 @@ impl Sonar {
         let mut preset = self.selected(api)?;
         let original = preset["defaultData"].clone();
         if !original.is_object() {
-            return Err("No default settings available for this preset".to_owned());
+            return Err("No default settings for preset".to_owned());
         }
         preset["data"] = original.clone();
         self.save(&preset)?;
         if holds(&self.selected(api)?["data"], &original) {
             Ok(format!("Restored default settings for {name}").into())
         } else {
-            Err(format!("Sonar could not update {name}"))
+            Err(format!("{name} not updated in Sonar"))
         }
     }
 
@@ -624,7 +624,7 @@ impl Sonar {
                 .iter()
                 .find(|preset| preset["id"] == id)
                 .cloned()
-                .ok_or("That preset is no longer available")?;
+                .ok_or("Preset no longer available")?;
             let taken = presets
                 .iter()
                 .filter(|other| other["on"] == preset["on"] && other["favorite"] == true)
@@ -644,7 +644,7 @@ impl Sonar {
         match (now["favorite"] == true, wanted) {
             (true, true) => Ok(format!("{name} is a favourite").into()),
             (false, false) => Ok(format!("{name} is no longer a favourite").into()),
-            _ => Err(format!("Sonar could not update {name}")),
+            _ => Err(format!("{name} not updated in Sonar")),
         }
     }
 
@@ -679,7 +679,7 @@ impl Sonar {
         if !until(Duration::from_secs(5), || {
             self.mode().is_ok_and(|now| now == mode)
         }) {
-            return Err("Sonar could not switch modes".to_owned());
+            return Err("Sonar mode switch failed".to_owned());
         }
         Ok(if mode == "stream" {
             "Streamer mode is on"
@@ -694,7 +694,7 @@ impl Sonar {
             "streamRedirections/isStreamMonitoringEnabled/{on}"
         ))?;
         if self.ask("streamRedirections/isStreamMonitoringEnabled")? != on {
-            return Err("Sonar could not change stream monitoring".to_owned());
+            return Err("Stream monitoring not changed".to_owned());
         }
         Ok(format!("Stream monitoring is {}", if on { "on" } else { "off" }).into())
     }
@@ -709,7 +709,7 @@ impl Sonar {
         let now = stream(&streams, mix)
             .and_then(|stream| list(&stream["status"]).find(|status| status["role"] == *api));
         if now.is_none_or(|status| status["isEnabled"] != on) {
-            return Err(format!("Sonar could not update {name}"));
+            return Err(format!("{name} not updated in Sonar"));
         }
         Ok(format!(
             "{name} is {} the {mix} mix",
@@ -743,7 +743,7 @@ impl Sonar {
                     .and_then(|policy| policy.set_output(*process as u32, device))
                     .map_err(|error| error.message())?;
                 if self.assigned(*process)? != device {
-                    return Err(format!("Could not move {app} to another channel"));
+                    return Err(format!("Couldn't move {app} to another channel"));
                 }
             }
         }
@@ -794,7 +794,7 @@ impl Sonar {
                 id.bytes()
                     .all(|byte| byte.is_ascii_hexdigit() || byte == b'-')
                     .then_some(id)
-                    .ok_or_else(|| "that is not a preset".to_owned())
+                    .ok_or_else(|| "invalid preset".to_owned())
             })
         };
         let on = || {
@@ -850,7 +850,7 @@ impl Sonar {
                 for mix in mixes {
                     self.set_muted(api, &mode, mix, wanted)?;
                     if self.muted(api, &mode, mix)? != wanted {
-                        return Err(format!("Sonar could not update {name}"));
+                        return Err(format!("{name} not updated in Sonar"));
                     }
                 }
                 Ok(format!("{name} is {}", if wanted { "muted" } else { "on" }).into())
@@ -864,7 +864,7 @@ impl Sonar {
                 list(&self.ask("configs/selected")?)
                     .find(|preset| preset["id"] == id)
                     .map(|preset| preset["name"].clone())
-                    .ok_or_else(|| "Sonar could not switch presets".to_owned())
+                    .ok_or_else(|| "Sonar preset switch failed".to_owned())
             }
             "sonar.presets" => self.search(side, message["query"].as_str().unwrap_or_default()),
             "sonar.favorite" => self.favorite(preset()?),
@@ -956,7 +956,7 @@ fn merge(into: &mut Value, patch: &Value, parent: &str) -> Result<(), String> {
     for (key, wanted) in patch {
         let now = into
             .get_mut(key)
-            .ok_or_else(|| format!("That preset has no {key}"))?;
+            .ok_or_else(|| format!("Preset has no {key}"))?;
         if wanted.is_object() {
             merge(now, wanted, key)?;
             continue;

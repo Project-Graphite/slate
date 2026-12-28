@@ -416,7 +416,7 @@ pub fn automations(chosen: &Chosen, personal: &[&'static Personal]) -> Vec<Autom
             PRESENCE,
             "lock",
             "Lock the PC when I leave",
-            "You sign in again when you are back.",
+            "Sign in again when back.",
             &|set| does(all(vec![set.away(600), not(when("locked"))]), vec![lock()]),
         ),
         one(
@@ -469,7 +469,7 @@ pub fn automations(chosen: &Chosen, personal: &[&'static Personal]) -> Vec<Autom
             HEALTH,
             "break",
             "Remind me to stand up",
-            "Your device repeats the reminder each time you sit for this long.",
+            "Device repeats the reminder each time you sit for the set time.",
             &|set| {
                 let sat = set.pick(
                     "sat",

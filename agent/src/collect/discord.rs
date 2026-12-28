@@ -793,7 +793,7 @@ impl Discord {
         };
         let now = self.set_voice(rpc, previous.clone())?;
         if now["mute"] != previous["mute"] || now["mode"]["type"] != previous["mode"]["type"] {
-            return Err("Discord could not restore your mic settings".to_owned());
+            return Err("Discord mic settings not restored".to_owned());
         }
         self.update(|live| live.held = None);
         Ok(true)
@@ -839,7 +839,7 @@ impl Discord {
                         return Err("Someone is already talking".to_owned());
                     }
                     if live.voice["deaf"] == true {
-                        return Err("You are deafened. Undeafen first".to_owned());
+                        return Err("Deafened. Undeafen first".to_owned());
                     }
                     let previous = json!({
                         "mute": live.voice["mute"],
@@ -953,14 +953,7 @@ impl Discord {
                 let on = next(&voice["deaf"]);
                 let now = self.set_voice(rpc, json!({"deaf": on}))?;
                 (now["deaf"] == on)
-                    .then(|| {
-                        if on {
-                            "You are deafened"
-                        } else {
-                            "You can hear again"
-                        }
-                        .into()
-                    })
+                    .then(|| if on { "Deafened" } else { "Undeafened" }.into())
                     .ok_or_else(|| refused("your deafen setting"))
             }
             "discord.mode" => {
@@ -1053,7 +1046,7 @@ impl Discord {
                 Ok(
                     match found["name"].as_str().filter(|name| !name.is_empty()) {
                         Some(name) => format!("{name} is open on the PC"),
-                        None => "The chat is open on the PC".to_owned(),
+                        None => "Chat open on PC".to_owned(),
                     }
                     .into(),
                 )
@@ -1068,7 +1061,7 @@ impl Discord {
                     .iter()
                     .find(|known| known["id"] == sound)
                     .and_then(|known| known["name"].as_str().map(str::to_owned))
-                    .ok_or("That sound is no longer available")?;
+                    .ok_or("Sound no longer available")?;
                 rpc.ask(
                     "PLAY_SOUNDBOARD_SOUND",
                     json!({"sound_id": sound, "guild_id": message["server"].as_str().unwrap_or("0")}),
@@ -1108,7 +1101,7 @@ impl Discord {
             _ => now[field] == value,
         };
         done.then_some(name)
-            .ok_or_else(|| "Discord could not update this person’s settings".to_owned())
+            .ok_or_else(|| "Person’s Discord settings not updated".to_owned())
     }
 
     fn becomes(&self, rpc: &Rpc, wanted: Option<&str>) -> Result<Option<String>, String> {
@@ -1131,7 +1124,7 @@ impl Discord {
             })
             .ok_or_else(|| {
                 if wanted.is_some() {
-                    "Discord did not join that channel".to_owned()
+                    "Discord did not join the channel".to_owned()
                 } else {
                     "Discord did not leave the call".to_owned()
                 }
@@ -1148,16 +1141,11 @@ impl Discord {
             )
         };
         if !allowed {
-            return Err("Discord has not allowed screen sharing for this app".to_owned());
+            return Err("Screen sharing not allowed by Discord for this app".to_owned());
         }
         let on = message["value"].as_bool().unwrap_or(!sharing);
         if on == sharing {
-            return Ok(if on {
-                "You are already sharing"
-            } else {
-                "You are not sharing"
-            }
-            .into());
+            return Ok(if on { "Already sharing" } else { "Not sharing" }.into());
         }
         if on && !calling {
             return Err("Join a voice channel first".to_owned());
@@ -1204,7 +1192,7 @@ impl Discord {
             }
             .into())
         } else if on {
-            Err("Discord can't share that one directly. Choose on the PC".to_owned())
+            Err("Cannot share directly in Discord. Choose on the PC".to_owned())
         } else {
             Err("Discord is still sharing".to_owned())
         }
@@ -1356,7 +1344,7 @@ impl Discord {
             Some(server) => self.rpc()?.ask("GET_GUILD", json!({"guild_id": server}))?["icon_url"]
                 .as_str()
                 .filter(|url| url.starts_with("https://cdn.discordapp.com/"))
-                .ok_or("That server has no icon")?
+                .ok_or("No server icon")?
                 .to_owned(),
             None => format!("https://cdn.discordapp.com/{key}.png?size=64"),
         };

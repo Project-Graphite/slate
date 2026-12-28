@@ -298,7 +298,7 @@ impl Quotas {
             }
             let saved = json!({"next": state.next, "card": state.card}).to_string();
             if let Err(error) = crate::common::write(&kept, saved.as_bytes()) {
-                eprintln!("Could not save Claude limits: {error}");
+                eprintln!("Couldn't save Claude limits: {error}");
             }
         }
         state.card.clone().unwrap_or_default()
@@ -320,7 +320,7 @@ impl Quotas {
             || Ok(Some(String::new())),
             |_| match codex::command() {
                 Some(command) => codex::read(command, now),
-                None => Outcome::Failed("The Codex program is not on this PC".to_owned()),
+                None => Outcome::Failed("Codex not found on this PC".to_owned()),
             },
         );
         if card["at"].as_u64().is_some_and(|at| at + LIVE_STALE > now) {

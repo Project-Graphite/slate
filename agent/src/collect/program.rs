@@ -123,7 +123,7 @@ pub fn register(registry: &mut Registry, all: Vec<&'static Program>) {
 fn check(account: &Account) -> Result<String, String> {
     let one = all()
         .find(|one| one.id == account.service())
-        .ok_or("That mod is no longer installed")?;
+        .ok_or("Mod no longer installed")?;
     one.say(&json!({"t": "settings", "settings": one.settings(Some(account))}));
     one.ask("check", &json!({}))
         .map(|said| said.as_str().unwrap_or("Ready").to_owned())
@@ -501,7 +501,7 @@ impl Program {
         let (Some(input), Some(output), Some(errors)) =
             (child.stdin.take(), child.stdout.take(), child.stderr.take())
         else {
-            return Err(format!("Could not communicate with {name}"));
+            return Err(format!("Couldn't communicate with {name}"));
         };
         let data = config.folder().join(DATA).join(self.id);
         std::fs::create_dir_all(&data)
@@ -672,7 +672,7 @@ impl Program {
                 Ok(told)
             }
             "change" if voice::guarded(device) => {
-                Err("Your PIN protects settings and editing. Change this on the device".to_owned())
+                Err("PIN protects settings and editing. Change it on the device".to_owned())
             }
             "change" => (door.change)(device, &message["change"]),
             other => Err(format!("Slate does not know {other}")),

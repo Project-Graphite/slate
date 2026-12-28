@@ -192,7 +192,7 @@ class ExtraScreen(private val context: Context, private val scope: CoroutineScop
         val metrics = metrics()
         described = metrics.widthPixels to metrics.heightPixels
         val decoder = MediaCodecList(MediaCodecList.REGULAR_CODECS).run {
-            val name = findDecoderForFormat(MediaFormat.createVideoFormat(VIDEO, 1280, 720)) ?: throw ActionFailed("This device cannot display the PC’s video stream")
+            val name = findDecoderForFormat(MediaFormat.createVideoFormat(VIDEO, 1280, 720)) ?: throw ActionFailed("Cannot display PC’s video stream")
             codecInfos.first { it.name == name }.getCapabilitiesForType(VIDEO).videoCapabilities!!
         }
         val most = decoder.supportedWidths.upper

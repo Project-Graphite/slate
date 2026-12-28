@@ -185,7 +185,7 @@ pub fn leave(call: &Call) -> Result<String, String> {
             "Slate could not find the leave button. Open the call tab in {name} on the PC and try again"
         ),
         Doubt::Nothing => {
-            format!("Slate could not find a button in {name} to leave without ending the call. Leave on the PC")
+            format!("No button in {name} to leave without ending the call. Leave on the PC")
         }
     })?;
     let used = || using().is_ok_and(|using| any_of(&call.files(), &using));

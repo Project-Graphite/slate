@@ -396,7 +396,7 @@ fn whole(message: &Value) -> Result<Value, String> {
     let open = openwindows::list()
         .into_iter()
         .find(|open| number(open.handle) == wanted)
-        .ok_or("That window already closed")?;
+        .ok_or("Window already closed")?;
     match Sight::of(open.handle) {
         Sight::Minimised => return Err(format!("{} is minimised", open.app)),
         Sight::Protected => {

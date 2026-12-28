@@ -239,7 +239,7 @@ document.addEventListener(
   true,
 );
 
-curtain.querySelector("h1").textContent = tr("This window is closed");
+curtain.querySelector("h1").textContent = tr("Window closed");
 curtain.querySelector("p").textContent = tr("Reopen Slate from its system tray icon.");
 
 const events = new EventSource("/events");

@@ -209,7 +209,7 @@ private class SituationsSheet : Sheet("Teach the camera what you do", wide = tru
         val slate = LocalSlate.current
         val palette = LocalPalette.current
         LaunchedEffect(Unit) { slate.change(null) {} }
-        Text("Name something, such as “reading” or “headphones on”, do it in front of the device and press Show it. Ten pictures are taken in ten seconds. This device learns from them and keeps none. Your rules can then use “sees reading”.", color = palette.muted)
+        Text("Name something, such as “reading” or “headphones on”, do it in front of the device and press Show it. Ten pictures are taken in ten seconds. The device learns from them and keeps none. Rules can then use “sees reading”.", color = palette.muted)
         val shown = known ?: return Text("Waiting for Understanding", color = palette.muted)
         shown.forEach { (name, pictures) ->
             val usual = name == shown.keys.last()
@@ -270,7 +270,7 @@ class ScanSheet(into: String = "") : Sheet("Scan with the camera", wide = true) 
         val context = LocalContext.current
         val palette = LocalPalette.current
         if (!allowed(Manifest.permission.CAMERA, "Allow the camera")) return Text("Only your PC receives the picture and recognises the text.", color = palette.muted)
-        val (size, sensor) = remember { context.backCamera() } ?: return Text("This device has no rear camera", color = palette.muted)
+        val (size, sensor) = remember { context.backCamera() } ?: return Text("No rear camera", color = palette.muted)
         LocalConfiguration.current
         val tall = upright(sensor, ContextCompat.getDisplayOrDefault(context).rotation, front = false) % 180 != 0
         AndroidView(

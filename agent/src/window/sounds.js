@@ -61,7 +61,7 @@ export function soundsPanel(draw) {
       try {
         data = await read(file);
       } catch {
-        toast(tr("{name} could not be read", { name: file.name }), true);
+        toast(tr("Couldn't read {name}", { name: file.name }), true);
         continue;
       }
       await pc({ do: "sound", message: { act: "sound.add", name: file.name, group: shown ?? "", data } });
@@ -103,7 +103,7 @@ export function soundsPanel(draw) {
 
   function editor(sound) {
     const change = (message) => run("sound.change", { id: sound.id, ...message });
-    const listed = outputs && (sound.output && outputs.every(([id]) => id !== sound.output) ? [...outputs, [sound.output, tr("A device that is not connected")]] : outputs);
+    const listed = outputs && (sound.output && outputs.every(([id]) => id !== sound.output) ? [...outputs, [sound.output, tr("Disconnected device")]] : outputs);
     return h(
       "div",
       { class: "editor" },
@@ -133,7 +133,7 @@ export function soundsPanel(draw) {
   }
 
   function line(sound, next) {
-    const about = [sound.bad ? tr("Windows cannot play this file") : null, shown ? null : sound.group, sound.linked ? tr("Outside the folder") : null, sound.length ? time(Math.ceil(sound.length / 1000)) : null];
+    const about = [sound.bad ? tr("Windows cannot play the file") : null, shown ? null : sound.group, sound.linked ? tr("Outside the folder") : null, sound.length ? time(Math.ceil(sound.length / 1000)) : null];
     const volume = h("input", {
       type: "range",
       "data-key": `volume ${sound.id}`,
@@ -219,7 +219,7 @@ export function soundsPanel(draw) {
     const listed = state.sounds.filter((sound) => !shown || sound.group === shown);
     const left = [
       state.more ? tr("Showing 500 sounds. {count} more files are hidden.", { count: state.more }) : null,
-      state.others ? tr("Slate can’t play {count} other files in this folder.", { count: state.others }) : null,
+      state.others ? tr("Cannot play {count} other files in the folder.", { count: state.others }) : null,
     ].filter(Boolean);
     element = h(
       "section",

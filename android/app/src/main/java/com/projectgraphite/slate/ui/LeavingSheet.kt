@@ -39,7 +39,7 @@ class LeavingSheet : Sheet("When you leave") {
         }
         Heading("Delay after leaving")
         Segments(leaving.times.map { "${it.value}" to it.title }, "${leaving.after}") { chosen -> slate.act("senses.leaving") { put("after", chosen.toInt()) } }
-        Text(if (leaving.after == WATCHED) "The front camera stays on while Slate is on screen." else "The front camera is active only when the PC is idle.", color = palette.muted, style = Type.small)
+        Text(if (leaving.after == WATCHED) "Front camera stays on while Slate is on screen." else "Front camera active only when PC is idle.", color = palette.muted, style = Type.small)
         Heading("What happens")
         FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp), maxItemsInEachRow = 2) {
             leaving.parts.forEach { part ->
@@ -52,7 +52,7 @@ class LeavingSheet : Sheet("When you leave") {
             }
             if (leaving.parts.size % 2 == 1) Spacer(Modifier.weight(1f))
         }
-        Text("When you return, Slate reverses these actions. Sign in to unlock the PC.", color = palette.muted, style = Type.small)
+        Text("Actions reverse when you return. Sign in to unlock the PC.", color = palette.muted, style = Type.small)
         Heading("Preview")
         TextButton("Preview now", Modifier.fillMaxWidth(), "play") { slate.act("senses.rehearse") }
         Text("Preview the countdown without running any actions.", color = palette.muted, style = Type.small)

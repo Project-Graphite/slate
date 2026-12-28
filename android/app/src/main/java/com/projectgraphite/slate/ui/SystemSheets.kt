@@ -261,7 +261,7 @@ class ReadingSheet(private val reading: Reading, private val start: String = "3"
             disk.wear?.let { Fact("Life used", "$it%", it >= 90) }
             disk.written?.let { Fact("Written", "%.1f TB".format(Locale.ROOT, it)) }
             disk.hours?.let { Fact("Powered on", "$it hours") }
-            if (disk.healthy == null) Line("This drive does not report its health", style = Type.small, color = LocalPalette.current.muted)
+            if (disk.healthy == null) Line("Drive does not report health", style = Type.small, color = LocalPalette.current.muted)
             disk.letters.forEach { letter ->
                 drives?.firstOrNull { it.name == letter }?.let { Fact("$letter free", "${(it.total - it.used).roundToInt()} of ${it.total.roundToInt()} GB") }
                 stats?.disks?.firstOrNull { it.name == letter }?.let { Fact("$letter activity", "${it.busy.roundToInt()}%, read ${speed(it.read).text}, write ${speed(it.write).text}") }
@@ -363,7 +363,7 @@ class ProcessSheet(private val name: String) : Sheet(name.removeSuffix(".exe")) 
         about.parent?.let { Fact("Started by", it) }
         about.path?.let { Line(it, style = Type.small, color = LocalPalette.current.muted) }
         if (about.path != null) TextButton("Open file location on the PC", Modifier.fillMaxWidth(), "folder") { send("process.show", null, null) }
-        if (!process.safe) return Line("Windows needs this process", color = LocalPalette.current.muted)
+        if (!process.safe) return Line("Required by Windows", color = LocalPalette.current.muted)
         Heading("Priority")
         Options(levels, levels.firstOrNull { it.first == about.priority } ?: ("" to ""), { it.second }) { send("process.priority", it.first, null) }
         Heading("Efficiency mode")

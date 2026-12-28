@@ -313,7 +313,7 @@ impl Front {
                 (None, Some(session)) if session.nexts => media("media.next", Value::Null),
                 _ => Err(missing("the next one")),
             },
-            other => Err(format!("There is no film key called “{other}”")),
+            other => Err(format!("No film key called “{other}”")),
         }
     }
 }

@@ -100,9 +100,9 @@ enum class Kind(
     PRAYER(Group.TIME, "clock", "Prayer times", "Today’s prayer times, calculated on the PC", 3, 5, 2, 2, listOf(PRAYER_SUNRISE)),
     PET(Group.PERSONAL, "sparkle", "Pet", "A small companion that reacts to your PC", 3, 3, 2, 2, listOf(PET_CAPTION, PET_COLOUR, PET_SOUNDS, PET_LOAD, PET_CPU, PET_MUSIC, PET_SLEEP)),
     TITLE(Group.LAYOUT, "note", "Title", "A heading for part of a page", 4, 1, 1, 1, listOf(TITLE_WORDS, TITLE_ALIGN, TITLE_SIZE)),
-    STACK(Group.LAYOUT, "copy", "Stack", "Widgets that rotate automatically", 4, 4, 2, 2, listOf(STACK_TURN, STACK_ORDER, STACK_DOTS)),
+    STACK(Group.LAYOUT, "copy", "Stack", "Auto-rotating widgets", 4, 4, 2, 2, listOf(STACK_TURN, STACK_ORDER, STACK_DOTS)),
     IN_USE(Group.LAYOUT, "bolt", "In use", "Widgets based on current PC activity", 8, 6, 3, 2),
-    PAGES(Group.LAYOUT, "dashboard", "Page buttons", "Buttons that open your pages", 6, 1, 1, 1, listOf(PAGE_LABELS, PAGE_ONLY)),
+    PAGES(Group.LAYOUT, "dashboard", "Page buttons", "Buttons to open pages", 6, 1, 1, 1, listOf(PAGE_LABELS, PAGE_ONLY)),
     MOD(Group.MODS, "sparkle", "From a mod", "A widget from one of your mods", 4, 4, 2, 1, listOf(MOD_WIDGET, MOD_FILTERS)),
 }
 

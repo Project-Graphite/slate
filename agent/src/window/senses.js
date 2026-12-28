@@ -70,7 +70,7 @@ export function senses() {
       h(
         "div",
         { class: "row" },
-        words(tr("After I leave"), after === 10 ? h("p", null, tr("The front camera stays on while Slate is on screen.")) : null),
+        words(tr("After I leave"), after === 10 ? h("p", null, tr("Front camera stays on while Slate is on screen.")) : null),
         h("div", { class: "segments", role: "group", "aria-label": tr("After I leave") }, times.map((time) => h("button", { type: "button", "data-key": `after ${time.value}`, "aria-pressed": String(time.value === after), onclick: () => set({ after: time.value }) }, tr(time.title)))),
       ),
       h("div", { class: "entry chips", role: "group", "aria-label": tr("What happens") }, parts.map((part) => h("button", { type: "button", "data-key": `part ${part.id}`, "aria-pressed": String(part.on), onclick: () => set({ part: part.id, does: !part.on }) }, tr(part.title)))),

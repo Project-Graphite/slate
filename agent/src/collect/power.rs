@@ -91,7 +91,7 @@ impl Power {
             "power.plan" => {
                 let (doing, after) = wanted(message)?;
                 if doing == Doing::Hibernate && !abilities::hibernates() {
-                    return Err("Hibernation is disabled on this PC".to_owned());
+                    return Err("Hibernation disabled on this PC".to_owned());
                 }
                 let (keep, cancelled) = channel();
                 *planned = Some(keep);

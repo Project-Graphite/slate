@@ -237,9 +237,9 @@ pub fn switch(on: bool) -> Result<String, String> {
     code.ok().map_err(|error| error.message())?;
     let settled = until(Duration::from_secs(10), || installed() == on);
     match (on, settled) {
-        (true, true) => Ok("The screen driver is installed".to_owned()),
+        (true, true) => Ok("Screen driver installed".to_owned()),
         (true, false) => Err("Windows installed the driver, but it did not start".to_owned()),
-        (false, true) => Ok("The screen driver is removed".to_owned()),
+        (false, true) => Ok("Screen driver removed".to_owned()),
         (false, false) => Err("Windows did not remove the driver".to_owned()),
     }
 }

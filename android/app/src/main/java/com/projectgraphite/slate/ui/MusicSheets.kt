@@ -85,7 +85,7 @@ class NowPlayingSheet(private val colour: Boolean) : Sheet("Now playing", wide =
                 LikeButton(mine.liked)
                 SavedButton(mine, colour)
             }
-            if (mine?.full == true && !mine.own && mine.uri.isNotEmpty()) GlyphButton("radio", "Start radio from this song") { slate.act("spotify.radio") { put("uri", mine.uri) } }
+            if (mine?.full == true && !mine.own && mine.uri.isNotEmpty()) GlyphButton("radio", "Start song radio") { slate.act("spotify.radio") { put("uri", mine.uri) } }
         }
         if (playing.duration > 0) Position(playing)
         Transport(playing)

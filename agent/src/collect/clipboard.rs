@@ -88,7 +88,7 @@ impl Clipboard {
                     .read(|settings| {
                         at(&settings.snippets, name).map(|at| settings.snippets[at].text.clone())
                     })
-                    .ok_or_else(|| format!("There is no snippet called {name}"))?;
+                    .ok_or_else(|| format!("No snippet called {name}"))?;
                 if unsafe { GetForegroundWindow() }.is_invalid() {
                     return Err("Select a window on the PC to paste into".to_owned());
                 }
@@ -112,7 +112,7 @@ impl Clipboard {
                 };
                 self.config
                     .update(|settings| keep(&mut settings.snippets, snippet))
-                    .map_err(|error| format!("The snippet was not saved: {error}"))?;
+                    .map_err(|error| format!("Snippet not saved: {error}"))?;
                 Ok(format!("Saved {name}").into())
             }
             "clip.forget" => {
@@ -123,7 +123,7 @@ impl Clipboard {
                             settings.snippets.remove(at);
                         }
                     })
-                    .map_err(|error| format!("The snippet was not removed: {error}"))?;
+                    .map_err(|error| format!("Snippet not removed: {error}"))?;
                 Ok(format!("Removed {name}").into())
             }
             other => Err(format!("unknown clipboard action {other}")),
@@ -158,7 +158,7 @@ fn keep(snippets: &mut Vec<Snippet>, snippet: Snippet) {
 
 fn typed(text: &str) -> Result<&str, String> {
     if text.is_empty() {
-        Err("There is no text".to_owned())
+        Err("No text".to_owned())
     } else if text.chars().count() > TYPED {
         Err(format!("Shorten the text to {TYPED} characters or fewer"))
     } else {
@@ -217,13 +217,13 @@ fn held() -> Option<Held> {
 fn current() -> Result<String, String> {
     let held = held().ok_or_else(busy)?;
     if held.private {
-        return Err("The copied text is private, so Slate does not read it".to_owned());
+        return Err("Copied text is private, not read by Slate".to_owned());
     }
     if held.length > SHOWN {
-        return Err("The copied text is too long to save".to_owned());
+        return Err("Copied text too long to save".to_owned());
     }
     held.text
-        .ok_or_else(|| "There is no text on the PC's clipboard".to_owned())
+        .ok_or_else(|| "No text on PC clipboard".to_owned())
 }
 
 fn busy() -> String {
@@ -273,7 +273,7 @@ pub fn copy(text: &str) -> Result<(), String> {
     written
         .is_some_and(|bytes| unicode(&bytes) == text)
         .then_some(())
-        .ok_or_else(|| "Could not copy the text to the PC’s clipboard. Try again".to_owned())
+        .ok_or_else(|| "Couldn't copy text to the PC’s clipboard. Try again".to_owned())
 }
 
 fn picture() -> Result<String, String> {
@@ -284,11 +284,11 @@ fn picture() -> Result<String, String> {
         data(registered(w!("PNG"))).or_else(|| bitmap_file(&data(DIB)?))
     })
     .ok_or_else(busy)?
-    .ok_or("There is no picture on the PC's clipboard")?;
+    .ok_or("No picture on PC clipboard")?;
     crate::collect::audio::prepare();
     png(&file)
         .map(|bytes| base64(&bytes))
-        .map_err(|error| format!("The picture could not be read: {}", error.message()))
+        .map_err(|error| format!("Couldn't read picture: {}", error.message()))
 }
 
 fn bitmap_file(dib: &[u8]) -> Option<Vec<u8>> {

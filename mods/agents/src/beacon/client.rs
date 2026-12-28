@@ -461,7 +461,7 @@ fn prompt(app: &App, id: &str, text: &str) -> Result<String, String> {
     if latest["status"] == "failed" {
         return Err(latest["reason"]
             .as_str()
-            .unwrap_or("The prompt was not delivered")
+            .unwrap_or("Prompt not delivered")
             .to_owned());
     }
     Ok(if reply["prompt_path"] == "wake" {

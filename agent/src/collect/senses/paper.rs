@@ -58,7 +58,7 @@ fn recognise(picture: &[u8], language: &str) -> windows::core::Result<Vec<Line>>
 
 pub fn read(picture: &[u8], language: &str) -> Result<Vec<Line>, String> {
     recognise(picture, language)
-        .map_err(|error| format!("Windows could not read the picture: {}", error.message()))
+        .map_err(|error| format!("Couldn't read picture: {}", error.message()))
 }
 
 fn amounts(text: &str) -> Vec<f64> {
@@ -178,7 +178,7 @@ pub fn keep(picture: &[u8], why: &str, series: &str) -> Result<Value, String> {
         folder.push(format!("Time-lapse {series}"));
     }
     fs::create_dir_all(&folder)
-        .map_err(|error| format!("Could not create the pictures folder: {error}"))?;
+        .map_err(|error| format!("Couldn't create pictures folder: {error}"))?;
     let why = match why {
         "moved" => " moved",
         "light" => " light",
@@ -186,7 +186,7 @@ pub fn keep(picture: &[u8], why: &str, series: &str) -> Result<Value, String> {
     };
     let path = folder.join(format!("{}{why}.jpg", stamp()));
     fs::write(&path, picture).map_err(|error| format!("The picture was not saved: {error}"))?;
-    Ok(format!("The picture is in {}", folder.display()).into())
+    Ok(format!("Picture saved in {}", folder.display()).into())
 }
 
 #[cfg(test)]

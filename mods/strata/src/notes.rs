@@ -164,7 +164,7 @@ pub fn run(kept: &Kept, nudged: &Receiver<()>) {
             let problem = match pass(&strata, &kept.slate) {
                 Ok(0) => String::new(),
                 Ok(long) => format!(
-                    "These notes exceed Slate’s length limit and remain in Strata only: {long}"
+                    "Notes exceed Slate’s length limit and stay in Strata only: {long}"
                 ),
                 Err(why) => why,
             };

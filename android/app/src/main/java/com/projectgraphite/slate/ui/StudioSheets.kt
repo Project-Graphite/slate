@@ -95,7 +95,7 @@ class SoundDeviceSheet(private val id: String, name: String) : Sheet(name) {
         val slate = LocalSlate.current
         val devices by slate.link.topics.studio.devices.value.collectAsStateWithLifecycle()
         val input = devices?.inputs?.any { it.id == id } == true
-        val device = devices?.run { outputs + inputs }?.firstOrNull { it.id == id } ?: return Text("This device is no longer available.", color = LocalPalette.current.muted)
+        val device = devices?.run { outputs + inputs }?.firstOrNull { it.id == id } ?: return Text("Device no longer available", color = LocalPalette.current.muted)
         LevelRow(device, input)
         device.balance?.let { balance ->
             Heading("Balance, left to right")

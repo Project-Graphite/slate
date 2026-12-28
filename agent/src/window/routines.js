@@ -26,7 +26,7 @@ export function routines() {
       return h(
         "div",
         { class: "editor" },
-        select(`${path} join`, tr("Join"), one.kind, [["all", tr("All of these")], ["any", tr("Any of these")]], (kind) => change({ ...one, kind })),
+        select(`${path} join`, tr("Join"), one.kind, [["all", tr("Match all")], ["any", tr("Match any")]], (kind) => change({ ...one, kind })),
         one.of.map((child, at) =>
           condition(child, `${path}.${at}`, (next) => {
             const of = next ? one.of.map((old, index) => (index === at ? next : old)) : one.of.filter((_, index) => index !== at);

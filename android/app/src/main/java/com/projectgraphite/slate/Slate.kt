@@ -249,11 +249,11 @@ class Slate(context: Context, val scope: CoroutineScope) {
     }
 
     fun openCamera() {
-        if (store.board.value.preferences.kiosk) return notify("Unlock this device from Slate to open the camera app", false)
+        if (store.board.value.preferences.kiosk) return notify("Unlock device from Slate to open the camera app", false)
         try {
             app.startActivity(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (_: ActivityNotFoundException) {
-            notify("This device has no camera app", false)
+            notify("No camera app", false)
         }
     }
 

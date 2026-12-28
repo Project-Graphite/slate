@@ -55,7 +55,7 @@ impl OpenWindows {
         unsafe { SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
         let action = message["act"].as_str().unwrap_or_default();
         let (wanted, missing) = match message.get("window") {
-            Some(window) => (window.as_u64(), "That window already closed"),
+            Some(window) => (window.as_u64(), "Window already closed"),
             None if action == "window.front" => return Err(format!("{action} needs window")),
             None => (
                 Some(number(unsafe { GetForegroundWindow() })),
@@ -147,7 +147,7 @@ impl OpenWindows {
             "window.move" => {
                 let screens = screens();
                 if screens.len() < 2 {
-                    return Err("There is only one screen".to_owned());
+                    return Err("Only one screen".to_owned());
                 }
                 let from = screen_of(&screens, handle);
                 let wanted = message["monitor"].as_u64();
@@ -156,7 +156,7 @@ impl OpenWindows {
                         (number as usize)
                             .checked_sub(1)
                             .filter(|to| *to < screens.len())
-                            .ok_or_else(|| format!("There is no screen {number}"))?,
+                            .ok_or_else(|| format!("Screen {number} not found"))?,
                     ],
                     None => (1..screens.len())
                         .map(|step| (from + step) % screens.len())
@@ -164,7 +164,7 @@ impl OpenWindows {
                         .collect::<Vec<_>>(),
                 };
                 if targets.is_empty() {
-                    return Err("There is only one screen".to_owned());
+                    return Err("Only one screen".to_owned());
                 }
                 let there = guard::by_hand([handle], || carry(handle, &screens, from, targets))
                     .ok_or_else(refused)?;

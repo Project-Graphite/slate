@@ -51,17 +51,17 @@ pub fn act(message: &Value) -> std::result::Result<Value, String> {
             }
             fetch(url).map(|bytes| base64(&bytes).into())
         }
-        _ => Err("Update Slate on the PC to do this".to_owned()),
+        _ => Err("Update Slate on the PC".to_owned()),
     }
 }
 
 pub fn pictures() -> std::result::Result<PathBuf, String> {
     unsafe {
         let found = SHGetKnownFolderPath(&FOLDERID_Pictures, KF_FLAG_DEFAULT, None)
-            .map_err(|error| format!("The Pictures folder was not found: {}", error.message()))?;
+            .map_err(|error| format!("Pictures folder not found: {}", error.message()))?;
         let path = found.to_string().map(PathBuf::from);
         CoTaskMemFree(Some(found.0.cast()));
-        path.map_err(|_| "The Pictures folder was not found".to_owned())
+        path.map_err(|_| "Pictures folder not found".to_owned())
     }
 }
 
@@ -113,7 +113,7 @@ fn read(folder: &Path, path: &Path) -> std::result::Result<Vec<u8>, String> {
         return Err("Only pictures in the Pictures folder can be used".to_owned());
     }
     if fs::metadata(&path).map_err(gone)?.len() > LARGEST {
-        return Err("That picture is too large".to_owned());
+        return Err("Picture too large".to_owned());
     }
     fs::read(path).map_err(gone)
 }
@@ -204,7 +204,7 @@ fn icon(url: &str) -> std::result::Result<Value, String> {
                 .and_then(|bytes| shown(&bytes, MARK, true))
                 .ok()
         })
-        .ok_or_else(|| "That site has no icon Slate can use".to_owned())
+        .ok_or_else(|| "Site has no usable icon".to_owned())
 }
 
 pub fn stored(bytes: &[u8]) -> std::result::Result<Vec<u8>, String> {

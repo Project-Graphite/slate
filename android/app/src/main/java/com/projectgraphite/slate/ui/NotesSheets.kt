@@ -43,7 +43,7 @@ class NotesSheet(private val tile: String) : Sheet("Notes") {
             slate.store.changeTile(tile) { it.copy(options = if (id == null) it.options - SHOWN_NOTE else it.options + (SHOWN_NOTE to id)) }
         }
         PcAway()
-        Heading("This widget shows")
+        Heading("Widget shows")
         Choice("Its own note", chosen == null, Modifier.fillMaxWidth(), shown.text.lineSequence().first().ifEmpty { "Empty" }) { show(null) }
         notes.forEach { note ->
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {

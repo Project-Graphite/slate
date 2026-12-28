@@ -78,7 +78,7 @@ pub fn presets() -> Vec<Rule> {
             hold: 30,
             rest: 15,
             ..ready(
-                "The CPU is busy",
+                "CPU busy",
                 level("cpu", ">", 90.0),
                 vec![said("notify", "{detail} for a while")],
             )
@@ -115,7 +115,7 @@ pub fn presets() -> Vec<Rule> {
         Rule {
             rest: 240,
             ..ready(
-                "A battery is low",
+                "Battery low",
                 level("battery", "<", 15.0),
                 vec![
                     said("notify", "{detail}. Time to charge"),

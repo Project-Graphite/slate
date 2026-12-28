@@ -27,7 +27,7 @@ fn piece(wanted: &Wanted, from: u64) -> Result<Vec<u8>, String> {
         .and_then(|mut answer| answer.body_mut().with_config().limit(PIECE).read_to_vec())
         .map_err(|_| {
             format!(
-                "{} could not be downloaded. Check the internet connection",
+                "{} download failed. Check the internet connection",
                 wanted.name
             )
         })

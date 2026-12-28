@@ -146,7 +146,7 @@ impl Network {
                             .find(|device| device.mac == mac)
                             .map(|device| device.name.clone())
                     })
-                    .ok_or("That device is not saved")?;
+                    .ok_or("Device not saved")?;
                 self.save(|settings| settings.wake.retain(|known| known.mac != mac))?;
                 format!("{name} is removed")
             }
@@ -158,7 +158,7 @@ impl Network {
     fn save(&self, change: impl FnOnce(&mut Settings)) -> Result<(), String> {
         self.config
             .update(change)
-            .map_err(|error| format!("The PC could not save it: {error}"))
+            .map_err(|error| format!("Not saved on PC: {error}"))
     }
 }
 
@@ -545,7 +545,7 @@ fn wake(mac: [u8; 6], routes: &[(Ipv4Addr, SocketAddr)]) -> Result<(), String> {
         }
     }
     sent.then_some(())
-        .ok_or_else(|| format!("The wake signal was not sent: {failed}"))
+        .ok_or_else(|| format!("Wake signal not sent: {failed}"))
 }
 
 #[cfg(test)]

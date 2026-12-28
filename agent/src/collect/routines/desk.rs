@@ -99,7 +99,7 @@ pub fn set_plan(message: &Value) -> Result<Value, String> {
         .find(|scheme| {
             Some(format!("{scheme:?}").as_str()) == wanted || Some(name(scheme).as_str()) == wanted
         })
-        .ok_or("This power plan is no longer available")?;
+        .ok_or("Power plan no longer available")?;
     let said = name(&scheme);
     let done = unsafe { PowerSetActiveScheme(None, Some(&scheme)) };
     if done != ERROR_SUCCESS || active() != Some(scheme) {
@@ -173,7 +173,7 @@ pub fn go(message: &Value) -> Result<Value, String> {
             }])?;
             let (at, count) = before.unwrap_or((1, 1));
             if to == "close" && count == 1 {
-                return Err("There is only one desktop".to_owned());
+                return Err("Only one desktop".to_owned());
             }
             if !until(Duration::from_secs(2), || {
                 desktops().is_some_and(|(_, now)| {
@@ -184,7 +184,7 @@ pub fn go(message: &Value) -> Result<Value, String> {
                     }
                 })
             }) {
-                return Err("Windows could not change desktops".to_owned());
+                return Err("Couldn't change desktops".to_owned());
             }
             if to == "new" {
                 format!("Created desktop {}", count + 1)
@@ -194,7 +194,7 @@ pub fn go(message: &Value) -> Result<Value, String> {
         }
         _ => {
             let wanted = message["number"].as_u64().ok_or("Choose a desktop")? as usize;
-            let (at, count) = before.ok_or("Windows could not list the desktops")?;
+            let (at, count) = before.ok_or("Couldn't list desktops")?;
             if !(1..=count).contains(&wanted) {
                 return Err(format!("There is no desktop {wanted}"));
             }

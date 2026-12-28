@@ -69,7 +69,7 @@ impl Client {
             key: account
                 .secret("key")
                 .filter(|key| key.bytes().all(|byte| byte.is_ascii_alphanumeric()))
-                .ok_or("The Web API key does not look right")?,
+                .ok_or("Invalid Web API key")?,
         })
     }
 
@@ -248,7 +248,7 @@ impl Steam {
             .players
             .get(id)
             .map(|player| (id.to_owned(), player.clone()))
-            .ok_or_else(|| "That friend is not in the list".to_owned())
+            .ok_or_else(|| "Friend not in list".to_owned())
     }
 
     pub fn act(&self, message: &Value) -> Result<Value, String> {
@@ -315,7 +315,7 @@ impl Steam {
 
     fn picture(&self, address: &str) -> Result<Value, String> {
         if !(address.starts_with("https://avatars.") && address.ends_with(".jpg")) {
-            return Err("That friend has no picture".to_owned());
+            return Err("Friend has no picture".to_owned());
         }
         if let Some(known) = self.pictures.lock().unwrap().get(address) {
             return Ok(known.clone().into());

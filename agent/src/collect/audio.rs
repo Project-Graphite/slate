@@ -562,7 +562,7 @@ fn choose(flow: EDataFlow, id: &str) -> std::result::Result<Value, String> {
         .find(|device| device["id"] == id)
         .and_then(|device| device["name"].as_str())
         .map(str::to_owned)
-        .ok_or("That device is no longer available")?;
+        .ok_or("Device no longer available")?;
     set_default(id, &[eConsole, eMultimedia, eCommunications]).map_err(failed)?;
     if current(flow).is_ok_and(|now| now == id) {
         Ok(format!(
@@ -575,7 +575,7 @@ fn choose(flow: EDataFlow, id: &str) -> std::result::Result<Value, String> {
         )
         .into())
     } else {
-        Err("Windows could not switch audio devices".to_owned())
+        Err("Couldn't switch audio devices".to_owned())
     }
 }
 
@@ -667,7 +667,7 @@ fn move_app(app: &str, device: &str) -> std::result::Result<Value, String> {
                 .find(|known| known["id"] == device)
                 .and_then(|known| known["name"].as_str())
                 .map(str::to_owned)
-                .ok_or("That device is no longer available")?,
+                .ok_or("Device no longer available")?,
         )
     };
     let processes = all_sessions()
@@ -683,9 +683,7 @@ fn move_app(app: &str, device: &str) -> std::result::Result<Value, String> {
     for process in processes {
         policy.set_output(process, device).map_err(failed)?;
         if policy.output(process).as_deref() != Some(device).filter(|device| !device.is_empty()) {
-            return Err(format!(
-                "Windows could not switch the audio output for {app}"
-            ));
+            return Err(format!("Couldn't switch audio output for {app}"));
         }
     }
     Ok(match name {

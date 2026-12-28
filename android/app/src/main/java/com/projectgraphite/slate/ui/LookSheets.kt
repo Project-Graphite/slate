@@ -156,7 +156,7 @@ class PcPicturesSheet(private val onChoose: (String) -> Unit) : Sheet("Pictures 
     override fun ColumnScope.Content() {
         val slate = LocalSlate.current
         val sheets = LocalSheets.current
-        asked("There are no pictures in the PC's Pictures folder.") { slate.listed<PcPicture>("look.pictures") }?.forEach { picture ->
+        asked("No pictures in the PC's Pictures folder.") { slate.listed<PcPicture>("look.pictures") }?.forEach { picture ->
             Choice(picture.name, null, Modifier.fillMaxWidth()) {
                 slate.scope.launch {
                     slate.fetched("look.picture") { put("path", picture.path) }?.let {
@@ -184,7 +184,7 @@ fun FontChooser() {
             if (!slate.link.synced) return@launch slate.sync.away()
             val works = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(from)?.use { slate.pictures.typeface(it.readBytes()) } == true }
             if (works) slate.sync.offer(OWN_FONT_FILE)
-            slate.notify(if (works) "The font is ready. Choose “Your own file” as the font" else "That file is not a font", works)
+            slate.notify(if (works) "Font ready. Choose “Your own file” as the font" else "Not a font", works)
         }
     }
     TextButton("Choose your own font file", Modifier.fillMaxWidth(), "note") { picked.launch("*/*") }
@@ -232,10 +232,10 @@ fun PageExtras(page: Page) {
     val change = { edit: (Page) -> Page -> store.change { known -> known.update(edit(known.pages.first { it.id == page.id })) } }
     TextButton("Page appearance", Modifier.fillMaxWidth(), "image") { sheets.open(PageLookSheet(page.id)) }
     val drops = board.dropped?.id == page.id
-    TextButton("Make this the home page", Modifier.fillMaxWidth(), "home", enabled = !drops && board.preferences.homePage != page.id) {
+    TextButton("Set as home page", Modifier.fillMaxWidth(), "home", enabled = !drops && board.preferences.homePage != page.id) {
         store.change { it.copy(preferences = it.preferences.copy(homePage = page.id)) }
     }
-    TextButton(if (drops) "Put this page back in the dock" else "Use as swipe-down page", Modifier.fillMaxWidth(), if (drops) "undo" else "arrowDown", enabled = board.pages[board.homeIndex()].id != page.id) {
+    TextButton(if (drops) "Put page back in dock" else "Use as swipe-down page", Modifier.fillMaxWidth(), if (drops) "undo" else "arrowDown", enabled = board.pages[board.homeIndex()].id != page.id) {
         store.change { it.copy(preferences = it.preferences.copy(dropPage = if (drops) "" else page.id)) }
     }
     Heading("Grid")
@@ -260,9 +260,9 @@ class LayoutsSheet : Sheet("Saved pages and backup") {
                 val latest = store.board.value
                 try {
                     withContext(Dispatchers.IO) { context.contentResolver.openOutputStream(to, "wt")?.use { it.write(backupText(latest, latest.files(), slate.pictures::bytes).toByteArray()) } }
-                    slate.notify("The backup is saved", true)
+                    slate.notify("Backup saved", true)
                 } catch (error: IOException) {
-                    slate.notify("The backup was not saved: ${error.message}", false)
+                    slate.notify("Backup not saved: ${error.message}", false)
                 }
             }
         }
@@ -275,7 +275,7 @@ class LayoutsSheet : Sheet("Saved pages and backup") {
                     withContext(Dispatchers.IO) { back.files.forEach(slate.pictures::put) }
                     if (store.changeUndoably { back.board }) slate.notify("Backup restored", true)
                 } catch (error: IOException) {
-                    slate.notify("The file could not be read: ${error.message}", false)
+                    slate.notify("Couldn't read file: ${error.message}", false)
                 } catch (refused: Refused) {
                     slate.notify(refused.message.orEmpty(), false)
                 }

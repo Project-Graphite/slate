@@ -72,7 +72,7 @@ pub fn notice(module: &str, card: &Value, act: &str, name: &str) -> Value {
 }
 
 pub fn gone() -> Value {
-    json!({"title": "Request", "rows": [{"text": "This request was answered or it expired."}]})
+    json!({"title": "Request", "rows": [{"text": "Request answered or expired"}]})
 }
 
 pub struct Sheet<'a> {
@@ -165,7 +165,7 @@ impl Sheet<'_> {
                     } else {
                         "Message for the agent if you deny"
                     },
-                    "Deny with this message",
+                    "Deny with message",
                     "deny",
                 ));
                 buttons.push(button("Deny", card, act, "deny"));

@@ -75,9 +75,8 @@ pub fn alert(text: &str) {
 }
 
 pub fn confirm_pairing(name: &str, code: &str) -> bool {
-    let text = format!(
-        "“{name}” wants to control this PC.\n\nPair it only if the device shows this code:\n\n{code}"
-    );
+    let text =
+        format!("“{name}” wants to control this PC.\n\nPair only if the device shows:\n\n{code}");
     unsafe {
         MessageBoxW(
             None,

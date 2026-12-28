@@ -34,7 +34,7 @@ pub fn read(mut command: Command, now: u64) -> Outcome {
             Some(card) => Outcome::Read(card),
             None => Outcome::Unrecognized("Codex returned no usage limits".to_owned()),
         },
-        Err(why) => Outcome::Failed(format!("The live Codex limits could not be read: {why}")),
+        Err(why) => Outcome::Failed(format!("Couldn't read live Codex limits: {why}")),
     }
 }
 

@@ -256,7 +256,7 @@ impl Coding {
                 sessions::messages(&latest.sessions, id, titles),
                 now_ms(),
             ),
-            None => json!({"rows": [{"text": "This session is no longer listed."}]}),
+            None => json!({"rows": [{"text": "Session no longer listed"}]}),
         }
     }
 

@@ -300,7 +300,7 @@ export function pad() {
       row(tr("High latitudes"), null, select("prayer high", tr("High latitudes"), known.high, [["angle", tr("By the angle")], ["midnight", tr("Middle of the night")]], (value) => set("high", value))),
       row(tr("Prayer notifications"), null, select("prayer notice", tr("Prayer notifications"), known.notice, [["off", tr("Off")], ["quiet", tr("Without sound")], ["sound", tr("With sound")]], (value) => set("notice", value))),
       row(tr("Place"), known.place ? tr("Current location: {place}", { place: known.place }) : tr("Choose a weather location or enter coordinates"), input("prayer place", tr("30.04, 31.24, Home"), known.typed, (value) => set("place", value))),
-      known.today.length ? row(known.today.map((time) => `${tr(time.name)} ${short(time.at)}`).join(", "), known.estimated ? tr("Estimated for this latitude") : null) : null,
+      known.today.length ? row(known.today.map((time) => `${tr(time.name)} ${short(time.at)}`).join(", "), known.estimated ? tr("Estimated from latitude") : null) : null,
     );
   }
 

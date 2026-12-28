@@ -236,8 +236,8 @@ export function board() {
         ),
       ),
       shownPage.own ? h("button", { type: "button", "data-key": "page arrange", onclick: () => send({ op: "page.arrange", page: shownPage.id }, tr("Automatic layout restored for other screen sizes")) }, tr("Auto-arrange other screen sizes")) : null,
-      h("button", { type: "button", "data-key": "home page", disabled: desk.home === shownPage.id || dropped, onclick: () => send({ op: "page.home", page: shownPage.id }, tr("This is the home page now")) }, tr("Make this the home page")),
-      h("button", { type: "button", "data-key": "drop page", disabled: desk.home === shownPage.id, onclick: () => send({ op: "page.drop", page: shownPage.id, on: !dropped }) }, dropped ? tr("Put this page back in the dock") : tr("Use as swipe-down page")),
+      h("button", { type: "button", "data-key": "home page", disabled: desk.home === shownPage.id || dropped, onclick: () => send({ op: "page.home", page: shownPage.id }, tr("Home page set")) }, tr("Set as home page")),
+      h("button", { type: "button", "data-key": "drop page", disabled: desk.home === shownPage.id, onclick: () => send({ op: "page.drop", page: shownPage.id, on: !dropped }) }, dropped ? tr("Put page back in dock") : tr("Use as swipe-down page")),
     ];
   }
 
@@ -369,8 +369,8 @@ export function board() {
     notice.hidden = live && !desk.locked;
     if (notice.hidden) return;
     if (!tabletDesk) return redraw(notice, tr("No phone or tablet is paired yet."), " ", h("button", { type: "button", "data-key": "go devices", onclick: () => (location.hash = "tablets") }, tr("Pair a device")));
-    if (desk?.locked) return redraw(notice, tr("The layout is locked."), " ", h("button", { type: "button", "data-key": "unlock", onclick: () => send({ op: "setting", key: "locked", value: "false" }, tr("Unlocked")) }, tr("Unlock")));
-    if (desk) return redraw(notice, tr("This device is offline. Changes are saved on this PC and sync when it reconnects."));
+    if (desk?.locked) return redraw(notice, tr("Layout locked"), " ", h("button", { type: "button", "data-key": "unlock", onclick: () => send({ op: "setting", key: "locked", value: "false" }, tr("Unlocked")) }, tr("Unlock")));
+    if (desk) return redraw(notice, tr("Device offline. Changes save on this PC and sync when it reconnects."));
     if (tabletDesk.live) return redraw(notice, tr("Waiting for the board. If nothing appears, update Slate on the phone or tablet."));
     redraw(notice, tr("Connect the device once to see its board, or copy the layout of another device."), copier(tabletDesk.others));
   }
@@ -556,12 +556,12 @@ export function board() {
           value: shownPage?.name ?? "",
           onchange: (event) => event.target.value.trim() && send({ op: "page.rename", page: shownPage.id, name: event.target.value.trim() }, tr("Page renamed")),
         }),
-        h("button", { class: "quiet icon", "data-key": "page left", title: tr("Move this page left"), "aria-label": tr("Move this page left"), disabled: index <= 0, onclick: () => move(-1) }, glyph(desk.icons?.back)),
-        h("button", { class: "quiet icon", "data-key": "page right", title: tr("Move this page right"), "aria-label": tr("Move this page right"), disabled: index >= desk.pages.length - 1, onclick: () => move(1) }, glyph(desk.icons?.forward)),
+        h("button", { class: "quiet icon", "data-key": "page left", title: tr("Move page left"), "aria-label": tr("Move page left"), disabled: index <= 0, onclick: () => move(-1) }, glyph(desk.icons?.back)),
+        h("button", { class: "quiet icon", "data-key": "page right", title: tr("Move page right"), "aria-label": tr("Move page right"), disabled: index >= desk.pages.length - 1, onclick: () => move(1) }, glyph(desk.icons?.forward)),
         h("button", { class: "quiet", "data-key": "page template", onclick: () => ((picking = true), (selected = null), draw()) }, tr("Ready-made")),
         h("button", { class: "quiet icon", "data-key": "page add", title: tr("Add a page"), "aria-label": tr("Add a page"), onclick: () => ((tab = "widgets"), send({ op: "page.add", after: page, name: tr("Page {number}", { number: desk.pages.length + 1 }) }, tr("Page added"))) }, glyph(desk.icons?.plus)),
-        h("button", { class: "quiet icon", "data-key": "page copy", title: tr("Duplicate this page"), "aria-label": tr("Duplicate this page"), onclick: () => send({ op: "page.duplicate", page }, tr("Page duplicated")) }, glyph(desk.icons?.copy)),
-        h("button", { class: "quiet icon", "data-key": "page delete", title: tr("Delete this page"), "aria-label": tr("Delete this page"), disabled: desk.pages.length < 2, onclick: () => send({ op: "page.delete", page }, tr("Page deleted. Select Undo to restore it")) }, glyph(desk.icons?.trash)),
+        h("button", { class: "quiet icon", "data-key": "page copy", title: tr("Duplicate page"), "aria-label": tr("Duplicate page"), onclick: () => send({ op: "page.duplicate", page }, tr("Page duplicated")) }, glyph(desk.icons?.copy)),
+        h("button", { class: "quiet icon", "data-key": "page delete", title: tr("Delete page"), "aria-label": tr("Delete page"), disabled: desk.pages.length < 2, onclick: () => send({ op: "page.delete", page }, tr("Page deleted. Select Undo to restore it")) }, glyph(desk.icons?.trash)),
       ),
     );
   }
@@ -579,7 +579,7 @@ export function board() {
           kindList(desk, shownPage),
         ],
         page: () => [
-          iconPicker(desk, tr("Dock icon for this page"), shownPage.icon, (icon) => send({ op: "page.icon", page: shownPage.id, icon })),
+          iconPicker(desk, tr("Page dock icon"), shownPage.icon, (icon) => send({ op: "page.icon", page: shownPage.id, icon })),
           ownIcon("page icon", (icon) => send({ op: "page.icon", page: shownPage.id, icon })),
           pageSettings(desk, shownPage),
         ],
@@ -899,7 +899,7 @@ export function board() {
     else if (type === "text") detail = field(tr("Text"), h("textarea", { "data-key": "action value", required: true, value: action.text, oninput: (event) => (action.text = event.target.value) }));
     else if (type === "command") detail = choose(tr("Command"), Object.keys(store.pc.commands).map((name) => [name, name]), action.name, (name) => setAction({ type, name }));
     else if (type === "page") detail = choose(tr("Page"), desk.pages.map((one) => [one.id, one.name]), action.page, (id) => setAction({ type, page: id }));
-    else detail = h("p", { class: "hint" }, tr("This key was set up on the device. You can edit its name and icon here."));
+    else detail = h("p", { class: "hint" }, tr("Set up on the device. Edit its name and icon here."));
 
     const blank = { app: { id: "" }, link: { url: "" }, keys: { keys: "" }, text: { text: "" }, command: { name: "" }, page: { page: "" } };
     return h(

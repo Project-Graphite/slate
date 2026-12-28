@@ -47,7 +47,7 @@ impl Api {
         for (key, value) in headers {
             request = request.header(*key, *value);
         }
-        let unbuilt = |_| format!("The {name} address does not look right");
+        let unbuilt = |_| format!("Invalid {name} address");
         let unanswered = |error: ureq::Error| format!("{name} did not answer: {}", plain(&error));
         let request = request.body(()).map_err(unbuilt)?;
         let mut response = self.agent.run(request).map_err(unanswered)?;
@@ -93,7 +93,7 @@ impl Api {
 fn plain(error: &ureq::Error) -> String {
     match error {
         ureq::Error::Timeout(_) => "it took too long".to_owned(),
-        ureq::Error::HostNotFound => "that address was not found".to_owned(),
+        ureq::Error::HostNotFound => "address not found".to_owned(),
         ureq::Error::Io(error) => error.kind().to_string(),
         _ => "the connection failed".to_owned(),
     }

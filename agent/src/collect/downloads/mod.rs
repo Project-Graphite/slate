@@ -469,7 +469,7 @@ fn open(found: &Found) -> Result<Value, String> {
         }
         Open::File(_) => Err("That file is no longer there".to_owned()),
         Open::App(id) => apps::open(id).map(Value::from),
-        Open::Nothing => Err("There is nothing to open".to_owned()),
+        Open::Nothing => Err("Nothing to open".to_owned()),
     }
 }
 

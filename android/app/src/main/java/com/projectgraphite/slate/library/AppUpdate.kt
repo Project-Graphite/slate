@@ -55,7 +55,7 @@ class AppUpdate(private val context: Context, private val slate: Slate) {
     fun offer(version: String) {
         if (version == offered) return
         offered = version
-        val card = NoticeCard("Slate $version is ready for this device", "Get the update from your PC. Tap for details.", tag = "update", opens = true, lasts = true, buttons = listOf(CardButton("Update now")))
+        val card = NoticeCard("Slate $version ready for this device", "Get the update from your PC. Tap for details.", tag = "update", opens = true, lasts = true, buttons = listOf(CardButton("Update now")))
         slate.cards.say(card) { event ->
             if (event == CardEvent.Opened) slate.sheets.open(UpdateSheet(version))
             if (event is CardEvent.Pressed) start()
@@ -91,7 +91,7 @@ class AppUpdate(private val context: Context, private val slate: Slate) {
         try {
             context.packageManager.packageInstaller.abandonSession(unanswered)
         } catch (error: SecurityException) {
-            Log.i("Slate", "The update was answered already", error)
+            Log.i("Slate", "Update already answered", error)
         }
     }
 

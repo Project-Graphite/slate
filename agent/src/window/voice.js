@@ -104,7 +104,7 @@ export function voice() {
   }
 
   const box = (key, value, change) => field(tr("Phrases, one per line"), h("textarea", { "data-key": key, rows: "3", value, placeholder: key === "voice phrases" ? tr("start work") : null, oninput: (event) => change(event.target.value) }));
-  const hints = () => h("details", { class: "hint" }, h("summary", null, tr("Parts that change, like a number or a name")), h("p", null, tr("Write them in braces, and what it does can use them too: "), state.slots.map((one) => `${one.slot} ${tr(one.about)}`).join("; "), "."));
+  const hints = () => h("details", { class: "hint" }, h("summary", null, tr("Changing parts, like a number or name")), h("p", null, tr("Write them in braces, and what it does can use them too: "), state.slots.map((one) => `${one.slot} ${tr(one.about)}`).join("; "), "."));
 
   function editor() {
     return h(
@@ -304,11 +304,11 @@ export function voice() {
     return group(
       tr("Voice typing"),
       keys("voice dictation", tr("Shortcut to dictate"), tr("Dictate into the active window. Hold the shortcut while speaking or press once to start and again to stop. Say “new line”, “new paragraph” or “scratch that” to edit."), state.dictation, state.dictationTrouble, true),
-      word ? speller() : h("div", { class: "row" }, words(tr("Your words"), h("p", null, tr("Enter the correct spelling of a name or word that Slate mishears."))), button("word add", tr("Add a word"), () => spell(""), "strong")),
+      word ? speller() : h("div", { class: "row" }, words(tr("Your words"), h("p", null, tr("Enter the correct spelling of a misheard word or name."))), button("word add", tr("Add a word"), () => spell(""), "strong")),
       kept.words.length ? h("div", { class: "entry chips" }, kept.words.map((one) => button(`word ${one.write}`, one.write, () => spell(one.write, one.heard, one.write)))) : null,
       kept.typed.length
         ? [
-            h("div", { class: "row" }, words(tr("Just typed"), h("p", null, tr("Click a misheard word to correct it. This text stays in memory for 10 minutes and is never saved."))), button("typed clear", tr("Clear"), () => send({ act: "dictation.clear" }))),
+            h("div", { class: "row" }, words(tr("Just typed"), h("p", null, tr("Click a misheard word to correct it. Text stays in memory for 10 minutes and is never saved."))), button("typed clear", tr("Clear"), () => send({ act: "dictation.clear" }))),
             kept.typed.map(({ at, said }) => h("div", { class: "entry said" }, parted(said).map((one, place) => button(`said ${at} ${place}`, one.text, () => spell(one.write ?? "", [one.heard ?? one.text]), one.heard ? "spelled" : null)))),
           ]
         : null,
@@ -324,7 +324,7 @@ export function voice() {
         words(
           tr("Keyword"),
           h("p", null, state.keyword ? tr("Say “{keyword}, open Slack” or pause after “{keyword}” before giving the command.", { keyword: state.keyword }) : tr("Choose a keyword to start a command, such as “slate, open Slack”.")),
-          h("p", null, tr("The microphone stays on while Slate is on screen. Audio goes only to this PC and is never saved.")),
+          h("p", null, tr("Microphone stays on while Slate is on screen. Audio goes only to this PC and is never saved.")),
           h("p", null, tr("Use an unusual word or one with at least two syllables.")),
         ),
         h("input", { type: "text", "data-key": "voice keyword", "aria-label": tr("Keyword"), placeholder: tr("slate"), value: state.keyword, onchange: (event) => send({ act: "voice.keyword", keyword: event.target.value }) }),

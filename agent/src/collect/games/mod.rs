@@ -267,7 +267,7 @@ impl Games {
                 self.scan();
                 known(self.listed())
             })
-            .ok_or_else(|| "That game is no longer installed".to_owned())
+            .ok_or_else(|| "Game no longer installed".to_owned())
     }
 
     fn hide(&self, name: &str) -> Result<String, String> {

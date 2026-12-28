@@ -299,7 +299,7 @@ private fun ConditionEditor(condition: PcCondition, kinds: List<ConditionKind>, 
     val sheets = LocalSheets.current
     val palette = LocalPalette.current
     if (condition.group) {
-        Options(listOf("all", "any"), condition.kind, { if (it == "all") "All of these" else "Any of these" }) { onChange(condition.copy(kind = it)) }
+        Options(listOf("all", "any"), condition.kind, { if (it == "all") "Match all" else "Match any" }) { onChange(condition.copy(kind = it)) }
         Column(Modifier.padding(start = 16.dp), Arrangement.spacedBy(8.dp)) {
             condition.of.forEachIndexed { index, child ->
                 key(condition.of.size, index) {
@@ -333,7 +333,7 @@ private fun ConditionEditor(condition: PcCondition, kinds: List<ConditionKind>, 
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
         Choice("Invert condition", condition.not, Modifier.weight(1f)) { onChange(condition.copy(not = !condition.not)) }
         if (depth == 0) Choice("Add another", null, Modifier.weight(1f)) { onChange(PcCondition("all", of = listOf(condition, PcCondition("app")))) }
-        else GlyphButton("trash", "Remove this condition") { onChange(null) }
+        else GlyphButton("trash", "Remove condition") { onChange(null) }
     }
 }
 

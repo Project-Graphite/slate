@@ -157,7 +157,7 @@ fn view(state: &Value, now: u64) -> Value {
 
 fn session_view(state: &Value, id: &Value, detail: Result<Value, String>, now: u64) -> Value {
     let Some(session) = found(state, id) else {
-        return json!({"rows": [{"text": "This session is no longer listed."}]});
+        return json!({"rows": [{"text": "Session no longer listed"}]});
     };
     let mut rows = vec![row(session, now)];
     if let Some(row) = rows[0].as_object_mut() {
@@ -170,7 +170,7 @@ fn session_view(state: &Value, id: &Value, detail: Result<Value, String>, now: u
             .map(|request| requests::line(request, DECIDE, name(session))),
     );
     let mut buttons =
-        vec![json!({"title": "About this session", "icon": "info", "open": {"about": id}})];
+        vec![json!({"title": "Session details", "icon": "info", "open": {"about": id}})];
     match detail {
         Ok(detail) => {
             let provider = session["provider"].as_str().unwrap_or_default();
@@ -210,7 +210,7 @@ fn session_view(state: &Value, id: &Value, detail: Result<Value, String>, now: u
 
 fn about_view(state: &Value, id: &Value, detail: Result<Value, String>, now: u64) -> Value {
     let Some(session) = found(state, id) else {
-        return json!({"rows": [{"text": "This session is no longer listed."}]});
+        return json!({"rows": [{"text": "Session no longer listed"}]});
     };
     let detail = detail.unwrap_or_default();
     let usage = &detail["usage"];
@@ -270,7 +270,7 @@ fn about_view(state: &Value, id: &Value, detail: Result<Value, String>, now: u64
     } else {
         json!({"title": "Dismiss", "icon": "close", "press": {"act": "agents.dismiss", "session": id}})
     };
-    json!({"title": "About this session", "rows": rows, "buttons": [snooze, dismiss]})
+    json!({"title": "Session details", "rows": rows, "buttons": [snooze, dismiss]})
 }
 
 fn config_view(state: &Value) -> Value {

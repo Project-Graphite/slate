@@ -257,7 +257,7 @@ fn renumber(saved: &Screens, now: &[(u64, String)], id: LUID) -> Result<LUID, St
         .iter()
         .find(|(_, known)| known == path)
         .map(|(id, _)| *id)
-        .ok_or("A graphics card used by this profile is missing")?;
+        .ok_or("Profile graphics card missing")?;
     Ok(LUID {
         LowPart: new as u32,
         HighPart: (new >> 32) as i32,
@@ -265,7 +265,7 @@ fn renumber(saved: &Screens, now: &[(u64, String)], id: LUID) -> Result<LUID, St
 }
 
 fn restored(saved: &Screens, adapters: &[(u64, String)]) -> Result<Layout, String> {
-    let broken = "Could not read the screen profile. Save it again";
+    let broken = "Couldn't read screen profile. Save it again";
     let mut paths: Vec<DISPLAYCONFIG_PATH_INFO> = items(&saved.paths).ok_or(broken)?;
     let mut modes: Vec<DISPLAYCONFIG_MODE_INFO> = items(&saved.modes).ok_or(broken)?;
     for path in &mut paths {
@@ -288,7 +288,7 @@ fn set(layout: &Layout, how: SET_DISPLAY_CONFIG_FLAGS) -> Result<(), String> {
     } {
         0 => Ok(()),
         code => Err(format!(
-            "Windows did not accept these screen settings (error {code}). Check that every screen is connected"
+            "Screen settings rejected by Windows (error {code}). Check every screen is connected"
         )),
     }
 }
@@ -386,7 +386,7 @@ fn try_out(saved: Screens) -> Result<String, String> {
     if let Err(why) = apply(&saved) {
         return Err(match apply(&before) {
             Ok(()) => format!("{why}. Previous screen settings restored"),
-            Err(back) => format!("{why}. Could not restore previous settings: {back}"),
+            Err(back) => format!("{why}. Previous settings not restored: {back}"),
         });
     }
     let (keep, answer) = channel();
@@ -462,7 +462,7 @@ pub fn act(config: &Config, message: &Value) -> Result<Value, String> {
         "display.apply" => try_out(saved(name()?)?)?,
         "display.keep" => {
             if !settle(true) {
-                return Err("There is nothing to keep".to_owned());
+                return Err("Nothing to keep".to_owned());
             }
             "Screen settings saved".to_owned()
         }

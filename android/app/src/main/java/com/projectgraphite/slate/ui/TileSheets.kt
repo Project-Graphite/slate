@@ -170,7 +170,7 @@ class PageSheet(private val id: String) : Sheet("Page") {
         }
         TextButton("Add an empty page after this one", Modifier.fillMaxWidth(), "plus") { insert(board.blank("Page ${board.pages.size + 1}", id)) }
         TextButton("Add a ready-made page", Modifier.fillMaxWidth(), "dashboard") { sheets.open(TemplatesSheet(id)) }
-        TextButton("Duplicate this page", Modifier.fillMaxWidth(), "copy") { insert(page.duplicate("${page.name} copy")) }
+        TextButton("Duplicate page", Modifier.fillMaxWidth(), "copy") { insert(page.duplicate("${page.name} copy")) }
         if (board.pages.size > 1) HoldButton("Hold to delete “${page.name}”", Modifier.fillMaxWidth(), "trash") {
             store.changeUndoably { known -> known.copy(pages = known.pages.filter { it.id != id }) }
             sheets.close()
@@ -208,7 +208,7 @@ class TileSheet(private val id: String, kind: Kind) : Sheet(kind.title) {
         OptionRows(tile, if (tile.kind == Kind.MOD || tile.kind == Kind.KEYS) COMMON else tile.kind.options + COMMON)
         Heading("Name")
         TextBox(tile.name, kindTitle, draft = false) { name -> store.changeTile(id) { it.copy(name = name) } }
-        TextButton("Copy this widget", Modifier.fillMaxWidth(), "copy") {
+        TextButton("Copy widget", Modifier.fillMaxWidth(), "copy") {
             slate.copiedTile = tile
             slate.notify("Copied. Paste it from “Add a widget” on any page", true)
             sheets.close()
@@ -324,7 +324,7 @@ class KeySheet(private val tile: String, private val known: DeckKey?, private va
         draft?.let { key ->
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 TextBox(key.label, "Name", Modifier.weight(1f)) { draft = key.copy(label = it) }
-                GlyphButton("copy", "Copy this key") {
+                GlyphButton("copy", "Copy key") {
                     slate.copiedKey = key
                     slate.notify("Copied. Paste it in any set of keys", true)
                 }

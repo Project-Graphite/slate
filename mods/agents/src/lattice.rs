@@ -128,7 +128,7 @@ fn sessions_view(state: &Value, now: u64) -> Value {
 
 fn session_view(state: &Value, id: &Value, now: u64) -> Value {
     let Some(session) = list(state, "sessions").find(|session| session["id"] == *id) else {
-        return json!({"rows": [{"text": "This session is no longer listed."}]});
+        return json!({"rows": [{"text": "Session no longer listed"}]});
     };
     let mut rows = vec![row(session, now)];
     if let Some(row) = rows[0].as_object_mut() {
@@ -253,7 +253,7 @@ fn tokens_view(state: &Value) -> Value {
 fn day_view(state: &Value, at: usize) -> Value {
     let days = days(state);
     let Some(day) = days.get(at).copied() else {
-        return json!({"rows": [{"text": "That day is no longer listed."}]});
+        return json!({"rows": [{"text": "Day no longer listed"}]});
     };
     let total = day.iter().sum::<u64>();
     let average = days.iter().flatten().sum::<u64>() / days.len() as u64;
@@ -267,7 +267,7 @@ fn model_view(state: &Value, with: &Value) -> Value {
     let Some(model) = list(state, "models")
         .find(|model| model["name"] == with["model"] && model["agent"] == with["agent"])
     else {
-        return json!({"rows": [{"text": "This model is no longer listed."}]});
+        return json!({"rows": [{"text": "Model no longer listed"}]});
     };
     let days = days(state);
     let agent = text(&model["agent"]);

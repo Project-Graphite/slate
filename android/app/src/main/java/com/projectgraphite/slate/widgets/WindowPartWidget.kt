@@ -100,8 +100,8 @@ private fun PartSeen.said() = when (state) {
     PartState.WAITING, PartState.LIVE -> "Waiting for the PC" to ""
     PartState.GONE -> "Closed on the PC" to "The preview returns when the window reopens. Tap to choose another."
     PartState.MINIMISED -> "Minimised on the PC" to "Tap to open it and see it here."
-    PartState.PROTECTED -> "Protected" to "The app blocks previews of this window."
-    PartState.FAILED -> "No picture right now" to "Windows can’t provide a preview of this window."
+    PartState.PROTECTED -> "Protected" to "Window preview blocked by the app"
+    PartState.FAILED -> "No picture right now" to "Preview unavailable from Windows"
     PartState.REFUSED -> "Not shown" to say
 }
 

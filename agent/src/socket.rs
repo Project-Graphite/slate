@@ -108,7 +108,7 @@ impl Socket {
                     _ => {
                         self.message.extend(body);
                         if self.message.len() > LARGEST {
-                            return Err(io::Error::other("The message is too long"));
+                            return Err(io::Error::other("Message too long"));
                         }
                         if last {
                             return Ok(Some(std::mem::take(&mut self.message)));
@@ -145,7 +145,7 @@ impl Socket {
             return Ok(None);
         };
         if length > LARGEST {
-            return Err(io::Error::other("The message is too long"));
+            return Err(io::Error::other("Message too long"));
         }
         if self.buffer.len() < start + length {
             return Ok(None);

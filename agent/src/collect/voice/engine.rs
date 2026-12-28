@@ -137,7 +137,7 @@ fn unlooped(text: &str) -> String {
 fn plain(path: &Path) -> Result<CString, String> {
     path.to_str()
         .and_then(|path| CString::new(path).ok())
-        .ok_or_else(|| "Could not read the speech engine folder".to_owned())
+        .ok_or_else(|| "Couldn't read speech engine folder".to_owned())
 }
 
 impl Engine {

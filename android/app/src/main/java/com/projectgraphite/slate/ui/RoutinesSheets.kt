@@ -60,7 +60,7 @@ class RangeSheet(private val name: String) : Sheet(name) {
         val slate = LocalSlate.current
         val outputs by slate.link.topics.routines.outputs.value.collectAsStateWithLifecycle()
         val command = outputs?.commands?.firstOrNull { it.name == name }
-        val (low, high, step) = command?.range ?: return Text("This command takes no number", color = LocalPalette.current.muted)
+        val (low, high, step) = command?.range ?: return Text("Command takes no number", color = LocalPalette.current.muted)
         val width = (high - low).coerceAtLeast(1e-9)
         val percent = chosen ?: command.value?.let { ((it - low) / width * 100).roundToInt().coerceIn(0, 100) } ?: 0
         val number = (low + width * percent / 100).let { if (step > 0) low + ((it - low) / step).roundToInt() * step else it }.coerceIn(low, high)

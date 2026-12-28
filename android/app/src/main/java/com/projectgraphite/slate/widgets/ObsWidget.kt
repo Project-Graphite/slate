@@ -64,7 +64,7 @@ fun ObsParts(obs: Obs, shows: String) {
     if (wanted("sound")) Inputs(obs)
     if (shows == "transition") Transitions(obs)
     when {
-        shows == "sources" && obs.sources.isEmpty() -> "This scene has no sources"
+        shows == "sources" && obs.sources.isEmpty() -> "Scene has no sources"
         shows == "sound" && obs.inputs.isEmpty() -> "OBS has no sound sources"
         shows == "transition" && obs.transitions.isEmpty() -> "OBS has no transitions"
         else -> null

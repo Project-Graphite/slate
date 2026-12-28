@@ -26,7 +26,7 @@ Older individual actions for music, lights, locking and displays stay listed unt
 - **Try** runs the action immediately.
 - **Test sensors** previews sensor readings for five minutes without running actions.
 - **Sensor sensitivity** ranges from 1 to 5 for each sensor.
-- Allow camera access on Android’s Senses page. During normal use, sensors run only for active features or previews. **You are at the desk** uses the camera after 12 seconds of inactivity while Slate is visible. Using either device stops it.
+- Allow camera access on Android’s Senses page. During normal use, sensors run only for active features or previews. **At the desk** uses the camera after 12 seconds of inactivity while Slate is visible. Using either device stops it.
 
 Look directly at the device to wake a dimmed page or clock. The screen must still be on. It stays lit for 15 seconds to two minutes after you look away. Slate ignores knocks while you hold, touch or type on the device.
 
@@ -43,7 +43,7 @@ The PC keeps readings locally in `sensed`. It saves a 16 × 12 grid of brightnes
 - `<day>-<device>.jsonl.gz` records time, detections, motion, light, magnetic readings, camera brightness and movement and face counts each second. Around jolts it includes accelerometer (`forces`, 1/500 m/s²) and gyroscope (`turns`, 1/1000 rad/s) samples as four 16-bit values (milliseconds, x, y, z).
 - `<day>-pc.jsonl` records changes to activity, presence, automations, lock state, playback, volume, full-screen mode and gaming. It excludes song, window and game names.
 
-Use **A sensor is triggered** or **You are at the desk** as a rule condition.
+Use **Sensor triggered** or **At the desk** as a rule condition.
 
 **Object recognition** requires [Understanding](https://github.com/Project-Graphite/modules/tree/main/understanding) on Android. Choose **Device sensor state** and enter `sees cup`, `sees cat`, `sees person` or `sees people` for more than one person. Recognition runs only when a rule needs it.
 

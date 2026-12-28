@@ -21,7 +21,7 @@ fun WebEvents(pages: List<Page>, current: String, goTo: (String) -> Unit) {
         slate.link.calls.collect { call ->
             fun text(key: String) = call[key]?.jsonPrimitive?.contentOrNull.orEmpty()
             when (text("t")) {
-                "page" -> pageFor(known, here, text("page"))?.let(goTo) ?: slate.notify("There is no page called ${text("page")}")
+                "page" -> pageFor(known, here, text("page"))?.let(goTo) ?: slate.notify("No page called ${text("page")}")
                 "banner" -> {
                     val words = listOf(text("title"), text("text")).filter(String::isNotEmpty).joinToString("\n")
                     if (slate.waits(words)) return@collect

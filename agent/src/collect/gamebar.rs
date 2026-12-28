@@ -74,7 +74,7 @@ pub fn act(message: &Value) -> Result<Value, String> {
         }
         "capture.stats" => {
             return Err(
-                "The performance overlay needs the NVIDIA app. Game Bar has its own under Win + G"
+                "Performance overlay needs the NVIDIA app. Game Bar has its own under Win + G"
                     .to_owned(),
             );
         }

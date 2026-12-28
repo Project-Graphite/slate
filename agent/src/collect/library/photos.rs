@@ -26,7 +26,7 @@ const UNSEEN: u32 = 0x2 | 0x4;
 pub static SERVICE: Service = Service {
     id: "photos",
     name: "Photo frame",
-    about: "Pictures from folders on this PC or from an Immich album",
+    about: "Pictures from PC folders or an Immich album",
     group: "Media",
     help: "Enter one full folder path per line. For Immich, enter the server address, API key and album name. This PC resizes pictures before sending them.",
     page: "",
@@ -115,9 +115,7 @@ impl Source {
             }
             return Ok(Self::Immich {
                 address: web_address(account, "address")?,
-                key: account
-                    .secret("key")
-                    .ok_or("The Immich API key is missing")?,
+                key: account.secret("key").ok_or("Immich API key missing")?,
                 album: album.to_owned(),
             });
         }
@@ -207,13 +205,13 @@ impl Source {
         }
         found.truncate(MOST);
         if found.is_empty() {
-            return Err("There are no pictures there".to_owned());
+            return Err("No pictures found".to_owned());
         }
         Ok(found)
     }
 
     fn picture(&self, photo: &Photo, frame: Frame) -> Result<Vec<u8>, String> {
-        let unreadable = |_| format!("{} could not be opened", photo.name);
+        let unreadable = |_| format!("{} unavailable", photo.name);
         match (&photo.place, self) {
             (Place::File(path), _) => picture::from_file(path, frame).map_err(unreadable),
             (Place::Immich(id), Self::Immich { address, key, .. }) => {
@@ -231,7 +229,7 @@ impl Source {
                     .map_err(|error| said("Immich", error))?;
                 picture::from_bytes(&bytes, frame).map_err(unreadable)
             }
-            _ => Err("That picture is no longer in the frame".to_owned()),
+            _ => Err("Picture no longer in frame".to_owned()),
         }
     }
 }
@@ -344,7 +342,7 @@ impl Frames {
             &self.config.folder().join("hidden-photos.json"),
             json!(hidden).to_string().as_bytes(),
         )
-        .map_err(|error| format!("It was not saved: {error}"))
+        .map_err(|error| format!("Not saved: {error}"))
     }
 
     fn act(&self, message: &Value) -> Result<Value, String> {
@@ -372,7 +370,7 @@ impl Frames {
             });
         }
         let kept = self.library.lock().unwrap();
-        let library = kept.as_ref().ok_or("There are no pictures there")?;
+        let library = kept.as_ref().ok_or("No pictures found")?;
         match action {
             "photos.list" => {
                 let hidden = self.hidden();
@@ -388,7 +386,7 @@ impl Frames {
                 let photo = library
                     .photos
                     .get(id)
-                    .ok_or("That picture is no longer in the frame")?
+                    .ok_or("Picture no longer in frame")?
                     .clone();
                 drop(kept);
                 if action == "photos.hide" {

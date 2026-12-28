@@ -136,7 +136,7 @@ fn serve(file: &Path) -> Result<(), String> {
         Ok(bytes) => serde_json::from_slice::<Value>(&bytes)
             .ok()
             .filter(Value::is_object)
-            .ok_or("OBS's settings could not be read, so they were left alone")?,
+            .ok_or("Couldn't read OBS settings; left unchanged")?,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => json!({}),
         Err(error) => return Err(failed(error)),
     };
@@ -177,7 +177,7 @@ fn missing(running: bool, serves: bool, found: bool) -> Option<(&'static str, Va
             "Enable the WebSocket server under Tools in OBS, or close OBS so Slate can enable it",
             Value::Null,
         ),
-        _ if !found => ("OBS is not installed on this PC", Value::Null),
+        _ if !found => ("OBS not installed on this PC", Value::Null),
         (false, true) => ("OBS is closed", open("Open OBS")),
         (false, false) => (
             "OBS is closed and its WebSocket server is disabled",
@@ -276,7 +276,7 @@ impl Link {
                 return Err(Failure::Refused(
                     status["comment"]
                         .as_str()
-                        .map_or_else(|| "OBS refused that".to_owned(), str::to_owned),
+                        .map_or_else(|| "Refused by OBS".to_owned(), str::to_owned),
                 ));
             }
         }
@@ -530,7 +530,7 @@ impl Obs {
         if running() {
             return Ok("OBS is open".to_owned());
         }
-        let (program, folder) = program().ok_or("OBS is not installed on this PC")?;
+        let (program, folder) = program().ok_or("OBS not installed on this PC")?;
         let file = own_settings();
         if !kept(&file).is_some_and(|kept| kept.serves) {
             serve(&file)?;
@@ -634,11 +634,11 @@ impl Obs {
         }
         self.with(|link| {
             if link.request("GetVirtualCamStatus", json!({}))?["outputActive"] != true {
-                return Ok("The OBS virtual camera was already off".to_owned());
+                return Ok("OBS virtual camera already off".to_owned());
             }
             link.request("StopVirtualCam", json!({}))?;
             settle(link, "GetVirtualCamStatus", "outputActive", false)?;
-            Ok("The OBS virtual camera is stopped".to_owned())
+            Ok("OBS virtual camera stopped".to_owned())
         })
     }
 
@@ -733,7 +733,7 @@ fn act(link: &mut Link, message: &Value) -> Result<String, Failure> {
             link.request(set, json!({"sceneName": name}))?;
             let now = link.request(get, json!({}))?;
             if now[key] != name {
-                return Err(Failure::Refused("OBS could not switch scenes".to_owned()));
+                return Err(Failure::Refused("OBS scene switch failed".to_owned()));
             }
             format!(
                 "{name} is {}",
@@ -742,7 +742,7 @@ fn act(link: &mut Link, message: &Value) -> Result<String, Failure> {
         }
         "obs.cut" => {
             link.request("TriggerStudioModeTransition", json!({}))?;
-            "The preview is going live".to_owned()
+            "Preview going live".to_owned()
         }
         "obs.studio" => {
             let on = link.request("GetStudioModeEnabled", json!({}))?["studioModeEnabled"] == true;
@@ -800,13 +800,13 @@ fn act(link: &mut Link, message: &Value) -> Result<String, Failure> {
             link,
             value,
             ["GetRecordStatus", "StartRecord", "StopRecord"],
-            ["Recording", "The recording is saved"],
+            ["Recording", "Recording saved"],
         )?,
         "obs.stream" => toggle(
             link,
             value,
             ["GetStreamStatus", "StartStream", "StopStream"],
-            ["The stream is live", "The stream has ended"],
+            ["Stream live", "Stream ended"],
         )?,
         "obs.replay" => toggle(
             link,
@@ -816,13 +816,13 @@ fn act(link: &mut Link, message: &Value) -> Result<String, Failure> {
                 "StartReplayBuffer",
                 "StopReplayBuffer",
             ],
-            ["The replay buffer is on", "The replay buffer is off"],
+            ["Replay buffer on", "Replay buffer off"],
         )?,
         "obs.camera" => toggle(
             link,
             value,
             ["GetVirtualCamStatus", "StartVirtualCam", "StopVirtualCam"],
-            ["The virtual camera is on", "The virtual camera is off"],
+            ["Virtual camera on", "The virtual camera is off"],
         )?,
         "obs.pause" => {
             let status = link.request("GetRecordStatus", json!({}))?;
@@ -840,13 +840,13 @@ fn act(link: &mut Link, message: &Value) -> Result<String, Failure> {
             )?;
             settle(link, "GetRecordStatus", "outputPaused", wanted)?;
             format!(
-                "The recording is {}",
+                "Recording {}",
                 if wanted { "paused" } else { "running again" }
             )
         }
         "obs.save" => {
             link.request("SaveReplayBuffer", json!({}))?;
-            "The replay is saved".to_owned()
+            "Replay saved".to_owned()
         }
         "obs.transition" => {
             let name = needs("name")?;

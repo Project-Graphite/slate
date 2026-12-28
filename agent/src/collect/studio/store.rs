@@ -138,7 +138,7 @@ impl<T: Default + Serialize + DeserializeOwned> Store<T> {
             .map_err(std::io::Error::from)
             .and_then(|bytes| fs::write(&fresh, bytes))
             .and_then(|()| fs::rename(&fresh, &self.file))
-            .map_err(|error| format!("It was not saved: {error}"))?;
+            .map_err(|error| format!("Not saved: {error}"))?;
         self.changed.notify_all();
         Ok(())
     }

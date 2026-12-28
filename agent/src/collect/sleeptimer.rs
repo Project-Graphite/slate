@@ -75,7 +75,7 @@ fn act(timer: &Arc<Timer>, hub: &Arc<Hub>, message: &Value) -> Result<Value, Str
             .ok_or("Choose between 1 minute and 8 hours")?,
         "sleeptimer.cancel" => {
             timer.cancel(hub);
-            return Ok("The sleep timer is off".into());
+            return Ok("Sleep timer off".into());
         }
         other => return Err(format!("Slate does not know {other}")),
     };

@@ -28,7 +28,7 @@ const extras = {
   readings: sensorsPanel,
   extrascreen: extraScreenPanel,
   usb: usbPanel,
-  commands: elsewhere(tr("Commands"), tr("The programs and scripts a key can run."), "commands"),
+  commands: elsewhere(tr("Commands"), tr("Programs and scripts a key can run."), "commands"),
   rules: elsewhere(tr("Routines"), tr("Rule conditions and actions."), "routines"),
   senses: elsewhere(tr("Senses"), tr("Test automations or turn them on and off."), "senses"),
   voice: elsewhere(tr("Voice commands"), tr("What you can say, and what it does."), "voice"),

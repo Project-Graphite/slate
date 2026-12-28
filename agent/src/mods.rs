@@ -298,7 +298,7 @@ pub static BUILT_IN: [Mod; 23] = [
         CONTROL,
         "open",
         "Open apps and links",
-        "Keys that open an app or a page on the PC",
+        "Keys to open apps or pages on the PC",
         icons::SEND,
         &[],
         &["open", "link"],

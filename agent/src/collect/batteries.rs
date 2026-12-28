@@ -128,7 +128,7 @@ impl Store {
         serde_json::to_vec(kept)
             .map_err(std::io::Error::from)
             .and_then(|bytes| config::write(&self.file, &bytes))
-            .map_err(|error| format!("The PC could not save it: {error}"))
+            .map_err(|error| format!("Not saved on PC: {error}"))
     }
 
     fn record(&self, found: &[Battery], now: u64) {
@@ -182,7 +182,7 @@ impl Store {
         }
         let name = message["name"].as_str().ok_or("a device is needed")?;
         let Some(device) = kept.get(name) else {
-            return Err("The PC has not seen that device yet".to_owned());
+            return Err("Device not seen by PC yet".to_owned());
         };
         match action {
             "batteries.history" => Ok(json!({"points": device.points})),
@@ -249,7 +249,7 @@ fn said(name: &str, device: &Kept, message: &Value) -> String {
     } else if message["icon"].is_string() {
         format!("Updated the icon for {name}")
     } else {
-        format!("The device is called {name}")
+        format!("Device named {name}")
     }
 }
 

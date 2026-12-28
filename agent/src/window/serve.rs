@@ -157,7 +157,7 @@ fn raised(server: &Arc<Server>) {
                 launch(server, &url);
             }
         }
-        Err(error) => tray::alert(&format!("Slate could not open its window.\n\n{error}")),
+        Err(error) => tray::alert(&format!("Couldn't open Slate window.\n\n{error}")),
     }
 }
 

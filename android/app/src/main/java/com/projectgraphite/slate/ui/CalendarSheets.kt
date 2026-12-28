@@ -295,7 +295,7 @@ class EventSheet(private val event: Event) : Sheet(if (event.task) "Task" else "
         page?.let { TextButton("Open the event on the PC", Modifier.fillMaxWidth(), "monitor") { slate.act("link") { put("url", it) } } }
         val id = entry?.itemId
         when {
-            entry == null || entry.kind == "external" -> Text("This calendar is read-only.", color = palette.muted)
+            entry == null || entry.kind == "external" -> Text("Read-only calendar", color = palette.muted)
             id == null || entry.kind != "event" && entry.kind != "task" -> Text("Make changes in your calendar.", color = palette.muted)
             !source.canWrite -> Text(READ_ONLY, color = palette.muted)
             event.task -> Task(id)
@@ -406,7 +406,7 @@ private class GuestSheet(private val id: String) : Sheet("Guests") {
                 }
             }
         }
-        Text("Guests reply through their invitations. This calendar can’t send a reply for you.", color = LocalPalette.current.muted)
+        Text("Guests reply via invitations. Calendar can’t send replies.", color = LocalPalette.current.muted)
     }
 }
 

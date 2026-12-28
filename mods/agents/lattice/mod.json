@@ -1,7 +1,7 @@
 {
   "name": "Lattice",
   "about": "View sessions, token usage and plan limits from Lattice or start a session on the PC",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "icon": "dashboard",
   "get": "https://github.com/Project-Graphite/lattice",
   "run": "slate-agents.exe",

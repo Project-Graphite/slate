@@ -36,9 +36,9 @@ const SEES: &str = "sees …";
 pub const SIGNS: &[Sign] = &[
     moment("double knock", "Two knocks on the desk", "motion"),
     moment("triple knock", "Three knocks on the desk", "motion"),
-    moment("moved", "The device was moved", "motion"),
+    moment("moved", "Device moved", "motion"),
     lasting("face down", "The device lies face down", "motion"),
-    lasting("held", "The device is in your hands", "motion"),
+    lasting("held", "Device held", "motion"),
     lasting(LOOKING_AT, "You look at the device", CAMERA),
     lasting(SEES, "The camera sees something", SIGHT),
 ];

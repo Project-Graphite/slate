@@ -34,4 +34,4 @@ val STACK_TURN = Option("turn", "Auto-rotate every", "10" to "10 s", "5" to "5 s
 val STACK_ORDER = Option("order", "Shows", "turns" to "In order", "important" to "Priority")
 val STACK_DOTS = switch("dots", "Dots")
 val PAGE_LABELS = Option("labels", "Buttons show", "both" to "Icon and name", "names" to "Names", "icons" to "Icons")
-val PAGE_ONLY = typed("only", "Only these pages", "Home, Sound")
+val PAGE_ONLY = typed("only", "Selected pages only", "Home, Sound")

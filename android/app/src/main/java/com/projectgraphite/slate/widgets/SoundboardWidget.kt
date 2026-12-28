@@ -182,7 +182,7 @@ private fun Pad(sound: Playable, again: Boolean, height: Dp, roomy: Boolean, mod
     Box(
         modifier.fillMaxWidth().height(height).clip(ControlShape).background(back)
             .drawBehind { drawRect(ink.copy(alpha = 0.18f), size = Size(size.width * gone, size.height)) }
-            .combinedClickable(role = Role.Button, onLongClickLabel = "Change this sound", onLongClick = hold, onClick = press)
+            .combinedClickable(role = Role.Button, onLongClickLabel = "Change sound", onLongClick = hold, onClick = press)
             .padding(horizontal = 8.dp, vertical = 6.dp),
     ) {
         Column(Modifier.fillMaxSize(), Arrangement.spacedBy(if (height < 100.dp) 4.dp else 8.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {

@@ -190,8 +190,8 @@ export function tabletSettings() {
     const aside = place ? h("div", { class: "large" }, control(place, value, (chosen) => set(place.key, chosen)), h("p", { class: "hint" }, tr(place.title))) : { "When nobody touches it": () => atRest(value), Look: () => mini(value, {}), "Dock and pages": () => mini(value, {}) }[area]?.();
     return [
       chooser,
-      tablet.live ? null : h("div", { class: "notice" }, tr("{name} is offline. Changes are saved on this PC and sync when it reconnects.", { name: tablet.name })),
-      desk.locked ? h("div", { class: "notice" }, tr("The pages are locked."), " ", button("unlock", tr("Unlock"), () => set("locked", "false"))) : null,
+      tablet.live ? null : h("div", { class: "notice" }, tr("{name} offline. Changes save on this PC and sync when it reconnects.", { name: tablet.name })),
+      desk.locked ? h("div", { class: "notice" }, tr("Pages locked"), " ", button("unlock", tr("Unlock"), () => set("locked", "false"))) : null,
       h("div", { class: "actions areas", role: "tablist" }, areas.map((name) => h("button", { type: "button", role: "tab", "data-key": `area ${name}`, "aria-selected": String(name === area), onclick: () => ((area = name), draw()) }, tr(name)))),
       h("div", { class: aside ? "beside" : null }, h("div", { class: "groups" }, parts), aside ? h("aside", null, aside) : null),
     ];
@@ -281,7 +281,7 @@ const joining = (addresses) =>
     h(
       "ol",
       null,
-      h("li", null, words(tr("Get the app"), tr("Scan this code or open {address} on your device, then install Slate.apk.", { address: DOWNLOAD }))),
+      h("li", null, words(tr("Get the app"), tr("Scan the code or open {address} on your device, then install Slate.apk.", { address: DOWNLOAD }))),
       h(
         "li",
         null,
@@ -336,7 +336,7 @@ export function tablets() {
         ? group(
             tr("Waiting to pair"),
             row(
-              [h("strong", null, pairing.name), h("p", { class: "code" }, pairing.code), h("p", null, tr("Pair it only if the device shows this code."))],
+              [h("strong", null, pairing.name), h("p", { class: "code" }, pairing.code), h("p", null, tr("Pair only if the device shows the same code."))],
               button("accept", tr("Pair"), () => pc({ do: "pairing.answer", accept: true }), "strong"),
               button("decline", tr("Decline"), () => pc({ do: "pairing.answer", accept: false })),
             ),
@@ -366,7 +366,7 @@ export function tablets() {
                       tablet.name,
                       [
                         tablet.connected ? routes[tablet.by] : tr("Not connected"),
-                        !tablet.newer ? null : tablet.updates ? tr("Update available for this device") : tr("Open {address} on the device to install the latest version from this PC", { address: DOWNLOAD }),
+                        !tablet.newer ? null : tablet.updates ? tr("Update available") : tr("Open {address} on the device to install the latest version from this PC", { address: DOWNLOAD }),
                       ]
                         .filter(Boolean)
                         .join(". "),
@@ -536,7 +536,7 @@ export function actions() {
   return sheet(tr("Notifications"), () => {
     const { notify, overlay, screens, done } = store.pc;
     const known = [["", tr("Active screen")], ["main", tr("Main screen")], ...screens.map((screen) => [screen.id, `${screen.name} (${screen.detail})`])];
-    if (!known.some(([id]) => id === overlay.screen)) known.push([overlay.screen, tr("One that is not connected, so the main one")]);
+    if (!known.some(([id]) => id === overlay.screen)) known.push([overlay.screen, tr("Disconnected (using main)")]);
     const start = home(overlay.place);
     const moved = overlay.across !== start.across || overlay.down !== start.down;
     const change = (part) => pc({ do: "overlay", overlay: { ...overlay, ...part } });
@@ -672,7 +672,7 @@ export function commands() {
             commandSwitches.map(([key, label]) => h("label", null, h("input", { type: "checkbox", "data-key": key, checked: form[key], onchange: (event) => (form[key] = event.target.checked) }), ` ${label}`)),
             input(tr("Repeat interval while visible in seconds (optional)"), "every", "30"),
             input(tr("Timeout in seconds (optional)"), "limit", "60"),
-            input(tr("Status check command that succeeds when on (optional)"), "check", "tasklist /fi ..."),
+            input(tr("Status check command, succeeds when on (optional)"), "check", "tasklist /fi ..."),
             input(tr("Arguments to switch off (optional)"), "off", "--off"),
             input(tr("Range for {value}: minimum, maximum, step (optional)"), "range", "0 100 1"),
             h("div", { class: "actions" }, h("button", { type: "submit", class: "strong", "data-key": "save" }, tr("Save command")), button("cancel", tr("Cancel"), () => ((form = null), draw()), "quiet")),
@@ -739,7 +739,7 @@ export function placePanel(draw) {
     return group(
       null,
       row([
-        words(weather ? weather.name : tr("No place yet"), weather ? tr("Your devices show the weather for this place.") : tr("Search for a location to show its weather on your devices.")),
+        words(weather ? weather.name : tr("No place yet"), weather ? tr("Weather location for your devices") : tr("Search for a location to show its weather on your devices.")),
         h(
           "form",
           {
@@ -781,8 +781,8 @@ export function sensorsPanel() {
           sensors.on
             ? tr("A helper with administrator privileges reads CPU temperature only while it’s displayed.")
             : sensors.driver
-              ? tr("Windows asks once for permission to install a helper that reads CPU temperature.")
-              : tr("Install PawnIO first, then enable this setting. Skip this step if LibreHardwareMonitor or MSI Afterburner is running."),
+              ? tr("Windows asks once for permission to install a CPU temperature helper.")
+              : tr("Install PawnIO first, then enable. Skip if LibreHardwareMonitor or MSI Afterburner is running."),
         ),
         sensors.on || sensors.driver ? null : button("driver page", tr("Get PawnIO"), () => pc({ do: "sensors.driver" })),
         sensors.on
@@ -800,7 +800,7 @@ export function extraScreenPanel() {
       null,
       row(
         words(
-          extrascreen.on ? tr("The screen driver is installed") : tr("The screen driver is not installed"),
+          extrascreen.on ? tr("Screen driver installed") : tr("Screen driver not installed"),
           !extrascreen.on
             ? tr("Slate includes Virtual Display Driver, a signed, open-source driver required for the extra screen. Windows asks for permission and may ask you to trust SignPath Foundation.")
             : extrascreen.ours
@@ -814,7 +814,7 @@ export function extraScreenPanel() {
             : null,
       ),
       row(
-        words(tr("Allow pointer only while the page is open"), tr("The pointer can enter the extra screen only while its page is open. Turn this off to allow access at any time. A dock icon shows when the pointer is there.")),
+        words(tr("Allow pointer only while the page is open"), tr("Pointer enters the extra screen only while its page is open. Turn off for access at any time. A dock icon shows when the pointer is there.")),
         toggle("extra screen mouse", tr("Allow pointer only while the page is open"), !extrascreen.roams, (kept) => pc({ do: "extrascreen.mouse", roams: !kept })),
       ),
     );

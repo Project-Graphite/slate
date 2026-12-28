@@ -201,7 +201,7 @@ class VoiceTypingSheet : Sheet("Voice typing", wide = true) {
             Heading("Just typed")
             typed.forEach { VoiceSentence(it.said, Modifier.fillMaxWidth().clip(ControlShape).background(palette.raised).padding(horizontal = 12.dp, vertical = 9.dp)) }
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                Text("Tap a misheard word to correct it. The PC clears this text after 10 minutes.", Modifier.weight(1f), palette.muted, style = Type.small)
+                Text("Tap a misheard word to correct it. The PC clears it after 10 minutes.", Modifier.weight(1f), palette.muted, style = Type.small)
                 GlyphButton("trash", "Clear typed text") { slate.act("dictation.clear") }
             }
         }
@@ -215,7 +215,7 @@ class VoiceTypingSheet : Sheet("Voice typing", wide = true) {
             }
         }
         val words = kept?.words.orEmpty()
-        if (words.isEmpty()) Text("Slate uses this spelling for matching speech.", color = palette.muted, style = Type.small)
+        if (words.isEmpty()) Text("Used for matching speech", color = palette.muted, style = Type.small)
         else FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
             words.forEach { one -> Choice(one.write, null) { sheets.open(VoiceWordSheet(one)) } }
         }

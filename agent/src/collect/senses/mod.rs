@@ -214,7 +214,7 @@ fn known(config: &Config, id: &str) -> Result<Automation, String> {
     all(config)
         .into_iter()
         .find(|one| one.id == id)
-        .ok_or_else(|| "That automation is gone".to_owned())
+        .ok_or_else(|| "Automation not found".to_owned())
 }
 
 pub fn rules(config: &Config) -> Vec<Rule> {
@@ -628,7 +628,7 @@ fn act(hub: &Hub, config: &Config, message: &Value) -> Result<Value, String> {
                 .settings
                 .iter()
                 .find(|setting| setting.id == text("setting"))
-                .ok_or("That automation has no such setting")?;
+                .ok_or("Automation setting not found")?;
             let (value, title) = setting
                 .choices
                 .iter()
@@ -675,7 +675,7 @@ fn act(hub: &Hub, config: &Config, message: &Value) -> Result<Value, String> {
                 .filter(|value| (1..=5).contains(value))
                 .ok_or("The sensitivity goes from 1 to 5")? as u8;
             if !SENSORS.iter().any(|(id, _)| *id == sensor) {
-                return Err("There is no such sensor".to_owned());
+                return Err("Sensor not found".to_owned());
             }
             change(config, |kept| {
                 kept.tuned.insert(sensor.to_owned(), value);
@@ -685,12 +685,12 @@ fn act(hub: &Hub, config: &Config, message: &Value) -> Result<Value, String> {
         "senses.look" => look(message),
         "senses.record" => {
             if config.read(|settings| settings.senses.record.is_none()) {
-                return Err("This PC is not recording sensor data".to_owned());
+                return Err("PC not recording sensor data".to_owned());
             }
             let on = message["on"] == true;
             change(config, |kept| kept.record = Some(on))?;
             Ok(if on {
-                "Sensor data is now saved on this PC"
+                "Sensor data now saved on this PC"
             } else {
                 "Sensor recording stopped"
             }
@@ -719,7 +719,7 @@ fn act(hub: &Hub, config: &Config, message: &Value) -> Result<Value, String> {
                 .and_then(|client| hub.who(client))
                 .ok_or("Only a device can report what it senses")?;
             let report = serde_json::from_value::<Report>(message.clone())
-                .map_err(|_| "That report is not complete".to_owned())?;
+                .map_err(|_| "Incomplete report".to_owned())?;
             let news = {
                 let mut room = SHARED.room.lock().unwrap();
                 let before = room.reports.insert(device, (now_ms(), report.clone()));

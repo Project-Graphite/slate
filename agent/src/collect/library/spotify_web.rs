@@ -856,7 +856,7 @@ impl Web {
                 "Switched playback devices".to_owned()
             }
             "remove" | "radio" => {
-                return Err("Spotify does not let other apps do this".to_owned());
+                return Err("Not allowed by Spotify".to_owned());
             }
             _ => return Err(format!("unknown spotify action {name}")),
         };

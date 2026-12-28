@@ -423,7 +423,7 @@ fun LyricsView(media: Media, modifier: Modifier, large: Boolean) {
         return Hint(
             when (known.status) {
                 "instrumental" -> "Instrumental track"
-                "none" -> "No lyrics found for this song"
+                "none" -> "No lyrics found"
                 else -> "Lyrics unavailable. Slate will try again in a minute"
             },
             modifier,

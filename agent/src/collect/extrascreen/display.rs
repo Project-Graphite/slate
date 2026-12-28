@@ -236,7 +236,7 @@ pub fn turn_on(wanted: &Wanted, last: Option<(i32, i32)>, keep: bool) -> Result<
         }
     } else {
         let (_, ours) = split(query(QDC_ALL_PATHS)?);
-        let ours = ours.ok_or("The screen driver is not running. Restart the PC")?;
+        let ours = ours.ok_or("Screen driver not running. Restart the PC")?;
         let size = offered(&ours)?;
         let corner = corner(last, size, &areas(&others));
         place(others, ours, size, corner)?;
@@ -244,7 +244,7 @@ pub fn turn_on(wanted: &Wanted, last: Option<(i32, i32)>, keep: bool) -> Result<
     until(SETTLED_WITHIN, is_on);
     let (others, ours) = split(query(QDC_ONLY_ACTIVE_PATHS)?);
     let ours = ours.ok_or("Windows did not switch the extra screen on")?;
-    let now = source(&others, &ours).ok_or("Windows could not read the extra screen’s settings")?;
+    let now = source(&others, &ours).ok_or("Couldn't read extra screen’s settings")?;
     let size = Size {
         width: now.width,
         height: now.height,
@@ -269,9 +269,7 @@ pub fn turn_on(wanted: &Wanted, last: Option<(i32, i32)>, keep: bool) -> Result<
             });
         shown.is_some()
     });
-    shown.ok_or_else(|| {
-        "Windows could not set the requested resolution for the extra screen".to_owned()
-    })
+    shown.ok_or_else(|| "Couldn't set requested resolution for the extra screen".to_owned())
 }
 
 #[cfg(test)]

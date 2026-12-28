@@ -377,8 +377,8 @@ private class PcAppSheet(private val app: PcApp, private val start: () -> Unit) 
             WindowRow(window, window.about(open?.monitors ?: 1), { sheets.open(WindowSheet(window.id, window.app)) }) { Glyph("more", tint = LocalPalette.current.faint) }
         }
         TextButton(if (favourite) "Remove from favourites" else "Add to favourites", Modifier.fillMaxWidth(), "star") { slate.prefer { copy(topApps = if (favourite) topApps - app.id else topApps + app.id) } }
-        if (app.game) TextButton("About this game", Modifier.fillMaxWidth(), "info") { sheets.open(GameSheet(app.id, app.name)) }
-        TextButton("Hide from this panel", Modifier.fillMaxWidth(), "eye") {
+        if (app.game) TextButton("About game", Modifier.fillMaxWidth(), "info") { sheets.open(GameSheet(app.id, app.name)) }
+        TextButton("Hide from panel", Modifier.fillMaxWidth(), "eye") {
             sheets.close()
             if (slate.prefer { copy(topApps = topApps - app.id, hiddenApps = hiddenApps - app.id + app.id) }) slate.notify("${app.name} is hidden. Find it under Hidden apps", true)
         }

@@ -147,7 +147,7 @@ class TimerSheet(private val id: String) : Sheet("Timer") {
         Heading("Next action")
         TextButton(timer.then?.words() ?: "Do nothing more", Modifier.fillMaxWidth()) {
             sheets.open(ActionSheet { _, _, action ->
-                if (action.runs() == null && action !is KeyAction.Folder && action !is KeyAction.Tool) slate.notify("That cannot run when a timer ends", false)
+                if (action.runs() == null && action !is KeyAction.Folder && action !is KeyAction.Tool) slate.notify("Cannot run when a timer ends", false)
                 else then(action)
             })
         }

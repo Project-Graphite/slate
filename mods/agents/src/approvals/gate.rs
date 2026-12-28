@@ -328,7 +328,7 @@ impl Gate {
                     "answer" if card["kind"] == "question" && message["answers"].is_object() => {
                         "Answer sent".to_owned()
                     }
-                    _ => return Err("This request cannot be answered that way".to_owned()),
+                    _ => return Err("Invalid answer for request".to_owned()),
                 };
                 let decision = Decision {
                     kind: kind.to_owned(),

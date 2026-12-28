@@ -295,9 +295,7 @@ impl Personal {
         let read = if !plain(&id) {
             Err("the folder's name has to be small letters, digits and hyphens".to_owned())
         } else if taken.contains(id.as_str()) {
-            Err(format!(
-                "The name {id} is already in use. Rename the folder"
-            ))
+            Err(format!("Name {id} already in use. Rename the folder"))
         } else {
             Manifest::read(folder, &id)
         };
@@ -306,7 +304,7 @@ impl Personal {
             Err(why) => (
                 Manifest {
                     name: id.clone(),
-                    about: format!("This mod does not work: {why}"),
+                    about: format!("Mod not working: {why}"),
                     ..Manifest::default()
                 },
                 Some(why),

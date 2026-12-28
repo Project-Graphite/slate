@@ -69,9 +69,9 @@ pub fn number(command: &Command, given: Option<f64>) -> Result<Option<f64>, Stri
             Ok(None)
         };
     };
-    let given = given.ok_or("This command needs a number")?;
+    let given = given.ok_or("Command needs a number")?;
     if !(low..=high).contains(&given) {
-        return Err(format!("The number has to be from {low} to {high}"));
+        return Err(format!("Number must be from {low} to {high}"));
     }
     let steps = if step > 0.0 {
         ((given - low) / step).round()
@@ -299,7 +299,7 @@ pub fn clean(mut command: Command) -> Result<Command, String> {
     }
     command.folder = command.folder.trim().trim_matches('"').to_owned();
     if !command.folder.is_empty() && !std::path::Path::new(&command.folder).is_dir() {
-        return Err("The working folder does not exist".to_owned());
+        return Err("Working folder not found".to_owned());
     }
     if command.check.len() == 1 {
         command.check = process::split(&command.check[0]);
@@ -308,7 +308,7 @@ pub fn clean(mut command: Command) -> Result<Command, String> {
         .range
         .is_some_and(|[low, high, step]| high < low || step < 0.0)
     {
-        return Err("The maximum must exceed the minimum".to_owned());
+        return Err("Maximum must exceed minimum".to_owned());
     }
     Ok(command)
 }

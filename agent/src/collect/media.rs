@@ -243,9 +243,7 @@ impl Media {
         let failed = |error: windows::core::Error| error.message();
         let name = match id {
             Some(id) => {
-                self.find(id)
-                    .map_err(failed)?
-                    .ok_or("That player is gone")?;
+                self.find(id).map_err(failed)?.ok_or("Player not found")?;
                 format!("Showing {}", app_name(id))
             }
             None => "Following the active player".to_owned(),
@@ -353,7 +351,7 @@ impl Media {
             }
             "shuffle" => format!("Shuffle is {}", if value == true { "on" } else { "off" }),
             _ => match value.as_str() {
-                Some("track") => "Repeating this track",
+                Some("track") => "Repeating track",
                 Some("list") => "Repeating the list",
                 _ => "Repeat is off",
             }

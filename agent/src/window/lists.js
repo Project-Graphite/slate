@@ -34,7 +34,7 @@ export function snippetsPanel(draw) {
       store.pc.snippets.map((one) =>
         h("div", { class: "row" }, words(one.name, one.text), button(`edit ${one.name}`, tr("Edit"), () => (Object.assign(values, { snippet: one.name, text: one.text }), draw())), remove(`remove ${one.name}`, one.name, { act: "clip.forget", name: one.name })),
       ),
-      form(values, () => ({ act: "clip.save", name: values.snippet ?? "", text: values.text ?? "" }), typed("input", values, "snippet", tr("Name")), typed("textarea", values, "text", tr("Text that a tap copies or types"))),
+      form(values, () => ({ act: "clip.save", name: values.snippet ?? "", text: values.text ?? "" }), typed("input", values, "snippet", tr("Name")), typed("textarea", values, "text", tr("Text copied or typed on tap"))),
     );
 }
 

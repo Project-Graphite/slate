@@ -61,10 +61,7 @@ fn web_address(account: &Account, key: &str) -> Result<String, String> {
     if !(lower.starts_with("http://") || lower.starts_with("https://"))
         || address.contains(['@', '?', '#', ' '])
     {
-        return Err(
-            "Use an address that starts with http:// or https://, without a name or password in it"
-                .to_owned(),
-        );
+        return Err("Use an http:// or https:// address without a name or password".to_owned());
     }
     Ok(address.to_owned())
 }

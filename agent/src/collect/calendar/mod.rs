@@ -322,7 +322,7 @@ fn day<'a>(message: &'a Value, key: &str) -> Result<&'a str, String> {
     message[key]
         .as_str()
         .filter(|day| day.len() == 10 && day_of(day).is_some())
-        .ok_or_else(|| format!("A date is needed as {key}"))
+        .ok_or_else(|| format!("Date required for {key}"))
 }
 
 fn compose(

@@ -234,7 +234,7 @@ impl Server {
 
 fn fetch(place: &Path, mut came: impl FnMut(u64)) -> Result<(), String> {
     let lost =
-        |error: &dyn std::fmt::Display| format!("Could not download the language model: {error}");
+        |error: &dyn std::fmt::Display| format!("Couldn't download language model: {error}");
     let hash = HashAlgorithmNames::Sha256()
         .and_then(|name| HashAlgorithmProvider::OpenAlgorithm(&name)?.CreateHash())
         .map_err(|error| lost(&error))?;
@@ -325,7 +325,7 @@ impl Mind for Models {
     fn drop_talk(&self) -> Result<(), String> {
         self.talks.running.lock().unwrap().clear();
         fs::remove_file(self.talks.folder.join(TALK))
-            .map_err(|error| format!("Could not delete the language model: {error}"))
+            .map_err(|error| format!("Couldn't delete language model: {error}"))
     }
 
     fn wake_talk(&self) -> Result<(), String> {

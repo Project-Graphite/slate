@@ -359,7 +359,7 @@ impl Actions {
                 unsafe { LockWorkStation() }.map_err(|error| error.message())?;
                 until(Duration::from_secs(4), || abilities::now().locked)
                     .then(|| "The PC is locked".to_owned())
-                    .ok_or_else(|| "Windows could not lock the PC".to_owned())
+                    .ok_or_else(|| "Couldn't lock PC".to_owned())
             }
             "displays-off" => {
                 unsafe {
@@ -373,7 +373,7 @@ impl Actions {
                 .map_err(|error| error.message())?;
                 until(Duration::from_secs(4), tray::displays_off)
                     .then(|| "The displays are off".to_owned())
-                    .ok_or_else(|| "Windows could not turn off the displays".to_owned())
+                    .ok_or_else(|| "Couldn't turn off the displays".to_owned())
             }
             "notifications" => {
                 apps::execute("ms-settings:notifications")?;
@@ -386,11 +386,11 @@ impl Actions {
                         crate::log::write(&error);
                     }
                 });
-                Ok("The PC is going to sleep".to_owned())
+                Ok("PC going to sleep".to_owned())
             }
             "hibernate" => {
                 if !abilities::hibernates() {
-                    return Err("Hibernation is disabled on this PC".to_owned());
+                    return Err("Hibernation disabled on this PC".to_owned());
                 }
                 std::thread::spawn(|| {
                     std::thread::sleep(Duration::from_millis(500));
@@ -398,7 +398,7 @@ impl Actions {
                         crate::log::write(&error);
                     }
                 });
-                Ok("The PC is going to hibernate".to_owned())
+                Ok("PC going to hibernate".to_owned())
             }
             "restart" | "shutdown" | "stay" => self
                 .power
@@ -450,13 +450,13 @@ fn open_drive(drive: &str) -> Result<String, String> {
 pub fn sleep() -> Result<(), String> {
     unsafe { SetSuspendState(false, false, false) }
         .then_some(())
-        .ok_or_else(|| "Windows could not put the PC to sleep".to_owned())
+        .ok_or_else(|| "Couldn't put PC to sleep".to_owned())
 }
 
 pub fn hibernate() -> Result<(), String> {
     unsafe { SetSuspendState(true, false, false) }
         .then_some(())
-        .ok_or_else(|| "Windows could not hibernate".to_owned())
+        .ok_or_else(|| "Hibernate failed".to_owned())
 }
 
 pub fn shutdown(arguments: &[&str]) -> Result<(), String> {

@@ -43,7 +43,7 @@ fn remove_what_needs_an_administrator(program: &Path) -> Vec<String> {
     }
     if allowed_through_the_firewall(program) {
         left.push(format!(
-            "The firewall rules for Slate stay, because removing them needs administrator permission. In a terminal opened as administrator, run: netsh advfirewall firewall delete rule name=all program=\"{}\"",
+            "Slate firewall rules remain (removing them needs administrator permission). In an administrator terminal, run: netsh advfirewall firewall delete rule name=all program=\"{}\"",
             program.display()
         ));
     }

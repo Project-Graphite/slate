@@ -324,7 +324,7 @@ pub fn switch(on: bool) -> Result<String, String> {
         reading = ask(&user().unwrap_or_default());
         reading.is_some()
     });
-    let reading = reading.ok_or("The helper is installed but did not answer")?;
+    let reading = reading.ok_or("Helper installed, no response")?;
     match (reading["temp"].as_u64(), reading["error"].as_str()) {
         (Some(temp), _) => Ok(format!("CPU temperature is on: {temp} °C")),
         (None, Some(error)) => Err(error.to_owned()),
@@ -359,7 +359,7 @@ pub fn read() -> Option<Result<Value, String>> {
             return Some(Err(format!("The sensor helper did not start: {error}")));
         }
     }
-    Some(Err("The sensor helper is starting".to_owned()))
+    Some(Err("Sensor helper starting".to_owned()))
 }
 
 fn ask(user: &str) -> Option<Value> {

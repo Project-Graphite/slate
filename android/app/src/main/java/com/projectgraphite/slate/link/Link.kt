@@ -72,12 +72,12 @@ enum class Route(val title: String, val how: String, val icon: String) {
 fun unreached(error: IOException, online: Boolean): String = when {
     error.javaClass == IOException::class.java -> error.message.orEmpty()
     error.cause is CertificateException -> "Another PC answered at that address"
-    error is SSLException -> "Check the address. The service that responded isn’t Slate"
+    error is SSLException -> "Check the address. Service is not Slate"
     !online -> "This device has no network"
     error is UnknownHostException -> "Address not found. Check the PC address"
     error is SocketTimeoutException || error is NoRouteToHostException -> "The PC did not answer. It may be off, asleep or on another network"
     error is ConnectException -> "Slate is not running on the PC"
-    else -> "The connection was lost"
+    else -> "Connection lost"
 }
 
 sealed interface LinkState {
@@ -219,7 +219,7 @@ class Link(context: Context, private val scope: CoroutineScope) {
     }
 
     suspend fun act(action: String, build: JsonObjectBuilder.() -> Unit = {}): JsonElement {
-        val open = session ?: throw ActionFailed("The PC is not connected")
+        val open = session ?: throw ActionFailed("PC not connected")
         val id = nextId.incrementAndGet()
         val answer = CompletableDeferred<JsonElement>()
         waiting[id] = answer
@@ -237,7 +237,7 @@ class Link(context: Context, private val scope: CoroutineScope) {
     }
 
     suspend fun stream(of: String, build: JsonObjectBuilder.() -> Unit = {}): Streamed {
-        val pc = trust.load() ?: throw ActionFailed("The PC is not connected")
+        val pc = trust.load() ?: throw ActionFailed("PC not connected")
         val socket = overCable(pc) ?: connect(pc.host, pc.port, Pin(pc.fingerprint))
         try {
             return withContext(Dispatchers.IO) {
@@ -317,7 +317,7 @@ class Link(context: Context, private val scope: CoroutineScope) {
             } catch (error: ActionFailed) {
                 PairState.Failed(error.message.orEmpty())
             } catch (_: SerializationException) {
-                PairState.Failed("Slate could not read the PC’s response")
+                PairState.Failed("Couldn't read PC’s response")
             }
             ensureActive()
             currentPairing.value = outcome
@@ -361,7 +361,7 @@ class Link(context: Context, private val scope: CoroutineScope) {
             when (message["why"]?.jsonPrimitive?.contentOrNull) {
                 "closed" -> "Pairing is closed. Press “Pair a device” in Slate on the PC, under Devices."
                 "declined" -> "The PC declined."
-                "busy" -> "The PC is already pairing another device."
+                "busy" -> "PC already pairing another device"
                 "version" -> "Update Slate so both devices run the same version."
                 else -> "The PC refused."
             },
@@ -389,7 +389,7 @@ class Link(context: Context, private val scope: CoroutineScope) {
             } catch (error: IOException) {
                 why(error)
             } catch (_: SerializationException) {
-                "Slate could not read the PC’s response"
+                "Couldn't read PC’s response"
             } catch (error: ActionFailed) {
                 error.message.orEmpty()
             }

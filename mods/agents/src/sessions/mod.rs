@@ -263,7 +263,7 @@ pub fn messages(found: &[Session], id: &str, titles: bool) -> Result<Value, Stri
     let session = found
         .iter()
         .find(|session| format!("{}:{}", session.provider, session.id) == id)
-        .ok_or("That session is no longer listed")?;
+        .ok_or("Session no longer listed")?;
     let path = session.transcript.as_ref().and_then(|path| path.to_str());
     Ok(json!({"messages": transcript::recent(path, &json!(session.words))}))
 }

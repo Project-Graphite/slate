@@ -34,7 +34,7 @@ class Kiosk(private val context: Context) {
 
     fun asking(): Intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
         .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, keeper)
-        .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "Slate uses this permission only to turn off the screen when you tap Screen off or a mod requests it. You can also set the screen to turn off with the PC or after inactivity.")
+        .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "Permission used only to turn off the screen when you tap Screen off or a mod requests it. The screen can also turn off with the PC or after inactivity.")
 
     fun darken() = mayDarken.also { if (it) policy.lockNow() }
 

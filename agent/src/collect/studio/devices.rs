@@ -181,14 +181,14 @@ pub fn default_id(flow: EDataFlow, role: ERole) -> Option<String> {
 
 fn found(id: &str) -> Result<Endpoint, String> {
     let wanted = if id.is_empty() {
-        default_id(eCapture, eConsole).ok_or("There is no microphone")?
+        default_id(eCapture, eConsole).ok_or("No microphone")?
     } else {
         id.to_owned()
     };
     all()?
         .into_iter()
         .find(|endpoint| endpoint.id == wanted)
-        .ok_or_else(|| "That device is no longer available".to_owned())
+        .ok_or_else(|| "Device no longer available".to_owned())
 }
 
 fn is_heard(name: &str, software: bool, microphones: &[String]) -> bool {
@@ -207,7 +207,7 @@ fn heard() -> Result<Vec<Endpoint>, String> {
 }
 
 pub fn mute_outputs(store: &Store, wanted: Option<bool>) -> Result<bool, String> {
-    let usual = found(&default_id(eRender, eConsole).ok_or("There is no speaker")?)?;
+    let usual = found(&default_id(eRender, eConsole).ok_or("No speaker")?)?;
     let muted = match wanted {
         Some(muted) => muted,
         None => !usual.muted().map_err(failed)?,
@@ -231,7 +231,7 @@ pub fn mute_outputs(store: &Store, wanted: Option<bool>) -> Result<bool, String>
 
 fn silence(store: &Store, devices: &[Endpoint]) -> Result<(), String> {
     if devices.is_empty() {
-        return Err("There is no device to mute".to_owned());
+        return Err("No device to mute".to_owned());
     }
     let mut refused = Vec::new();
     let mut silenced = Vec::new();
@@ -432,7 +432,7 @@ impl Devices {
                 audio::set_default(&device.id, roles).map_err(failed)?;
                 let flow = if device.input { eCapture } else { eRender };
                 if default_id(flow, roles[0]).as_ref() != Some(&device.id) {
-                    return Err("Windows could not switch audio devices".to_owned());
+                    return Err("Couldn't switch audio devices".to_owned());
                 }
                 Ok(format!(
                     "{} is now the {}{}",
@@ -522,7 +522,7 @@ impl Devices {
         }
         self.store.update(|kept| kept.silenced.clear())?;
         match opened {
-            0 => Err("Those devices are no longer available".to_owned()),
+            0 => Err("Devices no longer available".to_owned()),
             1 => Ok("1 device is on again".into()),
             more => Ok(format!("{more} devices are on again").into()),
         }
@@ -671,7 +671,7 @@ impl Devices {
             if devices.iter().any(|device| device.id == chosen.id)
                 && audio::set_default(&chosen.id, roles).is_err()
             {
-                missed.push(format!("{} could not be the default", chosen.name));
+                missed.push(format!("{} not set as default", chosen.name));
             }
         }
         let running = audio::all_sessions()

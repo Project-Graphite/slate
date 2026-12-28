@@ -33,9 +33,7 @@ impl Picker {
         if !until(PATIENCE, || {
             picker.tabs().is_ok() || picker.named("rtc-stream").is_ok()
         }) {
-            return Err(
-                "Slate can't find Discord's share button. Share from Discord on the PC".to_owned(),
-            );
+            return Err("Discord share button not found. Share from Discord on the PC".to_owned());
         }
         if picker.tabs().is_err() {
             let pressed = picker.named("rtc-stream").and_then(|button| unsafe {
@@ -65,8 +63,7 @@ impl Picker {
             .flatten()
             .and_then(|(_, tile)| unsafe { tile.Invoke() }.ok())
             .ok_or_else(|| {
-                "Slate can't tell Discord's screens apart. Choose one in Discord on the PC"
-                    .to_owned()
+                "Cannot tell Discord screens apart. Choose one in Discord on the PC".to_owned()
             })
     }
 

@@ -82,7 +82,7 @@ impl Room {
             (false, true) => fs::remove_file(place),
             _ => Ok(()),
         };
-        done.map_err(|error| format!("Could not save the change: {error}"))
+        done.map_err(|error| format!("Couldn't save change: {error}"))
     }
 
     pub fn voice(&self) -> &'static str {
@@ -95,7 +95,7 @@ impl Room {
 
     pub fn choose_voice(&self, name: &str) -> Result<(), String> {
         fs::write(self.slate.folder.join(VOICE), name)
-            .map_err(|error| format!("Could not save the change: {error}"))?;
+            .map_err(|error| format!("Couldn't save change: {error}"))?;
         self.silence(false)?;
         speak::say("This is how I sound.", name);
         Ok(())
@@ -198,7 +198,7 @@ impl Room {
         let mut learned = self.learned.lock().unwrap();
         change(&mut learned);
         fs::write(self.slate.folder.join(LEARNED), json!(*learned).to_string())
-            .map_err(|error| format!("Could not save the change: {error}"))
+            .map_err(|error| format!("Couldn't save change: {error}"))
     }
 
     pub fn teach(&self) -> Result<Arc<Skills>, String> {

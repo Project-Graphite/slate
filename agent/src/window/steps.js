@@ -95,7 +95,7 @@ export function steps(list, path, change) {
   const devices = store.pc.rules?.devices ?? [];
   const on = (step, key, own) => {
     const options = [["", tr("Every device")], ...own, ...devices.map((device) => [device.id, device.name])];
-    if (step.device && options.every(([id]) => id !== step.device)) options.push([step.device, tr("A device that is not paired")]);
+    if (step.device && options.every(([id]) => id !== step.device)) options.push([step.device, tr("Unpaired device")]);
     return select(`${key} device`, tr("Where"), step.device ?? "", options, (id) => (step.device = id));
   };
   const text = (key, label, holder, part, placeholder) => input(`${key} ${part}`, label, holder[part], (typed) => (holder[part] = typed), placeholder);

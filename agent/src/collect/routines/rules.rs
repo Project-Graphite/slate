@@ -150,7 +150,7 @@ impl Condition {
                     || (self.op.starts_with('<') && release < value) =>
             {
                 Err(
-                    "The reset threshold must be at or below an “Above” limit and at or above a “Below” limit"
+                    "Reset threshold must be at or below an “Above” limit and at or above a “Below” limit"
                         .to_owned(),
                 )
             }
@@ -507,7 +507,7 @@ pub fn adopt(kept: &mut Kept, pages: &Value, back: bool) -> Result<usize, String
         .ok_or("rules.adopt needs rules")?
         .iter()
         .map(|old| {
-            let text = |key: &str| old[key].as_str().ok_or("That old rule is not complete");
+            let text = |key: &str| old[key].as_str().ok_or("Old rule incomplete");
             let program = text("program")?;
             Ok((program, text("title")?, text("page")?))
         })

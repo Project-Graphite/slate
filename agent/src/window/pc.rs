@@ -159,7 +159,7 @@ pub fn act(server: &Arc<Server>, body: &Value) -> Result<Value, String> {
         "devices.admit" => firewall::let_devices_in()?,
         "tablet.update" => {
             if !server.hub.send(text("id")?, "{\"t\":\"update\"}\n".into()) {
-                return Err("The device is not connected".to_owned());
+                return Err("Device not connected".to_owned());
             }
             "Check the device. Android may ask for permission to install the update".to_owned()
         }
@@ -214,7 +214,7 @@ pub fn act(server: &Arc<Server>, body: &Value) -> Result<Value, String> {
             serde_json::from_value::<notifications::Settings>(body["overlay"].clone())
                 .map_err(|_| "Choose how messages look".to_owned())?
                 .save()
-                .map_err(|error| format!("The place was not saved: {error}"))?;
+                .map_err(|error| format!("Place not saved: {error}"))?;
             notifications::example();
             String::new()
         }
@@ -250,14 +250,14 @@ pub fn act(server: &Arc<Server>, body: &Value) -> Result<Value, String> {
             let old = body["old"].as_str();
             text("path")?;
             let command = serde_json::from_value::<Command>(body.clone())
-                .map_err(|_| "The arguments must be a list of text".to_owned())
+                .map_err(|_| "Arguments must be a list of text".to_owned())
                 .and_then(routines::clean)?;
             if old != Some(name.as_str())
                 && server
                     .config
                     .read(|settings| settings.commands.contains_key(&name))
             {
-                return Err(format!("There is already a command called {name}"));
+                return Err(format!("Command {name} already exists"));
             }
             save(&|settings| {
                 if let Some(old) = old {

@@ -156,7 +156,7 @@ impl Book {
         let done = edit(&mut draft)?;
         if draft != *pad {
             store::save(self.config.folder(), &draft)
-                .map_err(|error| format!("It was not saved on the PC: {error}"))?;
+                .map_err(|error| format!("Not saved on PC: {error}"))?;
             *pad = draft;
         }
         Ok(done)

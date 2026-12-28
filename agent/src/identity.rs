@@ -26,7 +26,7 @@ impl Identity {
         }
         let random = SystemRandom::new();
         let key = EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_ASN1_SIGNING, &random)
-            .map_err(|_| io::Error::other("the identity key could not be created"))?;
+            .map_err(|_| io::Error::other("couldn't create the identity key"))?;
         let certificate = certificate(key.as_ref(), &random)?;
         config::write(&key_path, &protect(key.as_ref())?)?;
         config::write(&certificate_path, &certificate)?;
@@ -144,7 +144,7 @@ fn certificate(key: &[u8], random: &SystemRandom) -> io::Result<Vec<u8>> {
     );
     let signature = pair
         .sign(random, &body)
-        .map_err(|_| io::Error::other("the identity could not be signed"))?;
+        .map_err(|_| io::Error::other("identity signing failed"))?;
     Ok(der(
         0x30,
         &[

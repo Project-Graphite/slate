@@ -38,10 +38,10 @@ pub fn secret() -> Result<String, String> {
 impl Consent {
     pub fn on(port: u16) -> Result<Self, String> {
         let turn = TURN.fetch_add(1, Ordering::SeqCst) + 1;
-        let mut bound = Err("Could not start sign-in. Try again".to_owned());
+        let mut bound = Err("Couldn't start sign-in. Try again".to_owned());
         until(FREED, || {
             bound = TcpListener::bind(("127.0.0.1", port))
-                .map_err(|error| format!("Could not start sign-in: {error}"));
+                .map_err(|error| format!("Couldn't start sign-in: {error}"));
             bound.is_ok()
         });
         let listener = bound?;
@@ -69,7 +69,7 @@ impl Consent {
                 .unwrap_or(0);
             let found = answered(&String::from_utf8_lossy(&request[..read]), &self.state);
             let say = if found.is_some() {
-                "You can close this page and go back to Slate."
+                "Close the page and return to Slate."
             } else {
                 "Sign-in failed. Return to Slate and try again."
             };

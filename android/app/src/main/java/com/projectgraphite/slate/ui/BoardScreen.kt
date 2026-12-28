@@ -556,7 +556,7 @@ private fun DockTools(board: Board, state: LinkState, power: Power, upright: Boo
     CouchBubble(state)
     Bubble("Always-on display", "moon", onClick = onRest)
     Bubble("Screen off", "screenOff") { slate.run(KeyAction.Tool("dark"), goTo) }
-    if (!board.preferences.locked) Bubble("Edit this page", "edit") { guarded(onEdit) }
+    if (!board.preferences.locked) Bubble("Edit page", "edit") { guarded(onEdit) }
     Bubble("Settings", "settings") { guarded { sheets.open(SettingsSheet()) } }
 }
 

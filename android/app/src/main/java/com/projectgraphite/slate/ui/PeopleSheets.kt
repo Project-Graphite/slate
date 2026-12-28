@@ -77,7 +77,7 @@ class FriendSheet(private val id: String, name: String) : Sheet(name) {
         val slate = LocalSlate.current
         val now = rememberTick(60_000)
         val steam by slate.link.topics.people.steam.value.collectAsStateWithLifecycle()
-        val friend = steam?.friends?.firstOrNull { it.id == id } ?: return Quiet("This friend is no longer in the list.")
+        val friend = steam?.friends?.firstOrNull { it.id == id } ?: return Quiet("Friend no longer in the list")
         val games = read<List<SteamGame>>("steammore.games", id) { put("id", id) }
         FriendFace(friend, 72.dp, true)
         Text(friend.doing(now), style = Type.body, modifier = Modifier.align(Alignment.CenterHorizontally))

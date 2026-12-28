@@ -83,7 +83,7 @@ private fun Breaks(session: Pomodoro) {
     Options(listOf(10, 15, 20, 30), session.rest, { "$it min" }) { set("rest", it) }
     Heading("Rounds before the long break")
     Options(listOf(2, 3, 4, 6), session.rounds, { "$it" }) { set("rounds", it) }
-    Heading("Custom sequence overrides these intervals")
+    Heading("Custom sequence overrides intervals")
     SavedText(session.sequence, "25 focus, 5 break, 25, 15 long") { typed -> slate.pad("pomodoro.set") { put("sequence", typed) } }
 }
 
@@ -115,7 +115,7 @@ class FocusMusicSheet : Sheet("Music for focus") {
             return MendRow(spotify.why, spotify.fix)
         }
         val board by slate.store.board.collectAsStateWithLifecycle()
-        asked("There is no playlist yet") { wire.decodeFromJsonElement<Listing>(slate.link.act("spotify.playlists")).items }?.forEach { list ->
+        asked("No playlist yet") { wire.decodeFromJsonElement<Listing>(slate.link.act("spotify.playlists")).items }?.forEach { list ->
             EntryRow(list.copy(active = list.title == chosen), board.preferences.colour, onClick = { choose(list.title, "spotify.play", list.uri) })
         }
     }

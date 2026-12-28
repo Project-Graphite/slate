@@ -495,7 +495,7 @@ impl Folder {
         self.sounds()
             .into_iter()
             .find(|sound| sound.id == id)
-            .ok_or_else(|| "That sound is gone".to_owned())
+            .ok_or_else(|| "Sound not found".to_owned())
     }
 
     pub fn set(&self, id: &str, key: &str, value: &str) -> Result<(), String> {
@@ -548,7 +548,7 @@ impl Folder {
                 .join(sound.path.file_name().unwrap_or_default()),
         );
         fs::create_dir_all(folder.join(&group))
-            .map_err(|error| format!("The group was not made: {error}"))?;
+            .map_err(|error| format!("Group not created: {error}"))?;
         patiently(|| fs::rename(&sound.path, &to))?;
         self.tidy(&sound);
         self.refresh();
@@ -588,7 +588,7 @@ impl Folder {
     pub fn add(&self, name: &str, group: &str, bytes: &[u8]) -> Result<String, String> {
         if !playable(name) {
             return Err(format!(
-                "Slate cannot play {name}. It plays MP3, WAV, M4A, AAC, WMA and FLAC files"
+                "Cannot play {name}. Supports MP3, WAV, M4A, AAC, WMA and FLAC"
             ));
         }
         let (stem, kind) = name.rsplit_once('.').unwrap_or_default();
@@ -651,7 +651,7 @@ impl Folder {
                     id: account.id.clone(),
                     values: account.values().clone(),
                 })
-                .ok_or("That sound is gone")?;
+                .ok_or("Sound not found")?;
             self.forget_linked(|one| one == id)?;
             let said = format!("Removed {}. The original file is unchanged", sound.name);
             (Some(Gone::Linked(entry)), said)
@@ -711,7 +711,7 @@ impl Folder {
     pub fn choose(&self) -> Result<String, String> {
         let picked = std::thread::spawn(pick_folder)
             .join()
-            .map_err(|_| "Windows could not open the folder picker".to_owned())?
+            .map_err(|_| "Couldn't open folder picker".to_owned())?
             .map_err(|error| error.message())?;
         let Some(folder) = picked else {
             return Ok(String::new());
@@ -723,7 +723,7 @@ impl Folder {
         let _hands = self.hands.lock().unwrap();
         self.kept.update(|kept| kept.folder = folder)?;
         self.refresh();
-        Ok(format!("Your sounds are in {}", self.place().display()))
+        Ok(format!("Sounds in {}", self.place().display()))
     }
 
     pub fn measure(self: &Arc<Self>, sounds: &[Sound]) {

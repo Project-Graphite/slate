@@ -70,7 +70,7 @@ impl ShadowPlay {
             .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
             .and_then(|server| server["http"].as_str().map(str::to_owned))
             .filter(|url| url.starts_with("http://127.0.0.1:"))
-            .ok_or("The NVIDIA app is not running")?;
+            .ok_or("NVIDIA app not running")?;
         let text = self
             .agent
             .post(&url)
@@ -151,7 +151,7 @@ impl ShadowPlay {
                 return Ok(());
             }
         }
-        Err("Check that the NVIDIA overlay is enabled and try again".to_owned())
+        Err("Check the NVIDIA overlay is enabled and try again".to_owned())
     }
 
     fn capture(&self, action: &str, enable: Option<bool>) -> Result<(), String> {

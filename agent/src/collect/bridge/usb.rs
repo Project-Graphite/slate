@@ -95,7 +95,7 @@ fn pair(
 ) -> Result<(), String> {
     let address = wireless(address)?.to_string();
     if code.len() != 6 || !code.bytes().all(|digit| digit.is_ascii_digit()) {
-        return Err("The pairing code has six digits".to_owned());
+        return Err("Pairing code has six digits".to_owned());
     }
     adb(&["pair", &address], code)?
         .contains("Successfully paired")
@@ -109,7 +109,7 @@ fn connect(adb: &Adb, address: &str) -> Result<String, String> {
         .contains("connected to")
         .then_some(address)
         .ok_or_else(|| {
-            "The device did not answer. Check that Wireless debugging is on and use the address on its first screen".to_owned()
+            "No response from device. Check Wireless debugging is on and use the address on its first screen".to_owned()
         })
 }
 
@@ -209,7 +209,7 @@ impl Outcome {
     fn words(&self) -> &str {
         match self {
             Self::Linked => "USB connected",
-            Self::Missing => "Slate is not installed on this device",
+            Self::Missing => "Slate not installed on this device",
             Self::Waiting => "Unlock the device and allow USB debugging",
             Self::Failed(why) => why,
         }
@@ -268,11 +268,11 @@ fn ready(adb: &Adb, serial: &str) -> Result<(), String> {
     let found = listed(&adb(&["devices", "-l"])?)
         .into_iter()
         .find(|tablet| tablet.serial == serial)
-        .ok_or("The chosen device is not connected")?;
+        .ok_or("Chosen device not connected")?;
     match found.state.as_str() {
         "device" => Ok(()),
         "unauthorized" => Err("Allow USB debugging on the device".to_owned()),
-        state => Err(format!("The device is {state}")),
+        state => Err(format!("Device {state}")),
     }
 }
 
@@ -292,7 +292,7 @@ fn link(adb: &Adb, serial: &str) -> Result<(), String> {
     if !ruled(adb, serial)? {
         adb(&["-s", serial, "reverse", &rule(), &rule()])?;
         if !ruled(adb, serial)? {
-            return Err("The adb connection was lost".to_owned());
+            return Err("ADB connection lost".to_owned());
         }
     }
     Ok(())

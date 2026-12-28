@@ -42,7 +42,7 @@ fn window(window: &Value, read: u64, now: u64) -> Value {
         let pace = match out {
             _ if used >= 100. => "Limit reached".to_owned(),
             None => "At this rate, you’ll stay within the limit until reset".to_owned(),
-            Some(out) if out <= now => "You may already have reached the limit".to_owned(),
+            Some(out) if out <= now => "Limit may already be reached".to_owned(),
             Some(out) => format!(
                 "At this pace it runs out {} before the reset",
                 span(resets - out)

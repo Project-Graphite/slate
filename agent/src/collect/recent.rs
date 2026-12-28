@@ -28,7 +28,7 @@ static MOD: Mod = Mod::new(
     PC,
     "recent",
     "Recent apps",
-    "Remembers on this PC which apps you use and in which hours, for the last four weeks. Switching it off forgets them",
+    "Remembers app usage and hours on this PC for four weeks. Turning off clears history",
     icons::CLOCK,
     &[],
     &[],

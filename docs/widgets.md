@@ -181,7 +181,7 @@ Slate sends one alert when a download of at least 1 GB finishes if a device disp
 - **Focus.** Choose a duration or tap **End** to finish. Slate groups routine notifications until the session ends. Alarms, timers, reminders, questions and calls still come through.
   Tap the widget to set breaks, music and Discord options. Windows Do Not Disturb is separate.
 - **Time and notes.** Manage timers, alarms, notes, checklists and prayer times on the PC. Alarms can wake the PC if Windows allows wake timers. Slate doesn’t set Android alarms. Your device rings only while Slate is open and connected.
-- **Automatic page switching.** Under **Automations** > **Routines**, combine **An app is active** or **An app is in full screen** with **Go to a page**.
+- **Automatic page switching.** Under **Automations** > **Routines**, combine **App active** or **App in full screen** with **Go to a page**.
 
 The PC releases held keys and mouse buttons when the device disconnects or stops answering.
 

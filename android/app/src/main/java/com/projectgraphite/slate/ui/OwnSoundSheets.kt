@@ -52,7 +52,7 @@ class OwnSoundSheet(private val id: String, name: String) : Sheet(name) {
         val slate = LocalSlate.current
         val sheets = LocalSheets.current
         val players = soundboard() ?: return Text("Waiting for the PC", color = LocalPalette.current.muted)
-        val sound = players.sounds.firstOrNull { it.id == id } ?: return Text("This sound is gone.", color = LocalPalette.current.muted)
+        val sound = players.sounds.firstOrNull { it.id == id } ?: return Text("Sound not found", color = LocalPalette.current.muted)
         val near = players.sounds.filter { sound.group.isEmpty() || it.group == sound.group }
         val earlier = near.getOrNull(near.indexOf(sound) - 1)
         val later = near.getOrNull(near.indexOf(sound) + 1)

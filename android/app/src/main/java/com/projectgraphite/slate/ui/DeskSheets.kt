@@ -54,7 +54,7 @@ class PrayerSheet(private val id: String) : Sheet("Prayer times") {
                     }
                 }
             }
-            if (prayers.estimated) Text("Estimated for this latitude", style = Type.small, color = palette.muted)
+            if (prayers.estimated) Text("Estimated from latitude", style = Type.small, color = palette.muted)
             Line(
                 if (prayers.typed.isNotBlank()) "Custom location: ${prayers.place.orEmpty()}" else "Weather location: ${prayers.place.orEmpty()}",
                 style = Type.small,
@@ -119,7 +119,7 @@ fun ColumnScope.StackContent(tile: Tile) {
     var adding by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     val set = { children: List<Tile> -> store.changeTile(tile.id) { it.copy(stack = children) } }
-    Heading("Widgets in this stack")
+    Heading("Widgets in stack")
     if (tile.stack.isEmpty()) Line("Nothing yet", color = LocalPalette.current.muted)
     tile.stack.forEachIndexed { index, child ->
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {

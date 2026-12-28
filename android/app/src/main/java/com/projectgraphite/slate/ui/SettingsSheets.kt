@@ -440,7 +440,7 @@ class KioskSheet : Sheet("Lock to Slate") {
             if (!kiosk && !slate.link.synced) slate.store.release()
             else slate.store.change { it.copy(preferences = it.preferences.copy(kiosk = kiosk)) }
         }
-        Text(if (on) "This device is locked to Slate." else "Home, Recents and notifications are disabled until you unlock Slate here or on the PC.")
+        Text(if (on) "Device locked to Slate" else "Home, Recents and notifications are disabled until you unlock Slate here or on the PC.")
         if (on && slate.kiosk.hasPin) TextBox(pin, "PIN to unlock", keyboard = KeyboardType.NumberPassword) { typed ->
             pin = typed
             if (slate.kiosk.unlocks(typed)) set(false)

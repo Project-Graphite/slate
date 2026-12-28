@@ -168,7 +168,7 @@ fn check(account: &Account) -> Result<String, String> {
     let found = web(&agent(), account.text("port"))?;
     found
         .temp
-        .map(|temp| format!("The CPU is at {temp} °C"))
+        .map(|temp| format!("CPU at {temp} °C"))
         .ok_or_else(|| {
             "CPU temperature unavailable. Run LibreHardwareMonitor as administrator".to_owned()
         })

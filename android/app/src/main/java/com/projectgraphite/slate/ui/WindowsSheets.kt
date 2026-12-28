@@ -45,7 +45,7 @@ class WindowSheet(private val window: Long, app: String) : Sheet(app) {
         val open by slate.link.topics.openWindows.value.collectAsStateWithLifecycle()
         val off by slate.link.topics.off.value.collectAsStateWithLifecycle()
         val state = open ?: return Text("Waiting for the PC", color = palette.muted)
-        val found = state.windows.firstOrNull { it.id == window } ?: return Text("This window is closed", color = palette.muted)
+        val found = state.windows.firstOrNull { it.id == window } ?: return Text("Window closed", color = palette.muted)
         val send = { action: String, build: JsonObjectBuilder.() -> Unit ->
             slate.act(action) {
                 put("window", window)

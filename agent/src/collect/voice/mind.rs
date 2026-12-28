@@ -108,6 +108,6 @@ pub fn asks(config: &Config, device: Option<String>, message: &Value) -> Result<
     }
     asked["meant"] = message["id"].clone();
     mind(config)
-        .ok_or("The assistant is not running on the PC")?
+        .ok_or("Assistant not running on PC")?
         .ask("mind", &asked)
 }

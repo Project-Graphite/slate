@@ -177,7 +177,7 @@ class PresetsSheet(private val id: String, name: String) : Sheet("$name presets"
         var query by remember { mutableStateOf("") }
         var starred by remember { mutableIntStateOf(0) }
         TextBox(query, "Search presets", draft = false) { query = it }
-        val shown = asked("No preset has that name", query to starred) {
+        val shown = asked("Preset not found", query to starred) {
             delay(250)
             slate.listed<SonarPreset>("sonar.presets") { put("channel", id); put("query", query.trim()) }
         } ?: return
@@ -229,7 +229,7 @@ class AppSheet(private val app: String, private val tile: String? = null) : Shee
             Choice("Default", known.output == null, Modifier.fillMaxWidth()) { route("") }
             DeviceChoices(sound?.output?.devices.orEmpty(), known.output, route)
         }
-        if (tile != null && slate.store.board.value.tileOf(tile) != null) TextButton("Hide from this mixer", Modifier.fillMaxWidth(), "close") {
+        if (tile != null && slate.store.board.value.tileOf(tile) != null) TextButton("Hide from mixer", Modifier.fillMaxWidth(), "close") {
             slate.store.changeTile(tile) { it.hiding(it.hiddenApps + app) }
             sheets.back()
         }

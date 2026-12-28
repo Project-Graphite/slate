@@ -170,6 +170,6 @@ fun PadSurface(setup: PadSetup, modifier: Modifier) {
         },
         Alignment.Center,
     ) {
-        if (state !is LinkState.Connected) Hint("The PC is not connected")
+        if (state !is LinkState.Connected) Hint("PC not connected")
     }
 }
