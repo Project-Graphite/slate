@@ -15,6 +15,7 @@ import com.projectgraphite.slate.board.get
 import androidx.compose.runtime.key
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,13 +27,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,12 +48,14 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.Power
+import com.projectgraphite.slate.board.Motion
 import com.projectgraphite.slate.board.PAGE_LABELS
 import com.projectgraphite.slate.board.Preferences
 import com.projectgraphite.slate.board.STACK_DOTS
 import com.projectgraphite.slate.board.STACK_ORDER
 import com.projectgraphite.slate.board.STACK_TURN
 import com.projectgraphite.slate.board.TITLE_ALIGN
+import com.projectgraphite.slate.board.Theme
 import com.projectgraphite.slate.board.TITLE_SIZE
 import com.projectgraphite.slate.board.TITLE_WORDS
 import com.projectgraphite.slate.board.Tile
@@ -61,6 +68,7 @@ import com.projectgraphite.slate.tools.StackSignals
 import com.projectgraphite.slate.ui.clocks
 import com.projectgraphite.slate.tools.mattering
 import com.projectgraphite.slate.ui.Card
+import com.projectgraphite.slate.ui.CardShape
 import com.projectgraphite.slate.ui.ControlShape
 import com.projectgraphite.slate.ui.Fitted
 import com.projectgraphite.slate.ui.Glyph
@@ -68,13 +76,18 @@ import com.projectgraphite.slate.ui.Hint
 import com.projectgraphite.slate.ui.Line
 import com.projectgraphite.slate.ui.LocalGoTo
 import com.projectgraphite.slate.ui.LocalPalette
+import com.projectgraphite.slate.ui.LocalScrolls
+import com.projectgraphite.slate.ui.LocalSettle
 import com.projectgraphite.slate.ui.LocalShown
 import com.projectgraphite.slate.ui.LocalTile
 import com.projectgraphite.slate.ui.TileSheet
 import com.projectgraphite.slate.ui.Type
 import com.projectgraphite.slate.ui.glyph
 import com.projectgraphite.slate.ui.rememberPress
+import com.projectgraphite.slate.ui.settleOn
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 
 @Composable
 fun TitleWidget(tile: Tile) {
@@ -118,6 +131,18 @@ fun StackWidget(tile: Tile, preferences: Preferences, tablet: Power) {
     val current by rememberUpdatedState(step)
     val important = mattering(tile.stack.map { it.kind }, stackSignals(tile))?.let(tile.stack::get)
     LaunchedEffect(important?.id) { tile.turnToWhatMatters(important) }
+    val pager = rememberPagerState(index) { tile.stack.size }
+    val turned by rememberUpdatedState { at: Int -> if (at != index) tile.stack.getOrNull(at)?.let(tile::turnTo) }
+    LaunchedEffect(pager, index) {
+        if (pager.targetPage == index) return@LaunchedEffect
+        if (preferences.motion == Motion.NONE || preferences.theme == Theme.EINK) pager.scrollToPage(index) else pager.animateScrollToPage(index)
+    }
+    LaunchedEffect(pager) {
+        snapshotFlow { pager.currentPage.takeUnless { pager.isScrollInProgress } }.drop(1).collect { it?.let(turned) }
+    }
+    val scope = rememberCoroutineScope()
+    val whole = LocalSettle.current
+    val scrolls = if (tile.stack.size > 1) LocalScrolls.current + Orientation.Horizontal else LocalScrolls.current
     val every = tile[STACK_TURN].toLong()
     LaunchedEffect(tile.id, child.id, every, shown, important?.id) {
         if (every == 0L || !shown || important != null || tile.stack.size < 2) return@LaunchedEffect
@@ -134,7 +159,11 @@ fun StackWidget(tile: Tile, preferences: Preferences, tablet: Power) {
         },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.weight(1f).fillMaxWidth()) { key(child.id) { Widget(child.copy(x = tile.x, y = tile.y, w = tile.w, h = tile.h), preferences, tablet) } }
+        HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth().clip(CardShape), pageSpacing = LocalGap.current, key = { tile.stack[it].id }) { at ->
+            CompositionLocalProvider(LocalShown provides (shown && at == index), LocalScrolls provides scrolls, LocalSettle provides { whole(); scope.launch { pager.settleOn(at) } }) {
+                Widget(tile.stack[at].copy(x = tile.x, y = tile.y, w = tile.w, h = tile.h), preferences, tablet)
+            }
+        }
         if (tile.shows(STACK_DOTS) && tile.stack.size > 1) Row(Modifier.padding(top = 4.dp), Arrangement.spacedBy(6.dp)) {
             repeat(tile.stack.size) { Box(Modifier.size(5.dp).background(if (it == index) palette.accent else palette.faint, CircleShape)) }
         }

@@ -54,7 +54,7 @@ Tap the pencil to edit the page. Tap a widget for its settings, drag it to move 
 
 **Add a widget** shows a preview of each one. Widgets that start something, such as **Extra screen**, show an icon instead. The settings of a new widget open at once.
 
-Swipe sideways to change pages. If a mixer scrolls first, swipe along the dock. Drag a slider by its handle or tap the playback bar to seek.
+Swipe sideways to change pages. On a stack, the same swipe goes through its widgets first and turns the page after the last one. If a mixer scrolls first, swipe along the dock. Drag a slider by its handle or tap the playback bar to seek.
 
 Hold to end a process, put the PC to sleep, restart, shut down or forget the PC.
 

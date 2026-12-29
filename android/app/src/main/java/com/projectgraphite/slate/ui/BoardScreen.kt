@@ -515,7 +515,7 @@ private fun BoardScreen(whole: Board, state: LinkState, power: Power, dimmed: Bo
     }
 }
 
-private suspend fun PagerState.settleOn(page: Int) = scroll(MutatePriority.PreventUserInput) {
+suspend fun PagerState.settleOn(page: Int) = scroll(MutatePriority.PreventUserInput) {
     var gone = 0f
     animate(0f, (page - currentPage - currentPageOffsetFraction) * (layoutInfo.pageSize + layoutInfo.pageSpacing), animationSpec = tween(200)) { now, _ -> gone += scrollBy(now - gone) }
 }
