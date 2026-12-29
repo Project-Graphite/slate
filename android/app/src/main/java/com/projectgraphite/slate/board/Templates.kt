@@ -4,7 +4,7 @@ import com.projectgraphite.slate.link.PcApp
 
 fun needs(kind: Kind): Set<String> = when (kind) {
     Kind.SONAR, Kind.ROUTING -> setOf("sonar")
-    Kind.DISCORD -> setOf("discord")
+    Kind.DISCORD, Kind.CHAT -> setOf("discord")
     Kind.OBS -> setOf("obs")
     else -> emptySet()
 }

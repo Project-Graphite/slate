@@ -5,7 +5,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 pub const LAST: &str = "";
-pub const TOPICS: [&str; 33] = [
+pub const TOPICS: [&str; 34] = [
     "pc",
     "off",
     "stats",
@@ -29,6 +29,7 @@ pub const TOPICS: [&str; 33] = [
     "games",
     "discord",
     "discordlist",
+    "discordchat",
     "cores",
     "graphics",
     "memory",

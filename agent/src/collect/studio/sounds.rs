@@ -4,6 +4,7 @@ use super::key;
 use super::player::{Player, Wanted};
 use crate::board::unbase64;
 use crate::collect::audio;
+use crate::collect::discord::Discord;
 use crate::config::Config;
 use crate::hub::Hub;
 use serde_json::{Value, json};
@@ -24,14 +25,17 @@ fn outputs() -> Vec<(String, String)> {
 pub struct Sounds {
     player: Player,
     folder: Arc<Folder>,
+    discord: Arc<Discord>,
     way: Mutex<Option<(Instant, Option<Way>)>>,
 }
 
 impl Sounds {
-    pub fn new(config: Arc<Config>) -> Self {
+    pub fn new(config: Arc<Config>, discord: Arc<Discord>) -> Self {
+        let told = discord.clone();
         Self {
             folder: Arc::new(Folder::new(config)),
-            player: Player::default(),
+            player: Player::new(move |now| told.sounding(now)),
+            discord,
             way: Mutex::default(),
         }
     }
@@ -118,18 +122,26 @@ impl Sounds {
     }
 
     fn call(&self) -> Value {
-        self.way().map_or(
-            Value::Null,
-            |way| json!({"on": self.folder.in_call(), "microphone": way.microphone}),
-        )
+        self.way().map_or(Value::Null, |way| {
+            let on = self.folder.in_call();
+            if on {
+                self.discord.stand_by();
+            }
+            json!({
+                "on": on,
+                "microphone": way.microphone,
+                "another": self.discord.hears(&way) == Some(false),
+            })
+        })
     }
 
     fn play(&self, sound: &Sound, alone: bool) -> Result<Value, String> {
-        let call = (!alone && self.folder.in_call())
+        let way = (!alone && self.folder.in_call())
             .then(|| self.way())
-            .flatten()
-            .map(|way| way.output);
-        let shared = call.is_some();
+            .flatten();
+        if way.is_some() && self.discord.is_usable() {
+            self.discord.rouse();
+        }
         let name = &sound.name;
         let started = self
             .player
@@ -137,13 +149,20 @@ impl Sounds {
                 id: sound.id.clone(),
                 source: sound.path.to_string_lossy().into_owned(),
                 output: sound.output.clone(),
-                call,
+                call: way.as_ref().map(|way| way.output.clone()),
                 volume: sound.volume,
                 level: sound.level.and_then(|level| level.gain).unwrap_or(1.),
             })
             .map_err(|why| format!("{name} did not play: {why}"))?;
-        if shared && !started.in_call {
-            return Err(format!("Only you can hear {name}. Not played in call"));
+        if let Some(way) = way {
+            let why = if started.in_call {
+                self.discord.unheard(&way)
+            } else {
+                Some("Not played in call")
+            };
+            if let Some(why) = why {
+                return Err(format!("Only you can hear {name}. {why}"));
+            }
         }
         Ok(format!("{name} is playing").into())
     }
@@ -224,6 +243,9 @@ impl Sounds {
                 self.folder.hear_in_call(message["on"] == true)?;
                 Ok(Value::Null)
             }
+            "sound.microphone" => self
+                .discord
+                .use_microphone(&self.way().ok_or("No virtual microphone")?),
             other => Err(format!("unknown sound action {other}")),
         }
     }
@@ -243,7 +265,9 @@ mod tests {
     #[test]
     fn the_files_of_the_folder_are_listed_and_offered_as_keys() {
         let root = std::env::temp_dir().join(format!("slate-board-{}", std::process::id()));
-        let sounds = Sounds::new(Arc::new(Config::at(root.join("settings")).unwrap()));
+        let config = Arc::new(Config::at(root.join("settings")).unwrap());
+        let discord = Arc::new(Discord::new(Arc::default(), config.clone()));
+        let sounds = Sounds::new(config, discord);
         let party = root.join("sounds").join("Party");
         std::fs::create_dir_all(&party).unwrap();
         std::fs::write(party.join("horn.mp3"), "horn").unwrap();

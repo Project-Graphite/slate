@@ -72,6 +72,14 @@ class InUseTest {
     }
 
     @Test
+    fun theChatIsOfferedOnlyInACallWhoseMessagesCanBeRead() {
+        said("discord", """{"state":"ready","canChat":true}""")
+        assertFalse(topics.candidates(board).any { it.tile.kind == Kind.CHAT })
+        said("discord", """{"state":"ready","canChat":true,"call":{"id":"1","name":"General"}}""")
+        assertEquals(listOf(Kind.DISCORD, Kind.CHAT), found(Use.BUSY))
+    }
+
+    @Test
     fun aRunningTimerIsTheOneThatIsShown() {
         said("timers", """{"timers":[{"id":"tea","endsAt":5}]}""")
         assertEquals("tea", topics.candidates(board).first().tile.id)

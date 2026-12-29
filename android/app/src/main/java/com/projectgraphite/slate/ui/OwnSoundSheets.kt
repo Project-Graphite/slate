@@ -14,10 +14,29 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.projectgraphite.slate.LocalSlate
+import com.projectgraphite.slate.link.CallSound
+import com.projectgraphite.slate.link.Fix
 import kotlinx.serialization.json.put
 
 @Composable
 private fun soundboard() = pcData(LocalSlate.current.link.topics.studio.players)
+
+@Composable
+fun SoundsAudience(call: CallSound?) {
+    val slate = LocalSlate.current
+    Heading("Who hears the sounds")
+    if (call != null) {
+        val (on, expect) = expecting(call.on)
+        Options(listOf(false, true), on, { if (it) "Everyone" else "You" }) { chosen -> expect(chosen) { slate.perform("sound.call") { put("on", chosen) } } }
+    }
+    if (call?.on == true && call.another) MendRow("Discord uses another microphone, so the call hears no sounds. Select “${call.microphone}”.", Fix("Use it in Discord", "sound.microphone"))
+    else Text(
+        if (call != null) "Others in the call can hear the sounds if you select “${call.microphone}” as the call microphone."
+        else "Only you can hear the sounds. To share them in a call, use a virtual microphone such as SteelSeries Sonar, VoiceMeeter or VB-Cable.",
+        color = LocalPalette.current.muted,
+        style = Type.small,
+    )
+}
 
 class OwnSoundsSheet : Sheet("Soundboard") {
     override val topics = listOf("players")
@@ -26,18 +45,7 @@ class OwnSoundsSheet : Sheet("Soundboard") {
     override fun ColumnScope.Content() {
         val slate = LocalSlate.current
         val players = soundboard() ?: return Text("Waiting for the PC", color = LocalPalette.current.muted)
-        val call = players.call
-        Heading("Who hears the sounds")
-        if (call != null) {
-            val (on, expect) = expecting(call.on)
-            Options(listOf(false, true), on, { if (it) "Everyone" else "You" }) { chosen -> expect(chosen) { slate.perform("sound.call") { put("on", chosen) } } }
-        }
-        Text(
-            if (call != null) "Others in the call can hear the sounds if you select “${call.microphone}” as the call microphone."
-            else "Only you can hear the sounds. To share them in a call, use a virtual microphone such as SteelSeries Sonar, VoiceMeeter or VB-Cable.",
-            color = LocalPalette.current.muted,
-            style = Type.small,
-        )
+        SoundsAudience(players.call)
         Heading("Sounds")
         Text("Each sound file on the PC becomes a key. Subfolders become groups. Hold a key to edit it.", color = LocalPalette.current.muted, style = Type.small)
         TextButton("Open the folder on the PC", Modifier.fillMaxWidth(), "folder") { slate.act("sound.folder") }

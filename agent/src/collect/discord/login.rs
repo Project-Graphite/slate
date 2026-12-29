@@ -83,7 +83,7 @@ impl Saved {
         Ok(())
     }
 
-    fn forget(&mut self) {
+    pub fn forget(&mut self) {
         self.access = None;
         self.refresh = None;
         self.expires = 0;

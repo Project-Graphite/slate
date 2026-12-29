@@ -415,7 +415,7 @@ pub static BUILT_IN: [Mod; 23] = [
         "Discord",
         "Call controls, voice settings and channels",
         icons::MESSAGE,
-        &["discord", "discordlist"],
+        &["discord", "discordlist", "discordchat"],
         &["discord", "talk", "browse", "avatar"],
     )
     .checked(voice)

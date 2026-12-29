@@ -23,6 +23,7 @@ const STREAM: u32 = MF_SOURCE_READER_FIRST_AUDIO_STREAM.0 as u32;
 const OPENING: Duration = Duration::from_secs(10);
 const TURN: Duration = Duration::from_millis(20);
 const STUCK: Duration = Duration::from_secs(2);
+const HUSH: Duration = Duration::from_millis(500);
 
 pub fn now_ms() -> u64 {
     SystemTime::now()
@@ -37,11 +38,14 @@ pub struct Playing {
     stop: Arc<AtomicBool>,
     volume: Arc<AtomicU32>,
     level: f32,
+    in_call: bool,
 }
 
-#[derive(Default)]
+type Told = dyn Fn(&dyn Fn() -> bool) + Send + Sync;
+
 pub struct Player {
     playing: Arc<Mutex<HashMap<String, Playing>>>,
+    sounding: Arc<Told>,
 }
 
 pub struct Wanted {
@@ -258,6 +262,13 @@ fn play(
 }
 
 impl Player {
+    pub fn new(sounding: impl Fn(&dyn Fn() -> bool) + Send + Sync + 'static) -> Self {
+        Self {
+            playing: Arc::default(),
+            sounding: Arc::new(sounding),
+        }
+    }
+
     pub fn playing(&self) -> HashMap<String, Playing> {
         self.playing.lock().unwrap().clone()
     }
@@ -270,6 +281,7 @@ impl Player {
             stop: Arc::default(),
             volume: Arc::new(AtomicU32::new(wanted.volume)),
             level: wanted.level,
+            in_call: wanted.call.is_some(),
         };
         let id = wanted.id.clone();
         self.playing
@@ -278,8 +290,21 @@ impl Player {
             .insert(id.clone(), playing.clone());
         let (started, answer) = channel();
         let shared = self.playing.clone();
+        let tell = {
+            let (shared, sounding) = (shared.clone(), self.sounding.clone());
+            move || sounding(&|| shared.lock().unwrap().values().any(|one| one.in_call))
+        };
         std::thread::spawn(move || {
             audio::prepare();
+            if wanted.call.is_some() {
+                let (done, told) = channel();
+                let tell = tell.clone();
+                std::thread::spawn(move || {
+                    tell();
+                    let _ = done.send(());
+                });
+                let _ = told.recv_timeout(HUSH);
+            }
             if let Err(error) = play(&wanted, &playing, &started) {
                 crate::log::write(&format!("playback: {}", error.message()));
             }
@@ -289,6 +314,10 @@ impl Player {
                 .is_some_and(|now| Arc::ptr_eq(&now.stop, &playing.stop))
             {
                 all.remove(&wanted.id);
+            }
+            drop(all);
+            if wanted.call.is_some() {
+                tell();
             }
         });
         let answered = answer
@@ -360,6 +389,47 @@ mod tests {
         assert!(Source::open("C:\\Nowhere\\none.wav").is_err());
         drop(source);
         let _ = std::fs::remove_file(file);
+    }
+
+    fn missing(call: Option<&str>) -> Wanted {
+        Wanted {
+            id: "one".to_owned(),
+            source: "C:\\Nowhere\\none.wav".to_owned(),
+            output: String::new(),
+            call: call.map(str::to_owned),
+            volume: 100,
+            level: 1.,
+        }
+    }
+
+    #[test]
+    fn the_call_is_told_when_a_sound_starts_and_when_the_last_one_ends() {
+        let (told, heard) = channel();
+        let player = Player::new(move |now| told.send(now()).unwrap());
+        assert!(player.start(missing(Some("cable"))).is_err());
+        let next = || heard.recv_timeout(OPENING).unwrap();
+        assert_eq!((next(), next()), (true, false));
+        assert!(player.start(missing(None)).is_err());
+        assert!(heard.recv_timeout(Duration::from_millis(200)).is_err());
+    }
+
+    #[test]
+    fn a_sound_does_not_wait_for_a_slow_call_which_still_ends_up_right() {
+        let (answer, slow) = channel();
+        let slow = Mutex::new(slow);
+        let (told, heard) = channel();
+        let player = Player::new(move |now| {
+            slow.lock().unwrap().recv_timeout(OPENING).unwrap();
+            told.send(now()).unwrap();
+        });
+        let begun = Instant::now();
+        assert!(player.start(missing(Some("cable"))).is_err());
+        assert!((HUSH..HUSH * 6).contains(&begun.elapsed()));
+        assert!(heard.try_recv().is_err());
+        answer.send(()).unwrap();
+        answer.send(()).unwrap();
+        let next = || heard.recv_timeout(OPENING).unwrap();
+        assert_eq!((next(), next()), (false, false));
     }
 
     #[test]

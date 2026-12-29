@@ -3,6 +3,7 @@ mod picker;
 mod rpc;
 
 use crate::collect::clipboard::copy;
+use crate::collect::studio::call::Way;
 use crate::collect::{monitors, openwindows};
 use crate::config::{Config, Room};
 use crate::hub::Hub;
@@ -34,8 +35,10 @@ const ROOM_EVENTS: [&str; 5] = [
     "SPEAKING_START",
     "SPEAKING_STOP",
 ];
+const MESSAGE_EVENTS: [&str; 3] = ["MESSAGE_CREATE", "MESSAGE_UPDATE", "MESSAGE_DELETE"];
+const NOISE: &str = "noise_suppression";
 const TOGGLES: [(&str, &str); 5] = [
-    ("noise_suppression", "Noise suppression"),
+    (NOISE, "Noise suppression"),
     ("echo_cancellation", "Echo cancellation"),
     ("automatic_gain_control", "Automatic gain control"),
     ("qos", "Quality of service priority"),
@@ -45,10 +48,12 @@ const TICK: Duration = Duration::from_millis(500);
 const HELD: Duration = Duration::from_secs(3);
 const CONFIRM: Duration = Duration::from_secs(4);
 const LINGER: Duration = Duration::from_secs(10 * 60);
+const RETRY: Duration = Duration::from_secs(5);
 const RECENT: usize = 5;
 const APPLICATIONS: &str = "https://discord.com/developers/applications";
 const REDIRECT: &str = "http://127.0.0.1";
 const NOTIFICATIONS: usize = 20;
+const MESSAGES: usize = 30;
 
 pub enum Source {
     Typed { id: String, secret: String },
@@ -97,6 +102,38 @@ struct Call {
     people: Vec<Member>,
 }
 
+#[derive(Default)]
+struct Chat {
+    channel: String,
+    name: Value,
+    messages: Vec<Value>,
+    problem: Option<String>,
+}
+
+impl Chat {
+    fn apply(&mut self, event: &str, message: &Value, me: &str) {
+        let place = self
+            .messages
+            .iter()
+            .position(|known| known["id"] == message["id"]);
+        match (event, place, written(message, me)) {
+            ("MESSAGE_DELETE", Some(place), _) => {
+                self.messages.remove(place);
+            }
+            ("MESSAGE_UPDATE", Some(place), Some(edited)) if message["content"].is_string() => {
+                self.messages[place] = edited;
+            }
+            ("MESSAGE_CREATE", None, Some(new)) => {
+                self.messages.push(new);
+                if self.messages.len() > MESSAGES {
+                    self.messages.remove(0);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
 struct Held {
     client: u64,
     until: Instant,
@@ -119,6 +156,8 @@ struct Live {
     servers: Vec<Value>,
     sounds: Vec<Value>,
     held: Option<Held>,
+    chat: Option<Chat>,
+    noise_seen_off: bool,
 }
 
 impl Live {
@@ -128,13 +167,13 @@ impl Live {
         self.sharing = None;
         self.voice = Value::Null;
         self.held = None;
+        self.chat = None;
         self.sharing_allowed = false;
         self.chat_allowed = false;
     }
 
     fn apply(&mut self, event: &str, data: &Value) {
         match event {
-            "VOICE_SETTINGS_UPDATE" => self.voice = data.clone(),
             "VOICE_STATE_CREATE" | "VOICE_STATE_UPDATE" => {
                 if let (Some(call), Some(member)) = (&mut self.call, Member::read(data)) {
                     match call.people.iter_mut().find(|known| known.id == member.id) {
@@ -177,6 +216,13 @@ impl Live {
                 self.notifications.truncate(NOTIFICATIONS);
             }
             "SCREENSHARE_STATE_UPDATE" => self.sharing = data["active"].as_bool(),
+            _ if MESSAGE_EVENTS.contains(&event) => {
+                if let Some(chat) = &mut self.chat
+                    && data["channel_id"] == chat.channel
+                {
+                    chat.apply(event, &data["message"], &self.me);
+                }
+            }
             _ => {}
         }
     }
@@ -228,17 +274,26 @@ impl Live {
     }
 }
 
+#[derive(Default)]
+struct Settling {
+    playing: bool,
+    failed: Option<(Instant, String)>,
+}
+
 pub struct Discord {
     hub: Arc<Hub>,
     config: Arc<Config>,
     live: Mutex<Live>,
     link: Mutex<Option<Arc<Rpc>>>,
     asked: AtomicBool,
+    asking_more: AtomicBool,
     peeked: AtomicBool,
     kept: AtomicBool,
+    sounding: AtomicBool,
     changed: AtomicU64,
     app: AtomicBool,
     talking: Mutex<()>,
+    settling: Mutex<Settling>,
     pictures: Mutex<HashMap<String, String>>,
     begun: Mutex<Option<String>>,
 }
@@ -275,6 +330,7 @@ fn mending(status: &str, app: bool, problem: Option<&str>) -> (Option<String>, V
 impl Discord {
     pub fn new(hub: Arc<Hub>, config: Arc<Config>) -> Self {
         Self {
+            peeked: AtomicBool::new(config.read(|settings| settings.discord_noise_held)),
             hub,
             config,
             live: Mutex::new(Live {
@@ -283,11 +339,13 @@ impl Discord {
             }),
             link: Mutex::new(None),
             asked: AtomicBool::new(false),
-            peeked: AtomicBool::new(false),
+            asking_more: AtomicBool::new(false),
             kept: AtomicBool::new(false),
+            sounding: AtomicBool::new(false),
             changed: AtomicU64::new(0),
             app: AtomicBool::new(saved().is_some()),
             talking: Mutex::new(()),
+            settling: Mutex::default(),
             pictures: Mutex::default(),
             begun: Mutex::default(),
         }
@@ -324,6 +382,19 @@ impl Discord {
             json!({"servers": live.servers, "sounds": live.sounds})
         };
         self.hub.publish("discordlist", &lists);
+    }
+
+    fn publish_chat(&self) {
+        let chat = match &self.live.lock().unwrap().chat {
+            Some(chat) => json!({
+                "channel": chat.channel,
+                "name": chat.name,
+                "messages": chat.messages,
+                "problem": chat.problem,
+            }),
+            None => json!({"messages": []}),
+        };
+        self.hub.publish("discordchat", &chat);
     }
 
     fn update(&self, change: impl FnOnce(&mut Live)) {
@@ -471,9 +542,14 @@ impl Discord {
     }
 
     fn session(&self, app: Saved, asked: bool, version: u64) -> Result<(), Failure> {
+        let mut next = app.clone();
+        let more = self.asking_more.swap(false, Ordering::SeqCst);
+        if more {
+            next.forget();
+        }
         self.update(|live| {
             live.status = "connecting";
-            live.problem = (login::step(&app, asked) == Step::Authorize)
+            live.problem = (login::step(&next, asked) == Step::Authorize)
                 .then(|| "Press Authorize in Discord on the PC".to_owned());
         });
         let pipes = (0..10)
@@ -486,18 +562,58 @@ impl Discord {
             self.link.lock().unwrap().take();
             return Ok(());
         }
-        let mut next = app.clone();
         let signed = next.log_in(&rpc, asked, &login::exchange);
-        if next != app && self.changed.load(Ordering::SeqCst) == version {
+        if next != app
+            && (signed.is_ok() || !more)
+            && self.changed.load(Ordering::SeqCst) == version
+        {
             store(&next);
         }
         let done = signed.and_then(|signed| self.follow(&rpc, &events, &signed, asked, version));
+        self.link.lock().unwrap().take();
         self.let_go(&rpc);
         rpc.close();
-        self.link.lock().unwrap().take();
         self.kept.store(false, Ordering::SeqCst);
         self.live.lock().unwrap().disconnected();
+        self.publish_chat();
         done
+    }
+
+    fn turn(
+        &self,
+        rpc: &Rpc,
+        events: &Receiver<Value>,
+        kinds: &[&str],
+        (old, new): (Option<&str>, Option<&str>),
+    ) -> Result<(), Failure> {
+        if let Some(old) = old {
+            for event in kinds {
+                if rpc.subscribe(false, event, json!({"channel_id": old})) == Err(Failure::Gone) {
+                    return Err(Failure::Gone);
+                }
+            }
+            for event in events.try_iter() {
+                if !kinds.iter().any(|kind| event["evt"] == *kind) {
+                    self.event(rpc, &event)?;
+                }
+            }
+        }
+        if let Some(new) = new {
+            for event in kinds {
+                rpc.subscribe(true, event, json!({"channel_id": new}))?;
+            }
+        }
+        Ok(())
+    }
+
+    fn open_chat(&self, rpc: &Rpc, channel: &str) -> Result<Chat, Failure> {
+        let found = rpc.ask("GET_CHANNEL", json!({"channel_id": channel}))?;
+        Ok(Chat {
+            channel: channel.to_owned(),
+            name: found["name"].clone(),
+            messages: chat(&found, &self.live.lock().unwrap().me),
+            problem: None,
+        })
     }
 
     fn follow(
@@ -543,6 +659,7 @@ impl Discord {
         }
         self.read_lists(rpc)?;
         self.read_call(rpc)?;
+        *self.settling.lock().unwrap() = Settling::default();
         self.update(|live| {
             live.status = "ready";
             live.problem = None;
@@ -551,20 +668,28 @@ impl Discord {
             overlay::tell(Tone::Done, "Discord is connected");
         }
         let mut followed: Option<String> = None;
+        let mut chatting: Option<String> = None;
+        let mut unread: Option<Instant> = None;
         let mut used = Instant::now();
         loop {
             if self.changed.load(Ordering::SeqCst) != version {
                 return Ok(());
             }
-            let watched = self.hub.watched("discord");
-            let (held, call) = {
+            let watched = self.hub.watched("discord") || self.hub.watched("players");
+            let (held, call, readable) = {
                 let live = self.live.lock().unwrap();
                 (
                     live.held.as_ref().map(|held| held.until),
                     live.call.as_ref().map(|call| call.id.clone()),
+                    live.chat_allowed,
                 )
             };
-            if watched || held.is_some() || self.kept.load(Ordering::SeqCst) {
+            if watched
+                || held.is_some()
+                || self.kept.load(Ordering::SeqCst)
+                || self.sounding.load(Ordering::SeqCst)
+                || self.holds_noise()
+            {
                 used = Instant::now();
             } else if used.elapsed() > LINGER {
                 return Ok(());
@@ -572,31 +697,47 @@ impl Discord {
             if held.is_some_and(|until| until < Instant::now()) {
                 self.let_go_if_expired(rpc);
             }
-            let wanted = call.filter(|_| watched);
-            if wanted != followed {
-                if let Some(old) = &followed {
-                    for event in ROOM_EVENTS {
-                        if rpc.subscribe(false, event, json!({"channel_id": old}))
-                            == Err(Failure::Gone)
-                        {
-                            return Err(Failure::Gone);
-                        }
-                    }
-                    for event in events.try_iter() {
-                        if !ROOM_EVENTS.iter().any(|room| event["evt"] == *room) {
-                            self.event(rpc, &event)?;
-                        }
-                    }
+            {
+                let mut settling = self.settling.lock().unwrap();
+                if self.changed.load(Ordering::SeqCst) != version {
+                    return Ok(());
                 }
+                self.settle_noise(rpc, &mut settling);
+            }
+            let wanted = call.clone().filter(|_| watched);
+            if wanted != followed {
+                let rooms = (followed.as_deref(), wanted.as_deref());
+                self.turn(rpc, events, &ROOM_EVENTS, rooms)?;
                 self.live.lock().unwrap().speaking.clear();
-                if let Some(new) = &wanted {
-                    for event in ROOM_EVENTS {
-                        rpc.subscribe(true, event, json!({"channel_id": new}))?;
-                    }
+                if wanted.is_some() {
                     self.read_call(rpc)?;
                 }
                 self.publish();
                 followed = wanted;
+                continue;
+            }
+            let wanted = call.filter(|_| readable && self.hub.watched("discordchat"));
+            if wanted != chatting || unread.is_some_and(|failed| failed.elapsed() > RETRY) {
+                let rooms = (chatting.as_deref(), wanted.as_deref());
+                let opened = self
+                    .turn(rpc, events, &MESSAGE_EVENTS, rooms)
+                    .and_then(|()| rooms.1.map(|new| self.open_chat(rpc, new)).transpose());
+                let (chat, failed) = match opened {
+                    Ok(chat) => (chat, None),
+                    Err(Failure::Gone) => return Err(Failure::Gone),
+                    Err(failure) => (
+                        wanted.clone().map(|channel| Chat {
+                            channel,
+                            problem: Some(failure.to_string()),
+                            ..Default::default()
+                        }),
+                        Some(Instant::now()),
+                    ),
+                };
+                unread = failed;
+                self.live.lock().unwrap().chat = chat;
+                self.publish_chat();
+                chatting = wanted;
                 continue;
             }
             match events.recv_timeout(TICK) {
@@ -605,6 +746,7 @@ impl Discord {
                         self.event(rpc, &event)?;
                     }
                     self.publish();
+                    self.publish_chat();
                 }
                 Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => return Err(Failure::Gone),
@@ -616,6 +758,18 @@ impl Discord {
         match event["evt"].as_str().unwrap_or_default() {
             "VOICE_CHANNEL_SELECT" => self.read_call(rpc)?,
             "GUILD_CREATE" | "CHANNEL_CREATE" => self.read_lists(rpc)?,
+            "VOICE_SETTINGS_UPDATE" => {
+                let turned_on = {
+                    let mut live = self.live.lock().unwrap();
+                    live.voice = event["data"].clone();
+                    let on = live.voice[NOISE] == true;
+                    live.noise_seen_off |= !on;
+                    on && live.noise_seen_off
+                };
+                if turned_on && let Err(error) = self.hold_noise(false) {
+                    crate::log::write(&format!("discord: {error}"));
+                }
+            }
             _ if event["cmd"] == "CLOSE" => return Err(Failure::Gone),
             name => self.live.lock().unwrap().apply(name, &event["data"]),
         }
@@ -692,6 +846,16 @@ impl Discord {
             return Err("Windows would not save the Discord app".to_owned());
         }
         self.app.store(true, Ordering::SeqCst);
+        self.sign_in()
+    }
+
+    fn ask_for_chat(&self) -> Result<String, String> {
+        self.rpc()?;
+        self.asking_more.store(true, Ordering::SeqCst);
+        self.sign_in()
+    }
+
+    fn sign_in(&self) -> Result<String, String> {
         self.update(|live| {
             live.status = "connecting";
             live.problem = None;
@@ -779,6 +943,116 @@ impl Discord {
         Ok(voice)
     }
 
+    fn holds_noise(&self) -> bool {
+        self.config.read(|settings| settings.discord_noise_held)
+    }
+
+    fn hold_noise(&self, held: bool) -> Result<(), String> {
+        if held == self.holds_noise() {
+            return Ok(());
+        }
+        self.config
+            .update(|settings| settings.discord_noise_held = held)
+            .map_err(|error| error.to_string())
+    }
+
+    fn change_noise(&self, rpc: &Rpc, on: bool) -> Result<(), String> {
+        let held = self.holds_noise();
+        {
+            let mut live = self.live.lock().unwrap();
+            if !held && (on || live.voice[NOISE] != true) {
+                return Ok(());
+            }
+            live.noise_seen_off = false;
+        }
+        self.hold_noise(true)?;
+        if self.set_voice(rpc, json!({NOISE: on}))?[NOISE] != on {
+            return Err("Discord did not change noise suppression".to_owned());
+        }
+        if on {
+            self.hold_noise(false)?;
+        }
+        Ok(())
+    }
+
+    fn turn_noise(&self, rpc: &Rpc, settling: &mut Settling, on: bool) {
+        settling.playing = !on;
+        let known = settling.failed.take();
+        if let Err(error) = self.change_noise(rpc, on) {
+            if known.is_none_or(|(_, known)| known != error) {
+                crate::log::write(&format!("discord: {error}"));
+            }
+            settling.failed = Some((Instant::now(), error));
+        }
+    }
+
+    fn settle_noise(&self, rpc: &Rpc, settling: &mut Settling) {
+        let playing =
+            self.sounding.load(Ordering::SeqCst) && self.live.lock().unwrap().call.is_some();
+        let due = !playing
+            && settling
+                .failed
+                .as_ref()
+                .is_none_or(|(at, _)| at.elapsed() > RETRY);
+        if playing != settling.playing || due {
+            self.turn_noise(rpc, settling, !playing);
+        }
+    }
+
+    pub fn sounding(&self, now: &dyn Fn() -> bool) {
+        let mut settling = self.settling.lock().unwrap();
+        self.sounding.store(now(), Ordering::SeqCst);
+        let link = self.link.lock().unwrap().clone();
+        if let Some(rpc) = link.filter(|_| self.status() == "ready") {
+            self.settle_noise(&rpc, &mut settling);
+        }
+    }
+
+    pub fn stand_by(&self) {
+        let resting = {
+            let live = self.live.lock().unwrap();
+            live.status == "asleep" || live.status == "off" && live.problem.is_none()
+        };
+        if resting && self.is_usable() {
+            self.peeked.store(true, Ordering::SeqCst);
+            self.hub.poke("discord");
+        }
+    }
+
+    pub fn is_usable(&self) -> bool {
+        self.config.allows("discord") && set_up() == Some(true)
+    }
+
+    pub fn hears(&self, way: &Way) -> Option<bool> {
+        let live = self.live.lock().unwrap();
+        let chosen = live.voice["input"]["device_id"].as_str()?;
+        Some(chosen == listed(&live.voice, way)? || chosen == "default" && way.usual)
+    }
+
+    pub fn unheard(&self, way: &Way) -> Option<&'static str> {
+        let heard = self.hears(way);
+        let live = self.live.lock().unwrap();
+        live.call.as_ref()?;
+        if heard == Some(false) {
+            Some("Discord uses another microphone")
+        } else if live.voice["mute"] == true || live.voice["deaf"] == true {
+            Some("You are muted in Discord")
+        } else if live.voice["mode"]["type"] == "PUSH_TO_TALK" && !live.speaking.contains(&live.me)
+        {
+            Some("Discord is on push to talk")
+        } else {
+            None
+        }
+    }
+
+    pub fn use_microphone(&self, way: &Way) -> Result<Value, String> {
+        self.rpc()?;
+        let device = listed(&self.live.lock().unwrap().voice, way)
+            .map(str::to_owned)
+            .ok_or_else(|| format!("Discord does not list {}", way.microphone))?;
+        self.act(&json!({"act": "discord.device", "side": "input", "device": device}))
+    }
+
     fn release(&self, rpc: &Rpc, client: Option<u64>) -> Result<bool, String> {
         let Some(previous) = self
             .live
@@ -804,6 +1078,7 @@ impl Discord {
         if let Err(error) = self.release(rpc, None) {
             crate::log::write(&format!("discord: {error}"));
         }
+        self.turn_noise(rpc, &mut self.settling.lock().unwrap(), true);
     }
 
     fn let_go_if_expired(&self, rpc: &Rpc) {
@@ -895,6 +1170,7 @@ impl Discord {
         }
         match action {
             "discord.connect" => self.connect(Source::Saved).map(Value::from),
+            "discord.permit" => self.ask_for_chat().map(Value::from),
             "discord.open" => {
                 apps::execute("discord://")?;
                 self.hub.poke("discord");
@@ -976,6 +1252,9 @@ impl Discord {
                     .ok_or("unknown voice setting")?;
                 let on = next(&voice[*key]);
                 let now = self.set_voice(rpc, json!({*key: on}))?;
+                if *key == NOISE {
+                    self.hold_noise(false)?;
+                }
                 (now[*key] == on)
                     .then(|| format!("{name} is {}", if on { "on" } else { "off" }).into())
                     .ok_or_else(|| refused(&name.to_lowercase()))
@@ -1221,12 +1500,16 @@ impl Discord {
         Ok(said)
     }
 
-    fn wake(&self) {
+    pub fn rouse(&self) {
         if self.status() != "ready" && set_up() == Some(true) {
             self.update(|live| live.status = "connecting");
             self.peeked.store(true, Ordering::SeqCst);
             self.hub.poke("discord");
         }
+    }
+
+    fn wake(&self) {
+        self.rouse();
         until(CONFIRM, || self.status() != "connecting");
     }
 
@@ -1379,6 +1662,14 @@ fn side(message: &Value) -> Result<&'static str, String> {
     }
 }
 
+fn listed<'a>(voice: &'a Value, way: &Way) -> Option<&'a str> {
+    voice["input"]["available_devices"]
+        .as_array()?
+        .iter()
+        .find(|known| known["id"] == way.device || known["name"] == way.name)?["id"]
+        .as_str()
+}
+
 fn place(servers: &[Value], server: Option<&str>) -> Option<String> {
     servers
         .iter()
@@ -1480,28 +1771,31 @@ fn readable(message: &Value) -> String {
     out.chars().take(2_000).collect()
 }
 
+fn written(message: &Value, me: &str) -> Option<Value> {
+    let author = &message["author"];
+    Some(json!({
+        "id": message["id"].as_str()?,
+        "user": author["id"],
+        "avatar": author["avatar"],
+        "author": ([&message["nick"], &author["global_name"], &author["username"]]
+            .into_iter()
+            .find_map(Value::as_str)),
+        "text": readable(message),
+        "at": message["timestamp"],
+        "mine": author["id"] == me,
+        "files": message["attachments"].as_array().map_or(0, Vec::len),
+    }))
+}
+
 fn chat(channel: &Value, me: &str) -> Vec<Value> {
     let mut found = channel["messages"]
         .as_array()
         .into_iter()
         .flatten()
-        .filter_map(|message| {
-            let id = message["id"].as_str()?;
-            let author = &message["author"];
-            Some(json!({
-                "id": id,
-                "author": ([&message["nick"], &author["global_name"], &author["username"]]
-                    .into_iter()
-                    .find_map(Value::as_str)),
-                "text": readable(message),
-                "at": message["timestamp"],
-                "mine": author["id"] == me,
-                "files": message["attachments"].as_array().map_or(0, Vec::len),
-            }))
-        })
+        .filter_map(|message| written(message, me))
         .collect::<Vec<_>>();
     found.sort_by_key(|message| message["id"].as_str().and_then(|id| id.parse::<u64>().ok()));
-    found.split_off(found.len().saturating_sub(30))
+    found.split_off(found.len().saturating_sub(MESSAGES))
 }
 
 fn sounds(found: &Value) -> Vec<Value> {
@@ -1734,13 +2028,41 @@ mod tests {
     }
 
     fn connected(folder: &str) -> (Discord, fake::Heard) {
-        let voice =
-            Mutex::new(json!({"mute": true, "deaf": false, "mode": {"type": "PUSH_TO_TALK"}}));
+        connected_but(folder, |_| false)
+    }
+
+    fn connected_but(
+        folder: &str,
+        unanswered: impl Fn(usize) -> bool + Send + 'static,
+    ) -> (Discord, fake::Heard) {
+        let changes = AtomicU64::new(0);
+        let voice = Mutex::new(json!({
+            "mute": true,
+            "deaf": false,
+            "mode": {"type": "PUSH_TO_TALK"},
+            "noise_suppression": true,
+            "input": {
+                "device_id": "default",
+                "available_devices": [
+                    {"id": "default", "name": "Default"},
+                    {"id": "a", "name": "Headset (USB Audio)"},
+                    {"id": "b", "name": "CABLE Output (VB-Audio Virtual Cable)"},
+                ],
+            },
+        }));
         let (pipes, heard) = fake::discord(move |request| {
             let mut voice = voice.lock().unwrap();
             if request["cmd"] == "SET_VOICE_SETTINGS" {
                 for (key, value) in request["args"].as_object().unwrap() {
-                    voice[key] = value.clone();
+                    match value.as_object().filter(|_| voice[key].is_object()) {
+                        Some(changes) => {
+                            voice[key].as_object_mut().unwrap().extend(changes.clone())
+                        }
+                        None => voice[key] = value.clone(),
+                    }
+                }
+                if unanswered(changes.fetch_add(1, Ordering::SeqCst) as usize) {
+                    return vec![fake::error(request, "no answer")];
                 }
             }
             vec![fake::reply(request, voice.clone())]
@@ -1788,6 +2110,344 @@ mod tests {
             json!({"mute": true, "mode": {"type": "PUSH_TO_TALK"}})
         );
         std::fs::remove_dir_all(discord.config.folder()).unwrap();
+    }
+
+    fn noise_settings(heard: &fake::Heard) -> Vec<bool> {
+        heard
+            .lock()
+            .unwrap()
+            .iter()
+            .filter_map(|(_, request)| request["args"][NOISE].as_bool())
+            .collect()
+    }
+
+    #[test]
+    fn noise_suppression_is_off_only_while_a_sound_plays_into_the_call() {
+        let (discord, heard) = connected("noise");
+        discord.sounding(&|| true);
+        discord.sounding(&|| true);
+        assert!(discord.config.read(|settings| settings.discord_noise_held));
+        discord.sounding(&|| false);
+        assert_eq!(noise_settings(&heard), [false, true]);
+        assert!(!discord.config.read(|settings| settings.discord_noise_held));
+        discord.sounding(&|| true);
+        discord.restart();
+        assert_eq!(noise_settings(&heard), [false, true, false, true]);
+        std::fs::remove_dir_all(discord.config.folder()).unwrap();
+    }
+
+    #[test]
+    fn noise_suppression_is_left_alone_when_off_or_changed_by_someone() {
+        let (discord, heard) = connected("noise-kept");
+        let rpc = discord.link.lock().unwrap().clone().unwrap();
+        let set = |on: bool| {
+            let event = json!({"evt": "VOICE_SETTINGS_UPDATE", "data": {NOISE: on}});
+            discord.event(&rpc, &event).unwrap();
+        };
+        discord.sounding(&|| true);
+        for on in [true, false, true, false] {
+            set(on);
+        }
+        discord.sounding(&|| false);
+        discord.sounding(&|| true);
+        discord.sounding(&|| false);
+        assert_eq!(noise_settings(&heard), [false]);
+        discord.live.lock().unwrap().call = None;
+        set(true);
+        discord.sounding(&|| true);
+        assert_eq!(noise_settings(&heard), [false]);
+        std::fs::remove_dir_all(discord.config.folder()).unwrap();
+    }
+
+    #[test]
+    fn noise_suppression_comes_back_after_a_lost_answer() {
+        let (discord, heard) = connected_but("noise-lost", |change| change == 0);
+        discord.sounding(&|| true);
+        assert_eq!(discord.live.lock().unwrap().voice[NOISE], true);
+        assert!(discord.holds_noise());
+        discord.sounding(&|| false);
+        assert_eq!(noise_settings(&heard), [false, true]);
+        assert!(!discord.holds_noise());
+        std::fs::remove_dir_all(discord.config.folder()).unwrap();
+    }
+
+    #[test]
+    fn a_restore_that_fails_is_tried_again_after_a_pause_and_when_slate_leaves() {
+        let (discord, heard) = connected_but("noise-again", |change| (1..=2).contains(&change));
+        discord.sounding(&|| true);
+        discord.sounding(&|| false);
+        discord.sounding(&|| false);
+        assert_eq!(noise_settings(&heard), [false, true]);
+        if let Some((at, _)) = &mut discord.settling.lock().unwrap().failed {
+            *at = at.checked_sub(RETRY).unwrap();
+        }
+        discord.sounding(&|| false);
+        assert_eq!(noise_settings(&heard), [false, true, true]);
+        assert!(discord.holds_noise());
+        discord.restart();
+        assert_eq!(noise_settings(&heard), [false, true, true, true]);
+        assert!(!discord.holds_noise());
+        std::fs::remove_dir_all(discord.config.folder()).unwrap();
+    }
+
+    #[test]
+    fn slate_connects_by_itself_when_noise_suppression_was_left_off() {
+        let folder = std::env::temp_dir().join(format!("slate-left-{}", std::process::id()));
+        let config = Arc::new(Config::at(folder.clone()).unwrap());
+        let connects = || {
+            Discord::new(Arc::default(), config.clone())
+                .peeked
+                .load(Ordering::SeqCst)
+        };
+        assert!(!connects());
+        config
+            .update(|settings| settings.discord_noise_held = true)
+            .unwrap();
+        assert!(connects());
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    fn following(
+        discord: &Arc<Discord>,
+        answer: impl Fn(&Value) -> Vec<Value> + Send + 'static,
+    ) -> (fake::Heard, std::thread::JoinHandle<Result<(), Failure>>) {
+        let (pipes, heard) = fake::discord(answer);
+        let discord = discord.clone();
+        let version = discord.changed.load(Ordering::SeqCst);
+        let session = std::thread::spawn(move || {
+            let (rpc, events) = Rpc::connect(&pipes, "42").unwrap();
+            let rpc = Arc::new(rpc);
+            *discord.link.lock().unwrap() = Some(rpc.clone());
+            let signed =
+                json!({"user": {"id": "1", "username": "me"}, "scopes": ["messages.read"]});
+            let done = discord.follow(&rpc, &events, &signed, false, version);
+            discord.link.lock().unwrap().take();
+            done
+        });
+        (heard, session)
+    }
+
+    #[test]
+    fn a_call_or_a_connection_that_comes_during_a_sound_turns_noise_suppression_off_once() {
+        let folder = std::env::temp_dir().join(format!("slate-late-{}", std::process::id()));
+        let config = Arc::new(Config::at(folder.clone()).unwrap());
+        let discord = Arc::new(Discord::new(Arc::default(), config));
+        let joined = Arc::new(AtomicBool::new(false));
+        let answer = || {
+            let joined = joined.clone();
+            move |request: &Value| {
+                let data = match request["cmd"].as_str().unwrap() {
+                    "GET_SELECTED_VOICE_CHANNEL" if joined.load(Ordering::SeqCst) => {
+                        json!({"id": "9", "name": "General", "type": 2})
+                    }
+                    "GET_SELECTED_VOICE_CHANNEL" => Value::Null,
+                    "GET_VOICE_SETTINGS" => json!({NOISE: true}),
+                    "SET_VOICE_SETTINGS" => request["args"].clone(),
+                    _ => json!({}),
+                };
+                let mut replies = vec![fake::reply(request, data)];
+                if request["cmd"] == "TELL" {
+                    replies.extend(request["args"].as_array().unwrap().clone());
+                }
+                replies
+            }
+        };
+        discord.sounding(&|| true);
+        let (heard, session) = following(&discord, answer());
+        assert!(until(CONFIRM, || discord.status() == "ready"));
+        let tell = |events: Value| {
+            let rpc = discord.link.lock().unwrap().clone().unwrap();
+            rpc.ask("TELL", events).unwrap();
+        };
+        assert!(noise_settings(&heard).is_empty());
+        joined.store(true, Ordering::SeqCst);
+        tell(json!([{"cmd": "DISPATCH", "evt": "VOICE_CHANNEL_SELECT", "data": {}}]));
+        assert!(until(CONFIRM, || discord.holds_noise()));
+        tell(json!([
+            {"cmd": "DISPATCH", "evt": "VOICE_SETTINGS_UPDATE", "data": {NOISE: false}},
+            {"cmd": "DISPATCH", "evt": "VOICE_SETTINGS_UPDATE", "data": {NOISE: true}},
+        ]));
+        assert!(until(CONFIRM, || !discord.holds_noise()));
+        discord.sounding(&|| true);
+        discord.changed.fetch_add(1, Ordering::SeqCst);
+        assert_eq!(session.join().unwrap(), Ok(()));
+        assert_eq!(noise_settings(&heard), [false]);
+        let (heard, session) = following(&discord, answer());
+        assert!(until(CONFIRM, || noise_settings(&heard) == [false]));
+        discord.sounding(&|| false);
+        assert_eq!(noise_settings(&heard), [false, true]);
+        discord.changed.fetch_add(1, Ordering::SeqCst);
+        assert_eq!(session.join().unwrap(), Ok(()));
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    fn chat_that_fails_once(broken: &'static str) {
+        let folder =
+            std::env::temp_dir().join(format!("slate-again-{broken}-{}", std::process::id()));
+        let config = Arc::new(Config::at(folder.clone()).unwrap());
+        config
+            .update(|settings| settings.discord_noise_held = true)
+            .unwrap();
+        let hub = Arc::new(Hub::default());
+        let (out, _lines) = std::sync::mpsc::channel();
+        let tablet = hub.join("t".to_owned(), "Tablet".to_owned(), out);
+        hub.watch(tablet, &json!({"discord": 500, "discordchat": 500}));
+        let discord = Arc::new(Discord::new(hub.clone(), config));
+        let failing = Mutex::new(HashSet::from([broken, "SET_VOICE_SETTINGS"]));
+        let (heard, session) = following(&discord, move |request| {
+            let cmd = request["cmd"].as_str().unwrap();
+            let last = cmd != "SUBSCRIBE" || request["evt"] == "MESSAGE_DELETE";
+            if last && failing.lock().unwrap().remove(cmd) {
+                return vec![fake::error(request, "not now")];
+            }
+            let message = |id: &str| json!({"id": id, "content": id, "author": {"id": "5"}});
+            let mut replies = vec![fake::reply(
+                request,
+                match cmd {
+                    "GET_SELECTED_VOICE_CHANNEL" => {
+                        json!({"id": "9", "name": "General", "type": 2})
+                    }
+                    "GET_CHANNEL" => json!({"id": "9", "messages": [message("1"), message("2")]}),
+                    "SET_VOICE_SETTINGS" => request["args"].clone(),
+                    _ => json!({}),
+                },
+            )];
+            if request["evt"] == "MESSAGE_CREATE" {
+                replies.push(json!({"cmd": "DISPATCH", "evt": "MESSAGE_CREATE", "data": {"channel_id": "9", "message": message("2")}}));
+            }
+            replies
+        });
+        let chat = || hub.last("discordchat").unwrap_or_default();
+        assert!(until(CONFIRM, || chat()["problem"].is_string()));
+        assert!(until(RETRY * 3, || chat()["messages"][1]["text"] == "2"));
+        assert!(chat()["problem"].is_null());
+        assert!(until(RETRY * 3, || !discord.holds_noise()));
+        assert_eq!(noise_settings(&heard), [true, true]);
+        discord.changed.fetch_add(1, Ordering::SeqCst);
+        assert_eq!(session.join().unwrap(), Ok(()));
+        assert_eq!(chat()["messages"].as_array().unwrap().len(), 2);
+        for event in MESSAGE_EVENTS {
+            let turns = heard
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|(_, request)| request["evt"] == event)
+                .map(|(_, request)| request["cmd"].as_str().unwrap().to_owned())
+                .collect::<Vec<_>>();
+            assert_eq!(turns, ["SUBSCRIBE", "UNSUBSCRIBE", "SUBSCRIBE"], "{event}");
+        }
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn a_chat_that_could_not_be_opened_is_tried_again() {
+        chat_that_fails_once("GET_CHANNEL");
+    }
+
+    #[test]
+    fn a_chat_that_could_not_be_followed_is_tried_again() {
+        chat_that_fails_once("SUBSCRIBE");
+    }
+
+    #[test]
+    fn a_sound_the_call_does_not_hear_comes_with_the_reason() {
+        let (discord, _) = connected("unheard");
+        let mut way = Way {
+            output: String::new(),
+            microphone: "CABLE Output".to_owned(),
+            device: "{0.0.1}".to_owned(),
+            name: "CABLE Output (VB-Audio Virtual Cable)".to_owned(),
+            usual: true,
+        };
+        assert_eq!(discord.hears(&way), Some(true));
+        way.usual = false;
+        assert_eq!(discord.hears(&way), Some(false));
+        assert_eq!(
+            discord.unheard(&way),
+            Some("Discord uses another microphone")
+        );
+        assert_eq!(
+            discord.use_microphone(&way),
+            Ok("Discord uses CABLE Output (VB-Audio Virtual Cable)".into())
+        );
+        assert_eq!(discord.unheard(&way), Some("You are muted in Discord"));
+        discord.act(&json!({"act": "discord.mute"})).unwrap();
+        assert_eq!(discord.unheard(&way), Some("Discord is on push to talk"));
+        discord.live.lock().unwrap().speaking.insert("1".to_owned());
+        assert_eq!(discord.unheard(&way), None);
+        way.name = "Unknown".to_owned();
+        assert_eq!(discord.hears(&way), None);
+        discord.live.lock().unwrap().disconnected();
+        assert_eq!(discord.unheard(&way), None);
+        std::fs::remove_dir_all(discord.config.folder()).unwrap();
+    }
+
+    #[test]
+    fn the_chat_of_the_call_is_followed_while_a_device_shows_it() {
+        let message = |id: &str, text: &str| json!({"id": id, "content": text, "author": {"id": "5", "username": "sam", "avatar": "face"}});
+        let news = move |kind: &str, channel: &str, message: Value| json!({"cmd": "DISPATCH", "evt": kind, "data": {"channel_id": channel, "message": message}});
+        let answer = move |request: &Value| {
+            let data = match request["cmd"].as_str().unwrap() {
+                "GET_SELECTED_VOICE_CHANNEL" => json!({"id": "9", "name": "General", "type": 2}),
+                "GET_CHANNEL" => {
+                    json!({"id": "9", "name": "General", "messages": [message("1", "one"), message("2", "two")]})
+                }
+                "GET_VOICE_SETTINGS" | "SET_VOICE_SETTINGS" => {
+                    json!({NOISE: request["cmd"] == "SET_VOICE_SETTINGS"})
+                }
+                _ => json!({}),
+            };
+            let mut replies = vec![fake::reply(request, data)];
+            if request["cmd"] == "GET_CHANNEL" {
+                replies.extend([
+                    news("MESSAGE_CREATE", "9", message("3", "three")),
+                    news("MESSAGE_CREATE", "8", message("4", "elsewhere")),
+                    news("MESSAGE_UPDATE", "9", message("2", "changed")),
+                    news("MESSAGE_UPDATE", "9", json!({"id": "3", "embeds": [{}]})),
+                    news("MESSAGE_DELETE", "9", json!({"id": "1"})),
+                ]);
+            }
+            replies
+        };
+        let folder = std::env::temp_dir().join(format!("slate-chat-{}", std::process::id()));
+        let config = Arc::new(Config::at(folder.clone()).unwrap());
+        config
+            .update(|settings| settings.discord_noise_held = true)
+            .unwrap();
+        let hub = Arc::new(Hub::default());
+        let (out, _lines) = std::sync::mpsc::channel();
+        let tablet = hub.join("t".to_owned(), "Tablet".to_owned(), out);
+        hub.watch(tablet, &json!({"discord": 500, "discordchat": 500}));
+        let discord = Arc::new(Discord::new(hub.clone(), config.clone()));
+        let (heard, session) = following(&discord, answer);
+        let texts = || {
+            hub.last("discordchat")
+                .and_then(|chat| {
+                    chat["messages"].as_array().map(|all| {
+                        all.iter()
+                            .map(|one| one["text"].as_str().unwrap().to_owned())
+                            .collect::<Vec<_>>()
+                    })
+                })
+                .unwrap_or_default()
+        };
+        assert!(until(CONFIRM, || texts() == ["changed", "three"]));
+        let chat = hub.last("discordchat").unwrap();
+        assert_eq!(
+            (&chat["channel"], &chat["name"]),
+            (&json!("9"), &json!("General"))
+        );
+        assert_eq!(chat["messages"][0]["avatar"], "face");
+        assert!(!config.read(|settings| settings.discord_noise_held));
+        assert_eq!(noise_settings(&heard), [true]);
+        hub.watch(tablet, &json!({"discord": 500}));
+        assert!(until(CONFIRM, || texts().is_empty()));
+        assert!(heard.lock().unwrap().iter().any(|(_, request)| {
+            request["cmd"] == "UNSUBSCRIBE" && request["evt"] == "MESSAGE_CREATE"
+        }));
+        discord.changed.fetch_add(1, Ordering::SeqCst);
+        assert_eq!(session.join().unwrap(), Ok(()));
+        std::fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]

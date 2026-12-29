@@ -5,6 +5,9 @@ use windows::Win32::Media::Audio::{eCapture, eCommunications, eRender};
 pub struct Way {
     pub output: String,
     pub microphone: String,
+    pub device: String,
+    pub name: String,
+    pub usual: bool,
 }
 
 pub struct Device {
@@ -49,6 +52,9 @@ fn way(outputs: &[Device], microphones: &[Device], calls: &str) -> Option<Way> {
         .map(|(output, microphone)| Way {
             output: output.id.clone(),
             microphone: microphone.parts().0.to_owned(),
+            device: microphone.id.clone(),
+            name: microphone.name.clone(),
+            usual: microphone.id == calls,
         })
 }
 
@@ -105,6 +111,9 @@ mod tests {
             Way {
                 output: "Renamed by someone (VB-Audio Virtual Cable)".to_owned(),
                 microphone: "CABLE Output".to_owned(),
+                device: CABLE.to_owned(),
+                name: CABLE.to_owned(),
+                usual: true,
             }
         );
     }

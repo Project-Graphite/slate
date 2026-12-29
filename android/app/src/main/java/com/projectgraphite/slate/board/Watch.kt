@@ -44,7 +44,11 @@ private fun Topics.byOptions(tile: Tile) = when {
     tile.kind == Kind.STAT && tile[STAT_LOOK] == "graphics" -> listOf(graphics, processes)
     tile.kind == Kind.CLOCK -> listOfNotNull(weather.takeIf { tile.shows(CLOCK_WEATHER) })
     tile.kind == Kind.STACK && tile[STACK_ORDER] == "important" -> tile.stack.flatMap {
-        listOfNotNull(media.takeIf { _ -> it.kind == Kind.MEDIA || it.kind == Kind.LYRICS })
+        when (it.kind) {
+            Kind.MEDIA, Kind.LYRICS -> listOf(media)
+            Kind.DISCORD, Kind.CHAT -> listOf(discord)
+            else -> emptyList()
+        }
     }
     else -> emptyList()
 }
