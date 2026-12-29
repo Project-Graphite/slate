@@ -28,6 +28,7 @@ fun mood(signals: PetSignals) = when {
 data class StackSignals(
     val eventSoon: Boolean = false,
     val timing: Boolean = false,
+    val calling: Boolean = false,
     val playing: Boolean = false,
     val batteryLow: Boolean = false,
 )
@@ -35,6 +36,8 @@ data class StackSignals(
 fun mattering(kinds: List<Kind>, signals: StackSignals): Int? = listOf(
     signals.eventSoon to setOf(Kind.AGENDA),
     signals.timing to setOf(Kind.TIMER, Kind.FOCUS),
+    signals.calling to setOf(Kind.CHAT),
+    signals.calling to setOf(Kind.DISCORD),
     signals.playing to setOf(Kind.MEDIA, Kind.LYRICS),
     signals.batteryLow to setOf(Kind.BATTERIES),
 ).filter { it.first }.firstNotNullOfOrNull { (_, wanted) -> kinds.indexOfFirst { it in wanted }.takeIf { it >= 0 } }

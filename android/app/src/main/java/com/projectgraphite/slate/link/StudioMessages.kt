@@ -98,7 +98,7 @@ data class Playable(
 }
 
 @Serializable
-data class CallSound(val on: Boolean = false, val microphone: String = "")
+data class CallSound(val on: Boolean = false, val microphone: String = "", val another: Boolean = false)
 
 @Serializable
 data class Players(

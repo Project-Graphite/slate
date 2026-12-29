@@ -128,7 +128,12 @@ fun SoundboardWidget(tile: Tile) {
 private fun Corner(players: Players) {
     val slate = LocalSlate.current
     val (busy, expect) = expecting(players.sounds.any(Playable::playing))
-    if (players.call?.on == true) Glyph("mic", tint = LocalPalette.current.muted, size = 18.dp, description = "Others in the call can hear the sounds")
+    if (players.call?.on == true) Glyph(
+        if (players.call.another) "micOff" else "mic",
+        tint = LocalPalette.current.muted,
+        size = 18.dp,
+        description = if (players.call.another) "Discord uses another microphone" else "Others in the call can hear the sounds",
+    )
     GlyphButton("close", "Stop all sounds", enabled = busy) { expect(false) { slate.quietly("sound.stop") } }
 }
 

@@ -75,7 +75,7 @@ You can also apply layouts with keys and rules.
 - **Following the PC.** Under **When nobody touches it**, enable **Screen off when PC** to turn off the screen on shutdown, restart or sleep, and optionally on lock. Allow Slate to lock the Android screen.
   Keep Slate in the foreground. While charging, the device wakes automatically when Slate reconnects. Enter your PIN if prompted. After an unexpected disconnect, the screen turns off after a minute without touch.
 - **USB cable.** Enable **USB cable** under **Devices** on the PC. You need `adb` on the PC and USB debugging permission on Android. Slate switches automatically between USB when connected and Wi-Fi when unplugged. You can pair over USB. Under **Mods** > **USB cable**, exclude devices or install `Slate.apk` from the folder containing `Slate.exe`.
-- **Device permissions.** Under **Devices**, choose full access, media and sound only, or view only. All three show widget content. Media access allows soundboard playback and volume changes, but no file edits, additions or deletions. Only full-access devices receive mod requests, including coding agent approvals.
+- **Device permissions.** Under **Devices**, choose full access, media and sound only, or view only. All three show widget content, including Discord messages. Media access allows soundboard playback and volume changes, but no file edits, additions or deletions. Only full-access devices receive mod requests, including coding agent approvals.
 
 ## Results
 

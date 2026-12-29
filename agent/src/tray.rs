@@ -125,6 +125,7 @@ fn post(message: u32) {
 
 pub fn run(server: Arc<Server>) -> windows::core::Result<()> {
     let config = server.config.clone();
+    let discord = server.actions.discord.clone();
     let _ = SERVER.set(server);
     unsafe {
         let module = GetModuleHandleW(None)?;
@@ -166,6 +167,7 @@ pub fn run(server: Arc<Server>) -> windows::core::Result<()> {
         notify_icon(window, NIM_DELETE);
     }
     extrascreen::leave(&config);
+    discord.restart();
     Ok(())
 }
 

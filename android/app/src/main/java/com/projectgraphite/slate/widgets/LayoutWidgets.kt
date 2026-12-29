@@ -54,7 +54,8 @@ import com.projectgraphite.slate.board.TITLE_ALIGN
 import com.projectgraphite.slate.board.TITLE_SIZE
 import com.projectgraphite.slate.board.TITLE_WORDS
 import com.projectgraphite.slate.board.Tile
-import com.projectgraphite.slate.board.shownInStacks
+import com.projectgraphite.slate.board.turnTo
+import com.projectgraphite.slate.board.turnToWhatMatters
 import com.projectgraphite.slate.board.shows
 import com.projectgraphite.slate.board.visible
 import com.projectgraphite.slate.tools.StackSignals
@@ -91,6 +92,7 @@ private fun stackSignals(tile: Tile): StackSignals {
     if (tile[STACK_ORDER] != "important") return StackSignals()
     val slate = LocalSlate.current
     val board by slate.store.board.collectAsStateWithLifecycle()
+    val discord by slate.link.topics.discord.value.collectAsStateWithLifecycle()
     val media by slate.link.topics.media.value.collectAsStateWithLifecycle()
     val batteries by slate.link.topics.batteries.value.collectAsStateWithLifecycle()
     val events = rememberAgenda()
@@ -98,6 +100,7 @@ private fun stackSignals(tile: Tile): StackSignals {
     return StackSignals(
         eventSoon = events.any { !it.task && !it.allDay && it.starts < now.plusMinutes(15) && it.ends > now },
         timing = clocks()?.timing == true,
+        calling = discord?.call != null,
         playing = media?.playing == true,
         batteryLow = batteries?.any { !it.hidden && !it.away && it.level <= (it.warn ?: board.preferences.lowBattery) && it.charging != true } == true,
     )
@@ -110,12 +113,12 @@ fun StackWidget(tile: Tile, preferences: Preferences, tablet: Power) {
     val shown = LocalShown.current
     val child = tile.visible()
     val index = tile.stack.indexOfFirst { it.id == child.id }
-    val step = { by: Int -> shownInStacks[tile.id] = tile.stack[Math.floorMod(index + by, tile.stack.size)].id }
+    val step = { by: Int -> tile.turnTo(tile.stack[Math.floorMod(index + by, tile.stack.size)]) }
     val current by rememberUpdatedState(step)
-    val important = mattering(tile.stack.map { it.kind }, stackSignals(tile))?.let { tile.stack[it].id }
-    LaunchedEffect(important) { if (important != null) shownInStacks[tile.id] = important }
+    val important = mattering(tile.stack.map { it.kind }, stackSignals(tile))?.let(tile.stack::get)
+    LaunchedEffect(important?.id) { tile.turnToWhatMatters(important) }
     val every = tile[STACK_TURN].toLong()
-    LaunchedEffect(tile.id, child.id, every, shown, important) {
+    LaunchedEffect(tile.id, child.id, every, shown, important?.id) {
         if (every == 0L || !shown || important != null || tile.stack.size < 2) return@LaunchedEffect
         delay(every * 1_000)
         current(1)

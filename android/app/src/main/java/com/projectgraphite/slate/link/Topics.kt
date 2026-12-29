@@ -62,6 +62,7 @@ class Topics {
     val capture = Topic("capture", Capture.serializer())
     val discord = Topic("discord", Discord.serializer())
     val discordLists = Topic("discordlist", DiscordLists.serializer())
+    val discordChat = Topic("discordchat", DiscordChat.serializer())
     val weather = Topic("weather", Weather.serializer())
     val calendar = Topic("calendar", PcCalendar.serializer())
     val spotify = Topic("spotify", Spotify.serializer())
@@ -119,6 +120,7 @@ class Topics {
             Kind.GAMES to listOf(games),
             Kind.DOWNLOADS to listOf(downloads),
             Kind.DISCORD to listOf(discord, discordLists),
+            Kind.CHAT to listOf(discord, discordChat),
             Kind.BATTERIES to listOf(batteries),
             Kind.POWER to listOf(power, machine),
             Kind.APP_KEYS to listOf(front),
@@ -130,7 +132,7 @@ class Topics {
 
     val paces: Map<String, Int> by lazy { families.flatMap { it.pace.entries }.associate { it.key.key to it.value } }
 
-    private val all = (listOf(cores, graphics, memory, adapters, health, machine, pc, off, mods, asking, personal, stats, drives, plugged, processes, media, art, film, sound, peaks, sonar, batteries, weather, calendar, capture, discord, discordLists, spotify, lyrics, power, front, openWindows, monitors, network, privacy, clipboard, games, downloads) + families.flatMap { it.all }).groupBy { it.key }
+    private val all = (listOf(cores, graphics, memory, adapters, health, machine, pc, off, mods, asking, personal, stats, drives, plugged, processes, media, art, film, sound, peaks, sonar, batteries, weather, calendar, capture, discord, discordLists, discordChat, spotify, lyrics, power, front, openWindows, monitors, network, privacy, clipboard, games, downloads) + families.flatMap { it.all }).groupBy { it.key }
 
     val latest = ConcurrentHashMap<String, JsonElement>()
     private val arrived = MutableSharedFlow<String>(extraBufferCapacity = 64)
@@ -145,5 +147,5 @@ class Topics {
 
     internal fun reset() = (all.values.flatten() + views.values).forEach { it.clear() }
 
-    internal fun clear() = (listOf(cores, graphics, memory, adapters, personal, stats, processes, media, art, film, sound, peaks, sonar, capture, discord, discordLists, spotify, lyrics, power, front, openWindows, monitors, network, privacy, clipboard, games, downloads, mods, asking) + views.values + families.flatMap { it.all - it.kept }).forEach { it.clear() }
+    internal fun clear() = (listOf(cores, graphics, memory, adapters, personal, stats, processes, media, art, film, sound, peaks, sonar, capture, discord, discordLists, discordChat, spotify, lyrics, power, front, openWindows, monitors, network, privacy, clipboard, games, downloads, mods, asking) + views.values + families.flatMap { it.all - it.kept }).forEach { it.clear() }
 }

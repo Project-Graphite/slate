@@ -54,6 +54,7 @@ fun Topics.candidates(board: Board): List<Candidate> = buildList {
     }
     clock(board)?.let { offer(it, true) }
     offer(board.own(Kind.DISCORD), discord?.call != null, discord != null)
+    offer(board.own(Kind.CHAT), discord?.canChat == true && discord.call != null)
     offer(board.own(Kind.OBS), obs != null && (obs.record.on || obs.stream.on), obs != null)
     offer(Tile(id = "in-use-capture", kind = Kind.KEYS, x = 0, y = 0, keys = recordingKeys), capture != null && (capture.recording || games.value.value?.running != null))
     offer(board.own(Kind.VOICE), discord?.call == null && privacy.value.value?.listening(board.preferences.quietApps).orEmpty().isNotEmpty())

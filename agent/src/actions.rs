@@ -74,6 +74,7 @@ impl Actions {
         let Registry {
             hub,
             config,
+            discord,
             families,
             streams,
             services,
@@ -82,7 +83,6 @@ impl Actions {
             ..
         } = registry;
         let folder = config.folder().to_owned();
-        let discord = Arc::new(Discord::new(hub.clone(), config.clone()));
         let power = Arc::new(Power::new(hub.clone()));
         let calls = Arc::new(Calls::new(discord.clone()));
         let (voice, plans) = (discord.clone(), power.clone());
@@ -600,6 +600,7 @@ mod tests {
             "sound.choose",
             "sound.usual",
             "sound.call",
+            "sound.microphone",
         ] {
             assert!(may(Access::Everything, act), "{act}");
             assert!(!may(Access::Media, act), "{act}");

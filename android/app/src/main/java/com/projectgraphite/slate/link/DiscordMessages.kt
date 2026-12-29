@@ -78,10 +78,10 @@ data class DiscordRooms(val voice: List<DiscordVoiceRoom> = emptyList(), val tex
 data class DiscordKeys(val rooms: List<DiscordRoom> = emptyList(), val sounds: List<DiscordSound> = emptyList())
 
 @Serializable
-data class DiscordMessage(val id: String, val author: String? = null, val text: String = "", val at: String? = null, val mine: Boolean = false, val files: Int = 0)
+data class DiscordMessage(val id: String, val user: String = "", val avatar: String? = null, val author: String? = null, val text: String = "", val at: String? = null, val mine: Boolean = false, val files: Int = 0)
 
 @Serializable
-data class DiscordChat(val channel: String = "", val name: String? = null, val messages: List<DiscordMessage> = emptyList())
+data class DiscordChat(val channel: String = "", val name: String? = null, val messages: List<DiscordMessage> = emptyList(), val problem: String? = null)
 
 @Serializable
 data class SharedWindow(val pid: Long, val name: String, val app: String)

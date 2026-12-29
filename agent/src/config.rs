@@ -96,6 +96,7 @@ pub struct Settings {
     pub snippets: Vec<Snippet>,
     pub discord_favourites: Vec<Room>,
     pub discord_recent: Vec<Room>,
+    pub discord_noise_held: bool,
     pub services: BTreeMap<String, Vec<Entry>>,
     pub off: BTreeSet<String>,
     pub introduced: BTreeSet<String>,

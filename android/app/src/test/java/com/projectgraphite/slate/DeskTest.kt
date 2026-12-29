@@ -1,10 +1,14 @@
 package com.projectgraphite.slate
 
 import com.projectgraphite.slate.board.Kind
+import com.projectgraphite.slate.board.STACK_ORDER
 import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.board.Units
 import com.projectgraphite.slate.board.plan
 import com.projectgraphite.slate.board.shownInStacks
+import com.projectgraphite.slate.board.turnTo
+import com.projectgraphite.slate.board.turnToWhatMatters
+import com.projectgraphite.slate.board.visible
 import com.projectgraphite.slate.link.Paired
 import com.projectgraphite.slate.link.Pc
 import com.projectgraphite.slate.link.Topics
@@ -27,6 +31,44 @@ class DeskTest {
         assertEquals(2, mattering(kinds, StackSignals(timing = true, playing = true)))
         assertEquals(1, mattering(kinds, StackSignals(playing = true)))
         assertNull(mattering(kinds, StackSignals(batteryLow = true)))
+    }
+
+    @Test
+    fun aStackTurnsToTheCallAndBackUnlessTurnedByHand() {
+        val (games, chat) = listOf(Kind.GAMES, Kind.CHAT).map { Tile(kind = it, x = 0, y = 0) }
+        val stack = Tile(id = "called", kind = Kind.STACK, x = 0, y = 0, stack = listOf(games, chat), options = mapOf(STACK_ORDER.key to "important"))
+        val kinds = stack.stack.map { it.kind }
+        assertEquals(1, mattering(kinds, StackSignals(calling = true)))
+        assertEquals(0, mattering(listOf(Kind.TIMER, Kind.CHAT), StackSignals(timing = true, calling = true)))
+        assertEquals(1, mattering(listOf(Kind.MEDIA, Kind.DISCORD), StackSignals(calling = true, playing = true)))
+        assertEquals(1, mattering(listOf(Kind.DISCORD, Kind.CHAT), StackSignals(calling = true)))
+        assertEquals(0, mattering(listOf(Kind.CHAT, Kind.DISCORD), StackSignals(calling = true)))
+        stack.turnToWhatMatters(chat)
+        assertEquals(chat, stack.visible())
+        stack.turnToWhatMatters(null)
+        assertEquals(games, stack.visible())
+        stack.turnToWhatMatters(chat)
+        stack.turnTo(games)
+        stack.turnToWhatMatters(chat)
+        assertEquals(games, stack.visible())
+        stack.turnTo(chat)
+        stack.turnToWhatMatters(null)
+        assertEquals(chat, stack.visible())
+        stack.turnToWhatMatters(chat)
+        stack.turnToWhatMatters(null)
+        assertEquals(games, stack.visible())
+    }
+
+    @Test
+    fun theMessagesOfACallAreAskedForOnlyWhileTheyShow() {
+        val (games, chat) = listOf(Kind.GAMES, Kind.CHAT).map { Tile(kind = it, x = 0, y = 0) }
+        val stack = Tile(id = "private", kind = Kind.STACK, x = 0, y = 0, stack = listOf(games, chat), options = mapOf(STACK_ORDER.key to "important"))
+        val watched = { Topics().plan(listOf(stack), slow = false).keys }
+        assertTrue("discord" in watched() && "discordchat" !in watched())
+        stack.turnToWhatMatters(chat)
+        assertTrue("discordchat" in watched())
+        stack.turnToWhatMatters(null)
+        assertTrue("discordchat" !in watched())
     }
 
     @Test
