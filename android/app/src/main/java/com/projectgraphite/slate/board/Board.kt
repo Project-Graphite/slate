@@ -55,7 +55,7 @@ enum class Kind(
     WEATHER(Group.TIME, "partCloud", "Weather", "Hourly and five-day forecasts with current conditions", 4, 4, 2, 2, listOf(WEATHER_VIEW, WEATHER_DETAILS)),
     MEDIA(Group.SOUND, "music", "Now playing", "Cover art, playback progress and controls", 5, 4, 3, 2, listOf(playerVolume, playerQueue, playerLike, playerSaved, playerName, playerBars, coverSize)),
     LYRICS(Group.SOUND, "lyrics", "Lyrics", "Song lyrics from lrclib.net, fetched only while visible", 4, 6, 3, 2, listOf(lyricSize)),
-    STAT(Group.PC, "dashboard", "Reading", "A single PC statistic", 2, 2, 2, 1, listOf(READING, BAR, graphSpan, STAT_LOOK, STAT_LIMIT) + STAT_MORE),
+    STAT(Group.PC, "dashboard", "Reading", "A single PC statistic", 2, 2, 2, 1, listOf(READING, STAT_LOOK, BAR, STAT_LIMIT, graphSpan) + STAT_MORE),
     GRAPH(Group.PC, "dashboard", "Graph", "Recent history of a PC statistic", 4, 3, 2, 2, listOf(READING, FILL, graphSpan)),
     PROCESSES(Group.PC, "dashboard", "Processes", "View resource usage and end processes", 5, 6, 3, 3),
     DRIVES(Group.PC, "folder", "Disks", "Space and activity of each disk", 4, 3, 2, 2),
@@ -501,6 +501,10 @@ data class Board(
             }
         })
     })
+
+    fun holder(id: String) = tiles.firstOrNull { tile -> tile.stack.any { it.id == id } }
+
+    fun without(id: String) = copy(pages = pages.map { page -> page.copy(tiles = page.tiles.filter { it.id != id }.map { tile -> tile.copy(stack = tile.stack.filter { it.id != id }) }) })
 
     fun blank(name: String, after: String) = pages.first { it.id == after }.let { Page(name = name, columns = it.columns, rows = it.rows) }
 

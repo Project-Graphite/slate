@@ -1,6 +1,7 @@
 package com.projectgraphite.slate.widgets
 
 import com.projectgraphite.slate.ui.Mend
+import com.projectgraphite.slate.ui.ownsHold
 import kotlinx.serialization.json.put
 import com.projectgraphite.slate.ui.expecting
 import androidx.compose.runtime.setValue
@@ -91,7 +92,7 @@ fun Modifier.holdToTalk(begin: KeyAction.Do = TALK, end: KeyAction.Do = does("ta
         }
     }
     DisposableEffect(begin) { onDispose(talk::stop) }
-    return semantics(mergeDescendants = true) { role = Role.Button }.pointerInput(begin) {
+    return ownsHold().semantics(mergeDescendants = true) { role = Role.Button }.pointerInput(begin) {
         awaitEachGesture {
             awaitFirstDown().consume()
             view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)

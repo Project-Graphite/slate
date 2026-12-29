@@ -5,10 +5,12 @@ import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.DpSize
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.projectgraphite.slate.board.AodPicture
+import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.tools.Area
 import com.projectgraphite.slate.tools.clearOf
 import kotlinx.coroutines.awaitCancellation
@@ -272,11 +274,13 @@ private fun BoardScreen(whole: Board, state: LinkState, power: Power, dimmed: Bo
                 else -> {
                     val pages = slate.store.board.value.turning.pages
                     val pulled = !warm || panels.shown == Panel.PAGE
+                    val top = sheets.stack.lastOrNull()
                     val shown = (if (stage.game != null) emptyList() else seen + pager.currentPage + pager.targetPage).map(place).toSet().flatMap { pages[it].tiles } + if (pulled) whole.dropped?.tiles.orEmpty() else emptyList()
+                    val opened = shown + top?.tiles.orEmpty()
                     val centre = if (pulled && whole.dropped == null) slate.link.topics.centre().map { it.key } else emptyList()
                     val tint = if (preferences.artTint && preferences.wallpaper.isEmpty()) mapOf(slate.link.topics.art.key to 3_000, slate.link.topics.media.key to 3_000) else emptyMap()
                     val told = slate.store.board.value.tiles.flatMap { slate.link.topics.signals(it.kind) }.mapNotNull { it.topic }.associateWith { if (slow) 15_000 else 5_000 }
-                    (tint + slate.link.topics.decides(whole, shown, drop, slow) + told + slate.link.topics.plan(shown, slow, sheets.stack.flatMap(Sheet::topics) + centre) + slate.link.topics.always()).sooner(following)
+                    (tint + slate.link.topics.decides(whole, opened, drop, slow) + told + slate.link.topics.plan(opened, slow || top is AddTileSheet, sheets.stack.flatMap(Sheet::topics) + centre) + slate.link.topics.always()).sooner(following)
                 }
             }
         }
@@ -324,6 +328,7 @@ private fun BoardScreen(whole: Board, state: LinkState, power: Power, dimmed: Bo
         warm = true
     }
     LaunchedEffect(couch.open) { if (couch.open) panels.close() }
+    var marked by remember { mutableStateOf<String?>(null) }
     val arranging = editing && panels.front != Panel.PAGE
     val screenless = whole.tiles.none { it.kind == Kind.EXTRA_SCREEN }
     LaunchedEffect(screenless) { if (screenless) slate.extraScreen.stop() }
@@ -358,7 +363,18 @@ private fun BoardScreen(whole: Board, state: LinkState, power: Power, dimmed: Bo
         }
     }
     val round = if (preferences.theme == Theme.EINK || preferences.longText == LongText.CUT) 0 else rounds
-    CompositionLocalProvider(LocalGoTo provides goTo, LocalPage provides board.pages[current].id) {
+    var room by remember { mutableStateOf(DpSize.Zero) }
+    val measured = remember { { room } }
+    val guard by rememberUpdatedState(rememberGuard())
+    val setUp = remember { { tile: Tile, around: Tile? -> guard { sheets.open(TileSheet(tile.id, tile.kind, around)) } } }
+    val move by rememberUpdatedState { id: String ->
+        sheets.close()
+        marked = id
+        editing = true
+        goTo(slate.store.board.value.run { pages.first { page -> page.tiles.any { it.id == id } } }.id)
+    }
+    val arrange = remember { { id: String -> move(id) } }
+    CompositionLocalProvider(LocalGoTo provides goTo, LocalPage provides board.pages[current].id, LocalPower provides power, LocalRoom provides measured, LocalArrange provides arrange, LocalSetUp provides setUp.takeUnless { preferences.locked }) {
         RuleDriver(board, board.pages[current].id, editing, goTo)
         SenseDriver(editing, goTo)
         VoiceDriver(goTo, onRest) { editing = true }
@@ -381,8 +397,8 @@ private fun BoardScreen(whole: Board, state: LinkState, power: Power, dimmed: Bo
                 else bar(upright, false) { DockTools(board, state, power, upright, goTo, onRest) { editing = true } }
             }
             val pages: @Composable (Modifier) -> Unit = { modifier ->
-                Box(modifier.then(if (dropping) Modifier else desk.tracked)) {
-                    if (arranging) Looked(look) { PageEditor(board.pages[current]) }
+                Box(modifier.onSizeChanged { room = with(density) { DpSize(it.width.toDp(), it.height.toDp()) } }.then(if (dropping) Modifier else desk.tracked)) {
+                    if (arranging) Looked(look) { PageEditor(board.pages[current], look, power, marked) }
                     else HorizontalPager(
                         pager,
                         Modifier.fillMaxSize().graphicsLayer { alpha = 1f - covers.value }.then(if (stage.game == null) Modifier else Modifier.clearAndSetSemantics {}),
@@ -460,7 +476,7 @@ private fun BoardScreen(whole: Board, state: LinkState, power: Power, dimmed: Bo
                         if (whole.dropped == null) ControlCentre(drop.tiles.first { it.kind == Kind.KEYS }.keys, whole, state, power, moves, { panels.shown == Panel.PAGE }, panels::close)
                         else Looked(own) {
                             Box(Modifier.weight(1f).then(if (dropping) desk.tracked else Modifier)) {
-                                if (editing && dropping) PageEditor(drop)
+                                if (editing && dropping) PageEditor(drop, own, power, marked)
                                 else Box(Modifier.fillMaxSize().padding(start = own.margin.dp, end = own.margin.dp, top = own.margin.dp)) { PageView(drop, own, power, state is LinkState.Away, false, 0.dp) { true } }
                             }
                         }

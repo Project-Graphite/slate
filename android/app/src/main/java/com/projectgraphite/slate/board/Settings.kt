@@ -101,30 +101,33 @@ private fun mixed(part: Part, key: String, title: String, way: Way, vararg all: 
 private fun Setting.onlyFor(vararg wishes: String) = copy(only = wishes.toList())
 
 const val LOOKS = "Look"
-const val PAGES = "Dock and pages"
-const val REST = "When nobody touches it"
-const val SOUNDS = "Messages and sound"
-const val DEVICE = "This device"
+const val PAGES = "Pages"
+const val DOCKED = "Dock"
+const val REST = "Screen and idle"
+const val SOUNDS = "Alerts"
+const val DEVICE = "Device"
 
 val COLOURS = Part(LOOKS, "Colours")
 val CARDS = Part(LOOKS, "Cards")
 val TEXT = Part(LOOKS, "Text")
-val PICTURE = Part(LOOKS, "Picture behind the page")
-val DOCK = Part(PAGES, "Dock")
-val MOMENTS = Part(PAGES, "Automatic controls")
-val TURNING = Part(PAGES, "Turning pages")
-val FLOW = Part(REST, "Idle behaviour")
-val AOD = Part(REST, "Always-on display")
+val PICTURE = Part(LOOKS, "Wallpaper")
+val GAMES = Part(PAGES, "Game page")
+val DOCK = Part(DOCKED, "Dock")
+val TURNING = Part(DOCKED, "Page transition")
+val MOMENTS = Part(DOCKED, "Contextual buttons")
+val SCREEN = Part(REST, "Screen")
+val FLOW = Part(REST, "Idle times")
+val AOD = Part(REST, "Idle display")
 val NIGHT = Part(REST, "Night clock")
-val SHOWN = Part(SOUNDS, "Notification placement")
+val SHOWN = Part(SOUNDS, "Alerts")
 val HEARD = Part(SOUNDS, "Sound and vibration")
-val SCREEN = Part(DEVICE, "Screen")
-val LOCKS = Part(DEVICE, "Locks")
+val STARTING = Part(DEVICE, "Startup")
 val UNITS = Part(DEVICE, "Units")
-val KEPT = Part(DEVICE, "Kept from an earlier version")
+val LOCKS = Part(DEVICE, "Locks")
+val KEPT = Part(DEVICE, "Earlier settings")
 
 private val background = setting(
-    COLOURS, "black", "Background",
+    COLOURS, "black", "Theme",
     listOf("true" to "Black", "false" to "Graphite", "light" to "Light", "contrast" to "High contrast", "eink" to "E-ink", "glass" to "Glass", "terminal" to "Terminal", "soft" to "Soft", "deep" to "Deep"),
     { if (it.theme == Theme.DARK) "${it.black}" else it.theme.name.lowercase() },
     Way.THEME,
@@ -146,10 +149,10 @@ val settings: List<Setting> = listOf(
     choice(COLOURS, "accent", "Accent colour", Accent.entries, { it.title }, { it.accent }, Way.ACCENT) { copy(accent = it) },
     words(COLOURS, "ownAccent", "Your own colour", "A colour such as #2dd4bf", { it.ownAccent }) { copy(ownAccent = it.trim()) }.onlyFor("accent=OWN"),
     mixed(
-        COLOURS, "covers", "Covers and app icons", Way.PICK,
+        COLOURS, "covers", "Artwork", Way.PICK,
         Mix("grey", "Grey", "colour" to false, "artTint" to false),
         Mix("colour", "Colour", "colour" to true, "artTint" to false),
-        Mix("page", "Colour, and the page too", "colour" to true, "artTint" to true),
+        Mix("page", "Tint page", "colour" to true, "artTint" to true),
     ),
     mixed(
         CARDS, "cards", "Cards", Way.STYLE,
@@ -165,28 +168,31 @@ val settings: List<Setting> = listOf(
     number(TEXT, "textSize", "Text size", listOf(90 to "Small", 100 to "Normal", 112 to "Large", 125 to "Larger", 150 to "Largest"), { it.textSize }) { copy(textSize = it) },
     toggle(PICTURE, "wallpaperPhotos", "Rotate through PC photos", { it.wallpaperPhotos }) { copy(wallpaperPhotos = it) },
     mixed(
-        PICTURE, "picture", "Background visibility", Way.PICK,
+        PICTURE, "picture", "Wallpaper look", Way.PICK,
         Mix("clear", "Clear", "wallpaperDim" to 25, "wallpaperBlur" to 0),
         Mix("normal", "Normal", "wallpaperDim" to 45, "wallpaperBlur" to 0),
         Mix("soft", "Soft", "wallpaperDim" to 45, "wallpaperBlur" to 10),
         Mix("quiet", "Quiet", "wallpaperDim" to 80, "wallpaperBlur" to 10),
     ).onlyFor("wallpaper!=", "wallpaperPhotos=true"),
+    toggle(GAMES, "gamePage", "Game page", { it.gamePage }) { copy(gamePage = it) },
     choice(DOCK, "side", "Dock position", Side.entries, { it.title }, { it.side }, Way.SIDE) { copy(side = it) },
-    choice(DOCK, "dock", "Pages in the dock", Dock.entries, { it.title }, { it.dock }, Way.DOCK) { copy(dock = it) }.onlyFor("side!=HIDDEN"),
-    number(DOCK, "dockAway", "Hides after 5 seconds", listOf(5 to "On", 0 to "Off"), { it.dockAway }, Way.SWITCH) { copy(dockAway = it) }.onlyFor("side!=HIDDEN"),
-    toggle(MOMENTS, "moments", "Contextual buttons", { it.moments }) { copy(moments = it) },
-    toggle(MOMENTS, "gamePage", "A page for each game", { it.gamePage }) { copy(gamePage = it) },
+    choice(DOCK, "dock", "Dock style", Dock.entries, { it.title }, { it.dock }, Way.DOCK) { copy(dock = it) }.onlyFor("side!=HIDDEN"),
+    number(DOCK, "dockAway", "Auto-hide", listOf(5 to "On", 0 to "Off"), { it.dockAway }, Way.SWITCH) { copy(dockAway = it) }.onlyFor("side!=HIDDEN"),
     mixed(
-        TURNING, "turning", "Turning pages", Way.TURN,
+        TURNING, "turning", "Page transition", Way.TURN,
         Mix("slide", "Slide", "swipes" to true, "motion" to Motion.SLIDE),
         Mix("fade", "Fade", "swipes" to true, "motion" to Motion.FADE),
         Mix("zoom", "Zoom", "swipes" to true, "motion" to Motion.ZOOM),
         Mix("none", "Instant", "swipes" to true, "motion" to Motion.NONE),
         Mix("dock", "Dock only", "swipes" to false),
     ),
-    number(FLOW, "homeAfter", "Back to the home page", listOf(30 to "After 30 s", 90 to "After 90 s", 300 to "After 5 min", 0 to "Never"), { it.homeAfter }) { copy(homeAfter = it) },
-    number(FLOW, "dimAfter", "Idle after", listOf(-10 to "10 s", -30 to "30 s", 1 to "1 min", 5 to "5 min", 15 to "15 min", 0 to "Never"), { it.dimAfter }) { copy(dimAfter = it) },
-    number(FLOW, "offAfter", "Screen off after", listOf(5 to "5 min", 10 to "10 min", 30 to "30 min", 60 to "1 hour", 0 to "Never"), { it.offAfter }) { copy(offAfter = it) },
+    toggle(MOMENTS, "moments", "Contextual buttons", { it.moments }) { copy(moments = it) },
+    choice(SCREEN, "awake", "Keep screen on", Awake.entries, { it.title }, { it.awake }) { copy(awake = it) },
+    choice(SCREEN, "orientation", "Orientation", Hold.entries, { it.title }, { it.orientation }, Way.HOLD) { copy(orientation = it) },
+    toggle(SCREEN, "autoBrightness", "Automatic brightness", { it.autoBrightness }) { copy(autoBrightness = it) },
+    number(FLOW, "homeAfter", "Return home", listOf(30 to "30 s", 90 to "90 s", 300 to "5 min", 0 to "Never"), { it.homeAfter }) { copy(homeAfter = it) },
+    number(FLOW, "dimAfter", "Idle", listOf(-10 to "10 s", -30 to "30 s", 1 to "1 min", 5 to "5 min", 15 to "15 min", 0 to "Never"), { it.dimAfter }) { copy(dimAfter = it) },
+    number(FLOW, "offAfter", "Screen off", listOf(5 to "5 min", 10 to "10 min", 30 to "30 min", 60 to "1 hour", 0 to "Never"), { it.offAfter }) { copy(offAfter = it) },
     choice(FLOW, "screenOff", "Screen off when PC", ScreenOff.entries, { it.title }, { it.screenOff }) { copy(screenOff = it) },
     setting(AOD, "aod", "When idle", listOf("true" to "Always-on display", "false" to "Dimmed page"), { "${it.aod}" }) { copy(aod = it.toBoolean()) },
     choice(AOD, "aodPicture", "Behind the clock", AodPicture.entries, { it.title }, { it.aodPicture }) { copy(aodPicture = it) }.onlyFor("aod=true"),
@@ -202,10 +208,10 @@ val settings: List<Setting> = listOf(
     number(NIGHT, "nightAway", "Disconnected for 5 min", listOf(5 to "On", 0 to "Off"), { it.nightAway }, Way.CHIP) { copy(nightAway = it) },
     words(NIGHT, "nightFrom", "From", "23:00", { it.nightFrom }, Way.TIME) { copy(nightFrom = it.trim()) }.onlyFor("nightAt=true"),
     words(NIGHT, "nightTo", "Until", "07:00", { it.nightTo }, Way.TIME) { copy(nightTo = it.trim()) }.onlyFor("nightAt=true"),
-    choice(SHOWN, "noticePlace", "On this device", CardPlace.entries, { it.title }, { it.noticePlace }, Way.PLACE) { copy(noticePlace = it) },
-    choice(SHOWN, "results", "Success notifications", Results.entries, { it.title }, { it.results }, Way.DEVICES) { copy(results = it) },
+    choice(SHOWN, "noticePlace", "Alert position", CardPlace.entries, { it.title }, { it.noticePlace }, Way.PLACE) { copy(noticePlace = it) },
+    choice(SHOWN, "results", "Confirmations", Results.entries, { it.title }, { it.results }, Way.DEVICES) { copy(results = it) },
     mixed(
-        HEARD, "sound", "Notification and mod sounds", Way.SOUND,
+        HEARD, "sound", "Alert sound", Way.SOUND,
         tones("Silent", Tone.OFF), *(Tone.entries - Tone.OFF).map { tones(it.title, it) }.toTypedArray(),
     ),
     choice(HEARD, "toneTimer", "Timer sound", Tone.entries - Tone.OFF, { it.title }, { it.toneTimer }, Way.SOUND) { copy(toneTimer = it) },
@@ -214,13 +220,9 @@ val settings: List<Setting> = listOf(
         HEARD, "vibration", "Vibration", Way.PICK,
         Mix("off", "Off", "vibrate" to false, "buzz" to Buzz.OFF),
         Mix("touch", "On touch", "vibrate" to true, "buzz" to Buzz.OFF),
-        Mix("all", "On touch and for messages", "vibrate" to true, "buzz" to Buzz.SHORT),
+        Mix("all", "Touch and alerts", "vibrate" to true, "buzz" to Buzz.SHORT),
     ),
-    choice(SCREEN, "orientation", "Orientation", Hold.entries, { it.title }, { it.orientation }, Way.HOLD) { copy(orientation = it) },
-    choice(SCREEN, "awake", "Keep screen on", Awake.entries, { it.title }, { it.awake }) { copy(awake = it) },
-    toggle(SCREEN, "autoBrightness", "Automatic brightness", { it.autoBrightness }) { copy(autoBrightness = it) },
-    toggle(SCREEN, "startOnBoot", "Open Slate on startup", { it.startOnBoot }) { copy(startOnBoot = it) },
-    toggle(LOCKS, "locked", "Lock page editing", { it.locked }) { copy(locked = it) },
+    toggle(STARTING, "startOnBoot", "Open Slate on startup", { it.startOnBoot }) { copy(startOnBoot = it) },
     mixed(
         UNITS, "measures", "Weather units", Way.PICK,
         measures("region", "Your region", Degrees.AUTO, Wind.AUTO, Rain.AUTO, Pressure.AUTO),
@@ -230,6 +232,7 @@ val settings: List<Setting> = listOf(
         measures("american", "°F, mph", Degrees.FAHRENHEIT, Wind.MPH, Rain.INCH, Pressure.INHG),
     ),
     choice(UNITS, "hours", "Clock", Hours.entries, { it.title }, { it.units.hours }) { copy(units = units.copy(hours = it)) },
+    toggle(LOCKS, "locked", "Lock page editing", { it.locked }) { copy(locked = it) },
     choice(KEPT, "longText", "Long text", LongText.entries, { it.title }, { it.longText }, Way.KEPT) { copy(longText = it) },
     choice(KEPT, "connection", "Connection type in dock", Connection.entries, { it.title }, { it.connection }, Way.KEPT) { copy(connection = it) },
     toggle(KEPT, "fullScreen", "Hide system bars", { it.fullScreen }, Way.KEPT) { copy(fullScreen = it) },

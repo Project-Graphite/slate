@@ -1,5 +1,9 @@
 package com.projectgraphite.slate.widgets
 
+import com.projectgraphite.slate.ui.Chips
+import com.projectgraphite.slate.ui.Steps
+import com.projectgraphite.slate.ui.Switched
+import com.projectgraphite.slate.ui.Titled
 import com.projectgraphite.slate.ui.onThePc
 import com.projectgraphite.slate.ui.Mend
 import com.projectgraphite.slate.ui.Mending
@@ -45,8 +49,6 @@ import com.projectgraphite.slate.calendar.agenda
 import com.projectgraphite.slate.calendar.colourOf
 import com.projectgraphite.slate.link.PcCalendar
 import com.projectgraphite.slate.ui.Choice
-import com.projectgraphite.slate.ui.Heading
-import com.projectgraphite.slate.ui.Options
 import com.projectgraphite.slate.ui.READ_ONLY
 import kotlinx.serialization.json.put
 import com.projectgraphite.slate.ui.Card
@@ -161,34 +163,36 @@ fun CalendarSources() {
     val palette = LocalPalette.current
     val source by slate.link.topics.calendar.value.collectAsStateWithLifecycle()
     val known = source ?: return Text("Waiting for the PC", color = palette.muted)
-    Heading("Remind before an event")
-    Options(listOf(-1, 0, 5, 10, 15, 30, 60), known.lead, { if (it < 0) "Off" else if (it == 0) "At start" else "$it min" }) { slate.act("calendar.lead") { put("minutes", it) } }
-    Heading("Reminder sound")
-    Options(listOf(true, false), known.sound, { if (it) "On" else "Off" }) { slate.act("calendar.sound") { put("on", it) } }
-    if (known.calendars.isNotEmpty()) Heading("Calendars")
-    known.calendars.forEach { calendar ->
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            val colours = known.colours.map { it.first() }
-            Box(
-                Modifier.size(48.dp).clip(ControlShape).clickable(onClickLabel = "Change the colour of ${calendar.name}") {
-                    slate.act("calendar.colour") {
-                        put("calendar", calendar.id)
-                        put("colour", colours[(colours.indexOf(calendar.colour.orEmpty()) + 1) % colours.size])
+    val leads = listOf(-1, 0, 5, 10, 15, 30, 60)
+    val said = { minutes: Int -> if (minutes < 0) "Off" else if (minutes == 0) "At start" else "$minutes min" }
+    Titled("Reminder", said(known.lead)) { Steps("Reminder", leads.map { "$it" to said(it) }, leads.indexOf(known.lead)) { slate.act("calendar.lead") { put("minutes", it.toInt()) } } }
+    if (known.lead >= 0) Switched("Reminder sound", known.sound) { slate.act("calendar.sound") { put("on", it) } }
+    if (known.calendars.isNotEmpty()) Titled("Calendars") {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            known.calendars.forEach { calendar ->
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+                    val colours = known.colours.map { it.first() }
+                    Box(
+                        Modifier.size(48.dp).clip(ControlShape).clickable(onClickLabel = "Change the colour of ${calendar.name}") {
+                            slate.act("calendar.colour") {
+                                put("calendar", calendar.id)
+                                put("colour", colours[(colours.indexOf(calendar.colour.orEmpty()) + 1) % colours.size])
+                            }
+                        },
+                        Alignment.Center,
+                    ) { Box(Modifier.size(16.dp).background(colourOf(calendar.colour)?.let(::Color) ?: palette.muted, CircleShape)) }
+                    Choice(calendar.name, calendar.shown, Modifier.weight(1f), calendar.about.ifEmpty { null }) {
+                        slate.act("calendar.show") {
+                            put("calendar", calendar.id)
+                            put("shown", !calendar.shown)
+                        }
                     }
-                },
-                Alignment.Center,
-            ) { Box(Modifier.size(16.dp).background(colourOf(calendar.colour)?.let(::Color) ?: palette.muted, CircleShape)) }
-            Choice(calendar.name, calendar.shown, Modifier.weight(1f), calendar.about) {
-                slate.act("calendar.show") {
-                    put("calendar", calendar.id)
-                    put("shown", !calendar.shown)
                 }
             }
         }
     }
-    if (known.goesTo.isNotEmpty()) {
-        Heading("New events go to")
-        known.goesTo.forEach { target -> Choice(target.name, target.default, Modifier.fillMaxWidth()) { slate.act("agenda.default") { put("id", target.id) } } }
+    if (known.goesTo.isNotEmpty()) Titled("New events go to") {
+        Chips { known.goesTo.forEach { target -> Choice(target.name, target.default) { slate.act("agenda.default") { put("id", target.id) } } } }
     }
     if (known.state == "on" && !known.writable) Text(READ_ONLY, color = palette.muted)
     if (known.state == "off") Mending(CONNECT, onThePc("calendar"))

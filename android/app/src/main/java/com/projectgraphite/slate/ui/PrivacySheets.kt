@@ -16,12 +16,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.Slate
+import com.projectgraphite.slate.board.Kind
 import kotlinx.serialization.json.put
-
-private fun Slate.quieten(app: String, quiet: Boolean) = store.change {
-    val apps = it.preferences.quietApps
-    it.copy(preferences = it.preferences.copy(quietApps = if (quiet) (apps - app) + app else apps - app))
-}
 
 private fun Slate.muteMicrophone() = act("audio.mute") { put("side", "input") }
 
@@ -45,6 +41,7 @@ private fun AppRow(app: String, detail: String) {
 
 class PrivacySheet : Sheet("Microphone and camera") {
     override val topics = listOf("privacy")
+    override val kind = Kind.PRIVACY
 
     @Composable
     override fun ColumnScope.Content() {
@@ -53,11 +50,10 @@ class PrivacySheet : Sheet("Microphone and camera") {
         val privacy by slate.link.topics.privacy.value.collectAsStateWithLifecycle()
         val board by slate.store.board.collectAsStateWithLifecycle()
         val known = privacy ?: return Text("Waiting for the PC", color = palette.muted)
-        val quiet = board.preferences.quietApps
         Heading("Microphone")
         if (known.muted == null) Text("This PC has no microphone.", color = palette.muted)
         else TextButton(if (known.muted) "Unmute the microphone" else "Mute the microphone", Modifier.fillMaxWidth(), if (known.muted) "micOff" else "mic", strong = known.muted) { slate.muteMicrophone() }
-        val listening = known.listening(quiet)
+        val listening = known.listening(board.preferences.quietApps)
         if (listening.isEmpty()) Text("No app is using it.", color = palette.muted)
         listening.forEach { AppRow(it, if (known.muted == true) "In use, muted" else "Listening now") }
         Heading("Camera")
@@ -65,32 +61,24 @@ class PrivacySheet : Sheet("Microphone and camera") {
         if (watching == null) Text("Slate cannot tell whether the camera is in use.", color = palette.muted)
         else if (watching.isEmpty()) Text("No app is using it.", color = palette.muted)
         watching?.forEach { AppRow(it, "Watching now") }
-        if (quiet.isNotEmpty()) {
-            Heading("Ignored for the microphone")
-            quiet.forEach { AppRow(it, if (it in known.mic) "Using the microphone" else "Not using the microphone") }
-        }
     }
 }
 
 class PrivacyAppSheet(private val app: String) : Sheet(app) {
     override val topics = listOf("privacy")
+    override val kind = Kind.PRIVACY
 
     @Composable
     override fun ColumnScope.Content() {
         val slate = LocalSlate.current
         val palette = LocalPalette.current
         val privacy by slate.link.topics.privacy.value.collectAsStateWithLifecycle()
-        val board by slate.store.board.collectAsStateWithLifecycle()
         val known = privacy ?: return Text("Waiting for the PC", color = palette.muted)
-        val quiet = app in board.preferences.quietApps
         val uses = listOfNotNull("microphone".takeIf { app in known.mic }, "camera".takeIf { app in known.camera.orEmpty() })
         Text(if (uses.isEmpty()) "Not using the microphone or camera now." else "Using the ${uses.joinToString(" and the ")}.", color = palette.muted)
         TextButton("Bring window to front", Modifier.fillMaxWidth(), "monitor") { slate.act("privacy.show") { put("app", app) } }
         if (app in known.mic && known.muted != null) {
             TextButton(if (known.muted) "Unmute the microphone" else "Mute the microphone", Modifier.fillMaxWidth(), if (known.muted) "micOff" else "mic") { slate.muteMicrophone() }
         }
-        Heading("Mic indicator")
-        Options(listOf(false, true), quiet, { if (it) "Ignore this app" else "Show this app" }) { slate.quieten(app, it) }
-        Text("Ignored apps won’t trigger the indicator. Use this for apps that keep the microphone open.", color = palette.muted, style = Type.small)
     }
 }

@@ -47,6 +47,7 @@ import com.projectgraphite.slate.ui.Hint
 import com.projectgraphite.slate.ui.LocalPalette
 import com.projectgraphite.slate.ui.TextButton
 import com.projectgraphite.slate.ui.TrackpadSheet
+import com.projectgraphite.slate.ui.ownsHold
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.put
@@ -134,7 +135,7 @@ fun PadSurface(setup: PadSetup, modifier: Modifier) {
     }
     DisposableEffect(Unit) { onDispose { if (pad.drags) slate.stroke(Stroke.Button("left", false)) } }
     Box(
-        modifier.clip(ControlShape).background(LocalPalette.current.raised).pointerInput(Unit) {
+        modifier.ownsHold().clip(ControlShape).background(LocalPalette.current.raised).pointerInput(Unit) {
             val take = { fingers: List<Finger>, time: Long ->
                 val strokes = pad.update(fingers, time)
                 if (strokes.isNotEmpty()) {

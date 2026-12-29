@@ -50,6 +50,7 @@ import com.projectgraphite.slate.ui.Text
 import com.projectgraphite.slate.ui.Type
 import com.projectgraphite.slate.ui.WindowPartSheet
 import com.projectgraphite.slate.ui.onScreen
+import com.projectgraphite.slate.ui.ownsHold
 import com.projectgraphite.slate.ui.pictureFilter
 import com.projectgraphite.slate.ui.rememberPress
 import kotlinx.serialization.json.put
@@ -83,7 +84,7 @@ fun WindowPartView(pin: WindowPin, seen: PartSeen, colour: Boolean, front: () ->
         PartState.WAITING, PartState.REFUSED -> null
     }
     val pressed = tap?.let { (label, act) -> Modifier.clickable(onClickLabel = label, onClick = rememberPress(act)) } ?: Modifier
-    if (picture != null) Image(picture, pin.title, Modifier.fillMaxSize().then(pressed).drawBehind { goOn(picture, pictureFilter(colour)) }, contentScale = ContentScale.Fit, colorFilter = pictureFilter(colour), filterQuality = FilterQuality.Medium)
+    if (picture != null) Image(picture, pin.title, Modifier.fillMaxSize().ownsHold().then(pressed).drawBehind { goOn(picture, pictureFilter(colour)) }, contentScale = ContentScale.Fit, colorFilter = pictureFilter(colour), filterQuality = FilterQuality.Medium)
     else BoxWithConstraints(Modifier.fillMaxSize().then(pressed).padding(LocalStyle.current.inner)) {
         val palette = LocalPalette.current
         val (short, more) = seen.said()

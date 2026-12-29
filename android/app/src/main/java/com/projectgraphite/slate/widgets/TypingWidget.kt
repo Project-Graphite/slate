@@ -39,6 +39,7 @@ import com.projectgraphite.slate.ui.NumbersSheet
 import com.projectgraphite.slate.ui.TextButton
 import com.projectgraphite.slate.ui.Type
 import com.projectgraphite.slate.ui.TypingSheet
+import com.projectgraphite.slate.ui.ownsHold
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.put
@@ -57,7 +58,7 @@ fun SendKey(label: String, modifier: Modifier = Modifier, icon: String? = null, 
                 contentDescription = label
                 onClick { press(); true }
             }
-            .pointerInput(repeats) {
+            .then(if (repeats) Modifier.ownsHold() else Modifier).pointerInput(repeats) {
                 awaitEachGesture {
                     awaitFirstDown()
                     view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)

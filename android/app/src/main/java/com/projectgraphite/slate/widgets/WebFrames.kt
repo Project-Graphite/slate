@@ -33,7 +33,9 @@ import com.projectgraphite.slate.ui.LocalShown
 import com.projectgraphite.slate.ui.Card
 import com.projectgraphite.slate.ui.ControlShape
 import com.projectgraphite.slate.ui.Hint
+import com.projectgraphite.slate.ui.TileSheet
 import com.projectgraphite.slate.ui.WebPageSheet
+import com.projectgraphite.slate.ui.ownsHold
 import kotlinx.coroutines.delay
 
 private const val DESKTOP = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36"
@@ -52,9 +54,9 @@ fun WebPageWidget(tile: Tile) {
     val visible = visible()
     var seen by remember { mutableStateOf(false) }
     if (visible) seen = true
-    Card(title = "Web page", padding = 8.dp, detail = WebPageSheet(tile.id)) {
+    Card(title = "Web page", padding = 8.dp, detail = if (url.isEmpty()) TileSheet(tile.id, tile.kind) else WebPageSheet(tile.id)) {
         when {
-            url.isEmpty() -> Hint("Add an address in widget settings")
+            url.isEmpty() -> Hint("Tap to add an address")
             !seen -> Hint("Not loaded yet")
             else -> RemotePage(tile, url, visible)
         }
@@ -172,7 +174,7 @@ private fun RemotePage(tile: Tile, url: String, visible: Boolean) {
                     view = this
                 }
             },
-            modifier = Modifier.fillMaxSize().clip(ControlShape),
+            modifier = Modifier.fillMaxSize().ownsHold().clip(ControlShape),
             onRelease = { it.destroy() },
         )
     }

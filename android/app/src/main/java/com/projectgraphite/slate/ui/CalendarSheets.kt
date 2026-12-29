@@ -1,5 +1,6 @@
 package com.projectgraphite.slate.ui
 
+import com.projectgraphite.slate.board.Kind
 import com.projectgraphite.slate.widgets.is24Hour
 import android.app.TimePickerDialog
 import android.app.DatePickerDialog
@@ -56,7 +57,6 @@ import com.projectgraphite.slate.link.PcCalendar
 import com.projectgraphite.slate.link.CalendarEntry
 import com.projectgraphite.slate.link.read
 import com.projectgraphite.slate.calendar.dated
-import com.projectgraphite.slate.widgets.CalendarSources
 import com.projectgraphite.slate.widgets.clockFormat
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObjectBuilder
@@ -128,6 +128,7 @@ private fun Stepper(text: String, name: String, onPick: (() -> Unit)? = null, on
 
 class MonthSheet(private val start: LocalDate? = null, private val numbered: Boolean = false) : Sheet("Calendar", wide = true, scrolls = false) {
     override val topics = listOf("calendar")
+    override val kind = Kind.CALENDAR
 
     @Composable
     override fun ColumnScope.Content() {
@@ -230,7 +231,6 @@ class MonthSheet(private val start: LocalDate? = null, private val numbered: Boo
                     if (source.canWrite) TextButton("New event", Modifier.weight(1f), "plus") { sheets.open(EventEditor(null, EventDetails(), selected)) }
                     if (source.canWrite) TextButton("New task", Modifier.weight(1f), "check") { sheets.open(TaskEditor(null, selected)) }
                 }
-                TextButton("Calendars and reminders", Modifier.fillMaxWidth(), "settings") { sheets.open(CalendarSettingsSheet()) }
             }
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
@@ -542,11 +542,4 @@ class TaskEditor(private val task: Event?, private val day: LocalDate) : Sheet(i
             }
         }
     }
-}
-
-class CalendarSettingsSheet : Sheet("Calendars and reminders") {
-    override val topics = listOf("calendar")
-
-    @Composable
-    override fun ColumnScope.Content() = CalendarSources()
 }

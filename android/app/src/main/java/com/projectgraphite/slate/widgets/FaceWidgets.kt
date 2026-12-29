@@ -98,7 +98,7 @@ fun PrayerWidget(tile: Tile) {
     val now = rememberPcNow(30_000)
     val clock = clockFormat()
     val time = { at: Long -> clock.format(Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault())) }
-    Card(title = prayers?.place?.ifEmpty { null } ?: "Prayer times", detail = PrayerSheet(tile.id)) {
+    Card(title = prayers?.place?.ifEmpty { null } ?: "Prayer times", detail = PrayerSheet()) {
         if (prayers == null) return@Card Hint("Waiting for the PC")
         val later = prayers.today.firstOrNull { it.name != "Sunrise" && it.at > now }
         val next = later ?: prayers.tomorrow.firstOrNull { it.name != "Sunrise" && it.at > now }

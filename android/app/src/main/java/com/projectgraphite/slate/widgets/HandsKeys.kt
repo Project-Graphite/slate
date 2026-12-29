@@ -16,6 +16,7 @@ import com.projectgraphite.slate.library.commanded
 import com.projectgraphite.slate.tools.isOn
 import com.projectgraphite.slate.tools.span
 import com.projectgraphite.slate.ui.clocks
+import com.projectgraphite.slate.ui.ownsHold
 import com.projectgraphite.slate.ui.pcData
 import com.projectgraphite.slate.ui.rememberPcNow
 import com.projectgraphite.slate.ui.alarmTime
@@ -98,7 +99,8 @@ fun Slate.liveFace(key: DeckKey): Face? = when (val action = key.action) {
     else -> null
 }
 
-fun Modifier.held(slate: Slate, keys: String, onDown: (Boolean) -> Unit) = pointerInput(keys) {
+@Composable
+fun Modifier.held(slate: Slate, keys: String, onDown: (Boolean) -> Unit) = ownsHold().pointerInput(keys) {
     val hold = { down: Boolean ->
         onDown(down)
         slate.link.send("input.hold") { put("keys", keys); put("down", down) }

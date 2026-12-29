@@ -38,6 +38,7 @@ import com.projectgraphite.slate.ui.LocalPalette
 import com.projectgraphite.slate.ui.Text
 import com.projectgraphite.slate.ui.TextButton
 import com.projectgraphite.slate.ui.Type
+import com.projectgraphite.slate.ui.ownsHold
 import com.projectgraphite.slate.ui.tr
 
 @Composable
@@ -99,7 +100,7 @@ private fun ExtraPicture(modifier: Modifier) {
                 }
             }
         },
-        modifier,
+        modifier.ownsHold(),
     )
 }
 

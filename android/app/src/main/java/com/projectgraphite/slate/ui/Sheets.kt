@@ -60,11 +60,18 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.projectgraphite.slate.LocalSlate
+import com.projectgraphite.slate.board.Kind
+import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.link.ActionFailed
 
 abstract class Sheet(open val title: String, val wide: Boolean = false, val scrolls: Boolean = true) {
     open val widest: Dp get() = if (wide) 760.dp else 480.dp
     open val topics: List<String> = emptyList()
+    open val tiles: List<Tile> get() = emptyList()
+    open val kind: Kind? get() = null
+    var from: String? = null
     var typed = false
     open val unsaved: Boolean get() = typed
 
@@ -75,29 +82,38 @@ abstract class Sheet(open val title: String, val wide: Boolean = false, val scro
     open fun RowScope.Actions() {}
 }
 
-class Sheets {
-    var stack by mutableStateOf(emptyList<Sheet>())
-        private set
-    var leaving by mutableStateOf<Sheet?>(null)
-    var edge by mutableFloatStateOf(0f)
+class Sheets private constructor(private val held: Held, private val from: String?) {
+    private class Held {
+        var stack by mutableStateOf(emptyList<Sheet>())
+        var leaving by mutableStateOf<Sheet?>(null)
+        var edge by mutableFloatStateOf(0f)
+    }
+
+    constructor() : this(Held(), null)
+
+    val stack get() = held.stack
+    var leaving by held::leaving
+    var edge by held::edge
+
+    fun of(tile: String) = Sheets(held, tile)
 
     fun open(sheet: Sheet) {
         sheet.typed = false
+        sheet.from = from
         leaving = null
-        stack = stack + sheet
+        held.stack = stack + sheet
     }
 
     fun back() {
         leaving = stack.lastOrNull()
-        stack = stack.dropLast(1)
+        held.stack = stack.dropLast(1)
     }
 
     fun close() {
         leaving = stack.lastOrNull()
-        stack = emptyList()
+        held.stack = emptyList()
     }
 }
-
 val LocalSheets = staticCompositionLocalOf<Sheets> { error("Sheets are not provided") }
 val LocalGoTo = staticCompositionLocalOf<(String) -> Unit> { {} }
 val LocalPage = compositionLocalOf { "" }
@@ -116,6 +132,19 @@ fun SheetStack(hidden: Boolean) {
     Box(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black, alpha = dim) }) {
         if (open) Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null) { if (!stack.last().unsaved) sheets.back() })
         (stack + listOfNotNull(sheets.leaving)).forEachIndexed { index, sheet -> key(sheet) { Pane(sheet, index == stack.lastIndex && !hidden, index > 0) } }
+    }
+}
+
+@Composable
+private fun Gear(sheet: Sheet) {
+    val sheets = LocalSheets.current
+    val setUp = LocalSetUp.current
+    val guarded = rememberGuard()
+    val board by LocalSlate.current.store.board.collectAsStateWithLifecycle()
+    val kind = sheet.kind
+    when (val tile = sheet.from?.let(board::tileOf)) {
+        null -> if (kind != null) GlyphButton("settings", "${kind.title} settings") { guarded { sheets.open(SharedSheet(kind)) } }
+        else -> if (setUp != null) GlyphButton("settings", "Widget settings") { setUp(tile, null) }
     }
 }
 
@@ -158,6 +187,7 @@ private fun BoxScope.Pane(sheet: Sheet, top: Boolean, deeper: Boolean) {
                 if (remember { deeper }) GlyphButton("back", "Back", onClick = sheets::back)
                 Line(sheet.title, Modifier.weight(1f), Type.title)
                 with(sheet) { Actions() }
+                Gear(sheet)
                 GlyphButton("close", "Close", onClick = sheets::close)
             }
             Column(

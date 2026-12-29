@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
+import com.projectgraphite.slate.board.Kind
 import com.projectgraphite.slate.link.Endpoint
 import com.projectgraphite.slate.widgets.ObsParts
 import kotlinx.serialization.json.put
@@ -49,6 +50,7 @@ class ObsSheet : Sheet("OBS Studio", wide = true) {
 
 class SoundDevicesSheet : Sheet("Sound devices") {
     override val topics = listOf("devices")
+    override val kind = Kind.OUTPUTS
 
     @Composable
     override fun ColumnScope.Content() {
@@ -75,14 +77,6 @@ class SoundDevicesSheet : Sheet("Sound devices") {
                 slate.act("device.profile-save") { put("name", name) }
                 name = ""
             }
-        }
-        Heading("Lower app volume while you talk")
-        Options(listOf(false, true), devices.duck.on, { if (it) "On" else "Off" }) { slate.act("device.duck") { put("on", it) } }
-        Options((listOf(0, 10, 20, 30, 50, 70) + devices.duck.percent).distinct().sorted(), devices.duck.percent, { "To $it%" }) { slate.act("device.duck") { put("percent", it) } }
-        Choice("Every other app", devices.duck.apps.isEmpty(), Modifier.fillMaxWidth()) { slate.act("device.duck") { put("every", true) } }
-        val apps = asked("No app is playing sound") { slate.listed<String>("audio.apps") }
-        (apps.orEmpty() + devices.duck.apps).distinct().forEach { app ->
-            Choice(app, app in devices.duck.apps, Modifier.fillMaxWidth()) { slate.act("device.duck") { put("app", app) } }
         }
     }
 }

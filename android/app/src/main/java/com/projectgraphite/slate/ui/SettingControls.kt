@@ -90,9 +90,9 @@ fun SettingView(setting: Setting, preferences: Preferences, undo: (() -> Unit)? 
                 Way.STEPS -> Steps(setting.title, setting.choices, setting.choices.indexOfFirst { it.first == value }, choose = choose)
                 Way.THEME -> Tiles(setting.choices, 88.dp) { (id, name), modifier -> Pictured(name, id == value, 54.dp, modifier, onClick = { choose(id) }) { Sketch(setting.write(preferences, id)) } }
                 Way.STYLE -> Tiles(setting.choices, 60.dp) { (id, name), modifier -> Pictured(name, id == value, 46.dp, modifier, onClick = { choose(id) }) { Sketch(setting.write(preferences, id)) } }
-                Way.ACCENT -> Accents(setting, value, preferences, choose)
+                Way.ACCENT -> Swatches(setting.choices, value, setting.choices.last().first, { paletteFor(setting.write(preferences, it)).accent }, choose)
                 Way.WORDS -> OwnColour(value, setting.typed.orEmpty(), choose)
-                Way.FONT -> Fonts(setting, value, choose)
+                Way.FONT -> Fonts(setting.choices, value, choose)
                 Way.SIDE -> Tiles(setting.choices, 70.dp) { (id, name), modifier -> Pictured(name, id == value, 50.dp, modifier, onClick = { choose(id) }) { DrawnSide(Side.valueOf(id)) } }
                 Way.DOCK -> Tiles(setting.choices, 128.dp) { (id, name), modifier ->
                     Pictured(name, id == value, 50.dp, modifier, LocalPalette.current.background, { choose(id) }) { Miniature(preferences, Modifier.fillMaxSize(), 330.dp) { Box(Modifier.fillMaxSize(), Alignment.Center) { SampleDock(Dock.valueOf(id)) } } }
@@ -101,15 +101,23 @@ fun SettingView(setting: Setting, preferences: Preferences, undo: (() -> Unit)? 
                 Way.HOLD -> Tiles(setting.choices, 96.dp) { (id, name), modifier -> Pictured(name, id == value, 56.dp, modifier, onClick = { choose(id) }) { DrawnHold(id) } }
                 Way.DEVICES -> Devices(Results.valueOf(value)) { choose(it.name) }
                 Way.PLACE -> Places(setting, value, preferences, choose)
-                else -> if (setting.choices.size <= 4 && setting.choices.sumOf { tr(it.second).length } <= 40) Segments(setting.choices, value, choose)
-                else Options(setting.choices, setting.choices.firstOrNull { it.first == value }, { it?.second.orEmpty() }) { it?.let { (id) -> choose(id) } }
+                else -> Picks(setting.choices, value, choose)
             }
         }
     }
 }
 
 @Composable
-private fun Switched(title: String, on: Boolean, turn: (Boolean) -> Unit) = Row(
+fun Picks(choices: List<Pair<String, String>>, value: String, choose: (String) -> Unit) =
+    if (choices.size <= 4 && choices.sumOf { tr(it.second).length } <= 40) Segments(choices, value, choose)
+    else Options(choices, choices.firstOrNull { it.first == value }, { it?.second.orEmpty() }) { it?.let { (id) -> choose(id) } }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun Chips(content: @Composable () -> Unit) = FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) { content() }
+
+@Composable
+fun Switched(title: String, on: Boolean, turn: (Boolean) -> Unit) = Row(
     Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(ControlShape).background(LocalPalette.current.raised).toggleable(on, role = Role.Switch, onValueChange = turn).padding(horizontal = 14.dp, vertical = 8.dp),
     Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
 ) {
@@ -174,18 +182,18 @@ private fun stop(x: Float, width: Int, edge: Float, last: Int): Int = (((x - edg
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Accents(setting: Setting, value: String, preferences: Preferences, choose: (String) -> Unit) = FlowRow(
+fun Swatches(choices: List<Pair<String, String>>, value: String, own: String?, colour: @Composable (String) -> Color, choose: (String) -> Unit) = FlowRow(
     Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp),
 ) {
-    setting.choices.forEach { (id, name) ->
+    choices.forEach { (id, name) ->
         val on = id == value
         val said = tr(name)
         Box(
             Modifier.size(44.dp).clip(CircleShape).semantics { contentDescription = said }.selectable(on, role = Role.RadioButton, onClick = rememberPress { choose(id) })
                 .border(2.dp, if (on) LocalPalette.current.ink else LocalPalette.current.surface, CircleShape).padding(6.dp)
-                .clip(CircleShape).background(paletteFor(setting.write(preferences, id)).accent),
+                .clip(CircleShape).background(colour(id)),
             Alignment.Center,
-        ) { if (id == setting.choices.last().first) Glyph("edit", tint = LocalPalette.current.onInk, size = 16.dp) }
+        ) { if (id == own) Glyph("edit", tint = LocalPalette.current.onInk, size = 16.dp) }
     }
 }
 
@@ -220,12 +228,12 @@ private fun OwnColour(value: String, hint: String, choose: (String) -> Unit) = R
 }
 
 @Composable
-private fun Fonts(setting: Setting, value: String, choose: (String) -> Unit) {
+fun Fonts(choices: List<Pair<String, String>>, value: String, choose: (String) -> Unit) {
     val pictures = LocalSlate.current.pictures
-    Tiles(setting.choices, 52.dp) { (id, name), modifier ->
+    Tiles(choices, 52.dp) { (id, name), modifier ->
         Pictured(name, id == value, 46.dp, modifier, named = false, onClick = { choose(id) }) {
             if (id == Face.OWN.name && id != value) Glyph("plus", tint = LocalPalette.current.muted, size = 18.dp)
-            else Text("Aa", color = LocalPalette.current.ink, style = Type.title.copy(fontFamily = pictures.family(Face.valueOf(id))))
+            else Text("Aa", color = LocalPalette.current.ink, style = if (id.isEmpty()) Type.title else Type.title.copy(fontFamily = pictures.family(Face.valueOf(id))))
         }
     }
 }

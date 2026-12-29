@@ -268,7 +268,7 @@ fun MixerWidget(colour: Boolean) {
             muted = app.muted,
             detail = "Only this".takeIf { known.solo == app.name },
             peak = { if (meters) peaks.value?.of(app.name) else null },
-            onOpen = { sheets.open(AppSheet(app.name, tile.id)) },
+            onOpen = { sheets.open(AppSheet(app.name)) },
             onMute = { muted -> slate.perform("audio.mute") { put("app", app.name); put("on", muted) } },
             onVolume = { slate.act("audio.volume") { put("app", app.name); put("value", it) } },
         ) {
@@ -277,7 +277,7 @@ fun MixerWidget(colour: Boolean) {
     }
     val strips = if (only.isEmpty()) sides + apps else apps
     val compact = tile.shows(COMPACT)
-    Card(detail = MixerSheet(tile.id)) {
+    Card(detail = MixerSheet()) {
         if (strips.isEmpty()) return@Card Hint(if (only.isEmpty()) "The PC has no sound device" else "$only is not playing sound")
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val width = columnWidth(maxWidth - if (quiet > 0) 56.dp else 0.dp, strips.size, compact)
@@ -298,7 +298,7 @@ fun MixerWidget(colour: Boolean) {
                         CompositionLocalProvider(LocalSettle provides settle) { FaderColumn(it, plain, Modifier.width(width).animateItem()) }
                     }
                     if (quiet > 0) item("quiet") {
-                        Box(Modifier.width(48.dp).fillMaxHeight().clip(ControlShape).clickable(onClickLabel = "All apps") { sheets.open(MixerSheet(tile.id)) }.animateItem(), Alignment.Center) {
+                        Box(Modifier.width(48.dp).fillMaxHeight().clip(ControlShape).clickable(onClickLabel = "All apps") { sheets.open(MixerSheet()) }.animateItem(), Alignment.Center) {
                             Line("+$quiet", style = Type.strong, color = LocalPalette.current.muted)
                         }
                     }

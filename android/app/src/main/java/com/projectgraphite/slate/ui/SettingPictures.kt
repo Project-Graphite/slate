@@ -68,7 +68,7 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
-private val PictureShape = RoundedCornerShape(10.dp)
+val PictureShape = RoundedCornerShape(10.dp)
 val PAGE_WIDE = 620.dp
 private val DRAWN_WIDE = 260.dp
 private const val TURNS = 420
