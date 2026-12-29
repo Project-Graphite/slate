@@ -62,11 +62,12 @@ import com.projectgraphite.slate.ui.Line
 import com.projectgraphite.slate.ui.LocalPalette
 import com.projectgraphite.slate.ui.LocalSheets
 import com.projectgraphite.slate.ui.OwnSoundSheet
-import com.projectgraphite.slate.ui.OwnSoundsSheet
 import com.projectgraphite.slate.ui.Text
 import com.projectgraphite.slate.ui.TextButton
+import com.projectgraphite.slate.ui.TileSheet
 import com.projectgraphite.slate.ui.Type
 import com.projectgraphite.slate.ui.expecting
+import com.projectgraphite.slate.ui.ownsHold
 import com.projectgraphite.slate.ui.rememberPress
 import com.projectgraphite.slate.ui.rememberTick
 import kotlinx.serialization.json.JsonObjectBuilder
@@ -103,13 +104,13 @@ fun SoundboardWidget(tile: Tile) {
     val slate = LocalSlate.current
     val known by slate.link.topics.studio.players.value.collectAsStateWithLifecycle()
     val players = known
-    if (players == null || players.sounds.isEmpty()) return Card(title = "Soundboard", detail = OwnSoundsSheet()) {
+    if (players == null || players.sounds.isEmpty()) return Card(title = "Soundboard", detail = TileSheet(tile.id, tile.kind)) {
         if (players == null) Hint("Waiting for the PC") else FirstSounds(players)
     }
     var turned by rememberSaveable(tile.id) { mutableStateOf("") }
     val group = turned.takeIf(players.groups::contains).orEmpty()
     val grouped = players.groups.isNotEmpty()
-    Card(title = "Soundboard".takeUnless { grouped }, detail = OwnSoundsSheet(), corner = if (grouped) null else ({ Corner(players) }), cornerStays = true) {
+    Card(title = "Soundboard".takeUnless { grouped }, detail = TileSheet(tile.id, tile.kind), corner = if (grouped) null else ({ Corner(players) }), cornerStays = true) {
         Column(Modifier.fillMaxSize(), Arrangement.spacedBy(10.dp)) {
             if (grouped) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                 LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -187,7 +188,7 @@ private fun Pad(sound: Playable, again: Boolean, height: Dp, roomy: Boolean, mod
     Box(
         modifier.fillMaxWidth().height(height).clip(ControlShape).background(back)
             .drawBehind { drawRect(ink.copy(alpha = 0.18f), size = Size(size.width * gone, size.height)) }
-            .combinedClickable(role = Role.Button, onLongClickLabel = "Change sound", onLongClick = hold, onClick = press)
+            .ownsHold().combinedClickable(role = Role.Button, onLongClickLabel = "Change sound", onLongClick = hold, onClick = press)
             .padding(horizontal = 8.dp, vertical = 6.dp),
     ) {
         Column(Modifier.fillMaxSize(), Arrangement.spacedBy(if (height < 100.dp) 4.dp else 8.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {

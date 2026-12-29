@@ -206,7 +206,7 @@ fun NoteWidget(tile: Tile) {
     DisposableEffect(note?.id) { onDispose { typed?.takeIf { it != sent }?.let(save) } }
     Card(
         title = note?.name ?: "Note",
-        detail = NotesSheet(tile.id),
+        detail = NotesSheet(),
         corner = if (note?.checklist == true) ({ Line("${note.items.count { it.done }} / ${note.items.size}", style = Type.small, color = palette.muted) }) else null,
     ) {
         Column(Modifier.fillMaxSize()) {

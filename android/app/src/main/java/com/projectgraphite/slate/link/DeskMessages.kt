@@ -52,6 +52,8 @@ private fun field(key: String, title: String, kind: String, choices: List<Pair<S
 private fun chosen(option: Option): JsonElement = buildJsonObject {
     put("key", option.key)
     put("title", option.title)
+    if (option.way == Way.CHIP) put("chip", option.on)
+    if (option in COMMON) put("appearance", true)
     if (option.typed != null) put("typed", option.typed)
     else put("choices", pairs(option.choices.map { (value, label) -> (if (option === READING) stored(Reading.valueOf(value)) else value) to label }))
 }
@@ -115,7 +117,7 @@ fun catalogue(): JsonObject = buildJsonObject {
     putJsonArray("settings") {
         deskSettings.forEach { setting ->
             addJsonObject {
-                put("group", setting.part.area)
+                put("group", setting.part.section.title)
                 put("part", setting.part.title)
                 put("key", setting.key)
                 put("title", setting.title)

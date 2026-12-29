@@ -64,6 +64,7 @@ import com.projectgraphite.slate.ui.Type
 import com.projectgraphite.slate.ui.chatAccess
 import com.projectgraphite.slate.ui.discordState
 import com.projectgraphite.slate.ui.openChat
+import com.projectgraphite.slate.ui.ownsHold
 import com.projectgraphite.slate.ui.shareScreen
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -96,7 +97,7 @@ fun Modifier.holdToTalk(begin: KeyAction.Do = TALK, end: KeyAction.Do = does("ta
         }
     }
     DisposableEffect(begin) { onDispose(talk::stop) }
-    return semantics(mergeDescendants = true) { role = Role.Button }.pointerInput(begin) {
+    return ownsHold().semantics(mergeDescendants = true) { role = Role.Button }.pointerInput(begin) {
         awaitEachGesture {
             awaitFirstDown().consume()
             view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)

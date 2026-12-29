@@ -1,30 +1,32 @@
 package com.projectgraphite.slate.ui
 
+import android.provider.Settings
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -35,128 +37,213 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.BuildConfig
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.Notice
-import com.projectgraphite.slate.board.AodPicture
-import com.projectgraphite.slate.board.DEVICE
+import com.projectgraphite.slate.Slate
+import com.projectgraphite.slate.board.Board
 import com.projectgraphite.slate.board.Face
+import com.projectgraphite.slate.board.Hold
 import com.projectgraphite.slate.board.KEPT
-import com.projectgraphite.slate.board.LOOKS
-import com.projectgraphite.slate.board.Moment
-import com.projectgraphite.slate.board.PAGES
 import com.projectgraphite.slate.board.Preferences
-import com.projectgraphite.slate.board.REST
-import com.projectgraphite.slate.board.SOUNDS
+import com.projectgraphite.slate.board.Section
 import com.projectgraphite.slate.board.Setting
-import com.projectgraphite.slate.board.Theme
 import com.projectgraphite.slate.board.Tone
+import com.projectgraphite.slate.board.Use
 import com.projectgraphite.slate.board.Way
-import com.projectgraphite.slate.board.defaultBoard
 import com.projectgraphite.slate.board.settings
 import com.projectgraphite.slate.link.LinkState
-import com.projectgraphite.slate.link.Route
+import com.projectgraphite.slate.link.Off
+import com.projectgraphite.slate.link.Weather
 import com.projectgraphite.slate.offers
 import com.projectgraphite.slate.tools.play
 import com.projectgraphite.slate.widgets.ago
+import com.projectgraphite.slate.widgets.icon
 import kotlinx.coroutines.launch
 
-private class Area(val title: String, val icon: String, val about: String)
-
-private val areas = listOf(
-    Area(LOOKS, "sun", "Colours, cards, text and the picture"),
-    Area(PAGES, "dashboard", "Dock position and automatic controls"),
-    Area(REST, "moon", "Always-on display, screen off and night clock"),
-    Area(SOUNDS, "bell", "Where messages show, sound and vibration"),
-    Area(DEVICE, "tablet", "PC, screen, locks, units and backup"),
-)
-
-private class Door(val title: String, val icon: String, val about: String, val sheet: () -> Sheet)
-
-private val doors = listOf(
-    Door("When you leave", "leave", "Pause music, turn off displays or lock the PC") { LeavingSheet() },
-    Door("Senses", "eye", "Device sensors and automations") { SensesSheet() },
-    Door("Voice commands", "mic", "What you can say, and what it does") { VoiceCommandsSheet() },
-    Door("Rules", "sparkle", "Rule conditions and actions") { RulesSheet() },
-    Door("Layouts", "windows", "Windows, screens and desktops of the PC") { ProfilesSheet() },
-    Door("Mods", "expand", "What Slate uses on the PC") { ModsSheet() },
-)
+private val BESIDE = 680.dp
 
 @Composable
-private fun linkText(state: LinkState) = when (state) {
+fun linkText(state: LinkState) = when (state) {
     is LinkState.Connected -> "Connected to ${state.pc} ${state.route.how}"
     is LinkState.Away -> "${state.pc} is away. ${state.reason}"
     is LinkState.Connecting -> "Connecting to ${state.pc}"
     LinkState.Unpaired -> "No PC is paired"
 }
 
-class SettingsSheet(private val sought: String = "") : Sheet("Settings", scrolls = false) {
+class SettingsSheet(private val at: Section? = null, private val page: String? = null, private val adding: Boolean = false, private val typing: Boolean = false) : Sheet("Settings", scrolls = false) {
     override val widest get() = 1_120.dp
-    private var area by mutableStateOf(sought.ifEmpty { LOOKS })
+    private var section by mutableStateOf(at)
+    private var alone by mutableStateOf(false)
+    private var named by mutableStateOf<String?>(null)
+    private var through = true
+    private val paging = Paging()
+    override val title get() = if (alone) named ?: section?.title ?: "Settings" else "Settings"
+    override val topics get() = section?.topics.orEmpty()
+
+    override fun begin() {
+        section = at
+        through = at?.guarded != false
+        paging.open(page, adding)
+    }
 
     @Composable
     override fun ColumnScope.Content() {
         val sheets = LocalSheets.current
+        val guarded = rememberGuard()
         val narrow = LocalConfiguration.current.screenWidthDp < 600
-        if (narrow) Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 24.dp), Arrangement.spacedBy(10.dp)) {
-            if (sought.isNotEmpty()) AreaContent(sought)
-            else {
-                areas.forEach { Choice(it.title, null, Modifier.fillMaxWidth(), it.about, it.icon) { sheets.open(AreaSheet(it.title)) } }
-                Box(Modifier.height(6.dp))
-                doors.forEach { Choice(it.title, null, Modifier.fillMaxWidth(), it.about, it.icon) { sheets.open(it.sheet()) } }
-            }
+        val board by LocalSlate.current.store.board.collectAsStateWithLifecycle()
+        val called = if (adding) "Add page" else page?.let { id -> board.pages.firstOrNull { it.id == id }?.name }
+        SideEffect {
+            alone = narrow
+            named = called
         }
-        else Row(Modifier.fillMaxWidth().weight(1f), Arrangement.spacedBy(24.dp)) {
-            Column(Modifier.width(196.dp).fillMaxHeight().verticalScroll(rememberScrollState()), Arrangement.spacedBy(4.dp)) {
-                areas.forEach { Tab(it.title, it.icon, it.title == area) { area = it.title } }
-                Box(Modifier.padding(horizontal = 12.dp, vertical = 10.dp).fillMaxWidth().height(1.dp).background(LocalPalette.current.outline))
-                doors.forEach { Tab(it.title, it.icon, null) { sheets.open(it.sheet()) } }
+        if (!narrow) Row(Modifier.fillMaxWidth().weight(1f), Arrangement.spacedBy(24.dp)) {
+            val now = section ?: Section.LOOK
+            Column(Modifier.width(188.dp).fillMaxHeight().verticalScroll(rememberScrollState())) {
+                Section.entries.groupBy { it.group }.values.forEachIndexed { index, all ->
+                    if (index > 0) Box(Modifier.padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth().height(1.dp).background(LocalPalette.current.outline))
+                    all.forEach { one ->
+                        Tab(one, one == now) {
+                            val go = {
+                                through = through || one.guarded
+                                section = one
+                            }
+                            if (through || !one.guarded) go() else guarded(go)
+                        }
+                    }
+                }
             }
-            key(area) { Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) { AreaContent(area) } }
-        }
+            key(now) { Box(Modifier.weight(1f).fillMaxHeight()) { SectionContent(now, paging, false, typing) } }
+        } else section?.let { Box(Modifier.fillMaxWidth().weight(1f)) { SectionContent(it, paging, true, typing) } }
+            ?: Scrolls(Modifier.fillMaxWidth().weight(1f), 14.dp) {
+                Section.entries.groupBy { it.group }.forEach { (group, all) ->
+                    Titled(group) { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { all.forEach { Door(it, board) { sheets.open(SettingsSheet(it)) } } } }
+                }
+            }
     }
 }
 
-private class AreaSheet(private val area: String) : Sheet(area) {
-    @Composable
-    override fun ColumnScope.Content() = AreaContent(area)
-}
-
 @Composable
-private fun Tab(title: String, icon: String, on: Boolean?, onClick: () -> Unit) {
+private fun Tab(section: Section, on: Boolean, onClick: () -> Unit) {
     val palette = LocalPalette.current
-    val ink = if (on == true) palette.ink else palette.muted
+    val ink = if (on) palette.ink else palette.muted
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(ControlShape).background(if (on == true) palette.raised else palette.surface)
-            .selectable(on == true, role = if (on == null) Role.Button else Role.Tab, onClick = rememberPress(onClick)).padding(horizontal = 12.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(ControlShape).background(if (on) palette.raised else palette.surface)
+            .selectable(on, role = Role.Tab, onClick = rememberPress(onClick)).padding(horizontal = 12.dp, vertical = 8.dp),
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {
-        Glyph(icon, tint = ink, size = 20.dp)
-        Text(title, Modifier.weight(1f), ink, Type.strong)
-        if (on == null) Glyph("forward", tint = palette.faint, size = 14.dp)
+        Glyph(section.icon, tint = ink, size = 20.dp)
+        Text(section.title, Modifier.weight(1f), ink, Type.strong)
     }
 }
 
 @Composable
-private fun Laid(picture: @Composable () -> Unit, beside: @Composable () -> Unit, main: @Composable () -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth()) {
-    val wide = maxWidth
-    if (wide >= 700.dp) Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
-        Column(Modifier.weight(1f), Arrangement.spacedBy(20.dp)) { main() }
-        Column(Modifier.width(wide * 0.41f), Arrangement.spacedBy(20.dp)) {
-            picture()
-            beside()
+private fun Door(section: Section, board: Board, onClick: () -> Unit) {
+    val palette = LocalPalette.current
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(ControlShape).background(palette.raised).clickable(role = Role.Button, onClick = rememberPress(onClick)).padding(horizontal = 14.dp),
+        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+    ) {
+        Glyph(section.icon, tint = palette.muted, size = 20.dp)
+        Text(section.title, Modifier.weight(1f), style = Type.label)
+        Line(state(section, board), Modifier.widthIn(max = 160.dp), Type.small, palette.muted)
+        Glyph("forward", tint = palette.faint, size = 14.dp)
+    }
+}
+
+private fun said(key: String, preferences: Preferences) = settings.first { it.key == key }.said(preferences)
+
+@Composable
+private fun state(section: Section, board: Board): String {
+    val slate = LocalSlate.current
+    val topics = slate.link.topics
+    val rules by topics.routines.rules.value.collectAsStateWithLifecycle()
+    val senses by topics.senses.state.value.collectAsStateWithLifecycle()
+    val voice by topics.voice.state.value.collectAsStateWithLifecycle()
+    val link by slate.link.state.collectAsStateWithLifecycle()
+    val on = { count: Int? -> count?.let { if (it == 0) "Off" else "$it on" }.orEmpty() }
+    return when (section) {
+        Section.LOOK -> said("black", board.preferences)
+        Section.PAGES -> if (board.pages.size == 1) "1 page" else "${board.pages.size} pages"
+        Section.DOCK -> said("side", board.preferences)
+        Section.SCREEN -> said("dimAfter", board.preferences)
+        Section.ALERTS -> said("noticePlace", board.preferences)
+        Section.RULES -> on(rules?.rules?.count { it.`when` != null && it.on })
+        Section.SENSES -> on(senses?.run { automations.count { it.on } + if (leaving.on) 1 else 0 })
+        Section.VOICE -> on(voice?.commands?.count { it.on })
+        Section.PC -> when (val now = link) {
+            is LinkState.Connected -> now.pc
+            is LinkState.Away -> "Away"
+            is LinkState.Connecting -> "Connecting"
+            LinkState.Unpaired -> ""
         }
-    } else Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        picture()
-        main()
-        beside()
+        Section.MODS -> ""
+        Section.DEVICE -> if (board.preferences.kiosk) "Locked" else ""
     }
 }
 
 @Composable
-private fun rememberChange(): (Setting, String) -> Unit {
+private fun SectionContent(section: Section, paging: Paging, alone: Boolean, typing: Boolean) {
+    val board by LocalSlate.current.store.board.collectAsStateWithLifecycle()
+    when (section) {
+        Section.LOOK -> LookArea(board.preferences)
+        Section.PAGES -> PagesArea(paging, alone)
+        Section.DOCK -> DockArea(board.preferences)
+        Section.SCREEN -> IdleArea(board.preferences)
+        Section.ALERTS -> AlertsArea()
+        Section.RULES -> RulesArea()
+        Section.SENSES -> SensesArea()
+        Section.VOICE -> VoiceArea(alone, typing)
+        Section.PC -> PcArea()
+        Section.MODS -> ModsArea()
+        Section.DEVICE -> DeviceArea(board.preferences)
+    }
+}
+
+@Composable
+fun Scrolls(modifier: Modifier = Modifier, gap: Dp = 20.dp, content: @Composable () -> Unit) =
+    Column(modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp), Arrangement.spacedBy(gap)) { content() }
+
+@Composable
+fun Laid(picture: @Composable (Modifier) -> Unit, beside: @Composable () -> Unit, leads: Boolean = false, main: @Composable () -> Unit) = BoxWithConstraints(Modifier.fillMaxSize()) {
+    val across = minOf(maxWidth, maxHeight * 0.36f * 1.6f)
+    val pictured = @Composable { modifier: Modifier ->
+        Column(modifier, Arrangement.spacedBy(20.dp)) {
+            picture(Modifier.fillMaxWidth())
+            Scrolls(Modifier.weight(1f).fillMaxWidth()) { beside() }
+        }
+    }
+    if (maxWidth >= BESIDE) Row(Modifier.fillMaxSize(), Arrangement.spacedBy(28.dp)) {
+        if (leads) pictured(Modifier.weight(1.25f).fillMaxHeight())
+        Scrolls(Modifier.weight(if (leads) 1f else 1.4f).fillMaxHeight()) { main() }
+        if (!leads) pictured(Modifier.weight(1f).fillMaxHeight())
+    } else Column(Modifier.fillMaxSize(), Arrangement.spacedBy(16.dp)) {
+        picture(Modifier.align(Alignment.CenterHorizontally).width(across))
+        Scrolls(Modifier.weight(1f).fillMaxWidth()) {
+            if (leads) beside()
+            main()
+            if (!leads) beside()
+        }
+    }
+}
+
+@Composable
+fun Halves(left: @Composable () -> Unit, right: @Composable () -> Unit) = BoxWithConstraints(Modifier.fillMaxSize()) {
+    if (maxWidth >= BESIDE) Row(Modifier.fillMaxSize(), Arrangement.spacedBy(28.dp)) {
+        Scrolls(Modifier.weight(1f).fillMaxHeight()) { left() }
+        Scrolls(Modifier.weight(1f).fillMaxHeight()) { right() }
+    } else Scrolls(Modifier.fillMaxSize()) {
+        left()
+        right()
+    }
+}
+
+@Composable
+fun rememberChoosing(): (Setting, String) -> Unit {
     val slate = LocalSlate.current
     return { setting, chosen ->
         if (slate.store.change { it.copy(preferences = setting.write(it.preferences, chosen)) } && (setting.way == Way.SOUND || setting.way == Way.LEVEL)) slate.scope.launch {
@@ -166,54 +253,47 @@ private fun rememberChange(): (Setting, String) -> Unit {
 }
 
 @Composable
-private fun One(key: String) {
+fun One(key: String, large: Boolean = false) {
     val board by LocalSlate.current.store.board.collectAsStateWithLifecycle()
-    val change = rememberChange()
+    val change = rememberChoosing()
     val setting = settings.first { it.key == key }
-    if (setting.matters(board.preferences) && LocalContext.current.offers(setting)) SettingView(setting, board.preferences) { change(setting, it) }
+    if (setting.matters(board.preferences) && LocalContext.current.offers(setting)) SettingView(setting, board.preferences, large = large) { change(setting, it) }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Chips(vararg keys: String) {
+fun Chips(vararg keys: String) {
     val board by LocalSlate.current.store.board.collectAsStateWithLifecycle()
-    if (settings.any { it.key in keys && it.matters(board.preferences) }) FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) { keys.forEach { One(it) } }
+    if (settings.any { it.key in keys && it.matters(board.preferences) }) Chips { keys.forEach { One(it) } }
 }
 
 @Composable
-private fun Link(title: String, detail: String, icon: String, sheet: () -> Sheet) {
-    val sheets = LocalSheets.current
-    Choice(title, null, Modifier.fillMaxWidth(), detail, icon) { sheets.open(sheet()) }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun <T> BringBack(hint: String, gone: List<T>, title: (T) -> String, icon: (T) -> String, back: Preferences.(T) -> Preferences) {
+fun <T> BringBack(hint: String, gone: List<T>, title: (T) -> String, icon: (T) -> String, back: Preferences.(T) -> Preferences) {
     if (gone.isEmpty()) return
     val store = LocalSlate.current.store
     Text(hint, color = LocalPalette.current.muted, style = Type.small)
-    FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
-        gone.forEach { one -> Choice(title(one), null, icon = icon(one)) { store.change { it.copy(preferences = it.preferences.back(one)) } } }
-    }
+    Chips { gone.forEach { one -> Choice(title(one), null, icon = icon(one)) { store.change { it.copy(preferences = it.preferences.back(one)) } } } }
 }
 
 @Composable
-private fun AreaContent(area: String) {
-    val board by LocalSlate.current.store.board.collectAsStateWithLifecycle()
-    when (area) {
-        LOOKS -> LookArea(board.preferences)
-        PAGES -> PagesArea(board.preferences)
-        REST -> RestArea(board.preferences)
-        SOUNDS -> SoundsArea()
-        DEVICE -> DeviceArea()
+fun ByItself(key: String, picture: @Composable () -> Unit, back: @Composable () -> Unit) = Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+    Box(Modifier.size(132.dp, 82.dp).clip(ControlShape).background(LocalPalette.current.raised)) { picture() }
+    Column(Modifier.weight(1f), Arrangement.spacedBy(8.dp)) {
+        One(key)
+        back()
     }
 }
 
 @Composable
 private fun LookArea(preferences: Preferences) {
     val store = LocalSlate.current.store
+    val change = rememberChoosing()
+    val artwork = settings.first { it.key == "covers" }
     Laid(
-        { Miniature(preferences, Modifier.fillMaxWidth().aspectRatio(1.6f)) { SamplePage(preferences) } },
+        { modifier ->
+            Miniature(preferences, modifier.aspectRatio(1.6f), live = true) {
+                SamplePage(preferences) { change(artwork, artwork.choices.run { get((indexOfFirst { it.first == artwork.read(preferences) } + 1) % size).first }) }
+            }
+        },
         {
             WallpaperChooser(preferences.wallpaper) { chosen -> store.change { it.copy(preferences = it.preferences.copy(wallpaper = chosen)) } }
             One("wallpaperPhotos")
@@ -232,90 +312,17 @@ private fun LookArea(preferences: Preferences) {
 }
 
 @Composable
-private fun PagesArea(preferences: Preferences) {
-    var page by remember { mutableIntStateOf(0) }
-    val turning = preferences.swipes to preferences.motion
-    var before by remember { mutableStateOf(turning) }
-    LaunchedEffect(turning) {
-        if (before != turning) page = 1 - page
-        before = turning
-    }
-    Laid(
-        { Miniature(preferences, Modifier.fillMaxWidth().aspectRatio(1.6f)) { SamplePage(preferences, page) } },
-        { One("turning") },
-    ) {
-        One("side")
-        One("dock")
-        One("dockAway")
-        ByItself("moments", "controls for calls and playback beside the dock", { SampleMoments() }) {
-            if (preferences.moments) BringBack("Tap a button to bring it back.", Moment.entries.filter { it.name in preferences.quietMoments }, Moment::title, Moment::icon) { copy(quietMoments = quietMoments - it.name) }
-        }
-        ByItself("gamePage", "audio, recording and performance controls while a game runs", { SampleGame() }) {
-            if (preferences.gamePage) BringBack("Tap a game to restore its page.", preferences.gamesWithoutPage, { it }, { "undo" }) { copy(gamesWithoutPage = gamesWithoutPage - it) }
-        }
-    }
-}
-
-@Composable
-private fun ByItself(key: String, about: String, picture: @Composable () -> Unit, back: @Composable () -> Unit) = Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.Top) {
-    Box(Modifier.size(148.dp, 92.dp).clip(ControlShape).background(LocalPalette.current.raised)) { picture() }
-    Column(Modifier.weight(1f), Arrangement.spacedBy(8.dp)) {
-        One(key)
-        Text("Automatically shows $about.", color = LocalPalette.current.muted, style = Type.small)
-        back()
-    }
-}
-
-@Composable
-private fun RestArea(preferences: Preferences) {
-    val store = LocalSlate.current.store
-    Laid(
-        {
-            val dark = preferences.copy(theme = Theme.DARK, black = true)
-            Miniature(if (preferences.aod) dark else preferences, Modifier.fillMaxWidth().aspectRatio(1.6f), if (preferences.aod) 1_100.dp else PAGE_WIDE) { SampleRest(preferences) }
-        },
-        {
-            One("aod")
-            Chips("aodMusic", "aodWeather", "aodEvents", "aodBatteries")
-            One("aodPicture")
-            if (preferences.aod) when (preferences.aodPicture) {
-                AodPicture.OWN -> WallpaperChooser(preferences.aodOwn, "Clock background") { chosen -> store.change { it.copy(preferences = it.preferences.copy(aodOwn = chosen)) } }
-                AodPicture.FOLDER -> Text("Choose the photo frame folder under Mods in Slate on the PC.", color = LocalPalette.current.muted, style = Type.small)
-                else -> Unit
-            }
-            One("aodClock")
-            One("restBars")
-            One("dimTo")
-        },
-    ) {
-        One("homeAfter")
-        One("dimAfter")
-        One("offAfter")
-        One("screenOff")
-        Titled("Night clock") {
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-                Box(Modifier.size(132.dp, 82.dp).clip(ControlShape)) { SampleNight() }
-                Column(Modifier.weight(1f), Arrangement.spacedBy(8.dp)) { Chips("nightAt", "nightDark", "nightAway") }
-            }
-        }
-        if (preferences.nightAt) Column {
-            One("nightFrom")
-            One("nightTo")
-        }
-    }
-}
-
-@Composable
-private fun SoundsArea() {
+private fun AlertsArea() {
     val slate = LocalSlate.current
+    val sheets = LocalSheets.current
     val notices by slate.notices.collectAsStateWithLifecycle()
     Laid(
-        { One("noticePlace") },
+        { modifier -> Box(modifier) { One("noticePlace") } },
         {
-            Titled("Action history") {
-                if (notices.isEmpty()) Text("See each action and its result.", color = LocalPalette.current.muted, style = Type.small)
+            Titled("History") {
+                if (notices.isEmpty()) Text("Actions and their results appear here", color = LocalPalette.current.muted, style = Type.small)
                 DoneRows(notices.takeLast(4))
-                if (notices.size > 4) Link("All", "The last ${notices.size}", "clock") { DoneSheet() }
+                if (notices.size > 4) TextButton("Show all ${notices.size}", Modifier.fillMaxWidth(), "clock") { sheets.open(DoneSheet()) }
             }
         },
     ) {
@@ -328,80 +335,73 @@ private fun SoundsArea() {
 }
 
 @Composable
-private fun DeviceArea() {
-    val slate = LocalSlate.current
-    val store = slate.store
-    val board by store.board.collectAsStateWithLifecycle()
-    val state by slate.link.state.collectAsStateWithLifecycle()
-    val preferences = board.preferences
-    val phone = LocalConfiguration.current.smallestScreenWidthDp < 600
-    val change = rememberChange()
-    Laid(
-        { Titled("PC") { Link((state as? LinkState.Connected)?.pc ?: "PC", linkText(state), "monitor") { PcSheet() } } },
-        {
-            Titled("Locks") {
-                One("locked")
-                Link("Lock to Slate", if (preferences.kiosk) "On" else "Off", "lock") { KioskSheet() }
-                Link("PIN for settings and editing", if (slate.kiosk.guards(SETTINGS_PIN)) "On" else "Off", "lock") { SettingsPinSheet() }
-            }
-            Titled("Pages") {
-                Link("Saved pages and backup", if (board.saved.isEmpty()) "Save, switch, back up" else board.saved.joinToString(", ") { it.name }, "download") { LayoutsSheet() }
-                if (!preferences.locked) HoldButton("Hold to restore the original layout", Modifier.fillMaxWidth(), "refresh") { store.changeUndoably { it.copy(pages = defaultBoard(slate.abilities(), phone = phone).pages) } }
-                UndoButton(board)
-            }
-            Text("Slate ${BuildConfig.VERSION_NAME}. Weather by Open-Meteo.", color = LocalPalette.current.muted, style = Type.small)
-        },
-    ) {
-        One("orientation")
-        One("awake")
+private fun DeviceArea(preferences: Preferences) = Halves(
+    {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            One("autoBrightness")
             One("startOnBoot")
             StartOnBoot()
         }
         One("measures")
         One("hours")
-        settings.filter { it.part == KEPT && it.matters(preferences) }.takeIf { it.isNotEmpty() }?.let { kept ->
-            Titled("As you set it earlier") {
-                kept.forEach { setting ->
-                    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(setting.title, style = Type.strong)
-                            Text(setting.said(preferences), color = LocalPalette.current.muted, style = Type.small)
-                        }
-                        TextButton("Reset") { change(setting, setting.choices.first().first) }
-                    }
+        Locks(preferences)
+    },
+) {
+    Backup()
+    Earlier(preferences)
+    Text("Slate ${BuildConfig.VERSION_NAME}. Weather by Open-Meteo.", color = LocalPalette.current.muted, style = Type.small)
+}
+
+@Composable
+private fun Locks(preferences: Preferences) = Titled("Locks") {
+    val slate = LocalSlate.current
+    val sheets = LocalSheets.current
+    val change = rememberChoosing()
+    val editing = settings.first { it.key == "locked" }
+    val pinned = remember(sheets.stack.size) { slate.kiosk.guards(SETTINGS_PIN) }
+    Column(Modifier.fillMaxWidth().clip(ControlShape).background(LocalPalette.current.raised)) {
+        LockRow(editing.title, "edit", Modifier.toggleable(preferences.locked, role = Role.Switch) { change(editing, editing.turned(it)) }) { Knob(preferences.locked, LocalPalette.current.surface) }
+        LockRow("Lock to Slate", "tablet", Modifier.clickable(role = Role.Button, onClick = rememberPress { sheets.open(KioskSheet()) })) { Opens(preferences.kiosk) }
+        LockRow("PIN for settings and editing", "lock", Modifier.clickable(role = Role.Button, onClick = rememberPress { sheets.open(SettingsPinSheet()) })) { Opens(pinned) }
+    }
+}
+
+@Composable
+private fun LockRow(title: String, icon: String, modifier: Modifier, end: @Composable () -> Unit) = Row(modifier.fillMaxWidth().heightIn(min = 54.dp).padding(horizontal = 14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+    Glyph(icon, tint = LocalPalette.current.muted, size = 20.dp)
+    Text(title, Modifier.weight(1f), style = Type.label)
+    end()
+}
+
+@Composable
+private fun Opens(on: Boolean) {
+    Text(if (on) "On" else "Off", color = LocalPalette.current.muted, style = Type.small)
+    Glyph("forward", tint = LocalPalette.current.faint, size = 14.dp)
+}
+
+@Composable
+private fun Earlier(preferences: Preferences) {
+    val kept = settings.filter { it.part == KEPT && it.matters(preferences) }
+    if (kept.isEmpty()) return
+    val change = rememberChoosing()
+    var open by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Fold(KEPT.title, open) { open = !open }
+        if (open) kept.forEach { setting ->
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(setting.title, style = Type.strong)
+                    Text(setting.said(preferences), color = LocalPalette.current.muted, style = Type.small)
                 }
+                TextButton("Reset") { change(setting, setting.choices.first().first) }
             }
         }
     }
 }
-
-class PcSheet : Sheet("PC") {
-    @Composable
-    override fun ColumnScope.Content() {
-        val slate = LocalSlate.current
-        val link = slate.link
-        val state by link.state.collectAsStateWithLifecycle()
-        val sheets = LocalSheets.current
-        Text(linkText(state))
-        if ((state as? LinkState.Connected)?.route == Route.WIFI) Text("To switch automatically from Wi-Fi to USB when you plug in this device, enable USB cable under Devices in Slate on the PC.", color = LocalPalette.current.muted)
-        if (state is LinkState.Away && link.trust.macs.isNotEmpty()) TextButton("Wake the PC", Modifier.fillMaxWidth(), "power", onClick = slate.bridge::wakeThePc)
-        if (state is LinkState.Away) TextButton("Try again", Modifier.fillMaxWidth(), "refresh", onClick = link::retry)
-        if (state is LinkState.Away) TextButton("Pair again", Modifier.fillMaxWidth(), "link") {
-            sheets.close()
-            link.addAnother(true)
-        }
-        TextButton("Computers", Modifier.fillMaxWidth(), "monitor") { sheets.open(ComputersSheet()) }
-        HoldButton("Hold to forget this PC", Modifier.fillMaxWidth(), "trash", onHeld = link::forget)
-    }
-}
-
 class DoneSheet : Sheet("Action history") {
     @Composable
     override fun ColumnScope.Content() {
         val notices by LocalSlate.current.notices.collectAsStateWithLifecycle()
-        if (notices.isEmpty()) Text("See each action and its result.", color = LocalPalette.current.muted)
+        if (notices.isEmpty()) Text("Actions and their results appear here", color = LocalPalette.current.muted)
         DoneRows(notices)
     }
 }

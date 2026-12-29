@@ -91,6 +91,7 @@ import com.projectgraphite.slate.board.controlPage
 import com.projectgraphite.slate.board.rowHeight
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
+import androidx.compose.ui.unit.DpSize
 import com.projectgraphite.slate.board.Side
 import com.projectgraphite.slate.board.Theme
 import com.projectgraphite.slate.board.homeIndex
@@ -106,6 +107,8 @@ import com.projectgraphite.slate.board.Moment
 import com.projectgraphite.slate.board.Pace
 import com.projectgraphite.slate.board.Page
 import com.projectgraphite.slate.board.Preferences
+import com.projectgraphite.slate.board.Section
+import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.board.always
 import com.projectgraphite.slate.board.centre
 import com.projectgraphite.slate.board.arrange
@@ -272,11 +275,13 @@ private fun BoardScreen(whole: Board, state: LinkState, power: Power, dimmed: Bo
                 else -> {
                     val pages = slate.store.board.value.turning.pages
                     val pulled = !warm || panels.shown == Panel.PAGE
+                    val top = sheets.stack.lastOrNull()
                     val shown = (if (stage.game != null) emptyList() else seen + pager.currentPage + pager.targetPage).map(place).toSet().flatMap { pages[it].tiles } + if (pulled) whole.dropped?.tiles.orEmpty() else emptyList()
+                    val opened = shown + top?.tiles.orEmpty()
                     val centre = if (pulled && whole.dropped == null) slate.link.topics.centre().map { it.key } else emptyList()
                     val tint = if (preferences.artTint && preferences.wallpaper.isEmpty()) mapOf(slate.link.topics.art.key to 3_000, slate.link.topics.media.key to 3_000) else emptyMap()
                     val told = slate.store.board.value.tiles.flatMap { slate.link.topics.signals(it.kind) }.mapNotNull { it.topic }.associateWith { if (slow) 15_000 else 5_000 }
-                    (tint + slate.link.topics.decides(whole, shown, drop, slow) + told + slate.link.topics.plan(shown, slow, sheets.stack.flatMap(Sheet::topics) + centre) + slate.link.topics.always()).sooner(following)
+                    (tint + slate.link.topics.decides(whole, opened, drop, slow) + told + slate.link.topics.plan(opened, slow || top is AddTileSheet, sheets.stack.flatMap(Sheet::topics) + centre) + slate.link.topics.always()).sooner(following)
                 }
             }
         }
@@ -318,12 +323,14 @@ private fun BoardScreen(whole: Board, state: LinkState, power: Power, dimmed: Bo
         }
     }
     LaunchedEffect(preferences.locked, whole.dropped == null) { if (preferences.locked || panels.shown == Panel.PAGE && whole.dropped == null) editing = false }
+    LaunchedEffect(preferences.locked) { if (preferences.locked && sheets.stack.any { it is TileSheet || it is AddTileSheet }) sheets.close() }
     LaunchedEffect(night || aod) {
         if (night || aod) return@LaunchedEffect panels.close()
         delay(WARM_UP)
         warm = true
     }
     LaunchedEffect(couch.open) { if (couch.open) panels.close() }
+    var marked by remember { mutableStateOf<String?>(null) }
     val arranging = editing && panels.front != Panel.PAGE
     val screenless = whole.tiles.none { it.kind == Kind.EXTRA_SCREEN }
     LaunchedEffect(screenless) { if (screenless) slate.extraScreen.stop() }
@@ -358,7 +365,24 @@ private fun BoardScreen(whole: Board, state: LinkState, power: Power, dimmed: Bo
         }
     }
     val round = if (preferences.theme == Theme.EINK || preferences.longText == LongText.CUT) 0 else rounds
-    CompositionLocalProvider(LocalGoTo provides goTo, LocalPage provides board.pages[current].id) {
+    var room by remember { mutableStateOf(DpSize.Zero) }
+    val measured = remember { { room } }
+    val guard by rememberUpdatedState(rememberGuard())
+    val setUp = remember { { tile: Tile, around: Tile? -> guard { sheets.open(TileSheet(tile.id, tile.kind, around)) } } }
+    val move by rememberUpdatedState { id: String ->
+        sheets.close()
+        marked = id
+        editing = true
+        goTo(slate.store.board.value.run { pages.first { page -> page.tiles.any { it.id == id } } }.id)
+    }
+    val arrange = remember { { id: String -> move(id) } }
+    val begin by rememberUpdatedState { id: String ->
+        sheets.close()
+        editing = true
+        goTo(id)
+    }
+    val edit = remember { { id: String -> begin(id) } }
+    CompositionLocalProvider(LocalGoTo provides goTo, LocalPage provides board.pages[current].id, LocalPower provides power, LocalRoom provides measured, LocalArrange provides arrange, LocalEdit provides edit, LocalSetUp provides setUp.takeUnless { preferences.locked }) {
         RuleDriver(board, board.pages[current].id, editing, goTo)
         SenseDriver(editing, goTo)
         VoiceDriver(goTo, onRest) { editing = true }
@@ -374,15 +398,15 @@ private fun BoardScreen(whole: Board, state: LinkState, power: Power, dimmed: Bo
                 val along = if (upright) Orientation.Vertical else Orientation.Horizontal
                 val turns = Modifier.scrollable(pager, along, preferences.swipes, ScrollableDefaults.reverseDirection(LocalLayoutDirection.current, along, false), fling)
                 val measured = Modifier.onSizeChanged { dockLong = with(density) { (if (upright) it.height else it.width).toDp() } }
-                DockBar(board, Math.floorMod(pager.targetPage - board.origin, size), goTo, upright, small, signs, moves, turns, measured, tools)
+                DockBar(board, Math.floorMod(pager.targetPage - board.origin, size), goTo, upright, small, signs, moves, turns, measured, tools = tools)
             }
             val dock: @Composable (Boolean) -> Unit = { upright ->
                 if (arranging) EditBar(board, current, goTo, upright) { editing = false }
                 else bar(upright, false) { DockTools(board, state, power, upright, goTo, onRest) { editing = true } }
             }
             val pages: @Composable (Modifier) -> Unit = { modifier ->
-                Box(modifier.then(if (dropping) Modifier else desk.tracked)) {
-                    if (arranging) Looked(look) { PageEditor(board.pages[current]) }
+                Box(modifier.onSizeChanged { room = with(density) { DpSize(it.width.toDp(), it.height.toDp()) } }.then(if (dropping) Modifier else desk.tracked)) {
+                    if (arranging) Looked(look) { PageEditor(board.pages[current], look, power, marked) }
                     else HorizontalPager(
                         pager,
                         Modifier.fillMaxSize().graphicsLayer { alpha = 1f - covers.value }.then(if (stage.game == null) Modifier else Modifier.clearAndSetSemantics {}),
@@ -460,7 +484,7 @@ private fun BoardScreen(whole: Board, state: LinkState, power: Power, dimmed: Bo
                         if (whole.dropped == null) ControlCentre(drop.tiles.first { it.kind == Kind.KEYS }.keys, whole, state, power, moves, { panels.shown == Panel.PAGE }, panels::close)
                         else Looked(own) {
                             Box(Modifier.weight(1f).then(if (dropping) desk.tracked else Modifier)) {
-                                if (editing && dropping) PageEditor(drop)
+                                if (editing && dropping) PageEditor(drop, own, power, marked)
                                 else Box(Modifier.fillMaxSize().padding(start = own.margin.dp, end = own.margin.dp, top = own.margin.dp)) { PageView(drop, own, power, state is LinkState.Away, false, 0.dp) { true } }
                             }
                         }
@@ -576,7 +600,7 @@ fun ConnectionBubble(board: Board, state: LinkState, upright: Boolean) {
         is LinkState.Away -> {
             Bubble("${state.pc} is disconnected", "refresh", named = true, tint = palette.danger) {
                 slate.link.retry()
-                sheets.open(PcSheet())
+                sheets.open(SettingsSheet(Section.PC))
             }
             if (slate.link.trust.macs.isNotEmpty()) Bubble("Wake the PC", "power", onClick = slate.bridge::wakeThePc)
         }
@@ -584,13 +608,13 @@ fun ConnectionBubble(board: Board, state: LinkState, upright: Boolean) {
             state.route.title,
             state.route.icon,
             named = !upright && board.preferences.connection == Connection.NAMED && LocalConfiguration.current.screenWidthDp >= 600,
-        ) { sheets.open(PcSheet()) }
+        ) { sheets.open(SettingsSheet(Section.PC)) }
         is LinkState.Connecting -> {
             val late by produceState(false) {
                 delay(SLOW_LINK)
                 value = true
             }
-            if (late) Bubble("Connecting", "wifi", named = true, tint = palette.muted) { sheets.open(PcSheet()) }
+            if (late) Bubble("Connecting", "wifi", named = true, tint = palette.muted) { sheets.open(SettingsSheet(Section.PC)) }
         }
         else -> Unit
     }

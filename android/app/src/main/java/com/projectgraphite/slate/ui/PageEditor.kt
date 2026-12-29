@@ -1,7 +1,6 @@
 package com.projectgraphite.slate.ui
 
 import com.projectgraphite.slate.widgets.title
-import com.projectgraphite.slate.widgets.modKind
 import android.view.HapticFeedbackConstants
 import com.projectgraphite.slate.board.BoardStore
 import androidx.compose.animation.core.Animatable
@@ -15,11 +14,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.verticalScroll
 import com.projectgraphite.slate.board.arrange
 import com.projectgraphite.slate.board.columnsFor
@@ -32,7 +28,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -52,23 +50,47 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
+import com.projectgraphite.slate.Power
+import com.projectgraphite.slate.Slate
 import com.projectgraphite.slate.board.Board
-import com.projectgraphite.slate.board.Kind
 import com.projectgraphite.slate.board.Page
+import com.projectgraphite.slate.board.Preferences
+import com.projectgraphite.slate.board.Section
 import com.projectgraphite.slate.board.Tile
+import com.projectgraphite.slate.board.placed
+import com.projectgraphite.slate.board.with
+import com.projectgraphite.slate.tools.CardButton
+import com.projectgraphite.slate.tools.CardEvent
+import com.projectgraphite.slate.tools.NoticeCard
+import com.projectgraphite.slate.tools.at
+import com.projectgraphite.slate.widgets.Widget
+import com.projectgraphite.slate.widgets.icon
+import com.projectgraphite.slate.widgets.left
+import com.projectgraphite.slate.widgets.run
+import com.projectgraphite.slate.widgets.shown
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 
 private var taken by mutableStateOf(emptyList<Pair<Board, Board>>())
 
@@ -80,17 +102,24 @@ fun BoardStore.changeUndoably(edit: (Board) -> Board): Boolean {
     return changed
 }
 
-fun Board.undoable() = taken.lastOrNull()?.let { (before, after) -> before.takeIf { pages == after.pages && saved == after.saved } }
+fun Board.undoable() = taken.lastOrNull()?.let { (before, after) -> before.takeIf { !preferences.locked && pages == after.pages && saved == after.saved } }
 
 fun BoardStore.undo() {
     val before = board.value.undoable() ?: return
     if (change { it.copy(pages = before.pages, saved = before.saved) }) taken = taken.dropLast(1)
 }
 
-@Composable
-fun UndoButton(board: Board) {
-    val store = LocalSlate.current.store
-    if (board.undoable() != null) TextButton("Undo", Modifier.fillMaxWidth(), "undo", onClick = store::undo)
+fun Slate.changeAndTell(text: String, tag: String, icon: String, edit: (Board) -> Board): Boolean {
+    if (!store.changeUndoably(edit)) return false
+    val made = taken.lastOrNull()
+    cards.say(NoticeCard(text, tag = tag, icon = icon, buttons = listOf(CardButton("Undo")))) { event ->
+        if (event is CardEvent.Pressed) {
+            if (taken.lastOrNull() === made && store.board.value.undoable() != null) store.undo()
+            else notify("Can’t undo this. The pages have changed since", false)
+        }
+        true
+    }
+    return true
 }
 
 fun Board.glyph(page: Page) = page.icon.ifEmpty { if (page.id == pages[homeIndex()].id) "home" else page.tiles.maxByOrNull { it.w * it.h }?.let { it.kind.icon } ?: "dashboard" }
@@ -123,15 +152,16 @@ private fun Modifier.at(cellWidth: Dp, cellHeight: Dp, gap: Dp, place: () -> Rec
 }
 
 @Composable
-fun PageEditor(page: Page) {
+fun PageEditor(page: Page, look: Preferences, power: Power, marked: String?) {
     val palette = LocalPalette.current
     val slate = LocalSlate.current
     val view = LocalView.current
     val density = LocalDensity.current
     val scroll = remember(page.id) { ScrollState(0) }
-    var selected by remember(page.id) { mutableStateOf(page.tiles.singleOrNull()?.id) }
+    val sheets = LocalSheets.current
+    var selected by remember(page.id) { mutableStateOf<String?>(null) }
     var grab by remember(page.id) { mutableStateOf<Grab?>(null) }
-    BoxWithConstraints(Modifier.fillMaxSize().padding(start = 14.dp, end = 14.dp, top = 14.dp)) {
+    BoxWithConstraints(Modifier.fillMaxSize().padding(start = look.margin.dp, end = look.margin.dp, top = look.margin.dp)) {
         val columns = page.columnsFor(maxWidth.value, maxHeight.value)
         val shown = remember(page, columns) { page.fitted(columns) }
         val wanted by remember(shown) { derivedStateOf { grab?.wanted(shown) } }
@@ -171,6 +201,11 @@ fun PageEditor(page: Page) {
                 scroll.animateScrollTo(with(density) { (cellHeight * added.y).roundToPx() })
             }
         }
+        LaunchedEffect(marked) {
+            val moved = shown.tiles.find { it.id == marked } ?: return@LaunchedEffect
+            selected = marked
+            scroll.animateScrollTo(with(density) { (cellHeight * moved.y).roundToPx() })
+        }
         if (scrolls) grab?.let { held ->
             LaunchedEffect(held) {
                 val row = with(density) { cellHeight.toPx() }
@@ -203,14 +238,14 @@ fun PageEditor(page: Page) {
                             else snapshotFlow { held.place(tile, shown) }.collect { glide.snapTo(it) }
                         }
                         EditableTile(
-                            tile,
+                            tile, look, power,
                             Modifier.zIndex(if (held == null) 0f else 1f).at(cellWidth, cellHeight, gap) { held?.place(tile, shown) ?: glide.value },
                             Modifier.grabs(tile.id, false),
                             Modifier.grabs(tile.id, true),
                             selected == tile.id,
                             held != null,
                             held == null || next != null,
-                            { selected = tile.id },
+                            { sheets.open(TileSheet(tile.id, tile.kind)) },
                         ) { save(shown.copy(tiles = shown.tiles - tile)) }
                     }
                 }
@@ -220,46 +255,47 @@ fun PageEditor(page: Page) {
 }
 
 @Composable
-private fun EditableTile(tile: Tile, modifier: Modifier, moves: Modifier, resizes: Modifier, selected: Boolean, held: Boolean, fits: Boolean, onSelect: () -> Unit, onDelete: () -> Unit) {
+private fun EditableTile(tile: Tile, look: Preferences, power: Power, modifier: Modifier, moves: Modifier, resizes: Modifier, selected: Boolean, held: Boolean, fits: Boolean, onOpen: () -> Unit, onDelete: () -> Unit) {
     val palette = LocalPalette.current
-    val sheets = LocalSheets.current
+    val title = tile.name.ifEmpty { tile.title() }
     Box(modifier) {
-        val title = tile.title()
+        Box(Modifier.fillMaxSize().alpha(if (held) 0.8f else 1f).clearAndSetSemantics {}) { CompositionLocalProvider(LocalStill provides true) { Widget(tile, look, power) } }
         Box(
-            Modifier.fillMaxSize().alpha(if (held) 0.8f else 1f).clip(CardShape).background(palette.raised)
-                .border(if (selected) 2.dp else 1.dp, if (!fits) palette.danger else if (selected) palette.ink else palette.outline, CardShape)
-                .clickable(onClick = onSelect)
+            Modifier.fillMaxSize().clip(CardShape)
+                .border(if (selected || held) 2.dp else 1.dp, if (!fits) palette.danger else if (selected || held) palette.ink else palette.faint, CardShape)
+                .semantics { contentDescription = title }
+                .clickable(role = Role.Button, onClickLabel = "Settings", onClick = rememberPress(onOpen))
                 .then(moves),
-            Alignment.Center,
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Glyph(tile.modKind()?.icon?.ifEmpty { null } ?: tile.kind.icon, tint = palette.muted)
-                Line(tile.name.ifEmpty { if (tile.kind == Kind.STAT || tile.kind == Kind.GRAPH) tile.reading.title else title }, style = Type.label)
-            }
+        )
+        if (!held) Box(Modifier.align(Alignment.TopEnd).size(48.dp).clickable(remember { MutableInteractionSource() }, null, role = Role.Button, onClickLabel = "Delete $title", onClick = rememberPress(onDelete)).padding(5.dp), Alignment.TopEnd) {
+            Mark { Glyph("close", tint = palette.ink, size = 14.dp, description = "Delete $title") }
         }
-        if (selected) {
-            if (!held) Row(Modifier.align(Alignment.TopEnd)) {
-                GlyphButton("settings", "Set up $title") { sheets.open(TileSheet(tile.id, tile.kind)) }
-                GlyphButton("trash", "Delete $title", onClick = onDelete)
-            }
-            Box(Modifier.align(Alignment.BottomEnd).size(48.dp).then(resizes), Alignment.Center) { ResizeMark(palette.ink) }
-        }
+        Box(Modifier.align(Alignment.BottomEnd).size(48.dp).then(resizes).padding(5.dp), Alignment.BottomEnd) { Mark { ResizeMark(palette.ink) } }
     }
 }
 
 @Composable
+private fun Mark(content: @Composable () -> Unit) {
+    val palette = LocalPalette.current
+    Box(Modifier.size(28.dp).clip(CircleShape).background(palette.raised).border(1.dp, palette.faint, CircleShape), Alignment.Center) { content() }
+}
+
+@Composable
 private fun ResizeMark(color: Color) = Box(
-    Modifier.size(16.dp).drawBehind {
-        val width = 3.dp.toPx()
-        drawLine(color, Offset(size.width, 0f), Offset(size.width, size.height), width)
-        drawLine(color, Offset(0f, size.height), Offset(size.width, size.height), width)
+    Modifier.size(9.dp).drawBehind {
+        val width = 2.dp.toPx()
+        drawLine(color, Offset(size.width, 0f), Offset(size.width, size.height), width, StrokeCap.Round)
+        drawLine(color, Offset(0f, size.height), Offset(size.width, size.height), width, StrokeCap.Round)
     },
 )
 
 @Composable
 fun EditBar(board: Board, current: Int, goTo: (String) -> Unit, upright: Boolean, onDone: () -> Unit) {
     val named = !upright && LocalConfiguration.current.screenWidthDp >= 600
-    DockBar(board, current, goTo, upright) { EditTools(board.pages[current.coerceAtMost(board.pages.lastIndex)].id, named, onDone) }
+    val sheets = LocalSheets.current
+    val store = LocalSlate.current.store
+    val page = board.pages[current.coerceAtMost(board.pages.lastIndex)].id
+    DockBar(board, current, goTo, upright, onMove = { id, to -> store.changeUndoably { it.placed(id, to) } }, onAdd = { sheets.open(SettingsSheet(Section.PAGES, page, adding = true)) }) { EditTools(page, named, onDone) }
 }
 
 @Composable
@@ -267,7 +303,7 @@ fun EditTools(page: String, named: Boolean, onDone: () -> Unit) {
     val sheets = LocalSheets.current
     val store = LocalSlate.current.store
     if (store.board.collectAsStateWithLifecycle().value.undoable() != null) Bubble("Undo", "undo", named = named, onClick = store::undo)
-    Bubble("Page", "edit", named = named) { sheets.open(PageSheet(page)) }
+    Bubble("Page", "edit", named = named) { sheets.open(SettingsSheet(Section.PAGES, page)) }
     Bubble("Widget", "plus", named = named) { sheets.open(AddTileSheet(page)) }
     Bubble("Done", "check", named = named, active = true, onClick = onDone)
 }

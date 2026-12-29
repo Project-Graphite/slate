@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -18,11 +17,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
-import com.projectgraphite.slate.board.Traffic
+import com.projectgraphite.slate.board.Kind
 import com.projectgraphite.slate.widgets.PingGraph
 import com.projectgraphite.slate.widgets.linkSpeed
 import com.projectgraphite.slate.widgets.reading
@@ -43,15 +41,14 @@ private fun Fact(name: String, value: String) = Row(Modifier.fillMaxWidth(), Arr
 
 class NetworkSheet : Sheet("Network", wide = true) {
     override val topics = listOf("network")
+    override val kind = Kind.NETWORK
 
     @Composable
     override fun ColumnScope.Content() {
         val slate = LocalSlate.current
         val sheets = LocalSheets.current
         val palette = LocalPalette.current
-        val scope = rememberCoroutineScope()
         val network by slate.link.topics.network.value.collectAsStateWithLifecycle()
-        var target by remember { mutableStateOf("") }
         val known = network ?: return Text("Waiting for the PC", color = palette.muted)
         Heading("Connection")
         Fact("State", known.status())
@@ -65,10 +62,7 @@ class NetworkSheet : Sheet("Network", wide = true) {
                 TextButton("Open the router page on the PC", Modifier.fillMaxWidth(), "link") { slate.act("link") { put("url", "http://$router") } }
             }
         } ?: Text("The PC has no home or office network.", color = palette.muted)
-        val board by slate.store.board.collectAsStateWithLifecycle()
-        Heading("Speed units")
-        Options(Traffic.entries, board.preferences.units.network, { it.title }) { chosen -> slate.store.change { it.copy(preferences = it.preferences.run { copy(units = units.copy(network = chosen)) }) } }
-        Heading("Watched hosts")
+        if (known.targets.isNotEmpty()) Heading("Watched hosts")
         known.targets.forEach { watched ->
             Row(
                 Modifier.fillMaxWidth().clip(ControlShape).clickable { sheets.open(TargetSheet(watched.name)) }.heightIn(min = 56.dp),
@@ -84,27 +78,19 @@ class NetworkSheet : Sheet("Network", wide = true) {
                 Glyph("more", tint = palette.faint, size = 16.dp)
             }
         }
-        TextBox(target, "Host, IP address or web address", keyboard = KeyboardType.Uri) { target = it }
-        TextButton("Watch it", Modifier.fillMaxWidth(), "plus", enabled = target.isNotBlank()) {
-            scope.launch { if (slate.perform("network.add") { put("target", target.trim()) }) target = "" }
-        }
-        Heading("Wake a device")
+        if (known.wake.isNotEmpty()) Heading("Wake a device")
         known.wake.forEach { device ->
             Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                Column(Modifier.weight(1f).clickable { sheets.open(WakeDeviceSheet(device.mac)) }.padding(vertical = 6.dp)) {
-                    Line(device.name)
-                    Line(device.mac, style = Type.small, color = palette.muted)
-                }
+                Line(device.name, Modifier.weight(1f))
                 TextButton("Wake", icon = "power", strong = true) { slate.act("network.wake") { put("mac", device.mac) } }
-                GlyphButton("edit", "Change ${device.name}") { sheets.open(WakeDeviceSheet(device.mac)) }
             }
         }
-        TextButton("Add a device", Modifier.fillMaxWidth(), "plus") { sheets.open(WakeDeviceSheet()) }
     }
 }
 
 class TargetSheet(private val name: String) : Sheet("Watched host") {
     override val topics = listOf("network")
+    override val kind = Kind.NETWORK
 
     @Composable
     override fun ColumnScope.Content() {
@@ -121,9 +107,6 @@ class TargetSheet(private val name: String) : Sheet("Watched host") {
         target.loss?.let { Fact("Lost", "$it%") }
         target.code?.let { Fact("Web status", "$it") }
         if (target.web) TextButton("Open it on the PC", Modifier.fillMaxWidth(), "link") { slate.act("link") { put("url", target.name) } }
-        HoldButton("Hold to stop watching", Modifier.fillMaxWidth(), "trash") {
-            scope.launch { if (slate.perform("network.remove") { put("target", target.name) }) sheets.back() }
-        }
     }
 }
 

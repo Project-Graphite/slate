@@ -2,6 +2,7 @@ package com.projectgraphite.slate.ui
 
 import com.projectgraphite.slate.Slate
 import com.projectgraphite.slate.board.KeyAction
+import com.projectgraphite.slate.board.Section
 import com.projectgraphite.slate.tools.hangCover
 import com.projectgraphite.slate.widgets.run
 import kotlinx.coroutines.launch
@@ -20,16 +21,16 @@ private fun sheetNamed(name: String) = when (name) {
     "DoneSheet" -> DoneSheet()
     "FriendsSheet" -> FriendsSheet()
     "LyricsSheet" -> LyricsSheet()
-    "ModsSheet" -> ModsSheet()
+    "ModsSheet" -> SettingsSheet(Section.MODS)
     "MonitorsSheet" -> MonitorsSheet()
     "NetworkSheet" -> NetworkSheet()
     "NoticesSheet" -> NoticesSheet()
-    "PcSheet" -> PcSheet()
-    "ProfilesSheet" -> ProfilesSheet()
-    "RulesSheet" -> RulesSheet()
+    "PcSheet" -> SettingsSheet(Section.PC)
+    "ProfilesSheet" -> SettingsSheet(Section.PC)
+    "RulesSheet" -> SettingsSheet(Section.RULES)
     "ShareSheet" -> ShareSheet()
     "SoundboardSheet" -> SoundboardSheet()
-    "VoiceCommandsSheet" -> VoiceCommandsSheet()
+    "VoiceCommandsSheet" -> SettingsSheet(Section.VOICE)
     "VoiceSheet" -> VoiceSheet()
     else -> null
 }

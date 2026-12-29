@@ -162,7 +162,7 @@ fun rememberGameStage(preferences: Preferences, state: LinkState, fingers: Finge
 
 private fun Slate.withoutPage(name: String, title: String, change: (Preferences, Boolean) -> Preferences) {
     val turn = { on: Boolean -> store.change { it.copy(preferences = change(it.preferences, on)) } }
-    if (turn(false)) cards.say(NoticeCard(title, "Restore it in Settings under “Dock and pages”.", tag = "gamepage:$name", buttons = listOf(CardButton("Undo")))) { event ->
+    if (turn(false)) cards.say(NoticeCard(title, "Restore it in Settings under “Pages”.", tag = "gamepage:$name", buttons = listOf(CardButton("Undo")))) { event ->
         if (event is CardEvent.Pressed) turn(true)
         true
     }

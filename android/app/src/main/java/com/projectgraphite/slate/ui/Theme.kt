@@ -168,6 +168,12 @@ fun Looked(preferences: Preferences, content: @Composable () -> Unit) {
 }
 
 @Composable
+fun Scaled(share: Float, preferences: Preferences, content: @Composable () -> Unit) {
+    val system = LocalSystemDensity.current ?: LocalDensity.current
+    CompositionLocalProvider(LocalSystemDensity provides Density(system.density * share, system.fontScale)) { Looked(preferences, content) }
+}
+
+@Composable
 fun SlateTheme(preferences: Preferences, content: @Composable () -> Unit) {
     val palette = remember(preferences) { paletteFor(preferences) }
     val scheme = remember(palette, preferences.theme) {

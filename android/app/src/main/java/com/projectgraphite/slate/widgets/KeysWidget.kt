@@ -49,35 +49,23 @@ import com.projectgraphite.slate.ui.Line
 import com.projectgraphite.slate.ui.LocalGap
 import com.projectgraphite.slate.ui.LocalGoTo
 import com.projectgraphite.slate.ui.LocalPalette
-import com.projectgraphite.slate.ui.LocalSheets
 import com.projectgraphite.slate.ui.Type
 import com.projectgraphite.slate.ui.rememberPress
 import com.projectgraphite.slate.ui.rememberTick
 import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntRect
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupPositionProvider
-import com.projectgraphite.slate.ui.ControlShape
 import com.projectgraphite.slate.ui.LiveGlyph
 import com.projectgraphite.slate.ui.LocalCorners
 import com.projectgraphite.slate.ui.Text
-import kotlinx.coroutines.delay
+import com.projectgraphite.slate.ui.TileSheet
+import com.projectgraphite.slate.ui.ownsHold
 import java.util.Locale
 
-private const val READ_AFTER = 250L
 private val FIGURE = Regex("""\d[\d.,:]*\S*( ([KMGT]?B/s|[KMGT]B|W|RPM))?""")
 
 fun columnsFor(count: Int, width: Float, height: Float): Int = (1..count).maxByOrNull { columns ->
@@ -121,7 +109,7 @@ fun keyLook(count: Int, width: Float, height: Float, gap: Float, chosen: Int, na
 
 @Composable
 fun KeysWidget(tile: Tile, colour: Boolean) {
-    if (tile.keys.isEmpty()) return Card { Hint("Add keys in edit mode") }
+    if (tile.keys.isEmpty()) return Card(detail = TileSheet(tile.id, tile.kind)) { Hint("Tap to add keys") }
     KeyGrid(tile.keys, tile.shows(KEY_NAMES), colour, tile[KEY_COLUMNS].toInt(), Modifier.fillMaxSize())
 }
 
@@ -149,13 +137,12 @@ fun KeyButton(key: DeckKey, words: KeyWords, colour: Boolean, icon: Dp, modifier
     val palette = LocalPalette.current
     val goTo = LocalGoTo.current
     val confirmed = slate.store.board.collectAsStateWithLifecycle().value.preferences.confirmRisky
-    val sheets = LocalSheets.current
     val ready = remember(key.action) { readyFor(key.action) }
     val face = ready?.face?.invoke(slate) ?: slate.liveFace(key) ?: Face()
     val own = ready != null && key.label != ready.label
     val careful = ready?.careful == true && confirmed
     val sheet = face.sheet ?: ready?.sheet?.takeIf { face.tap == null }
-    val run = rememberPress { sheet?.let(sheets::open) ?: slate.run(face.tap ?: key.action, goTo) }
+    val run = rememberPress { sheet?.let(slate.sheets::open) ?: slate.run(face.tap ?: key.action, goTo) }
     val hold = rememberPress { slate.run((if (careful) null else key.held ?: ready?.held) ?: face.tap ?: key.action, goTo) }
     val holds = careful || key.held != null || ready?.held != null
     val label = if (own) key.label else face.label ?: key.label
@@ -164,7 +151,6 @@ fun KeyButton(key: DeckKey, words: KeyWords, colour: Boolean, icon: Dp, modifier
     val figure = state?.takeIf(FIGURE::matches)
     var down by remember { mutableStateOf(false) }
     val touch = remember { MutableInteractionSource() }
-    val pressed by touch.collectIsPressedAsState()
     val lit = (face.on || down) && !face.off
     val back by animateColorAsState(if (lit) palette.accent else palette.surface, tween(180))
     val ink by animateColorAsState(if (lit) palette.onInk else if (face.off) palette.faint else palette.ink, tween(180))
@@ -179,11 +165,11 @@ fun KeyButton(key: DeckKey, words: KeyWords, colour: Boolean, icon: Dp, modifier
                 if (key.action is KeyAction.Hold) Modifier.held(slate, key.action.keys) { down = it }
                 else if (key.action == TALK) Modifier.holdToTalk { down = it }
                 else if (key.action == MIC_TALK) Modifier.holdToTalk(talking(true), talking(false)) { down = it }
-                else Modifier.combinedClickable(
+                else (if (holds && !face.off) Modifier.ownsHold() else Modifier).combinedClickable(
                     touch,
                     LocalIndication.current.takeUnless { face.off },
                     role = Role.Button,
-                    onLongClick = if (holds && !face.off) hold else ({}).takeIf { words >= KeyWords.NUMBER },
+                    onLongClick = hold.takeIf { holds && !face.off },
                     onClick = if (face.off) ({}) else if (careful) ({ slate.notify("Hold “$label” to run it") }) else run,
                 ),
             ),
@@ -192,7 +178,6 @@ fun KeyButton(key: DeckKey, words: KeyWords, colour: Boolean, icon: Dp, modifier
         if (words >= KeyWords.NUMBER) {
             KeyIcon(shown, icon, colour, ink, Modifier.align(Alignment.Center), face.moves)
             if (figure != null && words == KeyWords.NUMBER) Line(figure, Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp), TINY, if (lit) ink else palette.muted)
-            if (pressed || down) NameWhileHeld(said)
         } else Column(Modifier.fillMaxSize().padding(4.dp), Arrangement.spacedBy(if (words == KeyWords.FULL) 6.dp else 2.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
             KeyIcon(shown, icon, colour, ink, moves = face.moves)
             val style = if (words == KeyWords.FULL) Type.label else TINY
@@ -206,31 +191,6 @@ fun KeyButton(key: DeckKey, words: KeyWords, colour: Boolean, icon: Dp, modifier
 }
 
 private val TINY @Composable get() = Type.label.copy(fontSize = 11.sp, lineHeight = 14.sp)
-
-private object AboveTheKey : PopupPositionProvider {
-    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize) = IntOffset(
-        (anchorBounds.center.x - popupContentSize.width / 2).coerceIn(0, maxOf(0, windowSize.width - popupContentSize.width)),
-        maxOf(0, anchorBounds.top - popupContentSize.height),
-    )
-}
-
-@Composable
-private fun NameWhileHeld(name: String) {
-    var read by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        delay(READ_AFTER)
-        read = true
-    }
-    if (read) Popup(AboveTheKey) { NameTag(name) }
-}
-
-@Composable
-fun NameTag(name: String) = Text(
-    name,
-    Modifier.padding(6.dp).clip(ControlShape).background(LocalPalette.current.ink).padding(horizontal = 12.dp, vertical = 8.dp),
-    LocalPalette.current.background,
-    Type.label,
-)
 
 @Composable
 private fun elapsed(millis: Long): String {

@@ -489,7 +489,7 @@ const JOINED: [(&str, &str); 3] = [
 
 fn placed(group: &str, label: &str) -> (&'static str, String) {
     match group {
-        "Window layouts" => ("Windows", format!("Layout: {label}")),
+        "Window layouts" => ("Windows", format!("Window layout: {label}")),
         "Screen profiles" => ("Windows", format!("Screens: {label}")),
         "Power plans" => ("The PC", format!("Power plan: {label}")),
         "Profiles" => (YOURS, format!("Profile: {label}")),

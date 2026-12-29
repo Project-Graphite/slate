@@ -27,6 +27,7 @@ import com.projectgraphite.slate.tools.span
 import com.projectgraphite.slate.tools.words
 import com.projectgraphite.slate.Slate
 import com.projectgraphite.slate.board.KeyAction
+import com.projectgraphite.slate.board.Kind
 import com.projectgraphite.slate.link.Clocks
 import com.projectgraphite.slate.link.wire
 import com.projectgraphite.slate.tools.Alarm
@@ -60,6 +61,7 @@ fun alarmDays(alarm: Alarm) = if (alarm.days.isEmpty()) "Once" else if (alarm.da
 
 class TimeSheet(start: TimeTool = TimeTool.TIMERS) : Sheet("Time") {
     private var tool by mutableStateOf(start)
+    override val kind get() = if (tool == TimeTool.FOCUS) Kind.FOCUS else Kind.TIMER.takeIf { tool == TimeTool.ALARMS }
 
     @Composable
     override fun ColumnScope.Content() {
@@ -234,9 +236,6 @@ private fun Alarms(kept: Clocks) {
             }
         }
     }
-    Heading("Wake this PC for alarms")
-    Options(listOf(false, true), kept.wake, { if (it) "Yes" else "No" }) { wake -> slate.pad("alarm.wake") { put("on", wake) } }
-    kept.wakeProblem?.let { Text(it, color = LocalPalette.current.danger) }
     if (kept.missed.isNotEmpty()) Heading("Missed")
     kept.missed.asReversed().forEach { ring ->
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {

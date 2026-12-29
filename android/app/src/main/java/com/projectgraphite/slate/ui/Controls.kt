@@ -210,12 +210,13 @@ fun Card(
     val palette = LocalPalette.current
     val sheets = LocalSheets.current
     val tile = LocalTile.current
+    val setUp = LocalSetUp.current
     val heading = tile?.name?.ifEmpty { null } ?: title
     val look = tile?.get(LOOK)
     Column(
         modifier.fillMaxSize()
             .then(if (look == "none") Modifier.clip(CardShape) else Modifier.cardSurface(filled = look != "outline", bordered = look == "outline"))
-            .then(if (detail == null) Modifier else Modifier.clickable(onClickLabel = "More", onClick = rememberPress { sheets.open(detail) }))
+            .then(if (detail == null) Modifier else Modifier.clickable(onClickLabel = "More", onClick = rememberPress { if (detail is TileSheet) tile?.let { setUp?.invoke(it, null) } else sheets.open(detail) }))
             .padding(padding),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -313,7 +314,7 @@ fun Modifier.heldDown(ink: Color, enabled: Boolean = true, onTapped: () -> Unit 
     val progress = remember { Animatable(0f) }
     val held by rememberUpdatedState(onHeld)
     val tapped by rememberUpdatedState(onTapped)
-    return drawBehind { drawRect(ink.copy(alpha = 0.28f), size = Size(size.width * progress.value, size.height)) }
+    return ownsHold().drawBehind { drawRect(ink.copy(alpha = 0.28f), size = Size(size.width * progress.value, size.height)) }
         .semantics(mergeDescendants = true) {
             role = Role.Button
             onClick("Hold to confirm") { held(); true }
@@ -413,7 +414,12 @@ suspend fun AwaitPointerEventScope.claim(first: PointerInputChange, upright: Boo
     }
 }
 
-fun Modifier.picks(key: Any, pick: PointerInputScope.(Float) -> Unit) = pointerInput(key) { detectTapGestures { pick(it.x) } }.pointerInput(key) {
+fun Modifier.picks(key: Any, done: () -> Unit, pick: PointerInputScope.(Float) -> Unit) = pointerInput(key) {
+    detectTapGestures {
+        pick(it.x)
+        done()
+    }
+}.pointerInput(key) {
     awaitEachGesture {
         val taken = claim(awaitFirstDown(requireUnconsumed = false), upright = false, onHandle = false, scrolls = false) ?: return@awaitEachGesture
         pick(taken.position.x)
@@ -421,6 +427,7 @@ fun Modifier.picks(key: Any, pick: PointerInputScope.(Float) -> Unit) = pointerI
             it.consume()
             pick(it.position.x)
         }
+        done()
     }
 }
 
@@ -511,7 +518,7 @@ private fun Track(grip: Grip, pulse: Pulse, upright: Boolean, muted: Boolean, en
     val lift by animateFloatAsState(if (grip.held) 1f else 0f, spring(stiffness = Spring.StiffnessMedium))
     val hollow by animateFloatAsState(if (muted || !enabled) 1f else 0f, tween(150))
     Box(
-        modifier
+        modifier.ownsHold()
             .then(if (enabled) Modifier.moves(grip, upright, (if (upright) Orientation.Vertical else Orientation.Horizontal) in LocalScrolls.current, { settle() }, { view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }) { leave(it) } else Modifier)
             .graphicsLayer()
             .drawBehind {

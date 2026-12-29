@@ -45,6 +45,7 @@ import com.projectgraphite.slate.ui.Card
 import com.projectgraphite.slate.ui.Line
 import com.projectgraphite.slate.ui.LocalPalette
 import com.projectgraphite.slate.ui.LocalShown
+import com.projectgraphite.slate.ui.LocalStill
 import com.projectgraphite.slate.ui.Palette
 import com.projectgraphite.slate.ui.Type
 import com.projectgraphite.slate.ui.rememberPress
@@ -57,6 +58,7 @@ fun PetWidget(tile: Tile) {
     val slate = LocalSlate.current
     val palette = LocalPalette.current
     val shown = LocalShown.current
+    val still = LocalStill.current
     val stats by slate.link.topics.stats.value.collectAsStateWithLifecycle()
     val media by slate.link.topics.media.value.collectAsStateWithLifecycle()
     var touches by remember { mutableIntStateOf(0) }
@@ -79,7 +81,7 @@ fun PetWidget(tile: Tile) {
     LaunchedEffect(current) {
         if (current == heard) return@LaunchedEffect
         heard = current
-        if (shown && tile.shows(PET_SOUNDS)) chirp(current, slate.store.board.value.preferences.volume)
+        if (shown && !still && tile.shows(PET_SOUNDS)) chirp(current, slate.store.board.value.preferences.volume)
     }
     LaunchedEffect(signals.copy(quiet = false), tile.options[PET_SLEEP.key]) {
         quiet = false

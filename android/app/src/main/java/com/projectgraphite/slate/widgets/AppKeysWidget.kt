@@ -45,6 +45,8 @@ import com.projectgraphite.slate.ui.Hint
 import com.projectgraphite.slate.ui.LocalGap
 import com.projectgraphite.slate.ui.LocalGoTo
 import com.projectgraphite.slate.ui.LocalPalette
+import com.projectgraphite.slate.ui.TileSheet
+import com.projectgraphite.slate.ui.ownsHold
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
@@ -71,7 +73,7 @@ fun AppKeysWidget(tile: Tile, colour: Boolean) {
     val all = keysOf(keySetOf(program, tile.keys), tile.keys).map { aimed(it, program) }
     val keys = all.filter { it.dial.isEmpty() }
     val turned = if (tile.shows(APP_DIAL)) all.filter { it.dial.isNotEmpty() }.associateBy { it.dial } else emptyMap()
-    if (keys.isEmpty() && turned.isEmpty()) return Card { Hint("Add keys in edit mode") }
+    if (keys.isEmpty() && turned.isEmpty()) return Card(detail = TileSheet(tile.id, tile.kind)) { Hint("Tap to add keys") }
     val gap = LocalGap.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth > maxHeight
@@ -107,7 +109,7 @@ private fun Dial(keys: Map<String, DeckKey>, modifier: Modifier) {
         }
     }
     Box(
-        modifier.aspectRatio(1f).clip(CircleShape).background(palette.raised)
+        modifier.ownsHold().aspectRatio(1f).clip(CircleShape).background(palette.raised)
             .semantics { contentDescription = "Dial: ${keys["left"]?.label.orEmpty()} and ${keys["right"]?.label.orEmpty()}" }
             .pointerInput(Unit) {
                 var carried = 0f

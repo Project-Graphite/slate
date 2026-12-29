@@ -163,8 +163,8 @@ class FrameSheet(private val window: OpenWindow, private val alone: Boolean, pri
                         TextButton("Whole window", Modifier.fillMaxWidth(), enabled = !cut.whole) { cut = Cut() }
                         TextButton("Done", Modifier.fillMaxWidth(), strong = true) {
                             val pin = WindowPin(window.app, window.title, window.id, alone, part)
-                            when (place) {
-                                is PartPlace.Known -> slate.store.changeTile(place.tile) { it.pinning(pin) }
+                            val added = when (place) {
+                                is PartPlace.Known -> null.also { slate.store.changeTile(place.tile) { it.pinning(pin) } }
                                 is PartPlace.New -> {
                                     val page = board.pages.first { it.id == place.page }
                                     val (columns, rows) = cellsFor(shown, screen.screenWidthDp.toFloat() / page.columns * page.rows / screen.screenHeightDp)
@@ -172,6 +172,7 @@ class FrameSheet(private val window: OpenWindow, private val alone: Boolean, pri
                                 }
                             }
                             sheets.close()
+                            if (added != null) sheets.open(TileSheet(added.id, added.kind))
                         }
                     }
                 }

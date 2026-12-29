@@ -24,8 +24,6 @@ import com.projectgraphite.slate.link.Sonar
 import com.projectgraphite.slate.link.SonarChannel
 import com.projectgraphite.slate.link.SonarPreset
 import com.projectgraphite.slate.widgets.DeviceChoices
-import com.projectgraphite.slate.widgets.hiddenApps
-import com.projectgraphite.slate.widgets.hiding
 import com.projectgraphite.slate.widgets.refusal
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -197,13 +195,12 @@ class PresetsSheet(private val id: String, name: String) : Sheet("$name presets"
     }
 }
 
-class AppSheet(private val app: String, private val tile: String? = null) : Sheet(app) {
+class AppSheet(private val app: String) : Sheet(app) {
     override val topics = listOf("audio", "peaks", "sonar")
 
     @Composable
     override fun ColumnScope.Content() {
         val slate = LocalSlate.current
-        val sheets = LocalSheets.current
         val palette = LocalPalette.current
         val sound by slate.link.topics.sound.value.collectAsStateWithLifecycle()
         val sonar by slate.link.topics.sonar.value.collectAsStateWithLifecycle()
@@ -229,10 +226,6 @@ class AppSheet(private val app: String, private val tile: String? = null) : Shee
             Choice("Default", known.output == null, Modifier.fillMaxWidth()) { route("") }
             DeviceChoices(sound?.output?.devices.orEmpty(), known.output, route)
         }
-        if (tile != null && slate.store.board.value.tileOf(tile) != null) TextButton("Hide from mixer", Modifier.fillMaxWidth(), "close") {
-            slate.store.changeTile(tile) { it.hiding(it.hiddenApps + app) }
-            sheets.back()
-        }
     }
 }
 
@@ -253,7 +246,7 @@ class DeviceSheet(private val side: String) : Sheet(if (side == "output") "Outpu
     }
 }
 
-class MixerSheet(private val tile: String) : Sheet("Windows sound") {
+class MixerSheet : Sheet("Windows sound") {
     override val topics = listOf("audio")
 
     @Composable
@@ -261,8 +254,6 @@ class MixerSheet(private val tile: String) : Sheet("Windows sound") {
         val slate = LocalSlate.current
         val sheets = LocalSheets.current
         val sound by slate.link.topics.sound.value.collectAsStateWithLifecycle()
-        val board by slate.store.board.collectAsStateWithLifecycle()
-        val hidden = board.tileOf(tile)?.hiddenApps.orEmpty()
         val known = sound ?: return Line("Waiting for the PC", color = LocalPalette.current.muted)
         listOfNotNull(known.output?.let { "output" to it }, known.input?.let { "input" to it }).forEach { (side, level) ->
             Choice(if (side == "output") "Output" else "Microphone", null, Modifier.fillMaxWidth(), level.devices.firstOrNull { it.id == level.id }?.name) {
@@ -273,8 +264,7 @@ class MixerSheet(private val tile: String) : Sheet("Windows sound") {
         Heading("Apps")
         known.apps.forEach { app ->
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                TextButton(app.name, Modifier.weight(1f)) { sheets.open(AppSheet(app.name, tile)) }
-                if (app.name in hidden) TextButton("Show") { slate.store.changeTile(tile) { it.hiding(it.hiddenApps - app.name) } }
+                TextButton(app.name, Modifier.weight(1f)) { sheets.open(AppSheet(app.name)) }
                 MuteButton(app.name, app.muted) { slate.act("audio.mute") { put("app", app.name); put("on", !app.muted) } }
             }
         }

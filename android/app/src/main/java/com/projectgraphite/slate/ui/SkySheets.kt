@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
+import com.projectgraphite.slate.board.Kind
 import com.projectgraphite.slate.link.SavedPlace
 import com.projectgraphite.slate.link.Weather
 import com.projectgraphite.slate.link.WeatherDay
@@ -35,6 +36,7 @@ import kotlin.math.roundToInt
 
 class WeatherSheet : Sheet("Weather", wide = true) {
     override val topics = listOf("weather")
+    override val kind = Kind.WEATHER
     private var day by mutableStateOf<String?>(null)
 
     @Composable
@@ -101,10 +103,7 @@ class WeatherSheet : Sheet("Weather", wide = true) {
                 ) { day = if (day == each.date) null else each.date }
             }
         }
-        TextButton("Add a place", Modifier.fillMaxWidth(), "search") { sheets.open(PlacesSheet()) }
-        weather?.places?.firstOrNull { it.name == weather.place }?.let { current ->
-            HoldButton("Hold to remove ${current.name}", Modifier.fillMaxWidth(), "trash") { place("place.forget", current) }
-        }
+        else TextButton("Add a place", Modifier.fillMaxWidth(), "plus") { sheets.open(PlacesSheet()) }
     }
 }
 

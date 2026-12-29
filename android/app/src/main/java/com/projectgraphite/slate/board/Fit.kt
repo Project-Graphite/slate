@@ -63,6 +63,17 @@ fun Page.arrange(columns: Int): Arrangement {
     return Arrangement(columns, rows, grown)
 }
 
+data class Footprint(val columns: Int, val cellWidth: Float, val cellHeight: Float, val gap: Float) {
+    fun wide(w: Int) = cellWidth * w.coerceAtMost(columns) - gap
+
+    fun high(h: Int) = cellHeight * h - gap
+}
+
+fun Page.footprint(width: Float, height: Float, gap: Float): Footprint {
+    val columns = columnsFor(width, height)
+    return Footprint(columns, (width + gap) / columns, rowHeight(arrange(columns), height, gap), gap)
+}
+
 fun Page.fitted(columns: Int): Page {
     if (columns == this.columns) return this
     val arranged = arrange(columns)

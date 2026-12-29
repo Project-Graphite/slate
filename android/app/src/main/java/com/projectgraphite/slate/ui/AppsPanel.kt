@@ -334,6 +334,7 @@ private fun found(
     val slate = LocalSlate.current
     val sheets = LocalSheets.current
     val context = LocalContext.current
+    val guarded = rememberGuard()
     val board by slate.store.board.collectAsStateWithLifecycle()
     val leave = { then: () -> Unit ->
         then()
@@ -354,7 +355,7 @@ private fun found(
             rank to Hit(ready.label, ready.group, { Mark(ready.icon) }, run.takeIf { careful }) { if (careful) slate.notify("Hold “${ready.label}” to run it") else run() }
         },
         "Settings" to ((listOf(tr(HIDDEN)).sought(query) { it } + hidden.sought(query, PcApp::name)).take(1).map { (rank, _) -> rank to Hit(HIDDEN, amount(hidden.size), { Mark("eye") }) { sheets.open(HiddenAppsSheet(hidden)) } } +
-            settings.filter { context.offers(it) && it.matters(board.preferences) }.sought(query) { tr(it.title) }.map { (rank, setting) -> rank to Hit(setting.title, setting.part.title, { Mark("settings") }) { leave { sheets.open(SettingsSheet(setting.part.area)) } } }).sortedBy { it.first },
+            settings.filter { context.offers(it) && it.matters(board.preferences) }.sought(query) { tr(it.title) }.map { (rank, setting) -> rank to Hit(setting.title, setting.part.title, { Mark("settings") }) { leave { guarded { sheets.open(SettingsSheet(setting.part.section)) } } } }).sortedBy { it.first },
     ).filter { it.second.isNotEmpty() }.sortedBy { (_, hits) -> hits.first().first }.map { (title, hits) -> title to hits.map { it.second } }
 }
 

@@ -16,6 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.Slate
+import com.projectgraphite.slate.board.Section
 import com.projectgraphite.slate.calendar.callLink
 import com.projectgraphite.slate.calendar.countdown
 import com.projectgraphite.slate.library.Hearing
@@ -199,7 +200,7 @@ private fun Answers() {
         if (now == Hearing.Missing) add("Get it" to {
             slate.act("voice.model")
             voice.close()
-            slate.sheets.open(if (voice.dictates) VoiceTypingSheet() else VoiceCommandsSheet())
+            slate.sheets.open(SettingsSheet(Section.VOICE, typing = voice.dictates))
         })
         if (answer == null) return@buildList
         if (answer.sure != null) {

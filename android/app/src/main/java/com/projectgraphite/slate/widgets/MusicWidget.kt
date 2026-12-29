@@ -108,6 +108,7 @@ import com.projectgraphite.slate.ui.NowPlayingSheet
 import com.projectgraphite.slate.ui.SavedSheet
 import com.projectgraphite.slate.ui.Slide
 import com.projectgraphite.slate.ui.Type
+import com.projectgraphite.slate.ui.ownsHold
 import com.projectgraphite.slate.ui.pictureFilter
 import com.projectgraphite.slate.ui.rememberTick
 import kotlin.math.abs
@@ -286,7 +287,7 @@ fun Position(media: Media) {
     val turns = Orientation.Horizontal in LocalScrolls.current
     Column {
         Box(
-            Modifier.fillMaxWidth().height(48.dp)
+            Modifier.fillMaxWidth().height(48.dp).ownsHold()
                 .semantics {
                     contentDescription = "Position"
                     progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)

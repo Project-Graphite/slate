@@ -46,7 +46,13 @@
 
 ## On the device
 
-Tap a widget for details or the pencil to edit. Drag a widget to move it or drag a corner to resize it. On scrolling pages, hold before dragging. A red edge means it won’t fit. Tap **Undo** to reverse an edit.
+Tap a widget to use it. Hold it for its settings, which show the widget as you change it. Its own settings come first, then **Appearance**, its name and **Move and resize**, **Copy** and **Delete**.
+
+Some widgets use the hold themselves, such as the trackpad, web pages and keys with an action when held. Tap the gear in the panel they open, or use the pencil.
+
+Tap the pencil to edit the page. Tap a widget for its settings, drag it to move it, drag its corner to resize it or tap its cross to delete it. On scrolling pages, hold before dragging. A red edge means it won’t fit. Tap **Undo** to reverse an edit.
+
+**Add a widget** shows a preview of each one. Widgets that start something, such as **Extra screen**, show an icon instead. The settings of a new widget open at once.
 
 Swipe sideways to change pages. If a mixer scrolls first, swipe along the dock. Drag a slider by its handle or tap the playback bar to seek.
 
@@ -54,25 +60,50 @@ Hold to end a process, put the PC to sleep, restart, shut down or forget the PC.
 
 Green means a page is active. Moving dots indicate progress, orange signals an alert and a pointer marks the extra screen when the mouse is there.
 
-In **Dock and pages**, choose the dock position. **Floating** overlays a compact bar and **Hidden** leaves just the button to reopen it. With **Hides after 5 seconds**, touch the page or swipe from the dock edge to bring it back.
+Under **Dock**, drag the dock to an edge or choose its position. **Floating** overlays a compact bar and **Hidden** leaves just the button to reopen it. With **Auto-hide**, touch the page or swipe from the dock edge to bring it back.
 
 The **small dock** shows up to five shortcuts based on what you’re doing, such as leaving a call, saving a clip or opening a finished download.
 
-Hold a shortcut to hide it. Restore it in **Dock and pages** or turn off **Contextual buttons** to hide the small dock.
+Hold a shortcut to hide it. Restore it under **Dock** or turn off **Contextual buttons** to hide the small dock.
 
 Swipe down from the top for the **control centre**. Adjust volume and brightness, manage calls and downloads, or check reminders and alerts.
 
 Slate warns you about low batteries, CPU temperatures of 90 °C, GPU temperatures of 85 °C, low memory or disk space, lost internet access and pending restarts.
 
-To replace the control centre, select **Use as swipe-down page** on any page except Home. This removes the page from the dock.
+To replace the control centre, drag any page except Home to **Swipe-down page** under **Pages**, or choose **Swipe down** in its settings. This removes the page from the dock.
 
 Swipe up from the bottom for the **apps of the PC**. Tap an open window to switch to it or its cross to close it. Check your PC for prompts to save changes. You’ll also find **Favourites**, **Likely next**, **Recent**, **Games** and **All apps**.
 
 Search for apps, pages, settings or key actions. Hold an app or game to favourite or hide it on this device. Open **Hidden apps** to restore it.
 
-Change device settings on Android or under **Devices** on the PC. Use **Look** for appearance, **Dock and pages** for navigation, **When nobody touches it** for the idle screen, **Messages and sound** for alerts and **This device** for locks and backups.
+## Pages
 
-Open a widget for its own settings. To reset options carried over from older versions, open **This device** > **As you set it earlier**.
+Open **Pages** in settings, hold a page in the dock or tap **Page** while editing.
+
+- **Order.** Drag a page to move it, or select it and use its arrows. While editing, you can also drag pages in the dock.
+- **Add page** offers a blank page and ready-made ones. While editing, **+** in the dock opens the same list.
+- **The selected page** has its name, icon, grid and time to return home under **Page**, and its wallpaper, accent, cards and text under **Look**. **Use the device’s look** clears a page’s own look.
+- **Page sets** keep all pages together under a name. Tap a set to switch to it. **Save set** keeps the pages as they are now. Use the pencil to replace or delete a set.
+
+**Lock page editing** under **Device** prevents changes to pages and widgets.
+
+## Settings
+
+Change device settings on Android or under **Devices** on the PC.
+
+| Setting | What it holds |
+| --- | --- |
+| **Look** | Theme, accent, artwork, cards, wallpaper and text |
+| **Pages** | Pages, page sets and the game page |
+| **Dock** | Position, style, page transition and contextual buttons |
+| **Screen and idle** | Idle times, the idle display and the night clock |
+| **Alerts** | Where alerts appear, confirmations, sounds and history |
+| **Rules**, **Senses**, **Voice** | Automations |
+| **PC** | Connection, window layouts, screens, power plans and desktops |
+| **Mods** | The status of each mod |
+| **Device** | Startup, units, locks and backup |
+
+To reset options carried over from older versions, open **Device** > **Earlier settings**.
 
 ## Batteries
 
@@ -148,7 +179,7 @@ Add files to `Sounds` in your Music folder or choose a folder under **Mods** > *
 
 Tap a key to play a sound. Tap again to stop it or set it to restart. Tap the cross to stop all sounds.
 
-Hold a key to edit or delete a sound. On the PC, use **Mods** > **Soundboard** to import, reorder and route sounds. Deleted files go to the Recycle Bin. Select **Undo** within 30 seconds to restore one.
+Hold a key to edit or delete a sound. Choose who hears sounds and their folder in the widget’s settings. On the PC, use **Mods** > **Soundboard** to import, reorder and route sounds. Deleted files go to the Recycle Bin. Select **Undo** within 30 seconds to restore one.
 
 Only you hear sounds by default. For **Everyone**, select a virtual microphone from SteelSeries Sonar, VoiceMeeter or VB-Cable in your call app. Slate doesn’t install a virtual microphone.
 
@@ -166,7 +197,7 @@ Without the NVIDIA app, Slate uses Windows Game Bar for recordings, clips and sc
 
 The **game page** opens automatically when a game starts. It keeps the device awake and shows call, volume and recording controls. Your previous page returns when you quit.
 
-Swipe sideways to dismiss the page until the next game. Use **Close** to disable it for one or all games. Restore it under **Dock and pages** > **A page for each game**. Your own game rules take priority.
+Swipe sideways to dismiss the page until the next game. Use **Close** to disable it for one or all games. Restore it under **Pages** > **Game page**. Your own game rules take priority.
 
 **Downloads** tracks Steam and Microsoft Store progress, Epic Games installs as their folders grow and browser downloads in your Downloads folder. Browser downloads show speed and bytes received because only the browser knows the total size.
 
@@ -180,7 +211,7 @@ Slate sends one alert when a download of at least 1 GB finishes if a device disp
 - **Couch remote.** Tap the sofa button in the dock to control playback, volume and the pointer. You can enable automatic opening for full-screen videos. It’s off by default. Dismiss the remote to keep it closed until the next video.
   Keep the player in the foreground. Slate identifies browser players by window title and shows controls the player supports. Other players use Windows media controls.
 - **Typing.** Type in the active PC window using your device’s keyboard, arrow keys, media keys or number pad.
-- **Keys.** Set **Columns** to **Automatic** or choose up to 20. For **Icons only**, open **Keys show**. Hold a key to see its name. In settings, tap to edit or drag to reorder.
+- **Keys.** Set **Columns** to **Automatic** or choose up to 20. For **Icons only**, open **Keys show**. In the widget’s settings, tap a key to edit it or drag it to reorder.
 - **Key actions.** **Camera on this device** opens the Android camera unless the device is locked to Slate. **Camera on the PC** opens Windows Camera. Keys can also type saved text or run a sequence. A sequence stops and identifies the first failed step.
 - **Power.** Cancel scheduled sleep, restart, shutdown or sign-out from the countdown on any page. Scheduled restarts and shutdowns don’t force apps to close.
 - **Focus.** Choose a duration or tap **End** to finish. Slate groups routine notifications until the session ends. Alarms, timers, reminders, questions and calls still come through.
@@ -203,7 +234,7 @@ Choose **Full screen** to fill the device. Use the left tab or Back to exit. Swi
 
 Press **Stop** or remove the last extra screen page to disconnect. After 15 seconds without the device, Windows removes the display and moves its windows to your other screens.
 
-**Moving windows.** Slate returns newly opened windows to your other screens. Windows you move manually or restore with a layout stay on the extra screen. Slate can’t move windows running as administrator.
+**Moving windows.** Slate returns newly opened windows to your other screens. Windows you move manually or restore with a window layout stay on the extra screen. Slate can’t move windows running as administrator.
 
 **Mouse access.** By default, the pointer can enter the extra screen only while you view its page. To allow access at any time, open **Mods** > **Extra screen**.
 

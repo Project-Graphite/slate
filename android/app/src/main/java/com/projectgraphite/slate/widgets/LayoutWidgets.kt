@@ -45,7 +45,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.Power
 import com.projectgraphite.slate.board.PAGE_LABELS
-import com.projectgraphite.slate.board.PAGE_ONLY
 import com.projectgraphite.slate.board.Preferences
 import com.projectgraphite.slate.board.STACK_DOTS
 import com.projectgraphite.slate.board.STACK_ORDER
@@ -54,6 +53,7 @@ import com.projectgraphite.slate.board.TITLE_ALIGN
 import com.projectgraphite.slate.board.TITLE_SIZE
 import com.projectgraphite.slate.board.TITLE_WORDS
 import com.projectgraphite.slate.board.Tile
+import com.projectgraphite.slate.board.pagesOf
 import com.projectgraphite.slate.board.turnTo
 import com.projectgraphite.slate.board.turnToWhatMatters
 import com.projectgraphite.slate.board.shows
@@ -70,6 +70,7 @@ import com.projectgraphite.slate.ui.LocalGoTo
 import com.projectgraphite.slate.ui.LocalPalette
 import com.projectgraphite.slate.ui.LocalShown
 import com.projectgraphite.slate.ui.LocalTile
+import com.projectgraphite.slate.ui.TileSheet
 import com.projectgraphite.slate.ui.Type
 import com.projectgraphite.slate.ui.glyph
 import com.projectgraphite.slate.ui.rememberPress
@@ -108,7 +109,7 @@ private fun stackSignals(tile: Tile): StackSignals {
 
 @Composable
 fun StackWidget(tile: Tile, preferences: Preferences, tablet: Power) {
-    if (tile.stack.isEmpty()) return Card(title = "Stack") { Hint("Add widgets to this stack in edit mode") }
+    if (tile.stack.isEmpty()) return Card(title = "Stack", detail = TileSheet(tile.id, tile.kind)) { Hint("Tap to add widgets") }
     val palette = LocalPalette.current
     val shown = LocalShown.current
     val child = tile.visible()
@@ -172,8 +173,7 @@ fun PagesWidget(tile: Tile) {
     val palette = LocalPalette.current
     val goTo = LocalGoTo.current
     val here = board.pages.firstOrNull { page -> page.tiles.any { known -> known.withStacked.any { it.id == tile.id } } }?.id
-    val only = tile[PAGE_ONLY].split(',').map { it.trim().lowercase() }.filter(String::isNotEmpty)
-    val pages = board.pages.filter { only.isEmpty() || it.name.lowercase() in only }
+    val pages = tile.pagesOf(board)
     val labels = tile[PAGE_LABELS]
     Card(padding = 6.dp) {
         if (pages.isEmpty()) return@Card Hint("No matching pages")

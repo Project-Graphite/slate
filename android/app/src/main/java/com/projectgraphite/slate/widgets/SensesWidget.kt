@@ -12,11 +12,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
+import com.projectgraphite.slate.board.Section
 import com.projectgraphite.slate.ui.Card
 import com.projectgraphite.slate.ui.Hint
 import com.projectgraphite.slate.ui.Line
 import com.projectgraphite.slate.ui.LocalPalette
-import com.projectgraphite.slate.ui.SensesSheet
+import com.projectgraphite.slate.ui.SettingsSheet
 import com.projectgraphite.slate.ui.Text
 import com.projectgraphite.slate.ui.Type
 
@@ -24,7 +25,7 @@ import com.projectgraphite.slate.ui.Type
 fun SensesWidget() {
     val palette = LocalPalette.current
     val state by LocalSlate.current.link.topics.senses.state.value.collectAsStateWithLifecycle()
-    Card(title = "Senses", detail = SensesSheet()) {
+    Card(title = "Senses", detail = SettingsSheet(Section.SENSES)) {
         val known = state ?: return@Card Hint("Waiting for the PC")
         val on = known.automations.filter { it.on }
         val leaving = known.leaving

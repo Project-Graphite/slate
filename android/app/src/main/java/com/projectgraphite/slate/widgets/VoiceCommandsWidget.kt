@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
+import com.projectgraphite.slate.board.Section
 import com.projectgraphite.slate.library.Hearing
 import com.projectgraphite.slate.library.Voice
 import com.projectgraphite.slate.library.commanded
@@ -46,9 +47,11 @@ import com.projectgraphite.slate.ui.CardShape
 import com.projectgraphite.slate.ui.Glyph
 import com.projectgraphite.slate.ui.LocalInView
 import com.projectgraphite.slate.ui.LocalPalette
+import com.projectgraphite.slate.ui.LocalStill
+import com.projectgraphite.slate.ui.SettingsSheet
 import com.projectgraphite.slate.ui.Text
 import com.projectgraphite.slate.ui.Type
-import com.projectgraphite.slate.ui.VoiceCommandsSheet
+import com.projectgraphite.slate.ui.ownsHold
 import kotlinx.coroutines.delay
 
 private const val RESTS = 200L
@@ -57,7 +60,8 @@ private const val SUGGESTS = 60_000L
 
 private enum class Touched { TAPPED, PASSED }
 
-internal fun Modifier.held(voice: Voice, dictating: Boolean = false) = pointerInput(voice) {
+@Composable
+internal fun Modifier.held(voice: Voice, dictating: Boolean = false) = ownsHold().pointerInput(voice) {
     awaitEachGesture {
         val down = awaitFirstDown()
         val touched = withTimeoutOrNull(RESTS) {
@@ -131,11 +135,12 @@ fun VoiceCommandsWidget() {
         is Hearing.Answered -> if (hearing.listens) hearing.words.ifEmpty { "Still listening" } to "" else hearing.answer.told.ifEmpty { "Hold and speak" } to quoted(hearing.answer.text)
         else -> if (state?.model?.ready == false) "Get the speech model" to "Tap to download it to the PC once" else "Hold and speak" to (suggestions.firstOrNull()?.let { "Try “$it”" } ?: state?.keyword?.ifEmpty { null }?.let { "Or say “$it” and a command" } ?: state?.shortcut?.let { "Or hold $it on the PC" } ?: "Or tap and speak until you’re done")
     }
-    DisposableEffect(Unit) { onDispose { slate.voice.button = Rect.Zero } }
-    Card(title = "Voice commands", detail = VoiceCommandsSheet()) {
+    val still = LocalStill.current
+    if (!still) DisposableEffect(Unit) { onDispose { slate.voice.button = Rect.Zero } }
+    Card(title = "Voice commands", detail = SettingsSheet(Section.VOICE)) {
         BoxWithConstraints(
             Modifier.fillMaxSize().clip(CardShape).background(if (listening) palette.accent.copy(alpha = 0.16f) else palette.raised)
-                .onGloballyPositioned { slate.voice.button = it.boundsInWindow() }
+                .onGloballyPositioned { if (!still) slate.voice.button = it.boundsInWindow() }
                 .held(slate.voice)
                 .semantics {
                     contentDescription = "Speak"

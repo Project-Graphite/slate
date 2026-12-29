@@ -49,6 +49,7 @@ import com.projectgraphite.slate.ui.Line
 import com.projectgraphite.slate.ui.LocalPalette
 import com.projectgraphite.slate.ui.LocalSheets
 import com.projectgraphite.slate.ui.Type
+import com.projectgraphite.slate.ui.ownsHold
 import com.projectgraphite.slate.ui.pictureFilter
 import com.projectgraphite.slate.ui.rememberIcon
 import com.projectgraphite.slate.ui.rememberPress
@@ -93,7 +94,7 @@ fun Cover(game: Game, modifier: Modifier = Modifier, named: Boolean = false, onH
     val filter = pictureFilter(LocalSlate.current.store.board.collectAsStateWithLifecycle().value.preferences.colour)
     val image = rememberIcon("game", game.id)
     val press = rememberPress { onClick?.invoke() }
-    Column(modifier.then(if (onClick == null) Modifier else Modifier.combinedClickable(onClickLabel = game.name, onLongClick = onHold, onClick = press)), Arrangement.spacedBy(4.dp)) {
+    Column(modifier.then(if (onClick == null) Modifier else (if (onHold == null) Modifier else Modifier.ownsHold()).combinedClickable(onClickLabel = game.name, onLongClick = onHold, onClick = press)), Arrangement.spacedBy(4.dp)) {
         Box(Modifier.weight(1f).fillMaxWidth().clip(ControlShape).background(palette.raised), Alignment.Center) {
             if (image != null && image.width != image.height) Image(image, game.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, colorFilter = filter)
             else Column(Modifier.padding(6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {

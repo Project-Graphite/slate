@@ -32,7 +32,7 @@ const extras = {
   rules: elsewhere(tr("Routines"), tr("Rule conditions and actions."), "routines"),
   senses: elsewhere(tr("Senses"), tr("Test automations or turn them on and off."), "senses"),
   voice: elsewhere(tr("Voice commands"), tr("What you can say, and what it does."), "voice"),
-  profiles: elsewhere(tr("Layouts"), tr("Save and restore window layouts and screen profiles."), "layouts"),
+  profiles: elsewhere(tr("Window layouts"), tr("Save and restore window layouts and screen profiles."), "layouts"),
   timers: elsewhere(tr("Time and notes"), tr("Timers, alarms and what is ringing."), "time"),
   notes: elsewhere(tr("Time and notes"), tr("Notes and checklists."), "time"),
   prayer: elsewhere(tr("Time and notes"), tr("Prayer time calculation settings."), "time"),

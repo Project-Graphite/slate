@@ -7,11 +7,10 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -19,7 +18,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
-import com.projectgraphite.slate.board.nearest
+import com.projectgraphite.slate.board.Kind
 import com.projectgraphite.slate.link.ActionFailed
 import com.projectgraphite.slate.link.BatteryHistory
 import com.projectgraphite.slate.link.BatteryPoint
@@ -33,23 +32,22 @@ import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.put
 
 class BatteriesSheet : Sheet("Batteries") {
+    override val kind = Kind.BATTERIES
+
     @Composable
     override fun ColumnScope.Content() {
         val slate = LocalSlate.current
         val sheets = LocalSheets.current
         val batteries by slate.link.topics.batteries.value.collectAsStateWithLifecycle()
         val board by slate.store.board.collectAsStateWithLifecycle()
-        val (hidden, shown) = batteries.orEmpty().partition { it.hidden }
         if (batteries.isNullOrEmpty()) Line("No battery levels reported yet", color = LocalPalette.current.muted)
-        shown.forEach { BatteryRow(it, board.preferences.lowBattery, Modifier.clip(ControlShape).clickable { sheets.open(BatterySheet(it.name)) }) }
-        if (hidden.isNotEmpty()) Heading("Hidden")
-        hidden.forEach { BatteryRow(it, board.preferences.lowBattery, Modifier.clip(ControlShape).clickable { sheets.open(BatterySheet(it.name)) }) }
-        Heading("Low battery threshold")
-        Options(listOf(10, 20, 30), nearest(listOf(10, 20, 30), board.preferences.lowBattery), { "$it%" }) { level -> slate.store.change { it.copy(preferences = it.preferences.copy(lowBattery = level)) } }
+        batteries.orEmpty().filterNot { it.hidden }.forEach { BatteryRow(it, board.preferences.lowBattery, Modifier.clip(ControlShape).clickable { sheets.open(BatterySheet(it.name)) }) }
     }
 }
 
 class BatterySheet(private val device: String) : Sheet("Battery") {
+    override val kind = Kind.BATTERIES
+
     @Composable
     override fun ColumnScope.Content() {
         val slate = LocalSlate.current
@@ -63,12 +61,6 @@ class BatterySheet(private val device: String) : Sheet("Battery") {
                 value = wire.decodeFromJsonElement(BatteryHistory.serializer(), slate.link.act("batteries.history") { put("name", device) }).points
             } catch (error: ActionFailed) {
                 slate.notify(error.message.orEmpty(), false)
-            }
-        }
-        val set = { change: JsonObjectBuilder.() -> Unit ->
-            slate.act("batteries.set") {
-                put("name", device)
-                change()
             }
         }
         BatteryRow(battery, board.preferences.lowBattery)
@@ -92,20 +84,30 @@ class BatterySheet(private val device: String) : Sheet("Battery") {
                 }
             }
         }
-        Heading("Name")
-        var name by remember { mutableStateOf(battery.title) }
-        TextBox(name, device) { name = it }
-        if (name.trim() != battery.title) TextButton("Rename", Modifier.fillMaxWidth(), "check") { set { put("label", if (name.trim() == device) "" else name) } }
-        Heading("Icon")
-        listOf("headphones", "mouse", "keyboard", "controller", "phone", "laptop", "other").chunked(4).forEach { row ->
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-                row.forEach { GlyphButton(batteryIcon(it), spokenIcon(it), active = (battery.icon ?: battery.kind) == it) { set { put("icon", it) } } }
+    }
+}
+
+class BatterySetupSheet(private val device: String) : Sheet("Battery") {
+    @Composable
+    override fun ColumnScope.Content() {
+        val slate = LocalSlate.current
+        val batteries by slate.link.topics.batteries.value.collectAsStateWithLifecycle()
+        val battery = batteries?.firstOrNull { it.name == device } ?: return Line("Device no longer reported by PC", color = LocalPalette.current.muted)
+        val set = { change: JsonObjectBuilder.() -> Unit ->
+            slate.act("batteries.set") {
+                put("name", device)
+                change()
             }
         }
-        Heading("Warn at or below")
-        Options(listOf(0, 10, 20, 30, 50), battery.warn ?: 0, { if (it == 0) "Default" else "$it%" }) { set { put("warn", it) } }
-        Heading("In the list")
-        Choice("Pinned", battery.pinned, Modifier.fillMaxWidth()) { set { put("pinned", !battery.pinned) } }
-        Choice("Hidden", battery.hidden, Modifier.fillMaxWidth()) { set { put("hidden", !battery.hidden) } }
+        Titled("Name") { SavedText(battery.title, device) { name -> set { put("label", if (name.trim() == device) "" else name.trim()) } } }
+        Titled("Icon", modifier = Modifier.padding(vertical = 8.dp)) {
+            listOf("headphones", "mouse", "keyboard", "controller", "phone", "laptop", "other").chunked(4).forEach { row ->
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                    row.forEach { GlyphButton(batteryIcon(it), spokenIcon(it), active = (battery.icon ?: battery.kind) == it) { set { put("icon", it) } } }
+                }
+            }
+        }
+        val levels = listOf(0, 10, 20, 30, 50)
+        Stepped("Warn at", levels.map { "$it" to if (it == 0) "Default" else "$it%" }, "${battery.warn ?: 0}", words = "${battery.warn}%".takeIf { battery.warn != null && battery.warn !in levels }) { set { put("warn", it.toInt()) } }
     }
 }
