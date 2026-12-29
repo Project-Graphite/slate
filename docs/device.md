@@ -25,7 +25,7 @@ Profile management applies only to the current user. End it under **Lock to Slat
 
 On battery, Slate requests updates less often and turns off live meters. The visible page and open control centre request the data they need. The small dock and game page also check for games and other activity when enabled.
 
-Tap the moon to show the always-on display. Touch the screen to return. Under **Screen and idle**, choose the clock or a dimmed page and adjust the delay and brightness. Touch the music, weather, next event, batteries or clock in the preview to show or hide them.
+Tap the moon to show the always-on display. Touch the screen to return. A swipe on the clock also moves the page under it. On a dimmed page, the first touch already works. Under **Screen and idle**, choose the clock or a dimmed page and adjust the delay and brightness. Touch the music, weather, next event, batteries or clock in the preview to show or hide them.
 
 **Screen off** turns the display off automatically after 5 to 60 minutes of inactivity. PC activity, an active extra screen, a time-lapse or the couch remote during a film can keep it awake. Timers and alarms can wake it.
 

@@ -15,6 +15,7 @@ import java.time.LocalTime
 import android.os.Build
 import android.os.Bundle
 import android.view.MotionEvent
+import android.view.ViewConfiguration
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -51,6 +52,7 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 private const val WOKEN_FOR = 30_000L
@@ -61,7 +63,8 @@ class MainActivity : ComponentActivity() {
     private var dimmed by mutableStateOf(false)
     private var resting by mutableStateOf(false)
     private var watched by mutableStateOf(false)
-    private var swallowing = false
+    private val held = mutableListOf<MotionEvent>()
+    private var covered = false
     private var fromEdge: Float? = null
     private var hushed = false
     private var woke by mutableLongStateOf(0L)
@@ -126,6 +129,13 @@ class MainActivity : ComponentActivity() {
             }
 
             LaunchedEffect(night || dimmed) { slate.senses.unlit.value = night || dimmed }
+            LaunchedEffect(asleep || dark) {
+                if (asleep || dark) covered = true
+                else window.decorView.post {
+                    covered = false
+                    handOver()
+                }
+            }
             val away = state is LinkState.Away
             LaunchedEffect(state is LinkState.Connected) { watched = false }
             val hearing by slate.voice.hearing.collectAsStateWithLifecycle()
@@ -272,11 +282,26 @@ class MainActivity : ComponentActivity() {
         if (asleep && (slate.lamp || slate.lampButton.contains(Offset(event.x, event.y)))) return super.dispatchTouchEvent(event)
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
             val speaks = !asleep && slate.sheets.stack.isEmpty() && listOf(slate.voice.button, slate.voice.typingButton).any { it.contains(Offset(event.x, event.y)) }
-            swallowing = (dark || asleep) && !speaks && !slate.couching.value && slate.rings.value.isEmpty()
+            val clock = asleep || dark && slate.store.board.value.preferences.aod
+            held.clear()
+            if (clock && !speaks && !slate.couching.value && slate.rings.value.isEmpty()) held += MotionEvent.obtain(event)
             wake(event.eventTime)
-        }
+        } else if (held.isNotEmpty()) held += MotionEvent.obtain(event)
         slate.touchedAt = event.eventTime
-        return swallowing || super.dispatchTouchEvent(event)
+        if (held.isEmpty()) return super.dispatchTouchEvent(event)
+        handOver()
+        return true
+    }
+
+    private fun handOver() {
+        val slop = ViewConfiguration.get(this).scaledTouchSlop
+        if (covered || held.none { it.pointerCount > 1 || hypot(it.x - held[0].x, it.y - held[0].y) > slop }) return
+        val swipe = held.toList()
+        held.clear()
+        swipe.forEach {
+            super.dispatchTouchEvent(it)
+            it.recycle()
+        }
     }
 
     private fun keepBarsAway(event: MotionEvent) {
