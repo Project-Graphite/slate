@@ -58,6 +58,8 @@ import com.projectgraphite.slate.board.Way
 import com.projectgraphite.slate.board.coverSize
 import com.projectgraphite.slate.board.get
 import com.projectgraphite.slate.board.over
+import com.projectgraphite.slate.board.keysNamed
+import com.projectgraphite.slate.board.keysPictured
 import com.projectgraphite.slate.board.pagesOf
 import com.projectgraphite.slate.board.shows
 import com.projectgraphite.slate.board.uses
@@ -172,7 +174,7 @@ private fun Drawn(option: Option, id: String, look: Preferences) {
             STAT_LOOK -> readingAs(id, palette)
             coverSize -> coverAs(id, palette)
             PHOTO_FIT -> photoAs(id, palette)
-            KEY_NAMES -> named(id == option.on, true, palette)
+            KEY_NAMES -> named(keysNamed(id), keysPictured(id), palette)
             PAGE_LABELS -> named(id != "icons", id != "names", palette)
             else -> alignedTo(id, palette)
         }

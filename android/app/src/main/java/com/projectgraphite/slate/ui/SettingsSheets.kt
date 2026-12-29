@@ -340,6 +340,7 @@ private fun DeviceArea(preferences: Preferences) = Halves(
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             One("startOnBoot")
             StartOnBoot()
+            One("extraAlways")
         }
         One("measures")
         One("hours")

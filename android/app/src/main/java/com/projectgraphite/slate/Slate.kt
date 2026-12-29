@@ -225,6 +225,7 @@ class Slate(context: Context, val scope: CoroutineScope) {
         scope.launch {
             store.board.map { it.preferences.couchOpens }.distinctUntilChanged().collectLatest { if (it) couch.follow(link.topics.film.value) }
         }
+        scope.launch { store.board.map { it.preferences.extraAlways }.distinctUntilChanged().collect(extraScreen::always) }
         bridge.start()
         voice.start()
         scope.launch {

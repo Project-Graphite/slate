@@ -804,7 +804,7 @@ export function extraScreenPanel() {
           !extrascreen.on
             ? tr("Slate includes Virtual Display Driver, a signed, open-source driver required for the extra screen. Windows asks for permission and may ask you to trust SignPath Foundation.")
             : extrascreen.ours
-              ? tr("Add the Extra screen page on your device and tap Start. Arrange screens in Windows Display settings.")
+              ? tr("Tap Extra screen in the dock of your device, or add its page. Arrange screens in Windows Display settings.")
               : tr("Slate uses the existing driver and leaves it installed."),
         ),
         !extrascreen.on
@@ -814,8 +814,8 @@ export function extraScreenPanel() {
             : null,
       ),
       row(
-        words(tr("Allow pointer only while the page is open"), tr("Pointer enters the extra screen only while its page is open. Turn off for access at any time. A dock icon shows when the pointer is there.")),
-        toggle("extra screen mouse", tr("Allow pointer only while the page is open"), !extrascreen.roams, (kept) => pc({ do: "extrascreen.mouse", roams: !kept })),
+        words(tr("Allow pointer only while it’s open"), tr("Pointer enters the extra screen only while you view it. Turn off for access at any time. A dock icon shows when the pointer is there.")),
+        toggle("extra screen mouse", tr("Allow pointer only while it’s open"), !extrascreen.roams, (kept) => pc({ do: "extrascreen.mouse", roams: !kept })),
       ),
     );
   };

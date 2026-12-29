@@ -27,7 +27,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.projectgraphite.slate.LocalSlate
@@ -37,7 +39,8 @@ import com.projectgraphite.slate.board.KEY_COLUMNS
 import com.projectgraphite.slate.board.KEY_NAMES
 import com.projectgraphite.slate.board.KeyAction
 import com.projectgraphite.slate.board.Tile
-import com.projectgraphite.slate.board.shows
+import com.projectgraphite.slate.board.keysNamed
+import com.projectgraphite.slate.board.keysPictured
 import com.projectgraphite.slate.ui.AppIcon
 import com.projectgraphite.slate.ui.Card
 import com.projectgraphite.slate.ui.cardSurface
@@ -56,6 +59,7 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
@@ -72,7 +76,7 @@ fun columnsFor(count: Int, width: Float, height: Float): Int = (1..count).maxByO
     minOf(width / columns, height / ((count + columns - 1) / columns) * 1.25f)
 } ?: 1
 
-enum class KeyWords { FULL, SMALL, NUMBER, NONE }
+enum class KeyWords { ONLY, FULL, SMALL, NUMBER, NONE }
 
 data class KeyLook(val columns: Int, val height: Float, val gap: Float, val icon: Float, val words: KeyWords)
 
@@ -80,7 +84,7 @@ const val SMALLEST_KEY = 48f
 private const val TIGHT = 6f
 private const val TALLEST = 1.5f
 
-fun keyLook(count: Int, width: Float, height: Float, gap: Float, chosen: Int, named: Boolean): KeyLook {
+fun keyLook(count: Int, width: Float, height: Float, gap: Float, chosen: Int, named: Boolean, pictured: Boolean = true): KeyLook {
     val filling = columnsFor(count, width, height)
     val columns = (if (chosen > 0) chosen else filling).coerceAtMost(((width + TIGHT) / (SMALLEST_KEY + TIGHT)).toInt().coerceAtLeast(1))
     val rows = (count + columns - 1) / columns
@@ -90,6 +94,7 @@ fun keyLook(count: Int, width: Float, height: Float, gap: Float, chosen: Int, na
     val high = maxOf(if (columns > filling) minOf(room, wide * TALLEST) else room, SMALLEST_KEY)
     val alone = (minOf(wide, high) * 0.56f).coerceIn(26f, 76f)
     val words = when {
+        !pictured -> KeyWords.ONLY
         !named || high < 60f || wide < 60f -> if (high - alone >= 32f) KeyWords.NUMBER else KeyWords.NONE
         high < 84f || wide < 84f -> KeyWords.SMALL
         else -> KeyWords.FULL
@@ -110,14 +115,14 @@ fun keyLook(count: Int, width: Float, height: Float, gap: Float, chosen: Int, na
 @Composable
 fun KeysWidget(tile: Tile, colour: Boolean) {
     if (tile.keys.isEmpty()) return Card(detail = TileSheet(tile.id, tile.kind)) { Hint("Tap to add keys") }
-    KeyGrid(tile.keys, tile.shows(KEY_NAMES), colour, tile[KEY_COLUMNS].toInt(), Modifier.fillMaxSize())
+    KeyGrid(tile.keys, tile[KEY_NAMES], colour, tile[KEY_COLUMNS].toInt(), Modifier.fillMaxSize())
 }
 
 @Composable
-fun KeyGrid(keys: List<DeckKey>, named: Boolean, colour: Boolean, chosen: Int, modifier: Modifier) {
+fun KeyGrid(keys: List<DeckKey>, shown: String, colour: Boolean, chosen: Int, modifier: Modifier) {
     val gap = LocalGap.current
     BoxWithConstraints(modifier) {
-        val look = keyLook(keys.size, maxWidth.value, maxHeight.value, gap.value, chosen, named)
+        val look = keyLook(keys.size, maxWidth.value, maxHeight.value, gap.value, chosen, keysNamed(shown), keysPictured(shown))
         CompositionLocalProvider(LocalCorners provides minOf(LocalCorners.current, look.height.dp * 0.28f)) {
             Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(look.gap.dp)) {
                 keys.chunked(look.columns).forEach { row ->
@@ -175,7 +180,10 @@ fun KeyButton(key: DeckKey, words: KeyWords, colour: Boolean, icon: Dp, modifier
             ),
     ) {
         val shown = if (face.icon == null || ready != null && key.icon != ready.icon) key else key.copy(icon = face.icon)
-        if (words >= KeyWords.NUMBER) {
+        if (words == KeyWords.ONLY && said.isNotEmpty()) Column(Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            NameOnly(said, ink, Modifier.weight(1f))
+            state?.let { Line(it, style = Type.small, color = if (lit) ink else if (face.off) palette.faint else palette.muted) }
+        } else if (words == KeyWords.ONLY || words >= KeyWords.NUMBER) {
             KeyIcon(shown, icon, colour, ink, Modifier.align(Alignment.Center), face.moves)
             if (figure != null && words == KeyWords.NUMBER) Line(figure, Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp), TINY, if (lit) ink else palette.muted)
         } else Column(Modifier.fillMaxSize().padding(4.dp), Arrangement.spacedBy(if (words == KeyWords.FULL) 6.dp else 2.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
@@ -188,6 +196,20 @@ fun KeyButton(key: DeckKey, words: KeyWords, colour: Boolean, icon: Dp, modifier
         }
         if (words == KeyWords.FULL && (key.held != null || ready?.held != null)) Glyph("more", Modifier.align(Alignment.TopEnd).padding(8.dp), if (lit) ink else palette.faint, 14.dp)
     }
+}
+
+@Composable
+fun NameOnly(name: String, ink: Color, modifier: Modifier = Modifier) = BoxWithConstraints(modifier.fillMaxWidth(), Alignment.Center) {
+    val measurer = rememberTextMeasurer()
+    val styles = listOfNotNull(Type.headline.takeIf { maxWidth >= 110.dp && maxHeight >= 72.dp }, Type.label, TINY)
+    val style = remember(name, styles, constraints) {
+        styles.firstOrNull { style ->
+            name.split(" ").all { measurer.measure(it, style).size.width <= constraints.maxWidth } &&
+                measurer.measure(name, style, constraints = Constraints(maxWidth = constraints.maxWidth)).size.height <= constraints.maxHeight
+        } ?: styles.last()
+    }
+    val lines = with(LocalDensity.current) { (maxHeight / style.lineHeight.toDp()).toInt() }
+    Text(name, color = ink, style = style, textAlign = TextAlign.Center, maxLines = lines.coerceAtLeast(1), overflow = TextOverflow.Ellipsis)
 }
 
 private val TINY @Composable get() = Type.label.copy(fontSize = 11.sp, lineHeight = 14.sp)

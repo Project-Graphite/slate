@@ -36,6 +36,11 @@ class DeckTest {
     }
 
     @Test
+    fun keysWithNamesOnlyKeepTheirNamesAtEverySize() {
+        for (count in listOf(1, 25, 200)) assertEquals(KeyWords.ONLY, keyLook(count, 1305f, 712f, 12f, 0, named = true, pictured = false).words)
+    }
+
+    @Test
     fun everyKeyStaysBigEnoughForAFinger() {
         for (width in listOf(332f, 412f, 772f, 1305f)) for (height in listOf(80f, 300f, 712f)) for (count in listOf(1, 7, 25, 60, 200)) for (chosen in 0..20) {
             val look = keyLook(count, width, height, 12f, chosen, true)

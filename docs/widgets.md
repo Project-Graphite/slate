@@ -177,7 +177,13 @@ Private profiles appear offline. Add a Steam Web API key under **Mods** > **Stea
 
 Add files to `Sounds` in your Music folder or choose a folder under **Mods** > **Soundboard**. Subfolders become groups. The widget shows up to 500 MP3, WAV, M4A, AAC, WMA or FLAC files.
 
-Tap a key to play a sound. Tap again to stop it or set it to restart. Tap the cross to stop all sounds.
+Tap a key to play a sound. Tap again to stop it or set it to restart.
+
+The first two keys are always **Stop all** and the microphone. Tap the microphone to switch between **Everyone** in your call and **Only you**. It turns orange when Discord uses another microphone. Hold it for its settings. In a widget at least three keys wide, both stay in place while the sounds scroll.
+
+The keys get smaller as you add sounds. When they reach their smallest size, the widget scrolls. **Names only** and **Icons only** make room for more.
+
+Choose **Icon and name**, **Names only** or **Icons only** under **Keys show** in the widget’s settings. With **Names only**, the text is larger where there is room and long names get more lines. To hide the widget’s title, turn off **Heading** under **Appearance**.
 
 Hold a key to edit or delete a sound. Choose who hears sounds and their folder in the widget’s settings. On the PC, use **Mods** > **Soundboard** to import, reorder and route sounds. Deleted files go to the Recycle Bin. Select **Undo** within 30 seconds to restore one.
 
@@ -211,7 +217,7 @@ Slate sends one alert when a download of at least 1 GB finishes if a device disp
 - **Couch remote.** Tap the sofa button in the dock to control playback, volume and the pointer. You can enable automatic opening for full-screen videos. It’s off by default. Dismiss the remote to keep it closed until the next video.
   Keep the player in the foreground. Slate identifies browser players by window title and shows controls the player supports. Other players use Windows media controls.
 - **Typing.** Type in the active PC window using your device’s keyboard, arrow keys, media keys or number pad.
-- **Keys.** Set **Columns** to **Automatic** or choose up to 20. For **Icons only**, open **Keys show**. In the widget’s settings, tap a key to edit it or drag it to reorder.
+- **Keys.** Set **Columns** to **Automatic** or choose up to 20. Under **Keys show**, choose **Icon and name**, **Names only** or **Icons only**. In the widget’s settings, tap a key to edit it or drag it to reorder.
 - **Key actions.** **Camera on this device** opens the Android camera unless the device is locked to Slate. **Camera on the PC** opens Windows Camera. Keys can also type saved text or run a sequence. A sequence stops and identifies the first failed step.
 - **Power.** Cancel scheduled sleep, restart, shutdown or sign-out from the countdown on any page. Scheduled restarts and shutdowns don’t force apps to close.
 - **Focus.** Choose a duration or tap **End** to finish. Slate groups routine notifications until the session ends. Alarms, timers, reminders, questions and calls still come through.
@@ -226,17 +232,21 @@ The PC releases held keys and mouse buttons when the device disconnects or stops
 Extend your Windows desktop over USB or Wi-Fi. Drag windows to your device and use up to ten touch points.
 
 1. On your PC, select **Install** under **Mods** > **Extra screen**. Slate includes the signed, open-source [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver). Windows requires administrator permission and may ask you to trust its signer, SignPath Foundation.
-2. Add the **Extra screen** page on the device and press **Start**.
+2. Tap the screen button in the dock or control centre of the device. It opens the extra screen in full screen from any page. You can also add the **Extra screen** page and press **Start**, or assign **Extra screen** to a key.
 
 The new display starts to the right of your other screens. Move it in Windows display settings to save its position.
 
-Choose **Full screen** to fill the device. Use the left tab or Back to exit. Switching pages keeps the display active.
+On the page, choose **Full screen** to fill the device. Use the arrow tab on the left or Back to exit. The display stays active on any page, and its dock button is green. The small floating dock shows the button while the display is active.
 
-Press **Stop** or remove the last extra screen page to disconnect. After 15 seconds without the device, Windows removes the display and moves its windows to your other screens.
+Press **Stop** on the page or the cross tab in full screen to disconnect.
+
+Turn on **Keep extra screen running** in the widget’s settings or under **Device** to start it with Slate. It reconnects by itself and stays active behind other apps and while the device’s screen is off. Android can end the connection while the screen is off on battery, so keep the device plugged in. If you stop it, it stays off until you start it or Slate restarts.
+
+After 15 seconds without the device, Windows removes the display and moves its windows to your other screens.
 
 **Moving windows.** Slate returns newly opened windows to your other screens. Windows you move manually or restore with a window layout stay on the extra screen. Slate can’t move windows running as administrator.
 
-**Mouse access.** By default, the pointer can enter the extra screen only while you view its page. To allow access at any time, open **Mods** > **Extra screen**.
+**Mouse access.** By default, the pointer can enter the extra screen only while you view it. To allow access at any time, open **Mods** > **Extra screen**.
 
 Only one device can act as an extra screen at a time. Select **Remove** under **Mods** > **Extra screen** to uninstall the driver.
 

@@ -43,6 +43,21 @@ class SoundboardTest {
     }
 
     @Test
+    fun `keys without names go on getting smaller before they scroll`() {
+        for (count in 1..120) {
+            val pads = padsFor(count, 520f, 340f, named = false)
+            val wide = (520f - 8f * (pads.columns - 1)) / pads.columns
+            assertTrue("$count: $pads", pads.height >= 56f && wide >= 56f)
+        }
+        val named = padsFor(30, 520f, 340f)
+        val bare = padsFor(30, 520f, 340f, named = false)
+        assertTrue(used(30, named) > 340f)
+        assertTrue(used(30, bare) <= 341f)
+        val worded = padsFor(120, 520f, 340f, pictured = false)
+        assertTrue("$worded", worded.height in 56f..76f && (520f - 8f * (worded.columns - 1)) / worded.columns >= 84f)
+    }
+
+    @Test
     fun `a pad shows how far its sound is`() {
         val sound = Playable(id = "a", name = "Horn", length = 2_000, since = 10_000)
         assertEquals(listOf(0f, 0f, 0.25f, 1f, 1f), listOf(9_900L, 10_000L, 10_500L, 12_000L, 13_000L).map { sound.gone(it) })

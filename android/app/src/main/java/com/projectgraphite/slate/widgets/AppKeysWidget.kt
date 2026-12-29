@@ -36,6 +36,7 @@ import com.projectgraphite.slate.board.DeckKey
 import com.projectgraphite.slate.board.KEY_NAMES
 import com.projectgraphite.slate.board.KeyAction
 import com.projectgraphite.slate.board.Tile
+import com.projectgraphite.slate.board.get
 import com.projectgraphite.slate.board.keySetOf
 import com.projectgraphite.slate.board.keysOf
 import com.projectgraphite.slate.board.shows
@@ -79,7 +80,7 @@ fun AppKeysWidget(tile: Tile, colour: Boolean) {
         val wide = maxWidth > maxHeight
         val dial = if (turned.isEmpty()) 0.dp else minOf(if (wide) maxHeight else maxWidth, (if (wide) maxWidth else maxHeight) * 0.4f)
         val grid = @Composable { modifier: Modifier ->
-            if (keys.isNotEmpty()) KeyGrid(keys, tile.shows(KEY_NAMES), colour, 0, modifier)
+            if (keys.isNotEmpty()) KeyGrid(keys, tile[KEY_NAMES], colour, 0, modifier)
         }
         if (turned.isEmpty()) grid(Modifier.fillMaxSize())
         else if (wide) Row(Modifier.fillMaxSize(), Arrangement.spacedBy(gap), Alignment.CenterVertically) {

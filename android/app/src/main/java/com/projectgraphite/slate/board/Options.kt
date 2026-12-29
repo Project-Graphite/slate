@@ -8,6 +8,7 @@ fun typed(key: String, title: String, hint: String) = Option(key, title, typed =
 
 private const val YES = "yes"
 private const val NO = "no"
+private const val NAMES_ONLY = "only"
 
 fun switch(key: String, title: String, on: Boolean = true) =
     if (on) Option(key, title, YES to "Show", NO to "Hide", way = Way.CHIP) else Option(key, title, NO to "Hide", YES to "Show", way = Way.CHIP)
@@ -44,7 +45,7 @@ val DISCORD_IDLE = Option("idle", "When not in a call", "rooms" to "Channels to 
 val DISCORD_WORDS = switch("words", "Message text", on = false)
 val DISCORD_FACES = switch("faces", "Pictures")
 val DISCORD_TALK = switch("talk", "Hold to talk button", on = false)
-val KEY_NAMES = Option("names", "Keys show", YES to "Icon and name", NO to "Icons only", way = Way.STYLE)
+val KEY_NAMES = Option("names", "Keys show", YES to "Icon and name", NAMES_ONLY to "Names only", NO to "Icons only", way = Way.STYLE)
 val KEY_COLUMNS = Option("columns", "Columns", "0" to "Automatic", *(1..20).map { "$it" to "$it" }.toTypedArray(), way = Way.STEPS)
 val MONITOR_CONTRAST = switch("contrast", "Contrast", on = false)
 val COPIED = switch("copied", "Clipboard contents")
@@ -65,6 +66,9 @@ operator fun Tile.get(option: Option): String = when (option) {
 }
 
 fun Tile.shows(option: Option) = this[option] == option.on
+
+fun keysNamed(shown: String) = shown != NO
+fun keysPictured(shown: String) = shown != NAMES_ONLY
 
 fun Tile.uses(option: Option) = when (option) {
     MINUTES, TIMER_PRESETS -> this[TIMER_SHOWS] == "timer"

@@ -7,6 +7,7 @@ import com.projectgraphite.slate.widgets.Ready
 import com.projectgraphite.slate.widgets.readyFor
 
 private val HANDS = setOf("trackpad", "typing", "numbers")
+val OPEN_EXTRA_SCREEN = KeyAction.Tool("extrascreen")
 val neededActions = mapOf(
     Kind.TRACKPAD to "input",
     Kind.TYPING to "input",
@@ -28,7 +29,11 @@ fun Topics.offers(ready: Ready, off: Off?): Boolean {
     return family(ready.action) !in off.actions
 }
 
-private fun family(action: KeyAction) = if (action is KeyAction.Tool && action.what in HANDS) "input" else action.request()?.act?.substringBefore('.')
+private fun family(action: KeyAction) = when {
+    action is KeyAction.Tool && action.what in HANDS -> "input"
+    action == OPEN_EXTRA_SCREEN -> neededActions[Kind.EXTRA_SCREEN]
+    else -> action.request()?.act?.substringBefore('.')
+}
 
 fun Topics.uses(kind: Kind): List<String> = listOfNotNull(shows(kind).firstOrNull()?.key, neededActions[kind])
 
