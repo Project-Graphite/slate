@@ -43,6 +43,7 @@ class OffTest {
     @Test
     fun keysLeaveWithTheirFeature() {
         assertEquals(listOf("Like this song"), missingKeys(Off(topics = setOf("spotify"), actions = setOf("spotify"))))
+        assertEquals(listOf("Extra screen"), missingKeys(Off(actions = setOf("extrascreen"))))
         val withoutInput = missingKeys(Off(actions = setOf("input", "keys")))
         assertTrue(withoutInput.containsAll(listOf("Trackpad", "Keyboard", "Number pad")))
         assertFalse("CPU" in withoutInput)

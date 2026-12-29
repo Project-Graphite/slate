@@ -23,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -109,16 +110,21 @@ fun FullExtraScreen() {
     val extra = LocalSlate.current.extraScreen
     val state by extra.state.collectAsStateWithLifecycle()
     BackHandler { extra.full(false) }
-    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black), Alignment.Center) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) {}, Alignment.Center) {
         val now = state
         if (now is Extra.On) {
             val shape = now.width.toFloat() / now.height
             ExtraPicture(Modifier.aspectRatio(shape, matchHeightConstraintsFirst = maxWidth / maxHeight > shape))
         } else Text("Waiting for the PC", color = Color.White, style = Type.body)
-        Box(
-            Modifier.align(Alignment.CenterStart).size(24.dp, 72.dp).clip(RoundedCornerShape(topEnd = 12.dp, bottomEnd = 12.dp)).background(Color.Black.copy(alpha = 0.45f))
-                .clickable(onClickLabel = tr("Leave full screen")) { extra.full(false) },
-            Alignment.Center,
-        ) { Glyph("back", tint = Color.White, size = 16.dp, description = tr("Leave full screen")) }
+        Column(Modifier.align(Alignment.CenterStart), Arrangement.spacedBy(8.dp)) {
+            EdgeTab("back", "Leave full screen") { extra.full(false) }
+            EdgeTab("close", "Stop the extra screen", extra::stop)
+        }
     }
 }
+
+@Composable
+private fun EdgeTab(icon: String, name: String, onClick: () -> Unit) = Box(
+    Modifier.size(24.dp, 72.dp).clip(RoundedCornerShape(topEnd = 12.dp, bottomEnd = 12.dp)).background(Color.Black.copy(alpha = 0.45f)).clickable(onClickLabel = tr(name), onClick = onClick),
+    Alignment.Center,
+) { Glyph(icon, tint = Color.White, size = 16.dp, description = tr(name)) }

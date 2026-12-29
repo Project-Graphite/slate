@@ -48,6 +48,7 @@ import java.util.concurrent.TimeUnit
 private const val VIDEO = MediaFormat.MIMETYPE_VIDEO_AVC
 private const val TRIES = 5
 private const val SETTLED = 5_000L
+private const val AGAIN = 30_000L
 private const val SETUP_WITHIN = 256
 private const val PICTURE = 1_000_000_000L / 60
 private const val USUAL_WAIT = 2
@@ -111,6 +112,7 @@ class ExtraScreen(private val context: Context, private val scope: CoroutineScop
     val mouse: StateFlow<Boolean> = pointed
 
     private var wanted = false
+    @Volatile private var lasting = false
     private var running: Job? = null
     private var described: Pair<Int, Int>? = null
     @Volatile private var surface: Surface? = null
@@ -120,6 +122,16 @@ class ExtraScreen(private val context: Context, private val scope: CoroutineScop
     fun start() {
         wanted = true
         resume()
+    }
+
+    fun open() {
+        whole.value = true
+        start()
+    }
+
+    fun always(on: Boolean) {
+        lasting = on
+        if (on) start()
     }
 
     fun stop() {
@@ -207,31 +219,38 @@ class ExtraScreen(private val context: Context, private val scope: CoroutineScop
 
     private fun keep() = scope.launch(Dispatchers.IO) {
         var failures = 0
-        try {
-            while (true) {
-                now.value = Extra.Waiting
-                link.state.first { it is LinkState.Connected }
-                val began = SystemClock.elapsedRealtime()
-                try {
-                    link.stream("extrascreen") { describe() }.use { open ->
-                        val size = Extra.On(open.reply.getValue("width").jsonPrimitive.int, open.reply.getValue("height").jsonPrimitive.int)
-                        now.value = size
-                        watch(open, size)
-                    }
-                } catch (error: IOException) {
-                    ensureActive()
-                    if (SystemClock.elapsedRealtime() - began > SETTLED) failures = 0
-                    if (++failures == TRIES) throw ActionFailed(link.why(error))
+        var told = ""
+        while (true) {
+            now.value = Extra.Waiting
+            link.state.first { it is LinkState.Connected }
+            val began = SystemClock.elapsedRealtime()
+            val problem = try {
+                link.stream("extrascreen") { describe() }.use { open ->
+                    val size = Extra.On(open.reply.getValue("width").jsonPrimitive.int, open.reply.getValue("height").jsonPrimitive.int)
+                    now.value = size
+                    told = ""
+                    watch(open, size)
                 }
-                delay(1_000)
+                null
+            } catch (error: IOException) {
+                ensureActive()
+                if (SystemClock.elapsedRealtime() - began > SETTLED) failures = 0
+                if (++failures < TRIES) null else link.why(error)
+            } catch (error: ActionFailed) {
+                error.message.orEmpty()
             }
-        } catch (error: ActionFailed) {
-            notify(error.message.orEmpty(), false)
-            wanted = false
-            running = null
-            whole.value = false
-            now.value = Extra.Off
+            if (problem != null) {
+                if (problem != told) notify(problem, false)
+                whole.value = false
+                if (!lasting) break
+                told = problem
+                now.value = Extra.Waiting
+            }
+            delay(if (problem == null) 1_000 else AGAIN)
         }
+        wanted = false
+        running = null
+        now.value = Extra.Off
     }
 
     private suspend fun watch(open: Streamed, size: Extra.On): Unit = coroutineScope {

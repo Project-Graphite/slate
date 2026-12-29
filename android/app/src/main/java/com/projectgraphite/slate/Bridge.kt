@@ -8,6 +8,7 @@ import android.os.PowerManager
 import android.os.SystemClock
 import com.projectgraphite.slate.board.Preferences
 import com.projectgraphite.slate.board.ScreenOff
+import com.projectgraphite.slate.library.Extra
 import com.projectgraphite.slate.link.LinkState
 import com.projectgraphite.slate.link.PcState
 import kotlinx.coroutines.awaitCancellation
@@ -73,13 +74,14 @@ class Bridge(private val context: Context, private val slate: Slate) {
     fun hidden() {
         if (--windows > 0) return
         inView.value = false
-        slate.extraScreen.pause()
         slate.link.quiet(true)
-        if ((preferences.turnsOff || gone) && !screen.isInteractive && runCatching { context.startService(Intent(context, Waiting::class.java)) }.isSuccess) {
+        val screening = preferences.extraAlways && slate.extraScreen.state.value != Extra.Off
+        if (((preferences.turnsOff || gone) && !screen.isInteractive || screening) && runCatching { context.startService(Intent(context, Waiting::class.java)) }.isSuccess) {
             slate.link.hold(kept, mapOf(slate.link.topics.pad.timers.key to 1_000))
             kept.value = true
             slept = gone
         } else slate.link.stop()
+        if (!kept.value || !screening) slate.extraScreen.pause()
     }
 
     fun copyHere(text: String) = clipboard.setPrimaryClip(ClipData.newPlainText("From the PC", text))

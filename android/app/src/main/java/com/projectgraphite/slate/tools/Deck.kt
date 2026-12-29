@@ -103,6 +103,10 @@ private fun Slate.use(what: String) {
             sheets.close()
             couch.update { it.turned(true) }
         }
+        "extrascreen" -> {
+            sheets.close()
+            extraScreen.open()
+        }
         "stopwatch.toggle" -> pad("stopwatch.toggle")
         "voice" -> voice.tap()
         "dark" -> if (!kiosk.darken()) wishes.tryEmit(Wish.DARKEN)

@@ -11,6 +11,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.Slate
 import com.projectgraphite.slate.board.DeckKey
 import com.projectgraphite.slate.board.KeyAction
+import com.projectgraphite.slate.board.OPEN_EXTRA_SCREEN
+import com.projectgraphite.slate.library.Extra
 import com.projectgraphite.slate.library.Hearing
 import com.projectgraphite.slate.library.commanded
 import com.projectgraphite.slate.tools.isOn
@@ -49,6 +51,7 @@ val handsKeys = listOf(
     Ready("Input", "Couch remote", "couch", KeyAction.Tool("couch"), topics = { listOf(film) }) {
         pcData(link.topics.film)?.takeIf { it.full }?.let { Face(on = true, note = it.app) }
     },
+    Ready("Input", "Extra screen", "monitor", OPEN_EXTRA_SCREEN) { Face(on = extraScreen.state.collectAsStateWithLifecycle().value is Extra.On) },
     Ready("PC", "Power", "power", KeyAction.Tool("power"), topics = { listOf(power) }) {
         rememberPlan()?.let { Face(on = true, label = it.words(), note = left(it)) }
     },

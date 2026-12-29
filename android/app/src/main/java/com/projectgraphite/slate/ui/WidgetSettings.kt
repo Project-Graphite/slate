@@ -58,6 +58,7 @@ fun SharedSettings(kind: Kind, tile: Tile? = null) = when (kind) {
     Kind.PRIVACY -> MicrophoneApps()
     Kind.OUTPUTS -> Ducking()
     Kind.SOUNDBOARD -> OwnSoundsSettings()
+    Kind.EXTRA_SCREEN -> One("extraAlways")
     Kind.PRAYER -> PrayerSettings()
     Kind.FOCUS -> FocusSettings()
     Kind.TIMER -> if (tile == null || tile[TIMER_SHOWS] == "alarm") AlarmSettings() else Unit

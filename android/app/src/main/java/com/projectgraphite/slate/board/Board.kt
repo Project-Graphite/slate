@@ -83,7 +83,7 @@ enum class Kind(
     OBS(Group.SOUND, "record", "OBS Studio", "Scenes, sources, sound, recording and stream", 6, 5, 2, 2, listOf(OBS_SHOWS)),
     OUTPUTS(Group.SOUND, "speaker", "Sound devices", "Every output and microphone, with level and balance", 5, 5, 3, 2, listOf(OUTPUTS_WHICH)),
     VOICE(Group.SOUND, "mic", "Microphone", "Gain, mute, level and hold to talk", 3, 3, 2, 1, listOf(VOICE_DEVICE, VOICE_LOOK)),
-    SOUNDBOARD(Group.SOUND, "music", "Soundboard", "Your own sounds, played on the PC", 5, 4, 2, 2, listOf(SOUND_PRESS)),
+    SOUNDBOARD(Group.SOUND, "music", "Soundboard", "Your own sounds, played on the PC", 5, 4, 2, 2, listOf(SOUND_PRESS, KEY_NAMES)),
 
     PHOTOS(Group.PERSONAL, "image", "Photo frame", "Pictures from a folder on the PC or Immich", 5, 4, 2, 2, listOf(PHOTO_INTERVAL, PHOTO_FIT, PHOTO_ORDER)),
 
@@ -370,6 +370,7 @@ data class Preferences @OptIn(ExperimentalSerializationApi::class) constructor(
     val kiosk: Boolean = false,
     val quietApps: List<String> = emptyList(),
     val offered: List<String> = emptyList(),
+    val extraAlways: Boolean = false,
     val couchOpens: Boolean = false,
     val couchLeft: Boolean = false,
     val couchSpeed: Int = 100,

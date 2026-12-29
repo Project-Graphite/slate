@@ -39,6 +39,16 @@ fun SoundsAudience(call: CallSound?) {
     }
 }
 
+class SoundsAudienceSheet : Sheet("Soundboard") {
+    override val topics = listOf("players")
+
+    @Composable
+    override fun ColumnScope.Content() {
+        val players = soundboard() ?: return Text("Waiting for the PC", color = LocalPalette.current.muted)
+        SoundsAudience(players.call)
+    }
+}
+
 @Composable
 fun OwnSoundsSettings() {
     val slate = LocalSlate.current

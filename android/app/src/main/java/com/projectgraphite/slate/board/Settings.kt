@@ -230,6 +230,7 @@ val settings: List<Setting> = listOf(
         Mix("all", "Touch and alerts", "vibrate" to true, "buzz" to Buzz.SHORT),
     ),
     toggle(STARTING, "startOnBoot", "Open Slate on startup", { it.startOnBoot }) { copy(startOnBoot = it) },
+    toggle(STARTING, "extraAlways", "Keep extra screen running", { it.extraAlways }) { copy(extraAlways = it) },
     mixed(
         UNITS, "measures", "Weather units", Way.PICK,
         measures("region", "Your region", Degrees.AUTO, Wind.AUTO, Rain.AUTO, Pressure.AUTO),

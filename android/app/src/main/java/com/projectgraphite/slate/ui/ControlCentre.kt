@@ -325,7 +325,10 @@ private fun Header(board: Board, state: LinkState, modifier: Modifier, close: ()
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
             if (state !is LinkState.Away) ConnectionBubble(board, state, false)
             VoiceBubble()
-            if (LocalConfiguration.current.screenWidthDp >= 600) CouchBubble(state)
+            if (LocalConfiguration.current.screenWidthDp >= 600) {
+                CouchBubble(state)
+                ExtraScreenBubble(state)
+            }
             Bubble("Settings", "settings") { guarded { sheets.open(SettingsSheet()) } }
             Bubble("Close", "arrowUp", onClick = close)
         }

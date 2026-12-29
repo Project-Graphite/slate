@@ -104,6 +104,9 @@ import com.projectgraphite.slate.board.KeyAction
 import com.projectgraphite.slate.board.Kind
 import com.projectgraphite.slate.board.LongText
 import com.projectgraphite.slate.board.Moment
+import com.projectgraphite.slate.board.OPEN_EXTRA_SCREEN
+import com.projectgraphite.slate.board.Sign
+import com.projectgraphite.slate.board.offers
 import com.projectgraphite.slate.board.Pace
 import com.projectgraphite.slate.board.Page
 import com.projectgraphite.slate.board.Preferences
@@ -117,6 +120,7 @@ import com.projectgraphite.slate.board.plan
 import com.projectgraphite.slate.board.signals
 import com.projectgraphite.slate.board.signs
 import com.projectgraphite.slate.link.LinkState
+import com.projectgraphite.slate.library.Extra
 import com.projectgraphite.slate.widgets.FullExtraScreen
 import com.projectgraphite.slate.widgets.PowerBubble
 import com.projectgraphite.slate.widgets.Widget
@@ -329,11 +333,9 @@ private fun BoardScreen(whole: Board, state: LinkState, power: Power, dimmed: Bo
         delay(WARM_UP)
         warm = true
     }
-    LaunchedEffect(couch.open) { if (couch.open) panels.close() }
+    LaunchedEffect(couch.open, wide) { if (couch.open || wide) panels.close() }
     var marked by remember { mutableStateOf<String?>(null) }
     val arranging = editing && panels.front != Panel.PAGE
-    val screenless = whole.tiles.none { it.kind == Kind.EXTRA_SCREEN }
-    LaunchedEffect(screenless) { if (screenless) slate.extraScreen.stop() }
     val moves = !slow && preferences.motion != Motion.NONE && preferences.theme != Theme.EINK
     val rest = rememberDockRest(if (preferences.side == Side.HIDDEN) 0 else preferences.dockAway, arranging, night || aod, moves)
     val docked = rest.there()
@@ -465,6 +467,7 @@ private fun BoardScreen(whole: Board, state: LinkState, power: Power, dimmed: Bo
                             if (docked) AnimatedContent(peek || arranging, Modifier.align(Alignment.BottomCenter).then(placed).then(leaving), contentAlignment = Alignment.BottomCenter) { whole ->
                                 if (whole) dock(false) else bar(false, true) {
                                     VoiceBubble(small = true)
+                                    ExtraScreenBubble(state, small = true)
                                     Bubble("Show the dock", "more", small = true) { peek = true }
                                 }
                             }
@@ -578,6 +581,7 @@ private fun DockTools(board: Board, state: LinkState, power: Power, upright: Boo
     PowerBubble()
     VoiceBubble()
     CouchBubble(state)
+    ExtraScreenBubble(state)
     Bubble("Always-on display", "moon", onClick = onRest)
     Bubble("Screen off", "screenOff") { slate.run(KeyAction.Tool("dark"), goTo) }
     if (!board.preferences.locked) Bubble("Edit page", "edit") { guarded(onEdit) }
@@ -589,6 +593,15 @@ fun CouchBubble(state: LinkState) {
     val slate = LocalSlate.current
     val off by slate.link.topics.off.value.collectAsStateWithLifecycle()
     if (state is LinkState.Connected && off?.topics?.contains("film") != true) Bubble("Couch remote", "couch") { slate.run(KeyAction.Tool("couch")) {} }
+}
+
+@Composable
+fun ExtraScreenBubble(state: LinkState, small: Boolean = false) {
+    val slate = LocalSlate.current
+    val off by slate.link.topics.off.value.collectAsStateWithLifecycle()
+    val extra by slate.extraScreen.state.collectAsStateWithLifecycle()
+    val mouse by slate.extraScreen.mouse.collectAsStateWithLifecycle()
+    if (state is LinkState.Connected && slate.link.topics.offers(Kind.EXTRA_SCREEN, off) && (!small || extra is Extra.On)) Bubble("Extra screen", "monitor", small = small, sign = if (mouse) Sign.MOUSE else Sign.ON.takeIf { extra is Extra.On }) { slate.run(OPEN_EXTRA_SCREEN) {} }
 }
 
 @Composable

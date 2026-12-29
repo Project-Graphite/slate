@@ -12,8 +12,8 @@ class Waiting : Service() {
     override fun onBind(intent: Intent?) = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CHANNEL, "While the screen is off", NotificationManager.IMPORTANCE_MIN))
-        startForeground(1, Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_mark).setContentTitle("Connected to the PC while the screen is off").build())
+        getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CHANNEL, "Connection to the PC", NotificationManager.IMPORTANCE_MIN))
+        startForeground(1, Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_mark).setContentTitle("Connected to the PC").build())
         return START_NOT_STICKY
     }
 }
