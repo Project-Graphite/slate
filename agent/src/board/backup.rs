@@ -43,11 +43,11 @@ pub struct Restored {
 }
 
 pub fn restored(text: &str, current: &Board, catalog: &Catalog) -> Result<Restored, String> {
-    let not_layout = |_| "Not a Slate layout".to_owned();
+    let not_backup = |_| "Not a Slate backup".to_owned();
     let mut whole: Value =
-        serde_json::from_str(text).map_err(|_| "Not a Slate layout".to_owned())?;
+        serde_json::from_str(text).map_err(|_| "Not a Slate backup".to_owned())?;
     if whole.get("slate").is_none() {
-        let layout: Board = serde_json::from_value(whole).map_err(not_layout)?;
+        let layout: Board = serde_json::from_value(whole).map_err(not_backup)?;
         let mut board = current.clone();
         board.pages = imported(layout, catalog)?.pages;
         return Ok(Restored {
@@ -55,7 +55,7 @@ pub fn restored(text: &str, current: &Board, catalog: &Catalog) -> Result<Restor
             files: BTreeMap::new(),
         });
     }
-    let layout: Board = serde_json::from_value(whole["board"].take()).map_err(not_layout)?;
+    let layout: Board = serde_json::from_value(whole["board"].take()).map_err(not_backup)?;
     let mut board = imported(layout.kept(), catalog)?;
     let files = whole["files"]
         .as_object()

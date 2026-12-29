@@ -742,7 +742,7 @@ pub fn tried(board: &Board, op: &Value, context: &Context) -> Option<Value> {
 }
 
 pub fn imported(mut board: Board, catalog: &Catalog) -> Result<Board, String> {
-    let not_layout = || "Not a Slate layout".to_owned();
+    let not_backup = || "Not a Slate backup".to_owned();
     let known = |tile: &Tile| {
         catalog.kind(&tile.kind).is_some_and(|kind| {
             tile.reading
@@ -751,13 +751,13 @@ pub fn imported(mut board: Board, catalog: &Catalog) -> Result<Board, String> {
         })
     };
     if !board.tiles().all(known) {
-        return Err(not_layout());
+        return Err(not_backup());
     }
     for (key, value) in &board.preferences {
         let shape = catalog.preferences.get(key);
         if shape.is_some_and(|shape| std::mem::discriminant(shape) != std::mem::discriminant(value))
         {
-            return Err(not_layout());
+            return Err(not_backup());
         }
     }
     for page in board

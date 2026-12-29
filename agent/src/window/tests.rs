@@ -328,7 +328,7 @@ fn the_window_edits_with_no_device_connected() {
     assert_eq!(paired.shown(TABLET)["pages"].as_array().unwrap().len(), 2);
     assert_eq!(
         paired.window(json!({"op": "import", "board": "nonsense"})),
-        Err("Not a Slate layout".to_owned())
+        Err("Not a Slate backup".to_owned())
     );
 
     let kept = Boards::new(&paired.bench.folder);
