@@ -48,6 +48,7 @@ import com.projectgraphite.slate.ui.ScanSheet
 import com.projectgraphite.slate.ui.SlateTheme
 import com.projectgraphite.slate.widgets.run
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -59,6 +60,8 @@ import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 private const val WOKEN_FOR = 30_000L
+private const val MOUSE_STAYS = 150L
+private const val HAND_LEFT = 1_000L
 
 class MainActivity : ComponentActivity() {
     private val slate by lazy { (application as App).slate }
@@ -111,6 +114,14 @@ class MainActivity : ComponentActivity() {
                         val on = it["on"]?.jsonPrimitive?.booleanOrNull
                         if (on == null) wake(SystemClock.uptimeMillis()) else watched = on
                     }
+                }
+            }
+            LaunchedEffect(Unit) {
+                slate.extraScreen.mouse.collectLatest { here ->
+                    if (!here) return@collectLatest
+                    delay(MOUSE_STAYS)
+                    val byHand = slate.couch.value.open || SystemClock.uptimeMillis() - slate.pressedAt < HAND_LEFT
+                    if (!byHand && !slate.extraScreen.inSight.value) showExtraScreen()
                 }
             }
             val darkening = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { slate.kiosk.darken() }
