@@ -1,7 +1,7 @@
 {
   "name": "Coding agents",
   "about": "Activity and plan usage for Claude Code, Codex and other agents on this PC",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "icon": "sparkle",
   "help": "Device replies add hooks to settings for agents on this PC, including Claude Code and Codex. Turning replies off removes the hooks. Start a new agent session after enabling replies. In Codex, open /hooks to trust the hook once. Requests appear on your device only while the Coding agents or Plan limits widget is visible. Otherwise, answer on the PC.",
   "run": "slate-agents.exe",
