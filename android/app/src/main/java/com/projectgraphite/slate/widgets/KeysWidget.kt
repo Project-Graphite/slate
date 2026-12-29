@@ -46,6 +46,7 @@ import com.projectgraphite.slate.ui.Card
 import com.projectgraphite.slate.ui.cardSurface
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.board.get
+import com.projectgraphite.slate.ui.Fitted
 import com.projectgraphite.slate.ui.Glyph
 import com.projectgraphite.slate.ui.Hint
 import com.projectgraphite.slate.ui.Line
@@ -190,7 +191,7 @@ fun KeyButton(key: DeckKey, words: KeyWords, colour: Boolean, icon: Dp, modifier
             KeyIcon(shown, icon, colour, ink, moves = face.moves)
             val style = if (words == KeyWords.FULL) Type.label else TINY
             val second = if (words == KeyWords.FULL) state else figure
-            if (label.isNotEmpty() && second == null) Text(label, color = ink, style = style, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (label.isNotEmpty() && second == null) Fitted(label, color = ink, style = style, textAlign = TextAlign.Center)
             else if (label.isNotEmpty()) Line(label, style = style, color = ink)
             second?.let { Line(it, style = if (words == KeyWords.FULL) Type.small else TINY, color = if (lit) ink else if (face.off) palette.faint else palette.muted) }
         }

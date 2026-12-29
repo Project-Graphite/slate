@@ -38,7 +38,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -266,7 +265,7 @@ private fun AppRow(apps: List<PcApp>, cell: Dp, start: (PcApp) -> Unit, more: (P
                 Alignment.CenterHorizontally,
             ) {
                 PcAppIcon(app, 48.dp)
-                Text(AnnotatedString(app.name), style = Type.small.copy(textAlign = TextAlign.Center), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Fitted(AnnotatedString(app.name), style = Type.small, textAlign = TextAlign.Center)
             }
         }
     }

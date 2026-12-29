@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
@@ -76,9 +77,10 @@ fun NextUpWidget(tile: Tile) {
         val running = !event.allDay && event.starts <= now && event.ends > event.starts
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val roomy = maxHeight > 110.dp
+            val two = maxHeight > with(LocalDensity.current) { Type.strong.lineHeight.toDp() + Type.small.lineHeight.toDp() }
             Column(Modifier.fillMaxSize(), Arrangement.spacedBy(4.dp)) {
-                Line(event.title, Modifier.fillMaxWidth(), if (roomy) Type.title else Type.strong)
-                Line(
+                Line(if (two) event.title else "${countdown(event, now)}: ${event.title}", Modifier.fillMaxWidth(), if (roomy) Type.title else Type.strong)
+                if (two) Line(
                     "${countdown(event, now)}, ${if (event.allDay) "all day" else clockFormat().format(event.starts)}${if (event.starts.toLocalDate() > now.toLocalDate()) " " + DateTimeFormatter.ofPattern("EEE d MMM").format(event.starts) else ""}",
                     style = if (roomy) Type.headline else Type.small,
                     color = palette.muted,

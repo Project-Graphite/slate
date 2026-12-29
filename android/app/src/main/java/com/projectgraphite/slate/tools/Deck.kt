@@ -105,6 +105,7 @@ private fun Slate.use(what: String) {
         }
         "extrascreen" -> {
             sheets.close()
+            couch.update { it.turned(false) }
             extraScreen.open()
         }
         "stopwatch.toggle" -> pad("stopwatch.toggle")

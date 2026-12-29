@@ -15,7 +15,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.Slate
@@ -59,7 +58,7 @@ fun LeavingCard(leaving: Leaving) {
                 Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
             ) {
                 Glyph(part.icon, tint = ink, size = 18.dp)
-                Text(part.title, color = ink, style = Type.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Fitted(part.title, color = ink, style = Type.label)
             }
         }
         Row(

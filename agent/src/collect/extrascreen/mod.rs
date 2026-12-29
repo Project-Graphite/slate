@@ -6,14 +6,19 @@ mod touch;
 
 use crate::actions::Actions;
 use crate::collect::monitors;
-use crate::config::Config;
+use crate::config::{Access, Config, Settings};
+use crate::hotkeys::Hotkeys;
+use crate::hub::Hub;
 use crate::icons;
+use crate::keys;
 use crate::mods::{CONTROL, Health, Mod};
+use crate::overlay::{self, Tone};
 use crate::registry::{Apart, Pipe, Registry};
 use display::{Shown, Size, Wanted};
 use guard::Mouse;
 use picture::{Event, Film};
 use serde_json::{Value, json};
+use std::collections::HashSet;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -29,6 +34,9 @@ const SHARPENINGS: u8 = 8;
 const ON_THE_WAY: u64 = 2;
 const PACE: Duration = Duration::from_micros(16_750);
 const NOTE: u32 = 1 << 31;
+const USUAL_KEYS: &str = "ctrl+win+`";
+
+static KEYS: Hotkeys<1> = Hotkeys::new();
 
 static MOD: Mod = Mod::new(
     CONTROL,
@@ -66,8 +74,56 @@ fn health(_: &Actions) -> Health {
     }
 }
 
+fn shortcut(config: &Config) -> String {
+    config
+        .read(|settings| settings.extra_keys.clone())
+        .unwrap_or_else(|| USUAL_KEYS.to_owned())
+}
+
+pub fn choose(config: &Config, wanted: &str) -> Result<(), String> {
+    if !wanted.is_empty() {
+        keys::shortcut(wanted)?;
+    }
+    config
+        .update(|settings| settings.extra_keys = Some(wanted.to_owned()))
+        .map_err(|error| format!("Settings not saved: {error}"))?;
+    KEYS.renew();
+    Ok(())
+}
+
+fn screen_for(settings: &Settings, here: &HashSet<String>) -> Option<String> {
+    let mut able = settings
+        .devices
+        .iter()
+        .filter(|one| one.access == Access::Everything && here.contains(&one.id))
+        .map(|one| &one.id);
+    let first = able.clone().next();
+    able.find(|id| settings.extra_device.as_ref() == Some(id))
+        .or(first)
+        .cloned()
+}
+
+fn call(hub: &Hub, config: &Config) -> Result<(), String> {
+    if !driver::installed() {
+        return Err("Open Mods in Slate and install the driver under Extra screen".to_owned());
+    }
+    tell(hub, config, &json!({"t": "extrascreen"}))
+}
+
+pub fn tell(hub: &Hub, config: &Config, message: &Value) -> Result<(), String> {
+    let here = hub.devices();
+    config
+        .read(|settings| screen_for(settings, &here))
+        .filter(|device| hub.send(device, format!("{message}\n").into()))
+        .map(|_| ())
+        .ok_or_else(|| "No device is connected".to_owned())
+}
+
 pub fn state(config: &Config) -> Value {
+    let [trouble] = KEYS.trouble();
     json!({
+        "keys": shortcut(config),
+        "trouble": trouble,
         "on": driver::installed(),
         "ours": driver::ours(),
         "roams": config.read(|settings| settings.mouse_roams),
@@ -160,6 +216,13 @@ fn begin(config: &Config, hello: &Value) -> Result<(u64, Shown), String> {
         Ok(shown) => {
             turn.number += 1;
             turn.device = Some(hello["device"].clone());
+            let device = hello["device"].as_str();
+            if config.read(|settings| settings.extra_device.as_deref() != device)
+                && let Err(error) =
+                    config.update(|settings| settings.extra_device = device.map(str::to_owned))
+            {
+                crate::log::write(&format!("extra screen: {error}"));
+            }
             Ok((turn.number, shown))
         }
         Err(why) => {
@@ -445,6 +508,24 @@ pub fn register(registry: &mut Registry) {
     registry.always("extrascreen", move |_| settle(&config));
     let config = registry.config.clone();
     registry.stream("extrascreen", move |hello, pipe| show(&config, hello, pipe));
+    let config = registry.config.clone();
+    registry.always("extrascreen-keys", move |hub| {
+        KEYS.watch(
+            |_| {
+                if config.allows(MOD.id) {
+                    shortcut(&config)
+                } else {
+                    String::new()
+                }
+            },
+            |_, _| {
+                if let Err(why) = call(&hub, &config) {
+                    overlay::tell(Tone::Problem, &why);
+                }
+            },
+        );
+    });
+    registry.switched(MOD.id, |_| KEYS.renew());
 }
 
 #[cfg(test)]
@@ -569,6 +650,49 @@ mod tests {
         std::fs::remove_dir_all(folder).unwrap();
         assert!(!display::is_on());
         assert!(picture::has_setup(&pictures[0]));
+    }
+
+    #[test]
+    fn the_shortcut_goes_to_the_device_that_was_the_screen_last() {
+        let device = |id: &str, access| crate::config::Device {
+            id: id.to_owned(),
+            name: id.to_owned(),
+            token_hash: String::new(),
+            access,
+        };
+        let mut settings = Settings {
+            devices: vec![
+                device("viewer", Access::Look),
+                device("phone", Access::Everything),
+                device("tablet", Access::Everything),
+            ],
+            ..Settings::default()
+        };
+        let chosen = |settings: &Settings, here: &[&str]| {
+            screen_for(settings, &here.iter().map(|id| (*id).to_owned()).collect())
+        };
+        let all = ["viewer", "phone", "tablet"];
+        assert_eq!(chosen(&settings, &all).as_deref(), Some("phone"));
+        settings.extra_device = Some("tablet".to_owned());
+        assert_eq!(chosen(&settings, &all).as_deref(), Some("tablet"));
+        assert_eq!(
+            chosen(&settings, &["viewer", "phone"]).as_deref(),
+            Some("phone")
+        );
+        assert_eq!(chosen(&settings, &["viewer"]), None);
+    }
+
+    #[test]
+    fn the_usual_shortcut_can_be_changed_and_removed() {
+        let folder = std::env::temp_dir().join(format!("slate-keys-{}", std::process::id()));
+        let config = Config::at(folder.clone()).unwrap();
+        assert!(keys::shortcut(&shortcut(&config)).is_ok());
+        choose(&config, "ctrl+alt+e").unwrap();
+        assert_eq!(shortcut(&config), "ctrl+alt+e");
+        assert!(choose(&config, "e").is_err());
+        choose(&config, "").unwrap();
+        assert_eq!(shortcut(&config), "");
+        std::fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]

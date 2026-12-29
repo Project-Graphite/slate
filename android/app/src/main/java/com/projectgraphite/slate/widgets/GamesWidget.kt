@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import com.projectgraphite.slate.ui.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -26,7 +25,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
@@ -40,6 +38,7 @@ import com.projectgraphite.slate.board.shows
 import com.projectgraphite.slate.link.Game
 import com.projectgraphite.slate.ui.Card
 import com.projectgraphite.slate.ui.ControlShape
+import com.projectgraphite.slate.ui.Fitted
 import com.projectgraphite.slate.ui.GameSheet
 import com.projectgraphite.slate.ui.GamesSheet
 import com.projectgraphite.slate.ui.Glyph
@@ -100,7 +99,7 @@ fun Cover(game: Game, modifier: Modifier = Modifier, named: Boolean = false, onH
             else Column(Modifier.padding(6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
                 val spot = Modifier.widthIn(max = 72.dp).fillMaxWidth(0.6f).aspectRatio(1f)
                 if (image == null) LetterTile(game.name, spot) else Image(image, null, spot, colorFilter = filter)
-                if (!named) Text(AnnotatedString(game.name), color = palette.ink, style = Type.small.copy(textAlign = TextAlign.Center), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (!named) Fitted(AnnotatedString(game.name), color = palette.ink, style = Type.small, textAlign = TextAlign.Center, maxLines = 3)
             }
         }
         if (named) Line(game.name, style = Type.small, color = palette.muted)
@@ -154,6 +153,6 @@ fun AllGames(count: Int, modifier: Modifier, onClick: () -> Unit) = Column(
     Alignment.CenterHorizontally,
 ) {
     Glyph("game", size = 28.dp)
-    Text("All games", style = Type.strong, textAlign = TextAlign.Center)
+    Fitted("All games", Modifier.weight(1f, fill = false), style = Type.strong, textAlign = TextAlign.Center)
     Line("$count", style = Type.small, color = LocalPalette.current.muted)
 }

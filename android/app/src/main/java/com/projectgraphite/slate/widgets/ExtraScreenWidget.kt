@@ -25,6 +25,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -32,6 +33,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.library.Extra
 import com.projectgraphite.slate.ui.Card
+import com.projectgraphite.slate.ui.Fitted
 import com.projectgraphite.slate.ui.Glyph
 import com.projectgraphite.slate.ui.GlyphButton
 import com.projectgraphite.slate.ui.LocalInView
@@ -77,8 +79,9 @@ fun ExtraScreenWidget() {
 @Composable
 fun Invitation(text: String, button: String, onClick: () -> Unit, icon: String = "monitor") = BoxWithConstraints(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize(), Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-        if (this@BoxWithConstraints.maxHeight >= 220.dp) Glyph(icon, tint = LocalPalette.current.muted, size = 56.dp)
-        if (this@BoxWithConstraints.maxHeight >= 140.dp) Text(text, Modifier.widthIn(max = 420.dp), color = LocalPalette.current.muted, style = Type.body, textAlign = TextAlign.Center)
+        val scale = LocalDensity.current.fontScale
+        if (this@BoxWithConstraints.maxHeight >= 200.dp * scale) Glyph(icon, tint = LocalPalette.current.muted, size = 56.dp)
+        if (this@BoxWithConstraints.maxHeight >= 120.dp * scale) Fitted(text, Modifier.weight(1f, fill = false).widthIn(max = 420.dp), LocalPalette.current.muted, Type.body, TextAlign.Center, Int.MAX_VALUE)
         TextButton(button, strong = true, onClick = onClick)
     }
 }

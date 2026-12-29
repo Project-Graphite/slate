@@ -337,16 +337,16 @@ export function board() {
         h("span", { class: "live" }, live ? tr("Live") : tr("Not live")),
       ),
       live ? h("label", { class: "status" }, h("input", { type: "checkbox", "data-key": "follow", checked: follow, onchange: (event) => ((follow = event.target.checked), draw()) }), tr("Follow the device")) : null,
-      desk?.sizes
-        ? h(
-            "select",
-            { "data-key": "screen size", "aria-label": tr("Screen size"), value: String(size), onchange: (event) => ((size = Number(event.target.value)), (selected = null), draw()) },
-            desk.sizes.map((one, index) => h("option", { value: String(index) }, `${tr(one.name)}, ${one.width} × ${one.height}`)),
-          )
-        : null,
       h(
         "div",
         { class: "actions" },
+        desk?.sizes
+          ? h(
+              "select",
+              { "data-key": "screen size", "aria-label": tr("Screen size"), value: String(size), onchange: (event) => ((size = Number(event.target.value)), (selected = null), draw()) },
+              desk.sizes.map((one, index) => h("option", { value: String(index) }, `${tr(one.name)}, ${one.width} × ${one.height}`)),
+            )
+          : null,
         h("button", { class: "quiet", "data-key": "undo", title: "Ctrl+Z", disabled: !desk?.undo, onclick: () => send({ op: "undo" }, tr("Undone")) }, tr("Undo")),
         h("button", { class: "quiet", "data-key": "redo", title: "Ctrl+Y", disabled: !desk?.redo, onclick: () => send({ op: "redo" }, tr("Redone")) }, tr("Redo")),
         h("button", { class: "quiet", "data-key": "export", disabled: !desk, onclick: download }, tr("Back up")),
@@ -414,6 +414,7 @@ export function board() {
       "button",
       {
         class: "tile",
+        title: titled(tile),
         "data-key": `tile ${tile.id}`,
         "aria-pressed": String(tile.id === selected),
         "aria-label": tr("{title}, column {column}, row {row}, {width} by {height}", { title: titled(tile), column: tile.x + 1, row: tile.y + 1, width: tile.w, height: tile.h }),
@@ -421,8 +422,7 @@ export function board() {
         onkeydown: (event) => keyboard(event, shownPage, tile),
         onpointerdown: (event) => drag(event, element, desk, kind, shownPage, tile),
       },
-      glyph(desk.icons?.[ofMod(tile)?.icon ?? kind?.icon]),
-      h("span", null, titled(tile)),
+      h("span", { class: "face" }, glyph(desk.icons?.[ofMod(tile)?.icon ?? kind?.icon]), h("b", null, titled(tile))),
       h("span", { class: "handle" }),
     );
     place(element, tile, shownPage);

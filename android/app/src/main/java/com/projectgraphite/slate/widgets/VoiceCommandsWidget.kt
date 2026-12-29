@@ -49,7 +49,7 @@ import com.projectgraphite.slate.ui.LocalInView
 import com.projectgraphite.slate.ui.LocalPalette
 import com.projectgraphite.slate.ui.LocalStill
 import com.projectgraphite.slate.ui.SettingsSheet
-import com.projectgraphite.slate.ui.Text
+import com.projectgraphite.slate.ui.Fitted
 import com.projectgraphite.slate.ui.Type
 import com.projectgraphite.slate.ui.ownsHold
 import kotlinx.coroutines.delay
@@ -153,12 +153,12 @@ fun VoiceCommandsWidget() {
         ) {
             val tall = maxHeight > 110.dp && maxWidth > 110.dp
             val roomy = tall && maxHeight > 170.dp
-            val round = (if (tall) maxHeight * 0.4f else minOf(maxHeight, maxWidth) - 12.dp).coerceIn(28.dp, 96.dp)
+            val round = (if (tall) maxHeight * (if (roomy && maxHeight < 240.dp) 0.3f else 0.4f) else minOf(maxHeight, maxWidth) - 12.dp).coerceIn(28.dp, 96.dp)
             Column(Modifier.padding(8.dp), Arrangement.spacedBy(8.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
                 VoiceMark(if (hearing is Hearing.Done) "check" else "mic", round, listening, rest = palette.surface)
                 if (tall) {
-                    Text(words, style = Type.title, textAlign = TextAlign.Center, maxLines = 2)
-                    if (roomy) Text(under, color = palette.muted, style = Type.small, textAlign = TextAlign.Center, maxLines = 2)
+                    Fitted(words, style = Type.title, textAlign = TextAlign.Center)
+                    if (roomy) Fitted(under, color = palette.muted, style = Type.small, textAlign = TextAlign.Center)
                 }
             }
         }

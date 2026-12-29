@@ -20,6 +20,35 @@ export const select = (key, label, value, options, change) =>
 export const input = (key, label, value, change, placeholder) =>
   h("input", { type: "text", "data-key": key, "aria-label": label, placeholder: placeholder ?? label, value: value ?? "", oninput: (event) => change(event.target.value) });
 
+function pressed(event) {
+  if (event.key === "Tab") return null;
+  event.preventDefault();
+  const known = { " ": "space", Escape: "esc", Pause: "pause", Insert: "insert", Enter: "enter" };
+  const key = /^F\d+$/.test(event.key) ? event.key.toLowerCase() : /^(Key|Digit)/.test(event.code) ? event.code.at(-1).toLowerCase() : event.code === "Backquote" ? "`" : known[event.key];
+  if (!key) return null;
+  const held = [["ctrlKey", "ctrl"], ["altKey", "alt"], ["shiftKey", "shift"], ["metaKey", "win"]].filter(([name]) => event[name]).map(([, name]) => name);
+  event.target.blur();
+  return [...held, key].join("+");
+}
+
+const shown = (keys) => keys.split("+").map((key) => key[0].toUpperCase() + key.slice(1)).join(" + ");
+
+export const shortcut = (key, label, value, save) => [
+  h("input", {
+    type: "text",
+    readonly: true,
+    "data-key": key,
+    "aria-label": label,
+    placeholder: tr("Click, then press keys"),
+    value: value ? shown(value) : "",
+    onkeydown: (event) => {
+      const keys = pressed(event);
+      if (keys) save(keys);
+    },
+  }),
+  value ? button(`${key} off`, tr("Remove"), () => save(""), "quiet") : null,
+];
+
 export async function readOffered() {
   const [actions, listed] = await Promise.all([pc({ do: "routine", message: { act: "rules.actions" } }), post("/pc", { do: "apps" })]);
   if (actions.ok) offered = actions.v;

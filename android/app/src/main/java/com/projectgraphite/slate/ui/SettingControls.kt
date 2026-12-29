@@ -171,7 +171,7 @@ fun Segments(choices: List<Pair<String, String>>, value: String, choose: (String
                     .selectable(on, role = Role.RadioButton, onClick = rememberPress { choose(id) })
                     .padding(horizontal = 6.dp, vertical = 4.dp),
                 Alignment.Center,
-            ) { Text(name, color = if (on) palette.onInk else palette.ink, style = Type.label.copy(textAlign = TextAlign.Center), maxLines = 2) }
+            ) { Fitted(name, color = if (on) palette.onInk else palette.ink, style = Type.label, textAlign = TextAlign.Center) }
         }
     }
 }
@@ -344,7 +344,7 @@ private fun RowScope.Device(name: String, icon: String, on: Boolean, turn: () ->
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {
         Glyph(icon, tint = if (on) palette.onInk else palette.muted)
-        Text(name, Modifier.weight(1f), if (on) palette.onInk else palette.ink, Type.label, maxLines = 2)
+        Fitted(name, Modifier.weight(1f), if (on) palette.onInk else palette.ink, Type.label)
         if (on) Glyph("check", tint = palette.onInk, size = 18.dp)
     }
 }

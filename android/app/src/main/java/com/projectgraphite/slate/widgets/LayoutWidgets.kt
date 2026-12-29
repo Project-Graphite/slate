@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import com.projectgraphite.slate.ui.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -63,6 +62,7 @@ import com.projectgraphite.slate.ui.clocks
 import com.projectgraphite.slate.tools.mattering
 import com.projectgraphite.slate.ui.Card
 import com.projectgraphite.slate.ui.ControlShape
+import com.projectgraphite.slate.ui.Fitted
 import com.projectgraphite.slate.ui.Glyph
 import com.projectgraphite.slate.ui.Hint
 import com.projectgraphite.slate.ui.Line
@@ -178,7 +178,11 @@ fun PagesWidget(tile: Tile) {
     Card(padding = 6.dp) {
         if (pages.isEmpty()) return@Card Hint("No matching pages")
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val columns = (maxWidth / 104.dp).toInt().coerceIn(1, pages.size)
+            val height = { columns: Int -> (maxHeight + 6.dp) / ((pages.size + columns - 1) / columns) - 6.dp }
+            val wide = (maxWidth / 104.dp).toInt().coerceIn(1, pages.size)
+            val pictured = labels == "icons" || labels != "names" && height(wide) < 30.dp
+            val columns = if (!pictured) wide else (1..pages.size).maxBy { minOf((maxWidth + 6.dp) / it - 6.dp, height(it)) }
+            val glyph = if (pictured) minOf((maxWidth + 6.dp) / columns - 6.dp, height(columns), 24.dp) * 0.84f else 20.dp
             Column(Modifier.fillMaxSize(), Arrangement.spacedBy(6.dp)) {
                 pages.chunked(columns).forEach { row ->
                     Row(Modifier.fillMaxWidth().weight(1f), Arrangement.spacedBy(6.dp)) {
@@ -187,12 +191,12 @@ fun PagesWidget(tile: Tile) {
                             val ink = if (lit) palette.onInk else palette.ink
                             Row(
                                 Modifier.weight(1f).fillMaxHeight().clip(ControlShape).background(if (lit) palette.accent else palette.raised)
-                                    .clickable(onClickLabel = page.name, onClick = rememberPress { goTo(page.id) }).padding(horizontal = 6.dp),
+                                    .clickable(onClickLabel = page.name, onClick = rememberPress { goTo(page.id) }).padding(horizontal = if (pictured) 0.dp else 6.dp),
                                 Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                                 Alignment.CenterVertically,
                             ) {
-                                if (labels != "names") Glyph(board.glyph(page), tint = ink, size = 20.dp, description = page.name)
-                                if (labels != "icons") Text(page.name, color = ink, style = Type.label, maxLines = 2, textAlign = TextAlign.Center)
+                                if (labels != "names") Glyph(board.glyph(page), tint = ink, size = glyph, description = page.name)
+                                if (!pictured) Fitted(page.name, color = ink, style = Type.label, textAlign = TextAlign.Center)
                             }
                         }
                         repeat(columns - row.size) { Box(Modifier.weight(1f)) }

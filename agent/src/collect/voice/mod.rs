@@ -645,7 +645,7 @@ fn change(config: &Config, edit: impl FnOnce(&mut Kept)) -> Result<(), String> {
 
 fn state(config: &Config) -> Value {
     let kept = config.read(|settings| settings.voice.clone());
-    let [trouble, dictation_trouble] = shortcuts::trouble();
+    let [trouble, dictation_trouble] = shortcuts::KEYS.trouble();
     json!({
         "commands": usable(config),
         "heard": *HEARD.lock().unwrap(),
@@ -817,7 +817,7 @@ pub fn register(registry: &mut Registry) {
     registry.always("voice-keys", move |hub| shortcuts::watch(&hub, &config));
     let config = registry.config.clone();
     registry.always("voice-words", move |hub| words::forget(&hub, &config));
-    registry.switched("voice", |_| shortcuts::renew());
+    registry.switched("voice", |_| shortcuts::KEYS.renew());
     let (hub, config) = (registry.hub.clone(), registry.config.clone());
     registry.stream("voice", move |hello, pipe| {
         listen::listen(&hub, &config, hello, pipe);

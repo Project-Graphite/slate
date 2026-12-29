@@ -24,6 +24,7 @@ pub mod network;
 pub mod offers;
 pub mod openwindows;
 pub mod pad;
+mod pagekeys;
 pub mod pdh;
 pub mod people;
 pub mod personal;
@@ -81,6 +82,7 @@ pub fn register(registry: &mut Registry) {
     bridge::register(registry);
     sleeptimer::register(registry);
     extrascreen::register(registry);
+    pagekeys::register(registry);
     looks::register(registry);
     personal::register(registry);
     personal::watch(registry);

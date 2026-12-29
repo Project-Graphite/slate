@@ -1035,9 +1035,10 @@ impl Discord {
         live.call.as_ref()?;
         if heard == Some(false) {
             Some("Discord uses another microphone")
-        } else if live.voice["mute"] == true || live.voice["deaf"] == true {
-            Some("You are muted in Discord")
-        } else if live.voice["mode"]["type"] == "PUSH_TO_TALK" && !live.speaking.contains(&live.me)
+        } else if live.voice["mode"]["type"] == "PUSH_TO_TALK"
+            && live.voice["mute"] != true
+            && live.voice["deaf"] != true
+            && !live.speaking.contains(&live.me)
         {
             Some("Discord is on push to talk")
         } else {
@@ -2370,7 +2371,7 @@ mod tests {
             discord.use_microphone(&way),
             Ok("Discord uses CABLE Output (VB-Audio Virtual Cable)".into())
         );
-        assert_eq!(discord.unheard(&way), Some("You are muted in Discord"));
+        assert_eq!(discord.unheard(&way), None);
         discord.act(&json!({"act": "discord.mute"})).unwrap();
         assert_eq!(discord.unheard(&way), Some("Discord is on push to talk"));
         discord.live.lock().unwrap().speaking.insert("1".to_owned());

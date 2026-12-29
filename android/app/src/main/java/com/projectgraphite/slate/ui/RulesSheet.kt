@@ -39,7 +39,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.App
@@ -287,7 +286,7 @@ private fun ProfileTile(profile: PcRule, on: Boolean, modifier: Modifier) {
     ) {
         Column(Modifier.fillMaxSize().padding(start = 14.dp, end = 40.dp), Arrangement.spacedBy(4.dp, Alignment.CenterVertically)) {
             Glyph(if (on) "pause" else "play", tint = ink, size = 18.dp)
-            Text(profile.name, color = ink, style = Type.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Fitted(profile.name, color = ink, style = Type.label)
         }
         Box(
             Modifier.align(Alignment.TopEnd).size(44.dp).clickable(onClickLabel = "Edit ${profile.name}", role = Role.Button, onClick = rememberPress { sheets.open(RuleSheet(profile)) }),

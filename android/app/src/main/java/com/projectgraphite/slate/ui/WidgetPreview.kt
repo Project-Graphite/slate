@@ -58,7 +58,7 @@ fun Tile.sampled(): Tile = when (kind) {
 fun Starter(icon: String, name: String) = Card {
     Column(Modifier.fillMaxSize(), Arrangement.spacedBy(8.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
         Glyph(icon, tint = LocalPalette.current.muted, size = 32.dp)
-        Text(name, style = Type.label.copy(textAlign = TextAlign.Center), maxLines = 2)
+        Fitted(name, style = Type.label, textAlign = TextAlign.Center)
     }
 }
 

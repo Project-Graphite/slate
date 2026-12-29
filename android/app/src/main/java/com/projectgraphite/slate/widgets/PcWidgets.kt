@@ -58,6 +58,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.HISTORY_MILLIS
@@ -154,23 +155,25 @@ fun StatWidget(tile: Tile) {
                 }
             }
         }
-        else Column(Modifier.fillMaxSize(), Arrangement.spacedBy(8.dp)) {
-            val ink = if (shown?.over(limit) == true) palette.danger else palette.ink
-            if (tile[STAT_LOOK] == "ring") Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
-                Box(Modifier.fillMaxHeight().aspectRatio(1f, matchHeightConstraintsFirst = true), Alignment.Center) {
-                    val color = tint(shown)
-                    Canvas(Modifier.fillMaxSize().padding(4.dp)) {
-                        val stroke = Stroke(size.minDimension * 0.09f, cap = StrokeCap.Round)
-                        drawArc(palette.outline, 135f, 270f, false, style = stroke)
-                        if (shown?.top != null) drawArc(color, 135f, 270f * shown.share, false, style = stroke)
+        else BoxWithConstraints {
+            Column(Modifier.fillMaxSize(), Arrangement.spacedBy(8.dp)) {
+                val ink = if (shown?.over(limit) == true) palette.danger else palette.ink
+                if (tile[STAT_LOOK] == "ring") Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
+                    Box(Modifier.fillMaxHeight().aspectRatio(1f, matchHeightConstraintsFirst = true), Alignment.Center) {
+                        val color = tint(shown)
+                        Canvas(Modifier.fillMaxSize().padding(4.dp)) {
+                            val stroke = Stroke(size.minDimension * 0.09f, cap = StrokeCap.Round)
+                            drawArc(palette.outline, 135f, 270f, false, style = stroke)
+                            if (shown?.top != null) drawArc(color, 135f, 270f * shown.share, false, style = stroke)
+                        }
+                        Figure(shown?.value ?: "–", Modifier.fillMaxWidth(0.66f).fillMaxHeight(0.4f), shown?.unit.orEmpty(), 48.dp, ink)
                     }
-                    Figure(shown?.value ?: "–", Modifier.fillMaxWidth(0.66f).fillMaxHeight(0.4f), shown?.unit.orEmpty(), 48.dp, ink)
                 }
+                else Figure(shown?.value ?: "–", Modifier.weight(1f).fillMaxWidth(), shown?.unit.orEmpty(), 72.dp, ink)
+                if (tile[STAT_LOOK] == "line") Sparkline(tile.reading, tint(shown), Modifier.weight(1f).fillMaxWidth())
+                if (this@BoxWithConstraints.maxHeight > with(LocalDensity.current) { Type.small.lineHeight.toDp() * 3 }) Line(shown?.detail.orEmpty(), style = Type.small, color = palette.muted)
+                if (tile.shows(BAR) && tile[STAT_LOOK] == "number") Bar(shown?.share ?: 0f, Modifier.fillMaxWidth().height(4.dp).alpha(if (shown?.top == null) 0f else 1f), tint(shown))
             }
-            else Figure(shown?.value ?: "–", Modifier.weight(1f).fillMaxWidth(), shown?.unit.orEmpty(), 72.dp, ink)
-            if (tile[STAT_LOOK] == "line") Sparkline(tile.reading, tint(shown), Modifier.weight(1f).fillMaxWidth())
-            if (tile.h > 1) Line(shown?.detail.orEmpty(), style = Type.small, color = palette.muted)
-            if (tile.shows(BAR) && tile[STAT_LOOK] == "number") Bar(shown?.share ?: 0f, Modifier.fillMaxWidth().height(4.dp).alpha(if (shown?.top == null) 0f else 1f), tint(shown))
         }
     }
 }
@@ -240,10 +243,12 @@ fun GraphWidget(tile: Tile) {
                     }
                 },
             )
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                Line("3 min ago", style = Type.small, color = palette.muted)
-                if (latest != null) Line("Top ${if (tile.reading == Reading.NETWORK || tile.reading == Reading.UP) speed(top.toLong(), network = network).text else "${top.roundToInt()} ${latest.unit}"}", style = Type.small, color = palette.muted)
-                Line("Now", style = Type.small, color = palette.muted)
+            BoxWithConstraints {
+                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                    Line("3 min ago", style = Type.small, color = palette.muted)
+                    if (latest != null && this@BoxWithConstraints.maxWidth > 170.dp * LocalDensity.current.fontScale) Line("Top ${if (tile.reading == Reading.NETWORK || tile.reading == Reading.UP) speed(top.toLong(), network = network).text else "${top.roundToInt()} ${latest.unit}"}", style = Type.small, color = palette.muted)
+                    Line("Now", style = Type.small, color = palette.muted)
+                }
             }
         }
     }

@@ -9,6 +9,7 @@ mod config;
 mod credentials;
 mod discovery;
 mod download;
+mod hotkeys;
 mod hub;
 mod icons;
 mod identity;

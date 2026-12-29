@@ -71,10 +71,14 @@ import androidx.compose.ui.input.pointer.positionChangeIgnoreConsumed
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.board.Edges
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawscope.DrawStyle
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -95,6 +99,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.text.style.TextOverflow
 import com.projectgraphite.slate.board.HEADING
 import com.projectgraphite.slate.board.LOOK
@@ -105,6 +110,7 @@ import com.projectgraphite.slate.board.get
 import com.projectgraphite.slate.board.shows
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -139,6 +145,8 @@ const val SOUND_FALLS = 320
 private const val ROLL_AFTER = 2_500
 private val ROLL_GAP = 48.dp
 private val ROLL_SPEED = 40.dp
+private val FADE = 28.dp
+private val SHORT_CARD = 96.dp
 private const val AT_REST = 60_000L
 private const val MARK_SIDE = 384
 private val CAP = 28.dp
@@ -176,7 +184,7 @@ fun Line(text: String, modifier: Modifier = Modifier, style: TextStyle = Type.bo
         }
         Text(
             text,
-            if (rolls) modifier.graphicsLayer().basicMarquee(1, initialDelayMillis = ROLL_AFTER, spacing = MarqueeSpacing(ROLL_GAP), velocity = ROLL_SPEED) else modifier,
+            if (rolls) modifier.fadesAtTheEnd { length }.basicMarquee(1, initialDelayMillis = ROLL_AFTER, spacing = MarqueeSpacing(ROLL_GAP), velocity = ROLL_SPEED) else modifier,
             color = color,
             style = style,
             maxLines = 1,
@@ -184,6 +192,11 @@ fun Line(text: String, modifier: Modifier = Modifier, style: TextStyle = Type.bo
             onTextLayout = { if (rolls) length = it.size.width else cut = it.hasVisualOverflow },
         )
     }
+}
+
+private fun Modifier.fadesAtTheEnd(length: () -> Int) = graphicsLayer { compositingStrategy = if (length() > size.width) CompositingStrategy.Offscreen else CompositingStrategy.Auto }.drawWithContent {
+    drawContent()
+    if (length() > size.width) drawRect(Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), size.width - minOf(FADE.toPx(), size.width / 4), size.width), blendMode = BlendMode.DstIn)
 }
 
 @Composable
@@ -213,26 +226,37 @@ fun Card(
     val setUp = LocalSetUp.current
     val heading = tile?.name?.ifEmpty { null } ?: title
     val look = tile?.get(LOOK)
-    Column(
+    val titled = heading?.takeIf { it.isNotEmpty() && tile?.shows(HEADING) != false }
+    Layout(
+        {
+            if (titled != null || cornerStays && corner != null) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp, Alignment.End), Alignment.CenterVertically) {
+                if (titled != null) Line(titled, Modifier.weight(1f), Type.label, palette.muted)
+                corner?.invoke()
+                if (titled != null && detail != null) Glyph("more", tint = palette.faint, size = 16.dp)
+            }
+            Box(content = content)
+        },
         modifier.fillMaxSize()
             .then(if (look == "none") Modifier.clip(CardShape) else Modifier.cardSurface(filled = look != "outline", bordered = look == "outline"))
-            .then(if (detail == null) Modifier else Modifier.clickable(onClickLabel = "More", onClick = rememberPress { if (detail is TileSheet) tile?.let { setUp?.invoke(it, null) } else sheets.open(detail) }))
-            .padding(padding),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        val titled = heading?.takeIf { tile?.shows(HEADING) != false }
-        if (titled != null || cornerStays && corner != null) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp, Alignment.End), Alignment.CenterVertically) {
-            if (titled != null) Line(titled, Modifier.weight(1f), Type.label, palette.muted)
-            corner?.invoke()
-            if (titled != null && detail != null) Glyph("more", tint = palette.faint, size = 16.dp)
+            .then(if (detail == null) Modifier else Modifier.clickable(onClickLabel = "More", onClick = rememberPress { if (detail is TileSheet) tile?.let { setUp?.invoke(it, null) } else sheets.open(detail) })),
+    ) { measurables, constraints ->
+        val short = constraints.maxHeight < SHORT_CARD.roundToPx()
+        val side = padding.roundToPx()
+        val edge = if (short) minOf(padding, 8.dp).roundToPx() else side
+        val inside = constraints.offset(-2 * side, -2 * edge)
+        val top = measurables.dropLast(1).firstOrNull()?.measure(inside.copy(minHeight = 0))
+        val from = if (top == null) 0 else top.height + (if (short) 4.dp else 10.dp).roundToPx()
+        val body = measurables.last().measure(inside.offset(0, -from))
+        layout(body.width + 2 * side, body.height + from + 2 * edge) {
+            top?.place(side, edge)
+            body.place(side, edge + from)
         }
-        Box(Modifier.weight(1f).fillMaxSize(), content = content)
     }
 }
 
 @Composable
 fun Hint(text: String, modifier: Modifier = Modifier) = Box(modifier.fillMaxSize(), Alignment.Center) {
-    Text(text, color = LocalPalette.current.muted, style = Type.small, textAlign = TextAlign.Center)
+    Fitted(text, color = LocalPalette.current.muted, style = Type.small, textAlign = TextAlign.Center, maxLines = Int.MAX_VALUE)
 }
 
 @Composable
@@ -274,7 +298,7 @@ fun TextButton(text: String, modifier: Modifier = Modifier, icon: String? = null
         Alignment.CenterVertically,
     ) {
         if (icon != null) Glyph(icon, tint = ink, size = 20.dp)
-        Text(text, color = ink, style = Type.strong)
+        Fitted(text, color = ink, style = Type.strong)
     }
 }
 
@@ -303,7 +327,7 @@ fun HoldButton(text: String, modifier: Modifier = Modifier, icon: String? = null
         Alignment.CenterVertically,
     ) {
         if (icon != null) Glyph(icon, tint = ink, size = 20.dp)
-        Text(text, color = ink, style = Type.strong)
+        Fitted(text, color = ink, style = Type.strong)
     }
 }
 
@@ -626,7 +650,7 @@ fun Choice(text: String, selected: Boolean?, modifier: Modifier = Modifier, deta
     ) {
         if (icon != null) Glyph(icon, Modifier.padding(end = 12.dp), if (on) palette.onInk else palette.ink, 20.dp)
         Column {
-            Text(text, color = if (on) palette.onInk else palette.ink, style = Type.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Fitted(text, color = if (on) palette.onInk else palette.ink, style = Type.label)
             if (detail != null) Text(detail, color = if (on) palette.onInk else palette.muted, style = Type.small, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -664,7 +688,8 @@ fun Figure(text: String, modifier: Modifier = Modifier, unit: String = "", limit
     Row {
         Text(text, Modifier.alignByBaseline(), color, style = Type.figure.copy(fontSize = size, lineHeight = size), maxLines = 1, softWrap = false)
         if (unit.isNotEmpty()) {
-            Text(unit, Modifier.alignByBaseline().padding(start = 4.dp), LocalPalette.current.muted, style = Type.figure.copy(fontSize = maxOf(size.value * 0.34f, 13f).sp), maxLines = 1, softWrap = false)
+            val small = minOf(maxOf(size.value * 0.34f, 13f), size.value).sp
+            Text(unit, Modifier.alignByBaseline().padding(start = 4.dp), LocalPalette.current.muted, style = Type.figure.copy(fontSize = small, lineHeight = small), maxLines = 1, softWrap = false)
         }
     }
 }

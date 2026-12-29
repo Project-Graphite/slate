@@ -65,6 +65,7 @@ import com.projectgraphite.slate.link.Players
 import com.projectgraphite.slate.ui.Card
 import com.projectgraphite.slate.ui.Choice
 import com.projectgraphite.slate.ui.ControlShape
+import com.projectgraphite.slate.ui.Fitted
 import com.projectgraphite.slate.ui.Glyph
 import com.projectgraphite.slate.ui.Hint
 import com.projectgraphite.slate.ui.Line
@@ -222,7 +223,7 @@ private fun PadFace(icon: String, name: String, ink: Color, shown: String, heigh
         more()
     } else Column(Modifier.fillMaxSize(), Arrangement.spacedBy(if (height < 100.dp) 4.dp else 8.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
         Glyph(icon, tint = ink, size = if (named) (height * 0.28f).coerceIn(22.dp, 44.dp) else (height * 0.4f).coerceIn(24.dp, 56.dp), description = name.takeUnless { named })
-        if (named) Text(name, color = ink, style = Type.label, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (named) Fitted(name, color = ink, style = Type.label, textAlign = TextAlign.Center)
         more()
     }
 }

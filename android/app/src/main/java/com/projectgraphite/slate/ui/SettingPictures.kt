@@ -118,7 +118,7 @@ fun Pictured(name: String, on: Boolean, high: Dp, modifier: Modifier = Modifier,
         Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally,
     ) {
         Box(Modifier.fillMaxWidth().height(high).clip(PictureShape).background(back).border(if (on) 2.dp else 1.dp, if (on) palette.accent else palette.outline, PictureShape), Alignment.Center, content = picture)
-        if (named) Text(name, color = if (on) palette.ink else palette.muted, style = Type.small.copy(textAlign = TextAlign.Center), maxLines = 2)
+        if (named) Fitted(name, color = if (on) palette.ink else palette.muted, style = Type.small, textAlign = TextAlign.Center)
     }
 }
 

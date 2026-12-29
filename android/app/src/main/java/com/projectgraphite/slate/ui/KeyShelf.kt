@@ -15,7 +15,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.projectgraphite.slate.board.DeckKey
@@ -42,7 +41,7 @@ fun KeyShelf(keys: List<DeckKey>, onAdd: () -> Unit, onMove: (Int, Int) -> Unit,
             Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally,
         ) {
             KeyIcon(one, 24.dp, false, palette.ink)
-            Text(said(one), color = palette.muted, style = Type.small.copy(fontSize = 11.sp, lineHeight = 14.sp), textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Fitted(said(one), color = palette.muted, style = Type.small.copy(fontSize = 11.sp, lineHeight = 14.sp), textAlign = TextAlign.Center)
         }
     }
 }

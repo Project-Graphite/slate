@@ -7,6 +7,7 @@ import android.view.KeyEvent
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalView
 import com.projectgraphite.slate.board.Hold
+import com.projectgraphite.slate.board.OPEN_EXTRA_SCREEN
 import com.projectgraphite.slate.board.ScreenOff
 import com.projectgraphite.slate.board.nightNow
 import com.projectgraphite.slate.board.roomBrightness
@@ -45,8 +46,10 @@ import com.projectgraphite.slate.ui.EDGE
 import com.projectgraphite.slate.ui.Root
 import com.projectgraphite.slate.ui.ScanSheet
 import com.projectgraphite.slate.ui.SlateTheme
+import com.projectgraphite.slate.widgets.run
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
@@ -101,6 +104,8 @@ class MainActivity : ComponentActivity() {
                 slate.link.calls.collect {
                     val kind = it["t"]?.jsonPrimitive?.contentOrNull
                     if (kind == "rest") resting = true
+                    if (kind == "extrascreen") showExtraScreen()
+                    if (kind == "page" && it["wake"]?.jsonPrimitive?.booleanOrNull == true) showPages()
                     if (kind == "voice") slate.voice.receive(it)
                     if (kind == "sense" && it["do"]?.jsonPrimitive?.contentOrNull == "wake") {
                         val on = it["on"]?.jsonPrimitive?.booleanOrNull
@@ -327,6 +332,21 @@ class MainActivity : ComponentActivity() {
     private fun rest() {
         resting = true
         watched = false
+    }
+
+    private fun showExtraScreen() {
+        if (slate.extraScreen.full.value && slate.extraScreen.inSight.value && !slate.couch.value.open) return slate.extraScreen.full(false)
+        slate.bridge.light()
+        wake(SystemClock.uptimeMillis())
+        slate.run(OPEN_EXTRA_SCREEN) {}
+    }
+
+    private fun showPages() {
+        slate.extraScreen.full(false)
+        slate.couch.update { it.turned(false) }
+        slate.sheets.close()
+        slate.bridge.light()
+        wake(SystemClock.uptimeMillis())
     }
 
     private fun wake(at: Long) {

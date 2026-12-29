@@ -3,6 +3,7 @@ package com.projectgraphite.slate.widgets
 import com.projectgraphite.slate.board.get
 import com.projectgraphite.slate.ui.expecting
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,6 +14,7 @@ import com.projectgraphite.slate.ui.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
@@ -108,12 +110,15 @@ fun RulesWidget() {
         val known = state ?: return@Card Hint("Waiting for the PC")
         if (known.rules.isEmpty()) return@Card Hint("Tap to add a rule, or add one in Slate on the PC, under Routines")
         Column(Modifier.fillMaxSize(), Arrangement.spacedBy(8.dp)) {
-            LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
-                if (known.held.isEmpty()) item { Text(if (known.paused != null) "Paused" else "No active rules", color = palette.muted, style = Type.small) }
-                items(known.held, { it.id }) { rule ->
-                    Column(Modifier.fillMaxWidth().heightIn(min = 40.dp)) {
-                        Line(rule.name, style = Type.strong)
-                        Line(rule.says, style = Type.small, color = palette.muted)
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                val explained = maxHeight >= with(LocalDensity.current) { Type.strong.lineHeight.toDp() + Type.small.lineHeight.toDp() }
+                LazyColumn(Modifier.fillMaxSize()) {
+                    if (known.held.isEmpty()) item { Text(if (known.paused != null) "Paused" else "No active rules", color = palette.muted, style = Type.small) }
+                    items(known.held, { it.id }) { rule ->
+                        Column(Modifier.fillMaxWidth().heightIn(min = 40.dp)) {
+                            Line(rule.name, style = Type.strong)
+                            if (explained) Line(rule.says, style = Type.small, color = palette.muted)
+                        }
                     }
                 }
             }

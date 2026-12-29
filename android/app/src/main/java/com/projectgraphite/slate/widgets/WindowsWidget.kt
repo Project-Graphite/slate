@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -102,7 +103,7 @@ fun WindowsWidget(tile: Tile) {
 fun WindowRow(window: OpenWindow, about: String, onClick: () -> Unit, trailing: @Composable () -> Unit = {}) {
     val palette = LocalPalette.current
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(ControlShape).clickable(onClick = rememberPress(onClick)),
+        Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(ControlShape).clickable(onClick = rememberPress(onClick)).padding(vertical = 4.dp),
         Arrangement.spacedBy(10.dp),
         Alignment.CenterVertically,
     ) {

@@ -191,7 +191,7 @@ Only you hear sounds by default. For **Everyone**, select a virtual microphone f
 
 With Discord connected, the soundboard settings tell you when Discord uses another microphone. Select **Use it in Discord** to switch. Discord goes back to its own choice when Slate closes.
 
-While a sound plays into a Discord call, Slate turns off Discord’s noise suppression, then turns it on again. If you’re muted or on push to talk, Slate tells you that only you can hear the sound. It never unmutes you for a sound.
+While a sound plays into a Discord call, Slate turns off Discord’s noise suppression, then turns it on again. If you’re on push to talk, Slate tells you that only you can hear the sound. It says nothing while you’re muted, and never unmutes you for a sound.
 
 ## Recording
 
@@ -233,6 +233,10 @@ Extend your Windows desktop over USB or Wi-Fi. Drag windows to your device and u
 
 1. On your PC, select **Install** under **Mods** > **Extra screen**. Slate includes the signed, open-source [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver). Windows requires administrator permission and may ask you to trust its signer, SignPath Foundation.
 2. Tap the screen button in the dock or control centre of the device. It opens the extra screen in full screen from any page. You can also add the **Extra screen** page and press **Start**, or assign **Extra screen** to a key.
+
+**Shortcut.** Press Ctrl + Win + `` ` `` on the PC’s keyboard to show the extra screen from any page, even when the device is idle. Press it again to go back to the page; the display stays active. With several devices, it opens on the one that was the extra screen last. Change or remove the shortcut under **Mods** > **Extra screen**.
+
+**Pages.** Press Ctrl + Win + 1 to 9 to turn that device to one of its first nine pages, in the order of the dock. It also leaves the extra screen’s full screen and wakes an idle device. While Slate runs, these keys no longer switch between the windows of taskbar apps.
 
 The new display starts to the right of your other screens. Move it in Windows display settings to save its position.
 

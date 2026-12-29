@@ -200,6 +200,13 @@ pub fn act(server: &Arc<Server>, body: &Value) -> Result<Value, String> {
         "sensors.switch" => helper::switch(body["on"] == true)?,
         "sensors.driver" => apps::open_link(helper::DRIVER_PAGE)?,
         "extrascreen.driver" => extrascreen::switch(body["on"] == true)?,
+        "extrascreen.keys" => {
+            extrascreen::choose(
+                &server.config,
+                body["keys"].as_str().unwrap_or_default().trim(),
+            )?;
+            String::new()
+        }
         "extrascreen.mouse" => {
             let roams = body["roams"] == true;
             save(&|settings| settings.mouse_roams = roams)?;

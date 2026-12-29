@@ -98,7 +98,7 @@ fn elevated(process: HANDLE) -> bool {
     asked.is_ok() && elevation.TokenIsElevated != 0
 }
 
-fn stroke(key: VIRTUAL_KEY, up: bool) -> INPUT {
+pub fn stroke(key: VIRTUAL_KEY, up: bool) -> INPUT {
     let mut flags = KEYBD_EVENT_FLAGS(0);
     if up {
         flags |= KEYEVENTF_KEYUP;

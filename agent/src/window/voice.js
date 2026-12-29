@@ -1,6 +1,6 @@
 import { tr } from "/lang.js";
 import { store, h, redraw, field, toggle, pc, current } from "/app.js";
-import { button, input, megabytes, readOffered, startAdding, steps } from "/steps.js";
+import { button, input, megabytes, readOffered, shortcut, startAdding, steps } from "/steps.js";
 
 const run = (message) => pc({ do: "routine", message });
 const EVERY = 3000;
@@ -202,19 +202,6 @@ export function voice() {
     ];
   }
 
-  function caught(event, dictates) {
-    if (event.key === "Tab") return;
-    event.preventDefault();
-    const known = { " ": "space", Escape: "esc", Pause: "pause", Insert: "insert", Enter: "enter" };
-    const key = /^F\d+$/.test(event.key) ? event.key.toLowerCase() : /^(Key|Digit)/.test(event.code) ? event.code.at(-1).toLowerCase() : event.code === "Backquote" ? "`" : known[event.key];
-    if (!key) return;
-    const held = [["ctrlKey", "ctrl"], ["altKey", "alt"], ["shiftKey", "shift"], ["metaKey", "win"]].filter(([name]) => event[name]).map(([, name]) => name);
-    event.target.blur();
-    send({ act: "voice.keys", keys: [...held, key].join("+"), dictates });
-  }
-
-  const shown = (keys) => keys.split("+").map((key) => key[0].toUpperCase() + key.slice(1)).join(" + ");
-
   function model() {
     const { size, done, failed } = state.model;
     return group(
@@ -239,8 +226,7 @@ export function voice() {
       "div",
       { class: "row" },
       words(title, h("p", null, about), trouble ? h("p", { class: "bad" }, tr(trouble)) : null),
-      h("input", { type: "text", readonly: true, "data-key": name, "aria-label": title, placeholder: tr("Click, then press keys"), value: value ? shown(value) : "", onkeydown: (event) => caught(event, dictates) }),
-      value ? button(`${name} off`, tr("Remove"), () => send({ act: "voice.keys", keys: "", dictates }), "quiet") : null,
+      shortcut(name, title, value, (keys) => send({ act: "voice.keys", keys, dictates })),
     );
 
   function parted(said) {

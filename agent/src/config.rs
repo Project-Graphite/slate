@@ -107,6 +107,8 @@ pub struct Settings {
     pub voice: crate::collect::voice::Kept,
     pub steam_tell: BTreeSet<String>,
     pub extra_screen: Option<(i32, i32)>,
+    pub extra_keys: Option<String>,
+    pub extra_device: Option<String>,
     pub mouse_roams: bool,
 }
 

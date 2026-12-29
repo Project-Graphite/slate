@@ -94,6 +94,7 @@ import com.projectgraphite.slate.link.volumeOf
 import com.projectgraphite.slate.ui.Card
 import com.projectgraphite.slate.ui.Choice
 import com.projectgraphite.slate.ui.ControlShape
+import com.projectgraphite.slate.ui.Fitted
 import com.projectgraphite.slate.ui.Glyph
 import com.projectgraphite.slate.ui.GlyphButton
 import com.projectgraphite.slate.ui.Hint
@@ -138,7 +139,7 @@ fun MediaWidget(tile: Tile, colour: Boolean) {
             val volume = tile.shows(playerVolume) && height > 270.dp
             val picker = named && height > 330.dp && playing.players.size > 1
             val queued = mine?.takeIf { tile.shows(playerQueue) && height > 440.dp }?.queue.orEmpty()
-            val rows = (((height - 440.dp) / 52.dp).toInt() + 1).coerceAtLeast(0)
+            val rows = (((height - 440.dp) / with(LocalDensity.current) { maxOf(52.dp, Type.strong.lineHeight.toDp() + Type.small.lineHeight.toDp() + 12.dp) }).toInt() + 1).coerceAtLeast(0)
             val sound = coverColour(playing.art, colour)
             if (tile.shows(playerBars) && queued.isEmpty()) SoundBars(sound, 0.24f, Modifier.align(Alignment.BottomCenter).fillMaxHeight(0.42f).toTheEdge())
             Column(Modifier.fillMaxSize(), Arrangement.spacedBy(8.dp)) {
@@ -148,18 +149,18 @@ fun MediaWidget(tile: Tile, colour: Boolean) {
                         Cover(playing.art, colour, Modifier.widthIn(max = width * if (cover == "large") 0.5f else 0.4f).fillMaxHeight(if (cover == "small") 0.6f else 1f).wrapContentSize().aspectRatio(1f, matchHeightConstraintsFirst = cover != "large"))
                     }
                     Box(Modifier.weight(1f).fillMaxHeight(), Alignment.CenterStart) {
-                        if (tile.shows(playerBars) && queued.isNotEmpty()) SoundBars(sound, 0.4f, Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.28f))
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(playing.title, style = Type.title, maxLines = if (tall && height < 280.dp) 1 else 2, overflow = TextOverflow.Ellipsis)
+                            if (height < 280.dp) Line(playing.title, style = Type.title) else Text(playing.title, style = Type.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Line(playing.artist, color = palette.muted)
                             if (height > 300.dp && named) Line(playing.app, Modifier.padding(top = 4.dp), Type.small, palette.muted)
+                            if (tile.shows(playerBars) && queued.isNotEmpty()) SoundBars(sound, 0.4f, Modifier.weight(1f, fill = false).fillMaxWidth().height(36.dp))
                         }
                     }
                     if (here?.reached == false && height <= 330.dp) GlyphButton("info", withoutSpotify(here.why.orEmpty())) { sheets.open(NowPlayingSheet(colour)) }
                     if (mine != null) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             if (tile.shows(playerLike)) LikeButton(mine.liked)
-                            if (tall && tile.shows(playerSaved)) SavedButton(mine, colour)
+                            if (tall && tile.shows(playerSaved)) SavedButton(mine, colour, named = height > 280.dp)
                         }
                     }
                 }
@@ -192,11 +193,12 @@ fun Transport(playing: Media, whole: Boolean = true) {
     val (going, toggling) = expecting(playing.playing)
     val (repeat, repeating) = expecting(playing.repeat.orEmpty())
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-        if (whole || playing.shuffle != null) GlyphButton("shuffle", "Shuffle", enabled = playing.shuffle != null, active = shuffled) { shuffling(!shuffled) { slate.perform("media.shuffle") } }
-        if (whole || playing.canPrevious) GlyphButton("previous", "Previous", enabled = playing.canPrevious) { slate.act("media.previous") }
-        GlyphButton(if (going) "pause" else "play", if (going) "Pause" else "Play", size = 60.dp, glyph = 34.dp) { toggling(!going) { slate.perform("media.toggle") } }
-        if (whole || playing.canNext) GlyphButton("next", "Next", enabled = playing.canNext) { slate.act("media.next") }
-        if (whole || playing.repeat != null) GlyphButton(if (repeat == "track") "repeatOne" else "repeat", "Repeat", enabled = playing.repeat != null, active = repeat == "track" || repeat == "list") {
+        val side = Modifier.weight(48f, fill = false)
+        if (whole || playing.shuffle != null) GlyphButton("shuffle", "Shuffle", side, enabled = playing.shuffle != null, active = shuffled) { shuffling(!shuffled) { slate.perform("media.shuffle") } }
+        if (whole || playing.canPrevious) GlyphButton("previous", "Previous", side, enabled = playing.canPrevious) { slate.act("media.previous") }
+        GlyphButton(if (going) "pause" else "play", if (going) "Pause" else "Play", Modifier.weight(60f, fill = false), size = 60.dp, glyph = 34.dp) { toggling(!going) { slate.perform("media.toggle") } }
+        if (whole || playing.canNext) GlyphButton("next", "Next", side, enabled = playing.canNext) { slate.act("media.next") }
+        if (whole || playing.repeat != null) GlyphButton(if (repeat == "track") "repeatOne" else "repeat", "Repeat", side, enabled = playing.repeat != null, active = repeat == "track" || repeat == "list") {
             repeating(if (repeat == "none") "list" else if (repeat == "list") "track" else "none") { slate.perform("media.repeat") }
         }
     }
@@ -210,7 +212,7 @@ fun LikeButton(liked: Boolean) {
 }
 
 @Composable
-fun SavedButton(spotify: Spotify, colour: Boolean) {
+fun SavedButton(spotify: Spotify, colour: Boolean, named: Boolean = true) {
     val sheets = LocalSheets.current
     val palette = LocalPalette.current
     val playlists = spotify.savedIn ?: return
@@ -221,8 +223,8 @@ fun SavedButton(spotify: Spotify, colour: Boolean) {
         Arrangement.Center,
         Alignment.CenterHorizontally,
     ) {
-        Glyph(if (playlists.isEmpty()) "plus" else "check", size = 20.dp)
-        Text(savedLabel(playlists), color = if (playlists.isEmpty()) palette.muted else palette.ink, style = Type.small, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Glyph(if (playlists.isEmpty()) "plus" else "check", size = 20.dp, description = savedLabel(playlists).takeUnless { named })
+        if (named) Fitted(savedLabel(playlists), color = if (playlists.isEmpty()) palette.muted else palette.ink, style = Type.small, textAlign = TextAlign.Center)
     }
 }
 

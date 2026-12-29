@@ -383,7 +383,7 @@ private fun Level(name: String, value: Int, muted: Boolean, icon: @Composable ()
     One {
         Row(Modifier.width(128.dp).fillMaxHeight().clip(ControlShape).clickable(onClick = rememberPress(onOpen)), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             Box(Modifier.size(22.dp), Alignment.Center) { icon() }
-            Line(name, style = Type.label, color = LocalPalette.current.run { if (muted) this.muted else ink })
+            Fitted(name, style = Type.label, color = LocalPalette.current.run { if (muted) this.muted else ink })
         }
         end()
         Slide(value, muted, name, Modifier.weight(1f), reading = Int::toString, onRelease = onRelease, busy = busy, onChange = onChange)

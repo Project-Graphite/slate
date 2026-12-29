@@ -1,6 +1,7 @@
 import { tr } from "/lang.js";
 import { store, h, redraw, field, toggle, pc, edit, current, devicePicker, slow, failure } from "/app.js";
 import { pictureInput } from "/board.js";
+import { shortcut } from "/steps.js";
 
 function sheet(title, content) {
   const element = h("div", { class: "sheet" });
@@ -813,6 +814,12 @@ export function extraScreenPanel() {
             ? button("extra screen off", tr("Remove"), () => pc({ do: "extrascreen.driver", on: false }), "danger")
             : null,
       ),
+      extrascreen.on
+        ? row(
+            [words(tr("Shortcut"), tr("Shows the extra screen on your device from any page. Press it again to go back.")), extrascreen.trouble ? h("p", { class: "bad" }, tr(extrascreen.trouble)) : null],
+            shortcut("extra screen keys", tr("Shortcut"), extrascreen.keys, (keys) => pc({ do: "extrascreen.keys", keys })),
+          )
+        : null,
       row(
         words(tr("Allow pointer only while it’s open"), tr("Pointer enters the extra screen only while you view it. Turn off for access at any time. A dock icon shows when the pointer is there.")),
         toggle("extra screen mouse", tr("Allow pointer only while it’s open"), !extrascreen.roams, (kept) => pc({ do: "extrascreen.mouse", roams: !kept })),
