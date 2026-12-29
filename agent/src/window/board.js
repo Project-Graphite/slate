@@ -19,6 +19,7 @@ let edited = null;
 let had = null;
 let website = "";
 let naming = "";
+let dressed = false;
 
 const clamp = (value, low, high) => Math.min(Math.max(value, low), high);
 const percent = (share) => `${share * 100}%`;
@@ -211,7 +212,7 @@ export function board() {
     const grids = [[4, 8], [6, 12], [12, 8], [16, 10], [16, 12], [20, 12]];
     return [
       h("h3", null, tr("Page appearance")),
-      pictureInput(tr("Picture behind the page"), 1920, (id) => look("wallpaper", id)),
+      pictureInput(tr("Wallpaper"), 1920, (id) => look("wallpaper", id)),
       shownPage.look.wallpaper ? h("button", { type: "button", "data-key": "page picture none", onclick: () => look("wallpaper", "") }, tr("Remove the picture")) : null,
       desk.looks.map((setting) => {
         const mixed = !shownPage.look[setting.key] && setting.pieces.some((piece) => shownPage.look[piece]);
@@ -235,7 +236,7 @@ export function board() {
           grids.map(([columns, rows]) => h("option", { value: `${columns} by ${rows}` }, tr("{columns} by {rows}", { columns, rows }))),
         ),
       ),
-      shownPage.own ? h("button", { type: "button", "data-key": "page arrange", onclick: () => send({ op: "page.arrange", page: shownPage.id }, tr("Automatic layout restored for other screen sizes")) }, tr("Auto-arrange other screen sizes")) : null,
+      shownPage.own ? h("button", { type: "button", "data-key": "page arrange", onclick: () => send({ op: "page.arrange", page: shownPage.id }, tr("Other screen sizes are arranged automatically")) }, tr("Auto-arrange other screen sizes")) : null,
       h("button", { type: "button", "data-key": "home page", disabled: desk.home === shownPage.id || dropped, onclick: () => send({ op: "page.home", page: shownPage.id }, tr("Home page set")) }, tr("Set as home page")),
       h("button", { type: "button", "data-key": "drop page", disabled: desk.home === shownPage.id, onclick: () => send({ op: "page.drop", page: shownPage.id, on: !dropped }) }, dropped ? tr("Put page back in dock") : tr("Use as swipe-down page")),
     ];
@@ -243,8 +244,8 @@ export function board() {
 
   function layouts(desk) {
     return [
-      h("h3", null, tr("Saved pages")),
-      h("p", { class: "hint" }, tr("Save all pages and widgets together to switch between layouts.")),
+      h("h3", null, tr("Page sets")),
+      h("p", { class: "hint" }, tr("Keep all pages and widgets together under a name.")),
       h(
         "div",
         { class: "keys" },
@@ -263,13 +264,13 @@ export function board() {
           class: "field",
           onsubmit: async (event) => {
             event.preventDefault();
-            if (!(await send({ op: "layout.save", name: naming.trim() }, tr("Pages saved")))) return;
+            if (!(await send({ op: "layout.save", name: naming.trim() }, tr("Page set saved")))) return;
             naming = "";
             draw();
           },
         },
         h("input", { type: "text", "data-key": "layout name", "aria-label": tr("Name"), placeholder: tr("Name"), maxlength: 24, value: naming, oninput: (event) => (naming = event.target.value) }),
-        h("button", { type: "submit", "data-key": "layout save" }, tr("Save the current pages")),
+        h("button", { type: "submit", "data-key": "layout save" }, tr("Save set")),
       ),
     ];
   }
@@ -305,10 +306,10 @@ export function board() {
   function copier(others) {
     if (!others?.length) return null;
     return field(
-      tr("Copy the layout of"),
+      tr("Copy the board of"),
       h(
         "select",
-        { "data-key": "copy layout", value: "", onchange: (event) => event.target.value && send({ op: "copy", from: event.target.value }, tr("Layout copied")) },
+        { "data-key": "copy layout", value: "", onchange: (event) => event.target.value && send({ op: "copy", from: event.target.value }, tr("Board copied")) },
         h("option", { value: "" }, tr("Choose a device")),
         others.map(([id, name]) => h("option", { value: id }, name)),
       ),
@@ -321,7 +322,7 @@ export function board() {
       accept: ".json,application/json",
       hidden: true,
       onchange: async () => {
-        if (file.files[0]) await send({ op: "import", board: await file.files[0].text() }, tr("Layout restored. Select Undo to restore your previous pages"));
+        if (file.files[0]) await send({ op: "import", board: await file.files[0].text() }, tr("Backup restored. Select Undo to restore your previous pages"));
         file.value = "";
       },
     });
@@ -350,7 +351,7 @@ export function board() {
         h("button", { class: "quiet", "data-key": "redo", title: "Ctrl+Y", disabled: !desk?.redo, onclick: () => send({ op: "redo" }, tr("Redone")) }, tr("Redo")),
         h("button", { class: "quiet", "data-key": "export", disabled: !desk, onclick: download }, tr("Back up")),
         h("button", { class: "quiet", "data-key": "import", disabled: !desk, onclick: () => file.click() }, tr("Restore")),
-        h("button", { class: "quiet", "data-key": "reset", title: tr("Restore the original layout"), disabled: !desk, onclick: () => send({ op: "reset" }, tr("Original layout restored. Select Undo to restore yours")) }, tr("Reset")),
+        h("button", { class: "quiet", "data-key": "reset", title: tr("Restore the original pages"), disabled: !desk, onclick: () => send({ op: "reset" }, tr("Original pages restored. Select Undo to restore yours")) }, tr("Reset")),
       ),
       file,
     );
@@ -369,10 +370,10 @@ export function board() {
     notice.hidden = live && !desk.locked;
     if (notice.hidden) return;
     if (!tabletDesk) return redraw(notice, tr("No phone or tablet is paired yet."), " ", h("button", { type: "button", "data-key": "go devices", onclick: () => (location.hash = "tablets") }, tr("Pair a device")));
-    if (desk?.locked) return redraw(notice, tr("Layout locked"), " ", h("button", { type: "button", "data-key": "unlock", onclick: () => send({ op: "setting", key: "locked", value: "false" }, tr("Unlocked")) }, tr("Unlock")));
+    if (desk?.locked) return redraw(notice, tr("Pages locked"), " ", h("button", { type: "button", "data-key": "unlock", onclick: () => send({ op: "setting", key: "locked", value: "false" }, tr("Unlocked")) }, tr("Unlock")));
     if (desk) return redraw(notice, tr("Device offline. Changes save on this PC and sync when it reconnects."));
     if (tabletDesk.live) return redraw(notice, tr("Waiting for the board. If nothing appears, update Slate on the phone or tablet."));
-    redraw(notice, tr("Connect the device once to see its board, or copy the layout of another device."), copier(tabletDesk.others));
+    redraw(notice, tr("Connect the device once to see its board, or copy the board of another device."), copier(tabletDesk.others));
   }
 
   function place(element, tile, size) {
@@ -593,7 +594,7 @@ export function board() {
           [
             ["widgets", tr("Widgets")],
             ["page", tr("This page")],
-            ["layouts", tr("Saved")],
+            ["layouts", tr("Page sets")],
           ].map(([id, name]) => h("button", { role: "tab", "data-key": `tab ${id}`, "aria-selected": String(tab === id), onclick: () => ((tab = id), (inspector.scrollTop = 0), draw()) }, name)),
         ),
         h("fieldset", { class: "all", disabled: desk.locked }, content[tab]()),
@@ -601,6 +602,8 @@ export function board() {
       return;
     }
     const kind = desk.kinds.find((one) => one.kind === tile.kind);
+    const options = kind?.options ?? [];
+    const looks = options.filter((option) => option.appearance);
     redraw(
       inspector,
       h(
@@ -612,8 +615,17 @@ export function board() {
       h(
         "fieldset",
         { class: "all", disabled: desk.locked },
-        (kind?.options ?? []).map((option) => optionControl(tile, option)),
+        ownOptions(tile, options.filter((option) => !option.appearance && !option.line)),
         kind?.keys ? keyList(desk, tile, kind.sets) : null,
+        looks.length
+          ? h(
+              "details",
+              { open: dressed, ontoggle: (event) => (dressed = event.target.open) },
+              h("summary", null, tr("Appearance")),
+              h("div", null, looks.map((option) => optionControl(tile, option))),
+            )
+          : null,
+        options.filter((option) => option.line).map((option) => optionControl(tile, option)),
         h(
           "div",
           { class: "pair" },
@@ -678,6 +690,33 @@ export function board() {
         Array.from({ length: high - low + 1 }, (_, step) => h("option", { value: String(low + step) }, String(low + step))),
       ),
     );
+  }
+
+  function ownOptions(tile, options) {
+    const what = options.find((option) => option.title === "Shows");
+    const chips = options.filter((option) => option.chip);
+    const grouped = chips.length > 1 ? [what, ...chips] : [];
+    const chosen = (option) => tile.values?.[option.key] ?? option.choices[0][0];
+    const set = (option, value) => send({ op: "option", tile: tile.id, key: option.key, value });
+    return [
+      grouped.length
+        ? h(
+            "fieldset",
+            { class: "field" },
+            h("legend", null, tr("Shows")),
+            what ? picker(`option ${tile.id} ${what.key}`, tr("Shows"), what.choices, chosen(what), (value) => set(what, value)) : null,
+            h(
+              "div",
+              { class: "chips" },
+              chips.map((option) => {
+                const shown = chosen(option) === option.chip;
+                return h("button", { type: "button", "data-key": `option ${tile.id} ${option.key}`, "aria-pressed": String(shown), onclick: () => set(option, option.choices.find(([value]) => (value === option.chip) !== shown)[0]) }, tr(option.title));
+              }),
+            ),
+          )
+        : null,
+      options.filter((option) => !grouped.includes(option)).map((option) => optionControl(tile, option)),
+    ];
   }
 
   function optionControl(tile, option) {

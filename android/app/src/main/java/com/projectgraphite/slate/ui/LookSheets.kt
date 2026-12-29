@@ -6,16 +6,15 @@ import android.provider.Settings
 import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,28 +22,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.Slate
-import com.projectgraphite.slate.board.COLUMNS
-import com.projectgraphite.slate.board.changes
-import com.projectgraphite.slate.board.homeIndex
-import com.projectgraphite.slate.board.Layout
 import com.projectgraphite.slate.board.MARK_PICTURE
 import com.projectgraphite.slate.board.MARK_TEXT
 import com.projectgraphite.slate.board.OWN_FONT_FILE
-import com.projectgraphite.slate.board.PAGE_LOOKS
-import com.projectgraphite.slate.board.Page
-import com.projectgraphite.slate.board.ROWS
 import com.projectgraphite.slate.board.Refused
 import com.projectgraphite.slate.board.backupText
-import com.projectgraphite.slate.board.looking
 import com.projectgraphite.slate.board.over
 import com.projectgraphite.slate.board.restored
 import com.projectgraphite.slate.link.ActionFailed
+import com.projectgraphite.slate.widgets.icon
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -53,6 +48,7 @@ import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.io.IOException
+import kotlinx.coroutines.flow.filter
 
 private const val UNLOCKED_FOR = 120_000L
 const val SETTINGS_PIN = "settings"
@@ -132,22 +128,38 @@ fun PictureSources(webAction: String, webHint: String, onChoose: (String) -> Uni
     val slate = LocalSlate.current
     val sheets = LocalSheets.current
     val context = LocalContext.current
-    var address by remember { mutableStateOf("") }
+    var address by remember { mutableStateOf<String?>(null) }
     val picked = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { from ->
         if (from != null) slate.scope.launch {
             val id = withContext(Dispatchers.IO) { slate.pictures.add(context, from) }
             if (id == null) slate.notify("Not a picture", false) else onChoose(id)
         }
     }
-    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
-        TextButton("This device", Modifier.weight(1f).fillMaxHeight(), "image") { picked.launch("image/*") }
-        TextButton("The PC", Modifier.weight(1f).fillMaxHeight(), "monitor") { sheets.open(PcPicturesSheet(onChoose)) }
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+        Source("This device", "tablet") { picked.launch("image/*") }
+        Source("The PC", "monitor") { sheets.open(PcPicturesSheet(onChoose)) }
+        Source("Web", "link", address != null) { address = if (address == null) "" else null }
     }
-    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        TextBox(address, webHint, Modifier.weight(1f), keyboard = KeyboardType.Uri) { address = it }
-        TextButton("Get", enabled = address.isNotBlank()) {
-            slate.scope.launch { slate.fetched(webAction) { put("url", address.trim()) }?.let(onChoose) }
+    address?.let { typed ->
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            TextBox(typed, webHint, Modifier.weight(1f), keyboard = KeyboardType.Uri) { address = it }
+            TextButton("Get", enabled = typed.isNotBlank()) {
+                slate.scope.launch { slate.fetched(webAction) { put("url", typed.trim()) }?.let(onChoose) }
+            }
         }
+    }
+}
+
+@Composable
+private fun RowScope.Source(name: String, icon: String, open: Boolean = false, onClick: () -> Unit) {
+    val palette = LocalPalette.current
+    val ink = if (open) palette.onInk else palette.ink
+    Column(
+        Modifier.weight(1f).height(64.dp).clip(ControlShape).background(if (open) palette.accent else palette.raised).clickable(role = Role.Button, onClick = rememberPress(onClick)),
+        Arrangement.spacedBy(5.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
+    ) {
+        Glyph(icon, tint = ink, size = 20.dp)
+        Line(name, style = Type.label, color = ink)
     }
 }
 
@@ -170,7 +182,7 @@ class PcPicturesSheet(private val onChoose: (String) -> Unit) : Sheet("Pictures 
 }
 
 @Composable
-fun WallpaperChooser(chosen: String, title: String = "Picture behind the page", onChoose: (String) -> Unit) = Titled(title) {
+fun WallpaperChooser(chosen: String, title: String = "Wallpaper", onChoose: (String) -> Unit) = Titled(title) {
     PictureSources("look.web", "Address of a picture", onChoose)
     if (chosen.isNotEmpty()) TextButton("No picture", Modifier.fillMaxWidth(), "close") { onChoose("") }
 }
@@ -192,114 +204,58 @@ fun FontChooser() {
 
 @Composable
 fun OwnMark(chosen: String, onChoose: (String) -> Unit) {
+    LetterMark(chosen, onChoose)
+    PictureMark(onChoose)
+}
+
+@Composable
+fun LetterMark(chosen: String, onChoose: (String) -> Unit) {
     var letters by remember { mutableStateOf(chosen.removePrefix(MARK_TEXT).takeIf { it != chosen }.orEmpty()) }
     TextBox(letters, "Emoji or up to three letters", draft = false) { typed ->
         letters = typed.take(8)
         if (letters.isNotBlank()) onChoose(MARK_TEXT + letters.trim())
     }
-    PictureSources("look.icon", "Website address for the icon") { onChoose(MARK_PICTURE + it) }
 }
-
-class PageLookSheet(private val id: String) : Sheet("Page appearance") {
-    @Composable
-    override fun ColumnScope.Content() {
-        val store = LocalSlate.current.store
-        val board by store.board.collectAsStateWithLifecycle()
-        val page = board.pages.firstOrNull { it.id == id } ?: return
-        val shown = remember(board.preferences, page.look) { board.preferences.over(page.look) }
-        val set = { edit: Map<String, String>.() -> Map<String, String> ->
-            store.change { known -> known.pages.first { it.id == id }.let { known.update(it.copy(look = it.look.edit())) } }
-        }
-        Miniature(shown, Modifier.fillMaxWidth().aspectRatio(1.6f)) { SamplePage(shown) }
-        Box(Modifier.padding(top = 8.dp)) { WallpaperChooser(page.look["wallpaper"].orEmpty()) { chosen -> set { if (chosen.isEmpty()) this - "wallpaper" else this + ("wallpaper" to chosen) } } }
-        PAGE_LOOKS.filter { it.matters(shown) || page.look.changes(it) }.forEach { setting ->
-            Box(Modifier.padding(top = 8.dp)) {
-                SettingView(setting, shown, if (page.look.changes(setting)) ({ set { looking(setting, "") } }) else null) { chosen -> set { looking(setting, chosen) } }
-            }
-        }
-        if (page.look.isNotEmpty()) TextButton("Use default", Modifier.fillMaxWidth(), "undo") { set { emptyMap() } }
-    }
-}
-
-private val grids = listOf(4 to ROWS, 6 to 12, COLUMNS to ROWS, 16 to 10, 16 to 12, 20 to 12)
 
 @Composable
-fun PageExtras(page: Page) {
+fun PictureMark(onChoose: (String) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { PictureSources("look.icon", "Website address for the icon") { onChoose(MARK_PICTURE + it) } }
+
+@Composable
+fun Backup() {
     val slate = LocalSlate.current
     val store = slate.store
-    val sheets = LocalSheets.current
-    val board by store.board.collectAsStateWithLifecycle()
-    val change = { edit: (Page) -> Page -> store.change { known -> known.update(edit(known.pages.first { it.id == page.id })) } }
-    TextButton("Page appearance", Modifier.fillMaxWidth(), "image") { sheets.open(PageLookSheet(page.id)) }
-    val drops = board.dropped?.id == page.id
-    TextButton("Set as home page", Modifier.fillMaxWidth(), "home", enabled = !drops && board.preferences.homePage != page.id) {
-        store.change { it.copy(preferences = it.preferences.copy(homePage = page.id)) }
+    val context = LocalContext.current
+    val saving = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { to ->
+        if (to != null) slate.scope.launch {
+            val latest = store.board.value
+            try {
+                withContext(Dispatchers.IO) { context.contentResolver.openOutputStream(to, "wt")?.use { it.write(backupText(latest, latest.files(), slate.pictures::bytes).toByteArray()) } }
+                slate.notify("Backup saved", true)
+            } catch (error: IOException) {
+                slate.notify("Backup not saved: ${error.message}", false)
+            }
+        }
     }
-    TextButton(if (drops) "Put page back in dock" else "Use as swipe-down page", Modifier.fillMaxWidth(), if (drops) "undo" else "arrowDown", enabled = board.pages[board.homeIndex()].id != page.id) {
-        store.change { it.copy(preferences = it.preferences.copy(dropPage = if (drops) "" else page.id)) }
+    val opening = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { from ->
+        if (from != null) slate.scope.launch {
+            try {
+                val text = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(from)?.use { it.readBytes().decodeToString() }.orEmpty() }
+                val back = restored(text, store.board.value)
+                if (!slate.link.synced) return@launch slate.sync.away()
+                withContext(Dispatchers.IO) { back.files.forEach(slate.pictures::put) }
+                if (store.changeUndoably { back.board }) slate.notify("Backup restored", true)
+            } catch (error: IOException) {
+                slate.notify("Couldn't read file: ${error.message}", false)
+            } catch (refused: Refused) {
+                slate.notify(refused.message.orEmpty(), false)
+            }
+        }
     }
-    Heading("Grid")
-    Options(grids, page.columns to page.rows, { "${it.first} by ${it.second}" }) { (columns, rows) ->
-        val sized = page.sized(columns, rows)
-        if (sized == null) slate.notify("Move or shrink widgets to fit the new grid", false) else change { sized }
-    }
-    if (page.fitted.isNotEmpty()) TextButton("Auto-arrange other screen sizes", Modifier.fillMaxWidth(), "refresh") { change { it.copy(fitted = emptyMap()) } }
-}
-
-class LayoutsSheet : Sheet("Saved pages and backup") {
-    @Composable
-    override fun ColumnScope.Content() {
-        val slate = LocalSlate.current
-        val store = slate.store
-        val context = LocalContext.current
-        val palette = LocalPalette.current
-        val board by store.board.collectAsStateWithLifecycle()
-        var name by remember { mutableStateOf("") }
-        val saving = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { to ->
-            if (to != null) slate.scope.launch {
-                val latest = store.board.value
-                try {
-                    withContext(Dispatchers.IO) { context.contentResolver.openOutputStream(to, "wt")?.use { it.write(backupText(latest, latest.files(), slate.pictures::bytes).toByteArray()) } }
-                    slate.notify("Backup saved", true)
-                } catch (error: IOException) {
-                    slate.notify("Backup not saved: ${error.message}", false)
-                }
-            }
+    Titled("Backup") {
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+            TextButton("Save", Modifier.weight(1f), "download") { saving.launch("slate-backup.json") }
+            TextButton("Restore", Modifier.weight(1f), "refresh") { opening.launch(arrayOf("*/*")) }
         }
-        val opening = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { from ->
-            if (from != null) slate.scope.launch {
-                try {
-                    val text = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(from)?.use { it.readBytes().decodeToString() }.orEmpty() }
-                    val back = restored(text, store.board.value)
-                    if (!slate.link.synced) return@launch slate.sync.away()
-                    withContext(Dispatchers.IO) { back.files.forEach(slate.pictures::put) }
-                    if (store.changeUndoably { back.board }) slate.notify("Backup restored", true)
-                } catch (error: IOException) {
-                    slate.notify("Couldn't read file: ${error.message}", false)
-                } catch (refused: Refused) {
-                    slate.notify(refused.message.orEmpty(), false)
-                }
-            }
-        }
-        Heading("Saved pages")
-        if (board.saved.isEmpty()) Text("Save all pages and widgets together to switch between layouts.", color = palette.muted)
-        board.saved.forEach { layout ->
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                Choice(layout.name, layout.pages == board.pages, Modifier.weight(1f)) { store.changeUndoably { it.copy(pages = layout.pages) } }
-                GlyphButton("trash", "Delete ${layout.name}") { store.changeUndoably { it.copy(saved = it.saved - layout) } }
-            }
-        }
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            TextBox(name, "Name", Modifier.weight(1f)) { name = it }
-            TextButton(if (board.saved.any { it.name == name.trim() }) "Replace" else "Save", enabled = name.isNotBlank()) {
-                store.changeUndoably { known -> known.copy(saved = known.saved.filter { it.name != name.trim() } + Layout(name.trim(), known.pages)) }
-                name = ""
-            }
-        }
-        UndoButton(board)
-        Heading("Backup")
-        Text("Includes pages, settings, notes, timers and pictures. Passwords and keys are always excluded.", color = palette.muted)
-        TextButton("Save to a file", Modifier.fillMaxWidth(), "download") { saving.launch("slate-backup.json") }
-        TextButton("Restore from file", Modifier.fillMaxWidth(), "refresh") { opening.launch(arrayOf("*/*")) }
+        Text("Includes pages, settings, notes, timers and pictures. Passwords and keys are always excluded.", color = LocalPalette.current.muted, style = Type.small)
     }
 }

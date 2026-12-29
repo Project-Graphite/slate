@@ -1,15 +1,5 @@
 package com.projectgraphite.slate.ui
 
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import com.projectgraphite.slate.Power
-import com.projectgraphite.slate.board.Preferences
-import com.projectgraphite.slate.widgets.Widget
 import com.projectgraphite.slate.widgets.title
 import android.view.HapticFeedbackConstants
 import com.projectgraphite.slate.board.BoardStore
@@ -38,7 +28,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -58,22 +50,43 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
+import com.projectgraphite.slate.Power
 import com.projectgraphite.slate.board.Board
 import com.projectgraphite.slate.board.Page
+import com.projectgraphite.slate.board.Preferences
+import com.projectgraphite.slate.board.Section
 import com.projectgraphite.slate.board.Tile
+import com.projectgraphite.slate.board.placed
+import com.projectgraphite.slate.board.with
+import com.projectgraphite.slate.tools.at
+import com.projectgraphite.slate.widgets.Widget
+import com.projectgraphite.slate.widgets.icon
+import com.projectgraphite.slate.widgets.left
+import com.projectgraphite.slate.widgets.run
+import com.projectgraphite.slate.widgets.shown
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 
 private var taken by mutableStateOf(emptyList<Pair<Board, Board>>())
 
@@ -90,12 +103,6 @@ fun Board.undoable() = taken.lastOrNull()?.let { (before, after) -> before.takeI
 fun BoardStore.undo() {
     val before = board.value.undoable() ?: return
     if (change { it.copy(pages = before.pages, saved = before.saved) }) taken = taken.dropLast(1)
-}
-
-@Composable
-fun UndoButton(board: Board) {
-    val store = LocalSlate.current.store
-    if (board.undoable() != null) TextButton("Undo", Modifier.fillMaxWidth(), "undo", onClick = store::undo)
 }
 
 fun Board.glyph(page: Page) = page.icon.ifEmpty { if (page.id == pages[homeIndex()].id) "home" else page.tiles.maxByOrNull { it.w * it.h }?.let { it.kind.icon } ?: "dashboard" }
@@ -268,7 +275,10 @@ private fun ResizeMark(color: Color) = Box(
 @Composable
 fun EditBar(board: Board, current: Int, goTo: (String) -> Unit, upright: Boolean, onDone: () -> Unit) {
     val named = !upright && LocalConfiguration.current.screenWidthDp >= 600
-    DockBar(board, current, goTo, upright) { EditTools(board.pages[current.coerceAtMost(board.pages.lastIndex)].id, named, onDone) }
+    val sheets = LocalSheets.current
+    val store = LocalSlate.current.store
+    val page = board.pages[current.coerceAtMost(board.pages.lastIndex)].id
+    DockBar(board, current, goTo, upright, onMove = { id, to -> store.changeUndoably { it.placed(id, to) } }, onAdd = { sheets.open(SettingsSheet(Section.PAGES, page, adding = true)) }) { EditTools(page, named, onDone) }
 }
 
 @Composable
@@ -276,7 +286,7 @@ fun EditTools(page: String, named: Boolean, onDone: () -> Unit) {
     val sheets = LocalSheets.current
     val store = LocalSlate.current.store
     if (store.board.collectAsStateWithLifecycle().value.undoable() != null) Bubble("Undo", "undo", named = named, onClick = store::undo)
-    Bubble("Page", "edit", named = named) { sheets.open(PageSheet(page)) }
+    Bubble("Page", "edit", named = named) { sheets.open(SettingsSheet(Section.PAGES, page)) }
     Bubble("Widget", "plus", named = named) { sheets.open(AddTileSheet(page)) }
     Bubble("Done", "check", named = named, active = true, onClick = onDone)
 }

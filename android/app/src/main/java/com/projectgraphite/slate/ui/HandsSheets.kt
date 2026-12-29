@@ -30,6 +30,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.board.KeyAction
 import com.projectgraphite.slate.board.Kind
+import com.projectgraphite.slate.board.Section
 import com.projectgraphite.slate.tools.typed
 import com.projectgraphite.slate.widgets.MediaKeys
 import com.projectgraphite.slate.widgets.MouseButtons
@@ -163,7 +164,7 @@ fun toolSheet(what: String): Sheet = when (what) {
     "power" -> PowerSheet()
     "alarms" -> TimeSheet(TimeTool.ALARMS)
     "weather" -> WeatherSheet()
-    "rules" -> RulesSheet()
-    "voice.list" -> VoiceCommandsSheet()
+    "rules" -> SettingsSheet(Section.RULES)
+    "voice.list" -> SettingsSheet(Section.VOICE)
     else -> TimeSheet()
 }

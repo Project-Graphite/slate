@@ -2,6 +2,8 @@ package com.projectgraphite.slate.ui
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.hardware.Sensor
+import android.provider.Settings
 import android.text.format.DateUtils
 import android.view.Surface
 import android.view.SurfaceHolder
@@ -9,9 +11,9 @@ import android.view.SurfaceView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,10 +35,17 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.Slate
+import com.projectgraphite.slate.Waiting
+import com.projectgraphite.slate.board.Hold
+import com.projectgraphite.slate.board.needs
+import com.projectgraphite.slate.library.Understanding
 import com.projectgraphite.slate.link.ActionFailed
 import com.projectgraphite.slate.link.Automation
+import com.projectgraphite.slate.link.Monitor
+import com.projectgraphite.slate.link.Off
 import com.projectgraphite.slate.sense.backCamera
 import com.projectgraphite.slate.sense.upright
+import com.projectgraphite.slate.tools.at
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -48,6 +57,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import java.util.Base64
+import kotlinx.coroutines.flow.filter
 
 private enum class Which(val title: String, val fits: (Automation) -> Boolean) {
     ALL("All", { true }),
@@ -77,92 +87,105 @@ fun allowed(permission: String, asking: String): Boolean {
 }
 
 @Composable
-fun sensesOff(): Boolean {
+private fun sensesAreOff(): Boolean {
     val slate = LocalSlate.current
     val off by slate.link.topics.off.value.collectAsStateWithLifecycle()
     if (off?.topics?.contains("senses") != true) return false
-    Text("Senses is off and uses no sensors or cameras.", color = LocalPalette.current.muted)
-    TextButton("Switch Senses on", Modifier.fillMaxWidth(), strong = true) {
-        slate.act("mods.turn") {
-            put("id", "senses")
-            put("on", true)
+    Titled("Senses is off") {
+        Text("It uses no sensors or cameras.", color = LocalPalette.current.muted)
+        TextButton("Switch Senses on", Modifier.fillMaxWidth(), strong = true) {
+            slate.act("mods.turn") {
+                put("id", "senses")
+                put("on", true)
+            }
         }
     }
     return true
 }
-
-class SensesSheet : Sheet("Senses", wide = true) {
-    override val topics = listOf("senses")
-    private var which by mutableStateOf(Which.ALL)
-
-    @OptIn(ExperimentalLayoutApi::class)
-    @Composable
-    override fun ColumnScope.Content() {
-        val slate = LocalSlate.current
-        val sheets = LocalSheets.current
-        val context = LocalContext.current
-        val palette = LocalPalette.current
-        val state by slate.link.topics.senses.state.value.collectAsStateWithLifecycle()
-        if (sensesOff()) return
-        val known = state ?: return Text("Waiting for the PC", color = palette.muted)
-        val automations = known.automations.filter { it.on || !it.covered }
-        Choice("When you leave", null, Modifier.fillMaxWidth(), if (known.leaving.on) known.leaving.words else "Off", "leave") { sheets.open(LeavingSheet()) }
-        Text("Choose automations to enable. The play button runs the action immediately.", color = palette.muted)
-        Text((listOf(known.now.words) + known.now.states).joinToString(", "))
-        allowed(Manifest.permission.CAMERA, "Allow the camera")
-        if (context.backCamera() != null) TextButton("Scan text, a receipt or a cover", Modifier.fillMaxWidth(), "camera") { sheets.open(ScanSheet()) }
-        Heading("Monitor sensors for five minutes without running actions")
-        FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
-            known.sensors.forEach { sensor ->
-                Choice(sensor.title, sensor.id in known.looking) {
-                    slate.act("senses.look") {
-                        putJsonArray("sensors") { (if (sensor.id in known.looking) known.looking - sensor.id else known.looking + sensor.id).forEach { add(it) } }
-                    }
-                }
-            }
-        }
-        known.heard.take(8).forEach { one ->
-            Line("${DateUtils.formatDateTime(context, one.at, DateUtils.FORMAT_SHOW_TIME)}  ${one.title}", color = palette.muted, style = Type.small)
-        }
-        Heading("Automations")
-        Options(Which.entries, which, { "${it.title} ${automations.count(it.fits)}" }) { which = it }
-        automations.filter(which.fits).groupBy { it.group }.forEach { (group, all) ->
-            Heading(group)
-            all.forEach { one ->
-                val trouble = one.blocked ?: one.ran?.failed
-                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                    SwitchRow(if (one.held) "${one.name}, on now" else one.name, trouble ?: one.about, one.on, Modifier.weight(1f), trouble != null) { on ->
-                        slate.act("senses.enable") {
-                            put("id", one.id)
-                            put("on", on)
+@Composable
+fun SensesArea() {
+    val slate = LocalSlate.current
+    val sheets = LocalSheets.current
+    val context = LocalContext.current
+    val palette = LocalPalette.current
+    val state by slate.link.topics.senses.state.value.collectAsStateWithLifecycle()
+    var which by remember { mutableStateOf(Which.ALL) }
+    var diagnosing by remember { mutableStateOf(false) }
+    if (sensesAreOff()) return
+    val known = state ?: return Text("Waiting for the PC", color = palette.muted)
+    val automations = known.automations.filter { it.on || !it.covered }
+    Halves(
+        {
+            LeavingCard(known.leaving)
+            Titled("Automations") {
+                Options(Which.entries, which, { "${it.title} ${automations.count(it.fits)}" }) { which = it }
+                automations.filter(which.fits).groupBy { it.group }.forEach { (group, all) ->
+                    Heading(group)
+                    all.forEach { one ->
+                        val trouble = one.blocked ?: one.ran?.failed
+                        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+                            SwitchRow(if (one.held) "${one.name}, on now" else one.name, trouble ?: one.about, one.on, Modifier.weight(1f), trouble != null) { on ->
+                                slate.act("senses.enable") {
+                                    put("id", one.id)
+                                    put("on", on)
+                                }
+                            }
+                            if (one.settings.isNotEmpty()) GlyphButton("settings", "Settings of ${one.name}") { sheets.open(AutomationSheet(one.id, one.name)) }
+                            GlyphButton("play", "Try ${one.name}") { slate.act("senses.try") { put("id", one.id) } }
                         }
                     }
-                    if (one.settings.isNotEmpty()) GlyphButton("settings", "Settings of ${one.name}") { sheets.open(AutomationSheet(one.id, one.name)) }
-                    GlyphButton("play", "Try ${one.name}") { slate.act("senses.try") { put("id", one.id) } }
+                }
+            }
+            if (known.leaving.on || automations.any { it.on }) HoldButton("Hold to turn off all automations", Modifier.fillMaxWidth()) { slate.act("senses.none") }
+        },
+    ) {
+        Titled("Sensors") {
+            Text((listOf(known.now.words) + known.now.states).joinToString(", "), color = palette.muted, style = Type.small)
+            allowed(Manifest.permission.CAMERA, "Allow the camera")
+        }
+        Titled("Sensitivity") {
+            known.sensors.forEach { sensor ->
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                    Text(sensor.title, Modifier.weight(0.7f), style = Type.label)
+                    Box(Modifier.weight(1f)) {
+                        Segments((1..5).map { "$it" to "$it" }, "${sensor.tuned}") { value ->
+                            slate.act("senses.tune") {
+                                put("sensor", sensor.id)
+                                put("value", value.toInt())
+                            }
+                        }
+                    }
                 }
             }
         }
-        if (known.leaving.on || automations.any { it.on }) HoldButton("Hold to turn off all automations", Modifier.fillMaxWidth()) { slate.act("senses.none") }
-        Heading("Sensor sensitivity (5 is highest)")
-        known.sensors.forEach { sensor ->
-            Line(sensor.title)
-            Options((1..5).toList(), sensor.tuned, { "$it" }) { value ->
-                slate.act("senses.tune") {
-                    put("sensor", sensor.id)
-                    put("value", value)
+        if (context.backCamera() != null || slate.understanding.here) Titled("Camera") {
+            if (context.backCamera() != null) TextButton("Scan text, a receipt or a cover", Modifier.fillMaxWidth(), "camera") { sheets.open(ScanSheet()) }
+            if (slate.understanding.here) TextButton("Teach the camera what you do", Modifier.fillMaxWidth(), "eye") { sheets.open(SituationsSheet()) }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Fold("Diagnostics", diagnosing) { diagnosing = !diagnosing }
+            if (!diagnosing) return@Column
+            Text("Monitor sensors for five minutes without running actions", color = palette.muted, style = Type.small)
+            Chips {
+                known.sensors.forEach { sensor ->
+                    Choice(sensor.title, sensor.id in known.looking) {
+                        slate.act("senses.look") {
+                            putJsonArray("sensors") { (if (sensor.id in known.looking) known.looking - sensor.id else known.looking + sensor.id).forEach { add(it) } }
+                        }
+                    }
                 }
             }
-        }
-        if (slate.understanding.here) TextButton("Teach the camera what you do", Modifier.fillMaxWidth(), "camera") { sheets.open(SituationsSheet()) }
-        known.record?.let { recording ->
-            Heading("Data to improve Senses")
-            SwitchRow("Record sensor data", "While Slate is on screen, all sensors and the front camera run continuously. Slate saves only a 16 × 12 grid of camera brightness values and no audio. Sensor data stays on your PC, where you can delete it.", recording) { on ->
-                slate.act("senses.record") { put("on", on) }
+            known.heard.take(8).forEach { one ->
+                Line("${DateUtils.formatDateTime(context, one.at, DateUtils.FORMAT_SHOW_TIME)}  ${one.title}", color = palette.muted, style = Type.small)
+            }
+            known.record?.let { recording ->
+                SwitchRow("Record sensor data", "While Slate is on screen, all sensors and the front camera run continuously. Slate saves only a 16 × 12 grid of camera brightness values and no audio. Sensor data stays on your PC, where you can delete it.", recording, Modifier.fillMaxWidth()) { on ->
+                    slate.act("senses.record") { put("on", on) }
+                }
             }
         }
     }
 }
-
 private class AutomationSheet(private val id: String, name: String) : Sheet(name) {
     override val topics = listOf("senses")
 

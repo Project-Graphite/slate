@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -79,25 +80,27 @@ fun veilOver(colours: List<Color>, ink: Color): Float =
 
 fun ImageBitmap.colours(): List<Color> = IntArray(CELLS * CELLS).also { Bitmap.createScaledBitmap(asAndroidBitmap(), CELLS, CELLS, true).getPixels(it, 0, CELLS, 0, 0, CELLS, CELLS) }.map { Color(it) }
 
-class Said(val icon: String, val text: String, val warns: Boolean = false)
+class Said(val icon: String, val text: String, val warns: Boolean = false, val part: String = "", val on: Boolean = true)
+
+private fun Example?.part(key: String, on: Boolean) = if (this == null || key.isEmpty()) Modifier else parts.placed(key).alpha(if (on) 1f else 0.28f)
 
 @Composable
 private fun rememberSaid(preferences: Preferences, connected: Boolean, power: Power, now: ZonedDateTime, example: Example?): List<Said> {
     val clock = clockFormat()
     val batteries by LocalSlate.current.link.topics.batteries.value.collectAsStateWithLifecycle()
-    val event = rememberAgenda().firstOrNull { !it.allDay && it.starts > now && it.starts < now.plusHours(12) }?.let { Said("calendar", "${clock.format(it.starts)} ${it.title}") } ?: example?.event
+    val event = rememberAgenda().firstOrNull { !it.allDay && it.starts > now && it.starts < now.plusHours(12) }?.let { "${clock.format(it.starts)} ${it.title}" } ?: example?.event
     val ring = clocks()?.next
-    val low = allBatteries(batteries.takeIf { connected }, power).filter { it.isLow(preferences.lowBattery) }.take(3).map { Said(it.glyph, "${it.title} ${it.level}%", warns = true) }.ifEmpty { listOfNotNull(example?.low) }
+    val low = allBatteries(batteries.takeIf { connected }, power).filter { it.isLow(preferences.lowBattery) }.take(if (example == null) 3 else 1).map { it.glyph to "${it.title} ${it.level}%" }.ifEmpty { listOfNotNull(example?.low) }
     return listOfNotNull(
-        event.takeIf { preferences.aodEvents },
+        event?.takeIf { preferences.aodEvents || example != null }?.let { Said("calendar", it, part = "aodEvents", on = preferences.aodEvents) },
         ring?.let { Said("bell", "Next ring at ${clock.format(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()))}") },
-    ) + low.filter { preferences.aodBatteries }
+    ) + low.filter { preferences.aodBatteries || example != null }.map { (icon, text) -> Said(icon, text, true, "aodBatteries", preferences.aodBatteries) }
 }
 
 @Composable
 private fun rememberSky(preferences: Preferences, example: Example?): Pair<String, String>? {
     val weather by LocalSlate.current.link.topics.weather.value.collectAsStateWithLifecycle()
-    return (weather?.takeIf { it.place != null }?.let { weatherIcon(it.code, it.day) to degrees(it.temp) } ?: example?.sky).takeIf { preferences.aodWeather }
+    return (weather?.takeIf { it.place != null }?.let { weatherIcon(it.code, it.day) to degrees(it.temp) } ?: example?.sky).takeIf { preferences.aodWeather || example != null }
 }
 
 @Composable
@@ -118,7 +121,7 @@ fun AlwaysOnDisplay(preferences: Preferences, connected: Boolean, power: Power, 
         val low = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
         val wall = if (preferences.aodPicture == AodPicture.COVER && song != null) rememberWall(song, mine) ?: example?.cover else null
         if (wall != null && song != null) return@BoxWithConstraints AlbumWall(song, wall, mine?.queue ?: example?.next.orEmpty(), preferences.colour, moves, shift, { bars(low.fillMaxHeight(0.12f), 0.32f) }) {
-            if (preferences.aodClock) Beside(now, sky, said)
+            if (preferences.aodClock || example != null) Beside(now, sky, said, preferences, example)
         }
         val behind = rememberBehind(preferences, connected, constraints.maxWidth, constraints.maxHeight)
         val alone = behind != null && !preferences.aodClock
@@ -130,39 +133,41 @@ fun AlwaysOnDisplay(preferences: Preferences, connected: Boolean, power: Power, 
             )
         }
         bars(low.fillMaxHeight(0.24f), 0.5f)
-        if (alone) return@BoxWithConstraints
+        if (alone && example == null) return@BoxWithConstraints
         val size = with(LocalDensity.current) { minOf(maxWidth * 0.26f, maxHeight * 0.4f).toSp() }
         Column(
-            Modifier.fillMaxWidth(0.8f).align(BiasAlignment(shift.first / 8f, shift.second / 8f)),
+            Modifier.fillMaxWidth(0.8f).align(BiasAlignment(shift.first / 8f, shift.second / 8f)).alpha(if (alone) 0.28f else 1f),
             Arrangement.spacedBy(14.dp),
             Alignment.CenterHorizontally,
         ) {
-            Text(clockFormat().format(now), color = palette.ink, style = Type.figure.copy(fontSize = size, lineHeight = size), maxLines = 1, softWrap = false)
+            Text(clockFormat().format(now), example.part("aodClock", true), palette.ink, style = Type.figure.copy(fontSize = size, lineHeight = size), maxLines = 1, softWrap = false)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Line(dayOf(now), style = Type.title, color = quiet)
                 sky?.let { (icon, warmth) ->
-                    Glyph(icon, tint = quiet)
-                    Line(warmth, style = Type.title, color = quiet)
+                    Row(example.part("aodWeather", preferences.aodWeather), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                        Glyph(icon, tint = quiet)
+                        Line(warmth, style = Type.title, color = quiet)
+                    }
                 }
             }
-            song?.takeIf { preferences.aodMusic }?.let { AodFact("music", listOf(it.title, it.artist).filter(String::isNotEmpty).joinToString(", "), quiet) }
-            said.forEach { AodFact(it.icon, it.text, if (it.warns) dangers else quiet) }
+            song?.takeIf { preferences.aodMusic || example != null }?.let { AodFact("music", listOf(it.title, it.artist).filter(String::isNotEmpty).joinToString(", "), quiet, example.part("aodMusic", preferences.aodMusic)) }
+            said.forEach { AodFact(it.icon, it.text, if (it.warns) dangers else quiet, example.part(it.part, it.on)) }
         }
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Beside(now: ZonedDateTime, sky: Pair<String, String>?, said: List<Said>) = Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+private fun Beside(now: ZonedDateTime, sky: Pair<String, String>?, said: List<Said>, preferences: Preferences, example: Example?) = Column(Modifier.fillMaxWidth().alpha(if (preferences.aodClock) 1f else 0.28f), Arrangement.spacedBy(8.dp)) {
     val quiet = LocalPalette.current.ink.copy(alpha = 0.72f)
     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text(clockFormat().format(now), Modifier.alignByBaseline(), style = Type.figure.copy(fontSize = 34.sp, lineHeight = 40.sp), maxLines = 1, softWrap = false)
+        Text(clockFormat().format(now), Modifier.alignByBaseline().then(example.part("aodClock", true)), style = Type.figure.copy(fontSize = 34.sp, lineHeight = 40.sp), maxLines = 1, softWrap = false)
         Line(dayOf(now), Modifier.alignByBaseline(), Type.body, quiet)
-        sky?.let { (_, warmth) -> Line(warmth, Modifier.alignByBaseline(), Type.body, quiet) }
+        sky?.let { (_, warmth) -> Line(warmth, Modifier.alignByBaseline().then(example.part("aodWeather", preferences.aodWeather)), Type.body, quiet) }
     }
     if (said.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         said.forEach {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(example.part(it.part, it.on), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 Glyph(it.icon, tint = quiet, size = 18.dp)
                 Line(it.text, style = Type.small, color = quiet)
             }
@@ -171,8 +176,8 @@ private fun Beside(now: ZonedDateTime, sky: Pair<String, String>?, said: List<Sa
 }
 
 @Composable
-fun AodFact(icon: String, text: String, color: Color) =
-    Row(Modifier.widthIn(max = 560.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+fun AodFact(icon: String, text: String, color: Color, modifier: Modifier = Modifier) =
+    Row(modifier.widthIn(max = 560.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         Glyph(icon, tint = color)
         Line(text, style = Type.headline, color = color)
     }

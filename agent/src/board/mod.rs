@@ -196,7 +196,7 @@ impl Boards {
                 config::write(&current, &serde_json::to_vec(stored)?)
             })
             .map_err(|error| {
-                let why = format!("The layout was not saved: {error}");
+                let why = format!("The pages were not saved: {error}");
                 log::write(&why);
                 why
             })
@@ -637,7 +637,7 @@ impl Boards {
             },
             None => {
                 return Err(
-                    "Connect the device once, or copy the layout of another device".to_owned(),
+                    "Connect the device once, or copy the board of another device".to_owned(),
                 );
             }
         };
@@ -691,7 +691,7 @@ impl Boards {
                 let source = state
                     .devices
                     .get(from)
-                    .ok_or("That device has no layout to copy")?;
+                    .ok_or("That device has no board to copy")?;
                 let mut board = source.board.clone();
                 match before.preferences.get("kiosk") {
                     Some(kiosk) => board.preferences.insert("kiosk".to_owned(), kiosk.clone()),

@@ -12,7 +12,7 @@ pub const SLOTS: [(&str, &str); 8] = [
     ("game", "A game"),
     (
         "routine",
-        "The name of your profile, layout, job or command",
+        "The name of your profile, window layout, job or command",
     ),
 ];
 const LOOSE: u32 = 3;

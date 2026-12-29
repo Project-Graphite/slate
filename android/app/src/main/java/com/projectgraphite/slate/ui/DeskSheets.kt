@@ -20,7 +20,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.board.Kind
 import com.projectgraphite.slate.board.STACK_LIMIT
-import com.projectgraphite.slate.board.STACK_ORDER
 import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.board.get
 import kotlinx.serialization.json.put
@@ -126,5 +125,4 @@ fun StackContent(tile: Tile) {
             }
         }
     }
-    if (tile[STACK_ORDER] == "important") Text("Priority turns to calls, music, timers, events and low batteries", color = LocalPalette.current.muted, style = Type.small)
 }

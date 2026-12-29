@@ -80,6 +80,8 @@ abstract class Sheet(open val title: String, val wide: Boolean = false, val scro
 
     @Composable
     open fun RowScope.Actions() {}
+
+    open fun begin() {}
 }
 
 class Sheets private constructor(private val held: Held, private val from: String?) {
@@ -99,6 +101,7 @@ class Sheets private constructor(private val held: Held, private val from: Strin
 
     fun open(sheet: Sheet) {
         sheet.typed = false
+        sheet.begin()
         sheet.from = from
         leaving = null
         held.stack = stack + sheet

@@ -1,9 +1,5 @@
 package com.projectgraphite.slate.widgets
 
-import com.projectgraphite.slate.ui.Chips
-import com.projectgraphite.slate.ui.Steps
-import com.projectgraphite.slate.ui.Switched
-import com.projectgraphite.slate.ui.Titled
 import com.projectgraphite.slate.ui.onThePc
 import com.projectgraphite.slate.ui.Mend
 import com.projectgraphite.slate.ui.Mending
@@ -52,9 +48,13 @@ import com.projectgraphite.slate.ui.Choice
 import com.projectgraphite.slate.ui.READ_ONLY
 import kotlinx.serialization.json.put
 import com.projectgraphite.slate.ui.Card
+import com.projectgraphite.slate.ui.Chips
 import com.projectgraphite.slate.ui.Hint
 import com.projectgraphite.slate.ui.Line
 import com.projectgraphite.slate.ui.LocalPalette
+import com.projectgraphite.slate.ui.Stepped
+import com.projectgraphite.slate.ui.Switched
+import com.projectgraphite.slate.ui.Titled
 import com.projectgraphite.slate.ui.Type
 import com.projectgraphite.slate.ui.rememberTick
 import java.time.Duration
@@ -165,7 +165,7 @@ fun CalendarSources() {
     val known = source ?: return Text("Waiting for the PC", color = palette.muted)
     val leads = listOf(-1, 0, 5, 10, 15, 30, 60)
     val said = { minutes: Int -> if (minutes < 0) "Off" else if (minutes == 0) "At start" else "$minutes min" }
-    Titled("Reminder", said(known.lead)) { Steps("Reminder", leads.map { "$it" to said(it) }, leads.indexOf(known.lead)) { slate.act("calendar.lead") { put("minutes", it.toInt()) } } }
+    Stepped("Reminder", leads.map { "$it" to said(it) }, "${known.lead}", words = said(known.lead)) { slate.act("calendar.lead") { put("minutes", it.toInt()) } }
     if (known.lead >= 0) Switched("Reminder sound", known.sound) { slate.act("calendar.sound") { put("on", it) } }
     if (known.calendars.isNotEmpty()) Titled("Calendars") {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

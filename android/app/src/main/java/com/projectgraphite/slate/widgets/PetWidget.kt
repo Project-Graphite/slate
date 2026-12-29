@@ -28,7 +28,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.board.PET_CAPTION
 import com.projectgraphite.slate.board.PET_COLOUR
-import com.projectgraphite.slate.ui.LocalStill
 import com.projectgraphite.slate.ui.ownColour
 import androidx.compose.ui.graphics.Color
 import com.projectgraphite.slate.board.PET_CPU
@@ -46,6 +45,7 @@ import com.projectgraphite.slate.ui.Card
 import com.projectgraphite.slate.ui.Line
 import com.projectgraphite.slate.ui.LocalPalette
 import com.projectgraphite.slate.ui.LocalShown
+import com.projectgraphite.slate.ui.LocalStill
 import com.projectgraphite.slate.ui.Palette
 import com.projectgraphite.slate.ui.Type
 import com.projectgraphite.slate.ui.rememberPress

@@ -39,6 +39,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -55,15 +56,19 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import com.projectgraphite.slate.board.Board
 import com.projectgraphite.slate.board.Dock
+import com.projectgraphite.slate.board.Page
+import com.projectgraphite.slate.board.Section
 import com.projectgraphite.slate.board.Sign
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
+import kotlinx.coroutines.flow.map
 
 private const val BEAT = 1_400
 private const val BEATS_AT_FIRST = 20
@@ -96,6 +101,8 @@ fun DockBar(
     moves: Boolean = false,
     turning: Modifier = Modifier,
     measured: Modifier = Modifier,
+    onMove: ((String, Int) -> Unit)? = null,
+    onAdd: (() -> Unit)? = null,
     tools: @Composable () -> Unit,
 ) {
     val sheets = LocalSheets.current
@@ -107,21 +114,25 @@ fun DockBar(
     val beat = rememberBeat(signs, moves)
     val turns = if (scroll.maxValue == 0) turning else Modifier
     LaunchedEffect(current) { snapshotFlow { scroll.viewportSize to scroll.maxValue }.collectLatest { here.bringIntoView() } }
+    val order = rememberOrder(board.pages.map(Page::id), if (small) 2.dp else 4.dp)
+    val settle = { id: String -> guarded { sheets.open(SettingsSheet(Section.PAGES, id)) } }
     val pages = @Composable {
-        board.pages.forEachIndexed { index, page ->
+        board.pages.forEachIndexed { index, page -> key(page.id) {
             val dock = board.preferences.dock
             Bubble(
                 page.name,
                 board.glyph(page).takeIf { upright || small || dock != Dock.NAMES },
-                if (index == current) Modifier.bringIntoViewRequester(here) else Modifier,
+                (if (index == current) Modifier.bringIntoViewRequester(here) else Modifier).then(if (onMove == null) Modifier else Modifier.ordered(order, index, upright)),
                 named = !upright && !small && (dock == Dock.NAMES || dock == Dock.BUBBLES && index == current && window.screenWidthDp >= 400),
                 active = index == current,
                 small = small,
                 sign = signs[page.id].takeIf { index != current },
                 beat = beat,
-                onHold = { if (!board.preferences.locked) guarded { sheets.open(PageSheet(page.id)) } },
+                onHold = { if (!board.preferences.locked) settle(page.id) }.takeIf { onMove == null },
+                dragged = if (onMove == null) Modifier else Modifier.carries(order, index, upright, true) { to -> if (to == index) settle(page.id) else onMove(page.id, to) },
             ) { goTo(page.id) }
-        }
+        } }
+        if (onAdd != null) Bubble("Add page", "plus", tint = LocalPalette.current.muted, onClick = onAdd)
     }
     if (small) Capsule(Modifier.padding(bottom = 6.dp).then(measured).widthIn(max = window.screenWidthDp.dp - 32.dp).alpha(0.9f).then(turns)) {
         Row(Modifier.horizontalScroll(scroll, scroll.maxValue > 0), Arrangement.spacedBy(2.dp)) {
@@ -181,6 +192,7 @@ fun Bubble(
     sign: Sign? = null,
     beat: () -> Float = { 0f },
     onHold: (() -> Unit)? = null,
+    dragged: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val palette = LocalPalette.current
@@ -198,7 +210,7 @@ fun Bubble(
             if (sign == Sign.CALLS || sign == Sign.MOUSE) translationY = beat().let { abs(sin(2 * PI.toFloat() * it)) * (it - 1) } * 7.dp.toPx()
         }.height(tall).defaultMinSize(minWidth = tall).clip(CircleShape).background(back).signed(sign, beat, palette)
             .combinedClickable(touch, null, role = Role.Tab, onLongClick = onHold, onClick = rememberPress(onClick))
-            .semantics { contentDescription = spoken; selected = active }.padding(horizontal = if (small) 9.dp else 13.dp),
+            .then(dragged).semantics { contentDescription = spoken; selected = active }.padding(horizontal = if (small) 9.dp else 13.dp),
         Arrangement.Center,
         Alignment.CenterVertically,
     ) {

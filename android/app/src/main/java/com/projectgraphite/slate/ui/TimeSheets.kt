@@ -1,6 +1,5 @@
 package com.projectgraphite.slate.ui
 
-import com.projectgraphite.slate.board.Kind
 import com.projectgraphite.slate.widgets.is24Hour
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
@@ -28,6 +27,7 @@ import com.projectgraphite.slate.tools.span
 import com.projectgraphite.slate.tools.words
 import com.projectgraphite.slate.Slate
 import com.projectgraphite.slate.board.KeyAction
+import com.projectgraphite.slate.board.Kind
 import com.projectgraphite.slate.link.Clocks
 import com.projectgraphite.slate.link.wire
 import com.projectgraphite.slate.tools.Alarm

@@ -40,7 +40,6 @@ import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.board.shows
 import com.projectgraphite.slate.ui.AppIcon
 import com.projectgraphite.slate.ui.Card
-import com.projectgraphite.slate.ui.TileSheet
 import com.projectgraphite.slate.ui.cardSurface
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.board.get
@@ -51,7 +50,6 @@ import com.projectgraphite.slate.ui.LocalGap
 import com.projectgraphite.slate.ui.LocalGoTo
 import com.projectgraphite.slate.ui.LocalPalette
 import com.projectgraphite.slate.ui.Type
-import com.projectgraphite.slate.ui.ownsHold
 import com.projectgraphite.slate.ui.rememberPress
 import com.projectgraphite.slate.ui.rememberTick
 import androidx.compose.foundation.LocalIndication
@@ -64,6 +62,8 @@ import androidx.compose.ui.unit.sp
 import com.projectgraphite.slate.ui.LiveGlyph
 import com.projectgraphite.slate.ui.LocalCorners
 import com.projectgraphite.slate.ui.Text
+import com.projectgraphite.slate.ui.TileSheet
+import com.projectgraphite.slate.ui.ownsHold
 import java.util.Locale
 
 private val FIGURE = Regex("""\d[\d.,:]*\S*( ([KMGT]?B/s|[KMGT]B|W|RPM))?""")

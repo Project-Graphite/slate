@@ -4,7 +4,21 @@ import kotlin.math.abs
 
 enum class Way { SWITCH, STEPS, PICK, PLACE, THEME, ACCENT, TIME, WORDS, CHIP, STYLE, FONT, SIDE, DOCK, TURN, DEVICES, HOLD, LEVEL, SOUND, KEPT }
 
-class Part(val area: String, val title: String)
+enum class Section(val title: String, val icon: String, val group: String, val guarded: Boolean = false, val topics: List<String> = emptyList()) {
+    LOOK("Look", "sun", "Slate", guarded = true),
+    PAGES("Pages", "dashboard", "Slate", guarded = true),
+    DOCK("Dock", "dock", "Slate", guarded = true),
+    SCREEN("Screen and idle", "moon", "Slate", guarded = true),
+    ALERTS("Alerts", "bell", "Slate", guarded = true),
+    RULES("Rules", "sparkle", "Automations", topics = listOf("rules")),
+    SENSES("Senses", "eye", "Automations", topics = listOf("senses")),
+    VOICE("Voice", "mic", "Automations", topics = listOf("voice", "mods", "words")),
+    PC("PC", "monitor", "System", topics = listOf("profiles")),
+    MODS("Mods", "expand", "System"),
+    DEVICE("Device", "tablet", "System", guarded = true),
+}
+
+class Part(val section: Section, val title: String)
 
 data class Setting(
     val part: Part,
@@ -100,31 +114,24 @@ private fun mixed(part: Part, key: String, title: String, way: Way, vararg all: 
 
 private fun Setting.onlyFor(vararg wishes: String) = copy(only = wishes.toList())
 
-const val LOOKS = "Look"
-const val PAGES = "Pages"
-const val DOCKED = "Dock"
-const val REST = "Screen and idle"
-const val SOUNDS = "Alerts"
-const val DEVICE = "Device"
-
-val COLOURS = Part(LOOKS, "Colours")
-val CARDS = Part(LOOKS, "Cards")
-val TEXT = Part(LOOKS, "Text")
-val PICTURE = Part(LOOKS, "Wallpaper")
-val GAMES = Part(PAGES, "Game page")
-val DOCK = Part(DOCKED, "Dock")
-val TURNING = Part(DOCKED, "Page transition")
-val MOMENTS = Part(DOCKED, "Contextual buttons")
-val SCREEN = Part(REST, "Screen")
-val FLOW = Part(REST, "Idle times")
-val AOD = Part(REST, "Idle display")
-val NIGHT = Part(REST, "Night clock")
-val SHOWN = Part(SOUNDS, "Alerts")
-val HEARD = Part(SOUNDS, "Sound and vibration")
-val STARTING = Part(DEVICE, "Startup")
-val UNITS = Part(DEVICE, "Units")
-val LOCKS = Part(DEVICE, "Locks")
-val KEPT = Part(DEVICE, "Earlier settings")
+val COLOURS = Part(Section.LOOK, "Colours")
+val CARDS = Part(Section.LOOK, "Cards")
+val TEXT = Part(Section.LOOK, "Text")
+val PICTURE = Part(Section.LOOK, "Wallpaper")
+val GAMES = Part(Section.PAGES, "Game page")
+val DOCK = Part(Section.DOCK, "Dock")
+val TURNING = Part(Section.DOCK, "Page transition")
+val MOMENTS = Part(Section.DOCK, "Contextual buttons")
+val SCREEN = Part(Section.SCREEN, "Screen")
+val FLOW = Part(Section.SCREEN, "Idle times")
+val AOD = Part(Section.SCREEN, "Idle display")
+val NIGHT = Part(Section.SCREEN, "Night clock")
+val SHOWN = Part(Section.ALERTS, "Alerts")
+val HEARD = Part(Section.ALERTS, "Sound and vibration")
+val STARTING = Part(Section.DEVICE, "Startup")
+val UNITS = Part(Section.DEVICE, "Units")
+val LOCKS = Part(Section.DEVICE, "Locks")
+val KEPT = Part(Section.DEVICE, "Earlier settings")
 
 private val background = setting(
     COLOURS, "black", "Theme",

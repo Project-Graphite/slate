@@ -92,7 +92,7 @@ private fun Breaks(session: Pomodoro) {
     ).forEach { (title, key, steps) ->
         val (all, now) = steps
         val said = { value: Int -> if (key == "rounds") "$value" else "$value min" }
-        Titled(title, said(now)) { Steps(title, all.map { "$it" to said(it) }, all.indexOf(now)) { set(key, it.toInt()) } }
+        Stepped(title, all.map { "$it" to said(it) }, "$now", words = said(now)) { set(key, it.toInt()) }
     }
     Titled("Your own sequence") { SavedText(session.sequence, "25 focus, 5 break, 25, 15 long") { typed -> slate.pad("pomodoro.set") { put("sequence", typed) } } }
 }

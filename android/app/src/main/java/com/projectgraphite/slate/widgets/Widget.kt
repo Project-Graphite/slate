@@ -17,21 +17,21 @@ import com.projectgraphite.slate.board.Preferences
 import com.projectgraphite.slate.board.TEXT_SIZE
 import com.projectgraphite.slate.board.WIDGET_LOOKS
 import com.projectgraphite.slate.board.over
-import com.projectgraphite.slate.ui.LocalHold
-import com.projectgraphite.slate.ui.LocalSetUp
-import com.projectgraphite.slate.ui.LocalSheets
-import com.projectgraphite.slate.ui.LocalStill
 import com.projectgraphite.slate.ui.Looked
 import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.board.get
 import com.projectgraphite.slate.board.offers
 import com.projectgraphite.slate.board.uses
 import com.projectgraphite.slate.ui.Card
+import com.projectgraphite.slate.ui.LocalHold
+import com.projectgraphite.slate.ui.LocalSetUp
+import com.projectgraphite.slate.ui.LocalSheets
+import com.projectgraphite.slate.ui.LocalStill
 import com.projectgraphite.slate.ui.Mend
 import com.projectgraphite.slate.ui.LocalTile
 import com.projectgraphite.slate.ui.Starter
-import com.projectgraphite.slate.ui.heldFor
 import com.projectgraphite.slate.ui.WidgetHold
+import com.projectgraphite.slate.ui.heldFor
 import com.projectgraphite.slate.ui.starters
 import com.projectgraphite.slate.ui.switchOn
 

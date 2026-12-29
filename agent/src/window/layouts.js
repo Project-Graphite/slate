@@ -116,7 +116,7 @@ export function layouts() {
       h("h3", null, layout ? layout.name : tr("Current windows")),
       picture(state.areas, state.now, layout?.places),
       missing.length ? h("p", { class: "hint" }, tr("Not open: {apps}", { apps: missing.join(", ") })) : null,
-      h("div", { class: "actions" }, layout ? button("layout apply", tr("Restore layout"), () => send({ act: "layout.apply", name: layout.name }), "strong") : button("layout keep", tr("Save current window layout"), () => keep("layout", "layout.keep"), "strong")),
+      h("div", { class: "actions" }, layout ? button("layout apply", tr("Restore"), () => send({ act: "layout.apply", name: layout.name }), "strong") : button("layout keep", tr("Save window layout"), () => keep("layout", "layout.keep"), "strong")),
       layout ? named("layout", layout.name) : null,
       state.layouts.length
         ? h("div", { class: "tiles windowed" }, card("layout now", tr("Now"), !layout, () => choose("layout", null), picture(state.areas, state.now)), state.layouts.map((one) => card(`layout ${one.name}`, one.name, one === layout, () => choose("layout", one.name), picture(state.areas, one.places))))
@@ -160,7 +160,7 @@ export function layouts() {
   }
 
   function draw() {
-    redraw(element, h("header", null, h("h1", null, tr("Layouts"))), state ? [windows(), screens(), speed()] : null);
+    redraw(element, h("header", null, h("h1", null, tr("Window layouts"))), state ? [windows(), screens(), speed()] : null);
   }
 
   return { element, draw, enter: refresh };

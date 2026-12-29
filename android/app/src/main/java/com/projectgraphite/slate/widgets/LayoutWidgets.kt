@@ -3,8 +3,6 @@ package com.projectgraphite.slate.widgets
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.SideEffect
-import com.projectgraphite.slate.board.pagesOf
-import com.projectgraphite.slate.ui.TileSheet
 import com.projectgraphite.slate.ui.touches
 import com.projectgraphite.slate.ui.LocalGap
 import com.projectgraphite.slate.board.shownInUse
@@ -55,6 +53,7 @@ import com.projectgraphite.slate.board.TITLE_ALIGN
 import com.projectgraphite.slate.board.TITLE_SIZE
 import com.projectgraphite.slate.board.TITLE_WORDS
 import com.projectgraphite.slate.board.Tile
+import com.projectgraphite.slate.board.pagesOf
 import com.projectgraphite.slate.board.turnTo
 import com.projectgraphite.slate.board.turnToWhatMatters
 import com.projectgraphite.slate.board.shows
@@ -71,6 +70,7 @@ import com.projectgraphite.slate.ui.LocalGoTo
 import com.projectgraphite.slate.ui.LocalPalette
 import com.projectgraphite.slate.ui.LocalShown
 import com.projectgraphite.slate.ui.LocalTile
+import com.projectgraphite.slate.ui.TileSheet
 import com.projectgraphite.slate.ui.Type
 import com.projectgraphite.slate.ui.glyph
 import com.projectgraphite.slate.ui.rememberPress

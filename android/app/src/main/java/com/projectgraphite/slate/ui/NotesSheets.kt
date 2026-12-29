@@ -15,9 +15,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.projectgraphite.slate.LocalSlate
-import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.board.newId
 import com.projectgraphite.slate.Slate
+import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.tools.Item
 import com.projectgraphite.slate.tools.Note
 import kotlinx.serialization.json.JsonObjectBuilder

@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
+import com.projectgraphite.slate.board.Section
 import com.projectgraphite.slate.library.Hearing
 import com.projectgraphite.slate.library.Voice
 import com.projectgraphite.slate.library.commanded
@@ -47,9 +48,9 @@ import com.projectgraphite.slate.ui.Glyph
 import com.projectgraphite.slate.ui.LocalInView
 import com.projectgraphite.slate.ui.LocalPalette
 import com.projectgraphite.slate.ui.LocalStill
+import com.projectgraphite.slate.ui.SettingsSheet
 import com.projectgraphite.slate.ui.Text
 import com.projectgraphite.slate.ui.Type
-import com.projectgraphite.slate.ui.VoiceCommandsSheet
 import com.projectgraphite.slate.ui.ownsHold
 import kotlinx.coroutines.delay
 
@@ -136,7 +137,7 @@ fun VoiceCommandsWidget() {
     }
     val still = LocalStill.current
     if (!still) DisposableEffect(Unit) { onDispose { slate.voice.button = Rect.Zero } }
-    Card(title = "Voice commands", detail = VoiceCommandsSheet()) {
+    Card(title = "Voice commands", detail = SettingsSheet(Section.VOICE)) {
         BoxWithConstraints(
             Modifier.fillMaxSize().clip(CardShape).background(if (listening) palette.accent.copy(alpha = 0.16f) else palette.raised)
                 .onGloballyPositioned { if (!still) slate.voice.button = it.boundsInWindow() }

@@ -1,6 +1,5 @@
 package com.projectgraphite.slate.ui
 
-import com.projectgraphite.slate.board.Kind
 import com.projectgraphite.slate.widgets.is24Hour
 import android.app.TimePickerDialog
 import android.app.DatePickerDialog
@@ -43,6 +42,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
+import com.projectgraphite.slate.board.Kind
 import com.projectgraphite.slate.calendar.Event
 import com.projectgraphite.slate.calendar.agenda
 import com.projectgraphite.slate.calendar.callLink

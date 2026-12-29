@@ -5,12 +5,10 @@ import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.unit.DpSize
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.projectgraphite.slate.board.AodPicture
-import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.tools.Area
 import com.projectgraphite.slate.tools.clearOf
 import kotlinx.coroutines.awaitCancellation
@@ -93,6 +91,7 @@ import com.projectgraphite.slate.board.controlPage
 import com.projectgraphite.slate.board.rowHeight
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
+import androidx.compose.ui.unit.DpSize
 import com.projectgraphite.slate.board.Side
 import com.projectgraphite.slate.board.Theme
 import com.projectgraphite.slate.board.homeIndex
@@ -108,6 +107,8 @@ import com.projectgraphite.slate.board.Moment
 import com.projectgraphite.slate.board.Pace
 import com.projectgraphite.slate.board.Page
 import com.projectgraphite.slate.board.Preferences
+import com.projectgraphite.slate.board.Section
+import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.board.always
 import com.projectgraphite.slate.board.centre
 import com.projectgraphite.slate.board.arrange
@@ -374,7 +375,13 @@ private fun BoardScreen(whole: Board, state: LinkState, power: Power, dimmed: Bo
         goTo(slate.store.board.value.run { pages.first { page -> page.tiles.any { it.id == id } } }.id)
     }
     val arrange = remember { { id: String -> move(id) } }
-    CompositionLocalProvider(LocalGoTo provides goTo, LocalPage provides board.pages[current].id, LocalPower provides power, LocalRoom provides measured, LocalArrange provides arrange, LocalSetUp provides setUp.takeUnless { preferences.locked }) {
+    val begin by rememberUpdatedState { id: String ->
+        sheets.close()
+        editing = true
+        goTo(id)
+    }
+    val edit = remember { { id: String -> begin(id) } }
+    CompositionLocalProvider(LocalGoTo provides goTo, LocalPage provides board.pages[current].id, LocalPower provides power, LocalRoom provides measured, LocalArrange provides arrange, LocalEdit provides edit, LocalSetUp provides setUp.takeUnless { preferences.locked }) {
         RuleDriver(board, board.pages[current].id, editing, goTo)
         SenseDriver(editing, goTo)
         VoiceDriver(goTo, onRest) { editing = true }
@@ -390,7 +397,7 @@ private fun BoardScreen(whole: Board, state: LinkState, power: Power, dimmed: Bo
                 val along = if (upright) Orientation.Vertical else Orientation.Horizontal
                 val turns = Modifier.scrollable(pager, along, preferences.swipes, ScrollableDefaults.reverseDirection(LocalLayoutDirection.current, along, false), fling)
                 val measured = Modifier.onSizeChanged { dockLong = with(density) { (if (upright) it.height else it.width).toDp() } }
-                DockBar(board, Math.floorMod(pager.targetPage - board.origin, size), goTo, upright, small, signs, moves, turns, measured, tools)
+                DockBar(board, Math.floorMod(pager.targetPage - board.origin, size), goTo, upright, small, signs, moves, turns, measured, tools = tools)
             }
             val dock: @Composable (Boolean) -> Unit = { upright ->
                 if (arranging) EditBar(board, current, goTo, upright) { editing = false }
@@ -592,7 +599,7 @@ fun ConnectionBubble(board: Board, state: LinkState, upright: Boolean) {
         is LinkState.Away -> {
             Bubble("${state.pc} is disconnected", "refresh", named = true, tint = palette.danger) {
                 slate.link.retry()
-                sheets.open(PcSheet())
+                sheets.open(SettingsSheet(Section.PC))
             }
             if (slate.link.trust.macs.isNotEmpty()) Bubble("Wake the PC", "power", onClick = slate.bridge::wakeThePc)
         }
@@ -600,13 +607,13 @@ fun ConnectionBubble(board: Board, state: LinkState, upright: Boolean) {
             state.route.title,
             state.route.icon,
             named = !upright && board.preferences.connection == Connection.NAMED && LocalConfiguration.current.screenWidthDp >= 600,
-        ) { sheets.open(PcSheet()) }
+        ) { sheets.open(SettingsSheet(Section.PC)) }
         is LinkState.Connecting -> {
             val late by produceState(false) {
                 delay(SLOW_LINK)
                 value = true
             }
-            if (late) Bubble("Connecting", "wifi", named = true, tint = palette.muted) { sheets.open(PcSheet()) }
+            if (late) Bubble("Connecting", "wifi", named = true, tint = palette.muted) { sheets.open(SettingsSheet(Section.PC)) }
         }
         else -> Unit
     }

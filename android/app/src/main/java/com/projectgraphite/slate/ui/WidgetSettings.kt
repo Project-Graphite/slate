@@ -57,7 +57,7 @@ fun SharedSettings(kind: Kind, tile: Tile? = null) = when (kind) {
     Kind.CALENDAR, Kind.AGENDA -> CalendarSources()
     Kind.PRIVACY -> MicrophoneApps()
     Kind.OUTPUTS -> Ducking()
-    Kind.SOUNDBOARD -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { OwnSoundsSettings() }
+    Kind.SOUNDBOARD -> OwnSoundsSettings()
     Kind.PRAYER -> PrayerSettings()
     Kind.FOCUS -> FocusSettings()
     Kind.TIMER -> if (tile == null || tile[TIMER_SHOWS] == "alarm") AlarmSettings() else Unit
@@ -180,7 +180,7 @@ private fun Ducking() {
     Switched("Lower app volume while you talk", duck.on) { on -> slate.act("device.duck") { put("on", on) } }
     if (!duck.on) return
     val levels = (listOf(0, 10, 20, 30, 50, 70) + duck.percent).distinct().sorted()
-    Titled("Lowered to", "${duck.percent}%") { Steps("Lowered to", levels.map { "$it" to "$it%" }, levels.indexOf(duck.percent)) { level -> slate.act("device.duck") { put("percent", level.toInt()) } } }
+    Stepped("Lowered to", levels.map { "$it" to "$it%" }, "${duck.percent}") { level -> slate.act("device.duck") { put("percent", level.toInt()) } }
     Titled("Lowered apps") {
         val apps = asked("No app is playing sound") { slate.listed<String>("audio.apps") }
         Chips {

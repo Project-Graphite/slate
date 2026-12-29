@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -26,15 +27,25 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
+import com.projectgraphite.slate.Slate
+import com.projectgraphite.slate.Waiting
+import com.projectgraphite.slate.board.Hold
 import com.projectgraphite.slate.library.Hearing
 import com.projectgraphite.slate.library.SaidWord
+import com.projectgraphite.slate.library.Voice
 import com.projectgraphite.slate.library.heardIn
 import com.projectgraphite.slate.library.touched
+import com.projectgraphite.slate.link.Download
+import com.projectgraphite.slate.link.Off
 import com.projectgraphite.slate.link.VoiceCommand
 import com.projectgraphite.slate.link.VoiceModel
 import com.projectgraphite.slate.link.VoiceState
 import com.projectgraphite.slate.link.VoiceWord
 import com.projectgraphite.slate.link.wire
+import com.projectgraphite.slate.tools.at
+import com.projectgraphite.slate.tools.turn
+import java.nio.file.Files
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -108,60 +119,113 @@ private fun ShortcutTrouble(keys: String, why: String?) {
     if (why != null) Text("The shortcut $keys does not work: $why", color = LocalPalette.current.danger, style = Type.small)
 }
 
-class VoiceCommandsSheet : Sheet("Voice commands", wide = true) {
-    override val topics = listOf("voice", "mods")
-    private var which by mutableStateOf<String?>(null)
-
-    @OptIn(ExperimentalLayoutApi::class)
-    @Composable
-    override fun ColumnScope.Content() {
-        val slate = LocalSlate.current
-        val sheets = LocalSheets.current
-        val context = LocalContext.current
-        val palette = LocalPalette.current
-        if (switchedOff()) return
-        val known = voiceState() ?: return Text("Waiting for the PC", color = palette.muted)
+@Composable
+fun VoiceArea(alone: Boolean, typing: Boolean) {
+    if (switchedOff()) return
+    val known = voiceState() ?: return Text("Waiting for the PC", color = LocalPalette.current.muted)
+    var types by remember { mutableStateOf(typing) }
+    if (!alone) return Halves({ Commands(known) }) {
         if (!known.model.ready) ModelRow(known.model)
-        Text("Hold ${known.shortcut?.let { "$it on the PC, or hold " }.orEmpty()}the Voice commands widget and speak, or tap a microphone. Your PC processes the audio without saving it.", color = palette.muted)
-        ShortcutTrouble(known.keys, known.trouble)
-        val hears = allowed(Manifest.permission.RECORD_AUDIO, "Allow the microphone") && known.model.ready
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-            if (hears) TextButton("Say a command", Modifier.weight(1f), "mic", strong = true) { slate.voice.listen() }
-            TextButton("Voice typing", Modifier.weight(1f), "dictate") { sheets.open(VoiceTypingSheet()) }
-        }
-        val mods by slate.link.topics.mods.value.collectAsStateWithLifecycle()
-        mods?.of("assistant")?.let { assistant ->
-            TextButton("${assistant.name}: voice and features", Modifier.fillMaxWidth(), assistant.icon.ifEmpty { "sparkle" }) { sheets.open(ViewSheet(assistant.id, JsonObject(emptyMap()), assistant.name)) }
-        }
-        val suggestions by slate.voice.suggestions.collectAsStateWithLifecycle()
-        LaunchedEffect(Unit) { slate.voice.suggest() }
-        if (suggestions.isNotEmpty()) {
-            Heading("What you can say right now")
-            FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
-                suggestions.forEach { one -> Choice("“$one”", null) { slate.voice.say(one) } }
+        Listening(known)
+        Suggested()
+        Keyword(known)
+        Typed()
+        Words()
+        Heard(known)
+        AssistantDoor()
+    }
+    Column(Modifier.fillMaxSize(), Arrangement.spacedBy(16.dp)) {
+        Segments(listOf("false" to "Commands", "true" to "Typing"), "$types") { types = it.toBoolean() }
+        Scrolls(Modifier.weight(1f).fillMaxWidth()) {
+            if (!known.model.ready) ModelRow(known.model)
+            if (types) {
+                TypingButton(known)
+                Typed()
+                Words()
+            } else {
+                ListenButton(known)
+                Suggested()
+                Commands(known)
+                Keyword(known)
+                Heard(known)
+                AssistantDoor()
             }
         }
-        Heading("Keyword")
-        KeywordRow(known.keyword)
-        Heading("Commands")
-        TextButton("Add a command", Modifier.fillMaxWidth(), "plus") { sheets.open(VoiceCommandSheet(VoiceCommand())) }
-        val groups = known.commands.groupBy { it.group } + mapOf("Changed" to known.commands.filter { it.changed }, "Off" to known.commands.filter { !it.on }).filterValues { it.isNotEmpty() }
-        val group = which.takeIf(groups::containsKey) ?: groups.keys.first()
-        Options(groups.keys.toList(), group, { "$it ${groups.getValue(it).size}" }) { which = it }
-        groups.getValue(group).forEach { one ->
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                SwitchRow(one.name, one.quoted, one.on, Modifier.weight(1f)) { on ->
-                    slate.act("voice.enable") {
-                        put("id", one.id)
-                        put("on", on)
-                    }
+    }
+}
+
+@Composable
+private fun Listening(known: VoiceState) = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    ListenButton(known)
+    if (rememberAllowed(Manifest.permission.RECORD_AUDIO).first) TypingButton(known)
+}
+
+@Composable
+private fun ListenButton(known: VoiceState) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val voice = LocalSlate.current.voice
+    if (allowed(Manifest.permission.RECORD_AUDIO, "Allow the microphone") && known.model.ready) {
+        TextButton("Say a command", Modifier.fillMaxWidth(), "mic", strong = true) { voice.listen() }
+        known.shortcut?.let { Text("Or hold $it on the PC", color = LocalPalette.current.muted, style = Type.small) }
+    }
+    ShortcutTrouble(known.keys, known.trouble)
+}
+
+@Composable
+private fun TypingButton(known: VoiceState) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val voice = LocalSlate.current.voice
+    val hearing by voice.hearing.collectAsStateWithLifecycle()
+    if (allowed(Manifest.permission.RECORD_AUDIO, "Allow the microphone") && known.model.ready) {
+        TextButton(if ((hearing as? Hearing.Listening)?.dictates == true) "Stop typing" else "Type by voice on the PC", Modifier.fillMaxWidth(), "dictate") { voice.tap(dictating = true) }
+        known.typingShortcut?.let { Text("Or hold $it on the PC", color = LocalPalette.current.muted, style = Type.small) }
+    }
+    ShortcutTrouble(known.dictation, known.dictationTrouble)
+}
+
+@Composable
+private fun Suggested() {
+    val voice = LocalSlate.current.voice
+    val suggestions by voice.suggestions.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { voice.suggest() }
+    if (suggestions.isNotEmpty()) Titled("What you can say right now") { Chips { suggestions.forEach { one -> Choice("“$one”", null) { voice.say(one) } } } }
+}
+
+@Composable
+private fun Keyword(known: VoiceState) = Titled("Keyword") {
+    val slate = LocalSlate.current
+    KeywordRow(known.keyword)
+    SwitchRow("Lower app volume on the PC", "While you speak", known.quiet, Modifier.fillMaxWidth()) { on -> slate.act("voice.quiet") { put("on", on) } }
+}
+
+@Composable
+private fun Commands(known: VoiceState) = Titled("Commands") {
+    val slate = LocalSlate.current
+    val sheets = LocalSheets.current
+    var which by remember { mutableStateOf<String?>(null) }
+    val groups = known.commands.groupBy { it.group } + mapOf("Changed" to known.commands.filter { it.changed }, "Off" to known.commands.filter { !it.on }).filterValues { it.isNotEmpty() }
+    TextButton("Add a command", Modifier.fillMaxWidth(), "plus") { sheets.open(VoiceCommandSheet(VoiceCommand())) }
+    val group = which.takeIf(groups::containsKey) ?: groups.keys.firstOrNull() ?: return@Titled
+    Options(groups.keys.toList(), group, { "$it ${groups.getValue(it).size}" }) { which = it }
+    groups.getValue(group).forEach { one ->
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            SwitchRow(one.name, one.quoted, one.on, Modifier.weight(1f)) { on ->
+                slate.act("voice.enable") {
+                    put("id", one.id)
+                    put("on", on)
                 }
-                GlyphButton("edit", "Change ${one.name}") { sheets.open(if (one.own) VoiceCommandSheet(one) else VoiceWordsSheet(one)) }
             }
+            GlyphButton("edit", "Change ${one.name}") { sheets.open(if (one.own) VoiceCommandSheet(one) else VoiceWordsSheet(one)) }
         }
-        Heading("While you speak")
-        SwitchRow("Lower app volume on the PC", "Slate restores the volume when you finish speaking.", known.quiet, Modifier.fillMaxWidth()) { on -> slate.act("voice.quiet") { put("on", on) } }
-        if (known.heard.isNotEmpty()) Heading("Voice history until Slate closes on the PC")
+    }
+}
+
+@Composable
+private fun Heard(known: VoiceState) {
+    if (known.heard.isEmpty()) return
+    val slate = LocalSlate.current
+    val sheets = LocalSheets.current
+    val context = LocalContext.current
+    val palette = LocalPalette.current
+    Titled("Heard recently") {
         known.heard.forEach { one ->
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -171,57 +235,54 @@ class VoiceCommandsSheet : Sheet("Voice commands", wide = true) {
                 if (one.did == null) GlyphButton("plus", "Make “${one.text}” a command") { sheets.open(VoiceCommandSheet(VoiceCommand(say = listOf(one.text)))) }
             }
         }
-        if (known.heard.isNotEmpty()) TextButton("Clear what was heard", Modifier.fillMaxWidth(), "trash") { slate.act("voice.clear") }
+        TextButton("Clear", Modifier.fillMaxWidth(), "trash") { slate.act("voice.clear") }
     }
 }
 
-class VoiceTypingSheet : Sheet("Voice typing", wide = true) {
-    override val topics = listOf("voice", "words")
-    private var word by mutableStateOf("")
+@Composable
+private fun AssistantDoor() {
+    val slate = LocalSlate.current
+    val sheets = LocalSheets.current
+    val mods by slate.link.topics.mods.value.collectAsStateWithLifecycle()
+    mods?.of("assistant")?.let { assistant ->
+        TextButton("${assistant.name}: voice and features", Modifier.fillMaxWidth(), assistant.icon.ifEmpty { "sparkle" }) { sheets.open(ViewSheet(assistant.id, JsonObject(emptyMap()), assistant.name)) }
+    }
+}
 
-    @OptIn(ExperimentalLayoutApi::class)
-    @Composable
-    override fun ColumnScope.Content() {
-        val slate = LocalSlate.current
-        val sheets = LocalSheets.current
-        val palette = LocalPalette.current
-        val hearing by slate.voice.hearing.collectAsStateWithLifecycle()
-        val kept by slate.link.topics.voice.words.value.collectAsStateWithLifecycle()
-        if (switchedOff()) return
-        val known = voiceState() ?: return Text("Waiting for the PC", color = palette.muted)
-        if (!known.model.ready) ModelRow(known.model)
-        ShortcutTrouble(known.dictation, known.dictationTrouble)
-        if (allowed(Manifest.permission.RECORD_AUDIO, "Allow the microphone") && known.model.ready) {
-            val typing = (hearing as? Hearing.Listening)?.dictates == true
-            TextButton(if (typing) "Stop typing" else "Start typing", Modifier.fillMaxWidth(), "dictate", strong = true) { slate.voice.tap(dictating = true) }
-        }
-        Text("Dictate into the active window on your PC. Hold ${known.typingShortcut?.let { "$it on the PC, or " }.orEmpty()}the Voice typing widget while speaking, or tap to start and again to stop.", color = palette.muted, style = Type.small)
-        val typed = kept?.typed.orEmpty()
-        if (typed.isNotEmpty()) {
-            Heading("Just typed")
-            typed.forEach { VoiceSentence(it.said, Modifier.fillMaxWidth().clip(ControlShape).background(palette.raised).padding(horizontal = 12.dp, vertical = 9.dp)) }
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                Text("Tap a misheard word to correct it. The PC clears it after 10 minutes.", Modifier.weight(1f), palette.muted, style = Type.small)
-                GlyphButton("trash", "Clear typed text") { slate.act("dictation.clear") }
-            }
-        }
-        Heading("Your words")
+@Composable
+private fun Typed() {
+    val slate = LocalSlate.current
+    val palette = LocalPalette.current
+    val kept by slate.link.topics.voice.words.value.collectAsStateWithLifecycle()
+    val typed = kept?.typed.orEmpty()
+    if (typed.isEmpty()) return
+    Titled("Just typed") {
+        typed.forEach { VoiceSentence(it.said, Modifier.fillMaxWidth().clip(ControlShape).background(palette.raised).padding(horizontal = 12.dp, vertical = 9.dp)) }
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            TextBox(word, "Correct spelling of a name or word", Modifier.weight(1f), draft = false) { word = it }
-            TextButton("Add", enabled = word.isNotBlank(), strong = true) {
-                slate.scope.launch {
-                    if (slate.perform("dictation.word") { put("write", word) }) word = ""
-                }
-            }
-        }
-        val words = kept?.words.orEmpty()
-        if (words.isEmpty()) Text("Used for matching speech", color = palette.muted, style = Type.small)
-        else FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
-            words.forEach { one -> Choice(one.write, null) { sheets.open(VoiceWordSheet(one)) } }
+            Text("Tap a misheard word to correct it. The PC clears it after 10 minutes.", Modifier.weight(1f), palette.muted, style = Type.small)
+            GlyphButton("trash", "Clear typed text") { slate.act("dictation.clear") }
         }
     }
 }
 
+@Composable
+private fun Words() = Titled("Your words") {
+    val slate = LocalSlate.current
+    val sheets = LocalSheets.current
+    val kept by slate.link.topics.voice.words.value.collectAsStateWithLifecycle()
+    var word by remember { mutableStateOf("") }
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        TextBox(word, "Correct spelling of a name or word", Modifier.weight(1f), draft = false) { word = it }
+        TextButton("Add", enabled = word.isNotBlank(), strong = true) {
+            slate.scope.launch {
+                if (slate.perform("dictation.word") { put("write", word) }) word = ""
+            }
+        }
+    }
+    val words = kept?.words.orEmpty()
+    if (words.isEmpty()) Text("Used for matching speech", color = LocalPalette.current.muted, style = Type.small)
+    else Chips { words.forEach { one -> Choice(one.write, null) { sheets.open(VoiceWordSheet(one)) } } }
+}
 class VoiceWordSheet(private val was: VoiceWord = VoiceWord(), private val said: List<SaidWord> = emptyList(), at: Int = 0) : Sheet(if (said.isEmpty()) was.write else "Correct it") {
     override val topics = listOf("words")
     private val start = said.getOrNull(at)?.wrote?.text ?: was.write

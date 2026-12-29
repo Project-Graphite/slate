@@ -17,15 +17,15 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.board.KeyAction
+import com.projectgraphite.slate.board.Section
 import com.projectgraphite.slate.link.PcChoice
 import com.projectgraphite.slate.ui.Card
 import com.projectgraphite.slate.ui.CommandsSheet
 import com.projectgraphite.slate.ui.Hint
 import com.projectgraphite.slate.ui.Line
 import com.projectgraphite.slate.ui.LocalPalette
-import com.projectgraphite.slate.ui.ProfilesSheet
 import com.projectgraphite.slate.ui.RangeSheet
-import com.projectgraphite.slate.ui.RulesSheet
+import com.projectgraphite.slate.ui.SettingsSheet
 import com.projectgraphite.slate.ui.Sheet
 import com.projectgraphite.slate.ui.TextButton
 import com.projectgraphite.slate.ui.Type
@@ -48,7 +48,7 @@ val routinesKeys by lazy {
             val state by link.topics.routines.rules.value.collectAsStateWithLifecycle()
             if (state?.paused != null) Face(on = true, label = "Resume rules", icon = "play", note = "Paused") else null
         },
-        opens("Layouts", "windows", "profiles", ProfilesSheet()),
+        opens("Window layouts", "windows", "profiles", SettingsSheet(Section.PC)),
         Ready("Routines", "Save window layout", "plus", does("layout.keep")),
         opens("Your commands", "keyboard", "commands", CommandsSheet()),
         desktop("Next desktop", "forward", "next"),
@@ -88,7 +88,7 @@ fun routineReady(action: KeyAction.Do, label: String = "", group: String = "Rout
     }
 }
 
-private val groups = mapOf("Window layouts" to "Layouts", "Screen profiles" to "Screens", "Power plans" to "How hard the PC works")
+private val groups = mapOf("Screen profiles" to "Screens", "Power plans" to "How hard the PC works")
 
 @Composable
 fun routineChoices(every: Long): List<Ready> {
@@ -104,7 +104,7 @@ fun RulesWidget() {
     val slate = LocalSlate.current
     val palette = LocalPalette.current
     val state by slate.link.topics.routines.rules.value.collectAsStateWithLifecycle()
-    Card(title = "Rules", detail = RulesSheet()) {
+    Card(title = "Rules", detail = SettingsSheet(Section.RULES)) {
         val known = state ?: return@Card Hint("Waiting for the PC")
         if (known.rules.isEmpty()) return@Card Hint("Tap to add a rule, or add one in Slate on the PC, under Routines")
         Column(Modifier.fillMaxSize(), Arrangement.spacedBy(8.dp)) {

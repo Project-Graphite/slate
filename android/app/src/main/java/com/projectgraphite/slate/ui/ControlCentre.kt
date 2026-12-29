@@ -66,7 +66,6 @@ import com.projectgraphite.slate.board.BATTERY
 import com.projectgraphite.slate.board.Board
 import com.projectgraphite.slate.board.CHOICE
 import com.projectgraphite.slate.board.CLOCK
-import com.projectgraphite.slate.board.DEVICE
 import com.projectgraphite.slate.board.DOWNLOAD
 import com.projectgraphite.slate.board.DeckKey
 import com.projectgraphite.slate.board.GRAPHS
@@ -82,6 +81,7 @@ import com.projectgraphite.slate.board.Reading
 import com.projectgraphite.slate.board.SONG
 import com.projectgraphite.slate.board.STEADY
 import com.projectgraphite.slate.board.SWITCHES_ACROSS
+import com.projectgraphite.slate.board.Section
 import com.projectgraphite.slate.board.WHOLE_SONG
 import com.projectgraphite.slate.board.WINDOW
 import com.projectgraphite.slate.board.Warning
@@ -438,6 +438,7 @@ private fun Levels(room: Int, colour: Boolean) {
 private fun Brightness(board: Board) {
     val slate = LocalSlate.current
     val sheets = LocalSheets.current
+    val guarded = rememberGuard()
     val context = LocalContext.current
     Part {
         slate.link.topics.dimmable.forEach { screen ->
@@ -453,7 +454,7 @@ private fun Brightness(board: Board) {
             slate.lit = null
         }
         Level(
-            "This device", slate.lit ?: own.takeIf { it > 0 } ?: android, false, { Glyph("tablet") }, { sheets.open(SettingsSheet(DEVICE)) }, { set(it.coerceAtLeast(1)) },
+            "This device", slate.lit ?: own.takeIf { it > 0 } ?: android, false, { Glyph("tablet") }, { guarded { sheets.open(SettingsSheet(Section.SCREEN)) } }, { set(it.coerceAtLeast(1)) },
             end = { if (own > 0) GlyphButton("undo", "Use Android brightness settings", size = 36.dp, glyph = 18.dp) { set(0) } },
         ) { slate.lit = it.coerceAtLeast(1) }
     }
@@ -463,7 +464,7 @@ private fun Brightness(board: Board) {
 private fun Away(state: LinkState) {
     val slate = LocalSlate.current
     val away = lastly(state as? LinkState.Away) ?: return
-    Part(PcSheet()) {
+    Part(SettingsSheet(Section.PC)) {
         One {
             Glyph("monitor", tint = LocalPalette.current.danger, size = 26.dp)
             Told("${away.pc} is disconnected", away.reason, Modifier.weight(1f))

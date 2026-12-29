@@ -23,13 +23,14 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
+import com.projectgraphite.slate.board.Section
 import com.projectgraphite.slate.library.Hearing
 import com.projectgraphite.slate.ui.Card
 import com.projectgraphite.slate.ui.Glyph
 import com.projectgraphite.slate.ui.LocalPalette
 import com.projectgraphite.slate.ui.LocalSheets
 import com.projectgraphite.slate.ui.LocalStill
-import com.projectgraphite.slate.ui.VoiceTypingSheet
+import com.projectgraphite.slate.ui.SettingsSheet
 import com.projectgraphite.slate.ui.rememberPress
 
 @Composable
@@ -61,7 +62,7 @@ fun DictationWidget() = Card(padding = 0.dp) {
         val side = minOf(maxWidth, maxHeight)
         VoiceMark(if (turn?.writes == true) "keyboard" else "dictate", side * 0.74f, turn != null, possible)
         if (side > 140.dp) Box(
-            Modifier.align(Alignment.TopEnd).size(48.dp).clip(CircleShape).clickable(onClickLabel = "Your words", onClick = rememberPress { sheets.open(VoiceTypingSheet()) }),
+            Modifier.align(Alignment.TopEnd).size(48.dp).clip(CircleShape).clickable(onClickLabel = "Your words", onClick = rememberPress { sheets.open(SettingsSheet(Section.VOICE, typing = true)) }),
             Alignment.Center,
         ) { Glyph("more", tint = palette.faint, size = 16.dp) }
     }

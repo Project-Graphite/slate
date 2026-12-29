@@ -6,17 +6,22 @@ import android.content.IntentFilter
 import android.os.BatteryManager
 import android.text.format.DateUtils
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -27,15 +32,25 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.projectgraphite.slate.App
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.Slate
+import com.projectgraphite.slate.Waiting
 import com.projectgraphite.slate.board.Board
+import com.projectgraphite.slate.board.Hold
 import com.projectgraphite.slate.board.KeyAction
+import com.projectgraphite.slate.board.Page
+import com.projectgraphite.slate.board.Use
 import com.projectgraphite.slate.link.ConditionKind
 import com.projectgraphite.slate.link.Holding
 import com.projectgraphite.slate.link.LinkState
@@ -45,14 +60,24 @@ import com.projectgraphite.slate.link.PcRule
 import com.projectgraphite.slate.link.PcStep
 import com.projectgraphite.slate.link.understood
 import com.projectgraphite.slate.link.wire
+import com.projectgraphite.slate.power
+import com.projectgraphite.slate.tools.Quiet
 import com.projectgraphite.slate.tools.Rule
 import com.projectgraphite.slate.tools.Shown
+import com.projectgraphite.slate.tools.at
+import com.projectgraphite.slate.tools.follow
 import com.projectgraphite.slate.tools.request
 import com.projectgraphite.slate.tools.turn
+import com.projectgraphite.slate.tools.words
+import com.projectgraphite.slate.widgets.held
 import kotlinx.serialization.json.jsonArray
 import com.projectgraphite.slate.widgets.readyFor
 import com.projectgraphite.slate.widgets.run
+import com.projectgraphite.slate.widgets.since
+import kotlin.math.min
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -169,51 +194,107 @@ fun RuleDim() {
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.88f)).clickable(remember { MutableInteractionSource() }, null) { woken = dimming })
 }
 
-class RulesSheet : Sheet("Rules", wide = true) {
-    override val topics = listOf("rules")
-
-    @Composable
-    override fun ColumnScope.Content() {
-        val slate = LocalSlate.current
-        val sheets = LocalSheets.current
-        val palette = LocalPalette.current
-        val state by slate.link.topics.routines.rules.value.collectAsStateWithLifecycle()
-        val known = state ?: return Text("Waiting for the PC", color = palette.muted)
-        Text("Choose a condition and the actions to run on the PC or your devices.", color = palette.muted)
-        TextButton(if (known.paused == null) "Pause all for an hour" else "Resume the rules", Modifier.fillMaxWidth(), if (known.paused == null) "pause" else "play") { slate.act("rules.pause") }
-        val (profiles, rules) = known.rules.partition { it.`when` == null }
-        val holding = known.holding.map { it.id }.toSet()
-        @Composable
-        fun row(rule: PcRule) {
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                Column(Modifier.weight(1f).clickable { sheets.open(RuleSheet(rule)) }.padding(vertical = 4.dp)) {
-                    Line(if (rule.id in holding) "${rule.name}, on now" else rule.name)
-                    Text(rule.says, color = palette.muted, style = Type.small, maxLines = 3)
-                    rule.blocked?.let { Text(it, color = palette.ink, style = Type.small) }
-                    rule.ran?.let { ran ->
-                        Text(
-                            listOfNotNull("Last ran ${DateUtils.getRelativeTimeSpanString(ran.at, slate.link.pcNow(), DateUtils.MINUTE_IN_MILLIS)}: ${ran.why}", ran.failed).joinToString(". "),
-                            color = palette.muted, style = Type.small, maxLines = 3,
-                        )
-                    }
+@Composable
+fun RulesArea() {
+    val slate = LocalSlate.current
+    val sheets = LocalSheets.current
+    val state by slate.link.topics.routines.rules.value.collectAsStateWithLifecycle()
+    val known = state ?: return Text("Waiting for the PC", color = LocalPalette.current.muted)
+    val (profiles, rules) = known.rules.partition { it.`when` == null }
+    val holding = known.holding.map { it.id }.toSet()
+    Column(Modifier.fillMaxSize(), Arrangement.spacedBy(18.dp)) {
+        FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
+            TextButton(if (known.paused == null) "Pause" else "Resume", icon = if (known.paused == null) "pause" else "play", strong = known.paused != null) { slate.act("rules.pause") }
+            TextButton("Add", icon = "plus") { sheets.open(RuleSheet(PcRule(`when` = PcCondition("app")))) }
+            TextButton("Templates", icon = "sparkle") { sheets.open(PresetSheet()) }
+        }
+        Halves(
+            {
+                Titled("Rules", if (known.paused == null) "" else "Paused for an hour") {
+                    if (rules.isEmpty()) Text("A rule runs actions on the PC or your devices when its condition is met", color = LocalPalette.current.muted, style = Type.small)
+                    RuleList(rules, known.rules, holding)
                 }
-                if (rule.`when` == null) {
-                    GlyphButton(if (rule.id in holding) "pause" else "play", if (rule.id in holding) "End ${rule.name}" else "Start ${rule.name}", active = rule.id in holding) { slate.act("rules.toggle") { put("id", rule.id) } }
-                } else {
-                    Choice(if (rule.on) "On" else "Off", rule.on) { slate.act("rules.enable") { put("id", rule.id) } }
+            },
+        ) {
+            Titled("Manual profiles") {
+                Tiles(profiles + null, 132.dp) { profile, modifier ->
+                    if (profile == null) Column(
+                        modifier.height(76.dp).clip(ControlShape).border(1.dp, LocalPalette.current.outline, ControlShape).clickable(role = Role.Button, onClick = rememberPress { sheets.open(RuleSheet(PcRule(name = "Focus"))) }),
+                        Arrangement.spacedBy(4.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
+                    ) {
+                        Glyph("plus", tint = LocalPalette.current.muted, size = 20.dp)
+                        Text("Add a profile", color = LocalPalette.current.muted, style = Type.small)
+                    }
+                    else ProfileTile(profile, profile.id in holding, modifier)
                 }
             }
         }
-        if (rules.isNotEmpty()) Heading("Automatic rules")
-        rules.forEach { row(it) }
-        TextButton("Add a rule", Modifier.fillMaxWidth(), "plus") { sheets.open(RuleSheet(PcRule(`when` = PcCondition("app")))) }
-        TextButton("Start from a template", Modifier.fillMaxWidth(), "sparkle") { sheets.open(PresetSheet()) }
-        Heading("Manual profiles")
-        profiles.forEach { row(it) }
-        TextButton("Add a profile", Modifier.fillMaxWidth(), "plus") { sheets.open(RuleSheet(PcRule(name = "Focus"))) }
     }
 }
 
+@Composable
+private fun RuleList(rules: List<PcRule>, all: List<PcRule>, holding: Set<String>) {
+    val slate = LocalSlate.current
+    val sheets = LocalSheets.current
+    val palette = LocalPalette.current
+    val order = rememberOrder(rules.map(PcRule::id), 8.dp)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        rules.forEachIndexed { index, rule ->
+            key(rule.id) {
+                Row(
+                    Modifier.ordered(order, index, true).fillMaxWidth().clip(ControlShape).background(palette.raised).border(1.dp, if (order.from == index) palette.ink else palette.raised, ControlShape),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (rules.size > 1) Box(
+                        Modifier.size(40.dp, 56.dp).semantics { contentDescription = "Move ${rule.name}" }.carries(order, index, true, false) { to ->
+                            if (to != index) slate.act("rules.move") {
+                                put("id", rule.id)
+                                put("by", all.indexOf(rules[to]) - all.indexOf(rule))
+                            }
+                        },
+                        Alignment.Center,
+                    ) { Glyph("grip", tint = palette.faint, size = 20.dp) }
+                    Column(Modifier.weight(1f).clickable(role = Role.Button, onClick = rememberPress { sheets.open(RuleSheet(rule)) }).padding(start = if (rules.size > 1) 4.dp else 14.dp, top = 10.dp, bottom = 10.dp)) {
+                        Line(if (rule.id in holding) "${rule.name}, on now" else rule.name, style = Type.label)
+                        Text(rule.says, color = palette.muted, style = Type.small, maxLines = 3)
+                        rule.blocked?.let { Text(it, color = palette.ink, style = Type.small) }
+                        rule.ran?.let { ran ->
+                            Text(
+                                listOfNotNull("Last ran ${DateUtils.getRelativeTimeSpanString(ran.at, slate.link.pcNow(), DateUtils.MINUTE_IN_MILLIS)}: ${ran.why}", ran.failed).joinToString(". "),
+                                color = palette.muted, style = Type.small, maxLines = 3,
+                            )
+                        }
+                    }
+                    Box(
+                        Modifier.semantics { contentDescription = rule.name }.toggleable(rule.on, role = Role.Switch) { slate.act("rules.enable") { put("id", rule.id) } }.padding(horizontal = 14.dp, vertical = 16.dp),
+                    ) { Knob(rule.on, palette.surface) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileTile(profile: PcRule, on: Boolean, modifier: Modifier) {
+    val slate = LocalSlate.current
+    val sheets = LocalSheets.current
+    val palette = LocalPalette.current
+    val ink = if (on) palette.onInk else palette.ink
+    Box(
+        modifier.height(76.dp).clip(ControlShape).background(if (on) palette.accent else palette.raised)
+            .semantics { contentDescription = if (on) "End ${profile.name}" else "Start ${profile.name}" }
+            .clickable(role = Role.Button, onClick = rememberPress { slate.act("rules.toggle") { put("id", profile.id) } }),
+    ) {
+        Column(Modifier.fillMaxSize().padding(start = 14.dp, end = 40.dp), Arrangement.spacedBy(4.dp, Alignment.CenterVertically)) {
+            Glyph(if (on) "pause" else "play", tint = ink, size = 18.dp)
+            Text(profile.name, color = ink, style = Type.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        Box(
+            Modifier.align(Alignment.TopEnd).size(44.dp).clickable(onClickLabel = "Edit ${profile.name}", role = Role.Button, onClick = rememberPress { sheets.open(RuleSheet(profile)) }),
+            Alignment.Center,
+        ) { Glyph("edit", tint = if (on) palette.onInk else palette.muted, size = 16.dp, description = "Edit ${profile.name}") }
+    }
+}
 private class PresetSheet : Sheet("Rule templates") {
     @Composable
     override fun ColumnScope.Content() {

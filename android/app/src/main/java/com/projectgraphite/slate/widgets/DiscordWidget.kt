@@ -1,7 +1,6 @@
 package com.projectgraphite.slate.widgets
 
 import com.projectgraphite.slate.ui.Mend
-import com.projectgraphite.slate.ui.ownsHold
 import kotlinx.serialization.json.put
 import com.projectgraphite.slate.ui.expecting
 import androidx.compose.runtime.setValue
@@ -65,6 +64,7 @@ import com.projectgraphite.slate.ui.Type
 import com.projectgraphite.slate.ui.chatAccess
 import com.projectgraphite.slate.ui.discordState
 import com.projectgraphite.slate.ui.openChat
+import com.projectgraphite.slate.ui.ownsHold
 import com.projectgraphite.slate.ui.shareScreen
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay

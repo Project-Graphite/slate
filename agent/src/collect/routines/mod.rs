@@ -162,7 +162,7 @@ fn layout(config: &Config, message: &Value) -> Result<Value, String> {
         .as_str()
         .map(str::trim)
         .filter(|name| !name.is_empty())
-        .ok_or("Give the layout a name")?
+        .ok_or("Give the window layout a name")?
         .to_owned();
     let at = |layouts: &[Arrangement]| {
         super::named(layouts.iter().map(|layout| layout.name.as_str()), &name)
@@ -175,7 +175,7 @@ fn layout(config: &Config, message: &Value) -> Result<Value, String> {
                 super::named(layouts.iter().map(|layout| layout.name.as_str()), name)
                     .map(|at| layouts[at].clone())
             })
-            .ok_or_else(|| format!("There is no layout called {name}"))
+            .ok_or_else(|| format!("There is no window layout called {name}"))
     };
     let said = match message["act"].as_str().unwrap_or_default() {
         "layout.save" => {
@@ -348,7 +348,7 @@ static MODS: [Mod; 3] = [
     Mod::new(
         CONTROL,
         "profiles",
-        "Layouts",
+        "Window layouts",
         "Restore window layouts and switch screen profiles, power plans and desktops",
         icons::MONITOR,
         &["profiles"],

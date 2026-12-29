@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 pub const STACK_LIMIT: usize = 12;
 const GONE: &str = "No longer on the board";
 const NO_FIT: &str = "Does not fit";
-pub const LOCKED: &str = "Layout locked. Unlock in device settings";
+pub const LOCKED: &str = "Pages locked. Unlock in device settings";
 const NO_WIDGET: &str = "Widget unavailable on this device";
 const NO_CHOICE: &str = "Choose an option from the list";
 
@@ -657,7 +657,7 @@ pub fn apply(board: &Board, op: &Value, context: &Context) -> Result<Board, Stri
         "layout.save" => {
             let name = text(op, "name")?.trim().to_owned();
             if name.is_empty() {
-                return Err("Give the layout a name".to_owned());
+                return Err("Give the page set a name".to_owned());
             }
             next.saved.retain(|layout| layout.name != name);
             next.saved.push(Layout {

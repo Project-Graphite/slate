@@ -1,14 +1,5 @@
 package com.projectgraphite.slate.ui
 
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import com.projectgraphite.slate.board.over
-import com.projectgraphite.slate.tools.CardButton
-import com.projectgraphite.slate.tools.CardEvent
-import com.projectgraphite.slate.tools.NoticeCard
 import com.projectgraphite.slate.widgets.title
 import com.projectgraphite.slate.widgets.modKind
 import com.projectgraphite.slate.widgets.found
@@ -17,26 +8,23 @@ import com.projectgraphite.slate.link.filtersOf
 import com.projectgraphite.slate.board.MOD_FILTERS
 import androidx.compose.runtime.SideEffect
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import com.projectgraphite.slate.board.templates
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,26 +34,36 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.projectgraphite.slate.App
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.Slate
 import com.projectgraphite.slate.board.APP_ICON
 import com.projectgraphite.slate.board.DeckKey
+import com.projectgraphite.slate.board.Hold
 import com.projectgraphite.slate.board.KeyAction
 import com.projectgraphite.slate.board.Kind
 import com.projectgraphite.slate.board.Page
 import com.projectgraphite.slate.board.Tile
-import com.projectgraphite.slate.board.duplicate
 import com.projectgraphite.slate.board.get
 import com.projectgraphite.slate.board.newId
+import com.projectgraphite.slate.board.over
+import com.projectgraphite.slate.board.settings
 import com.projectgraphite.slate.board.with
 import com.projectgraphite.slate.link.ActionFailed
 import com.projectgraphite.slate.link.FoundPlace
 import com.projectgraphite.slate.link.PcApp
+import com.projectgraphite.slate.link.Weather
 import com.projectgraphite.slate.link.wire
+import com.projectgraphite.slate.tools.CardButton
+import com.projectgraphite.slate.tools.CardEvent
+import com.projectgraphite.slate.tools.NoticeCard
 import com.projectgraphite.slate.tools.words
 import com.projectgraphite.slate.widgets.Ready
+import com.projectgraphite.slate.widgets.held
 import com.projectgraphite.slate.widgets.offeredKeys
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.put
@@ -91,44 +89,6 @@ fun Slate.place(page: String, kind: Kind, width: Int, height: Int, name: String,
     if (!store.changeUndoably { it.insert(blank.copy(tiles = listOfNotNull(tile)), after = page) }) return null
     goTo(blank.id)
     return tile
-}
-
-class PageSheet(private val id: String) : Sheet("Page") {
-    @Composable
-    override fun ColumnScope.Content() {
-        val store = LocalSlate.current.store
-        val sheets = LocalSheets.current
-        val goTo = LocalGoTo.current
-        val board by store.board.collectAsStateWithLifecycle()
-        val page = board.pages.firstOrNull { it.id == id } ?: return
-        val index = board.pages.indexOf(page)
-        var name by remember { mutableStateOf(page.name) }
-        val move = { to: Int -> store.change { known -> known.copy(pages = known.pages.toMutableList().apply { add(to, removeAt(index)) }) } }
-        TextBox(name, "Name", draft = false) { typed ->
-            name = typed
-            if (typed.isNotBlank()) store.change { known -> known.update(known.pages.first { it.id == id }.copy(name = typed.trim())) }
-        }
-        Heading("Icon in the dock")
-        IconPicker(board.glyph(page)) { icon -> store.change { known -> known.update(known.pages.first { it.id == id }.copy(icon = icon)) } }
-        OwnMark(page.icon) { icon -> store.change { known -> known.update(known.pages.first { it.id == id }.copy(icon = icon)) } }
-        PageExtras(page)
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-            TextButton("Earlier", Modifier.weight(1f), "back", enabled = index > 0) { move(index - 1) }
-            TextButton("Later", Modifier.weight(1f), "forward", enabled = index < board.pages.lastIndex) { move(index + 1) }
-        }
-        val insert = { added: Page ->
-            store.changeUndoably { it.insert(added, after = id) }
-            goTo(added.id)
-            sheets.close()
-        }
-        TextButton("Add an empty page after this one", Modifier.fillMaxWidth(), "plus") { insert(board.blank("Page ${board.pages.size + 1}", id)) }
-        TextButton("Add a ready-made page", Modifier.fillMaxWidth(), "dashboard") { sheets.open(TemplatesSheet(id)) }
-        TextButton("Duplicate page", Modifier.fillMaxWidth(), "copy") { insert(page.duplicate("${page.name} copy")) }
-        if (board.pages.size > 1) HoldButton("Hold to delete “${page.name}”", Modifier.fillMaxWidth(), "trash") {
-            store.changeUndoably { known -> known.copy(pages = known.pages.filter { it.id != id }) }
-            sheets.close()
-        }
-    }
 }
 
 class TileSheet(private val id: String, kind: Kind, private val around: Tile? = null) : Sheet(kind.title, scrolls = false) {
@@ -340,46 +300,8 @@ class MarkSheet(private val chosen: String, private val onChoose: (String) -> Un
     override fun ColumnScope.Content() = OwnMark(chosen, onChoose)
 }
 
-class TemplatesSheet(private val after: String) : Sheet("Ready-made pages", wide = true) {
-    @Composable
-    override fun ColumnScope.Content() {
-        val slate = LocalSlate.current
-        val sheets = LocalSheets.current
-        val goTo = LocalGoTo.current
-        val palette = LocalPalette.current
-        val pc by slate.link.topics.pc.value.collectAsStateWithLifecycle()
-        val has = pc?.abilities.orEmpty().toSet()
-        templates.mapNotNull { template -> template.page(has)?.let { template to it } }.forEach { (template, page) ->
-            Row(
-                Modifier.fillMaxWidth().clip(ControlShape).background(palette.raised).clickable {
-                    slate.store.change { it.insert(page, after = after) }
-                    goTo(page.id)
-                    sheets.close()
-                }.padding(12.dp),
-                Arrangement.spacedBy(14.dp),
-                Alignment.CenterVertically,
-            ) {
-                Canvas(Modifier.width(96.dp).height(64.dp)) {
-                    page.tiles.forEach { tile ->
-                        drawRoundRect(
-                            palette.muted,
-                            Offset(size.width * tile.x / page.columns, size.height * tile.y / page.rows),
-                            Size(size.width * tile.w / page.columns - 3.dp.toPx(), size.height * tile.h / page.rows - 3.dp.toPx()),
-                            CornerRadius(3.dp.toPx()),
-                        )
-                    }
-                }
-                Column(Modifier.weight(1f)) {
-                    Text(template.title, style = Type.strong)
-                    Text(template.about, color = palette.muted, style = Type.small)
-                }
-            }
-        }
-    }
-}
-
 @Composable
-fun IconPicker(chosen: String, onChoose: (String) -> Unit) = LazyVerticalGrid(GridCells.Adaptive(48.dp), Modifier.fillMaxWidth().height(148.dp)) {
+fun IconPicker(chosen: String, modifier: Modifier = Modifier.height(148.dp), onChoose: (String) -> Unit) = LazyVerticalGrid(GridCells.Adaptive(48.dp), modifier.fillMaxWidth()) {
     items(Icons.names) { GlyphButton(it, spokenIcon(it), active = it == chosen) { onChoose(it) } }
 }
 

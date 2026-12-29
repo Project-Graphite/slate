@@ -99,17 +99,15 @@ class BatterySetupSheet(private val device: String) : Sheet("Battery") {
                 change()
             }
         }
-        Heading("Name")
-        SavedText(battery.title, device) { name -> set { put("label", if (name.trim() == device) "" else name.trim()) } }
-        Heading("Icon")
-        listOf("headphones", "mouse", "keyboard", "controller", "phone", "laptop", "other").chunked(4).forEach { row ->
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-                row.forEach { GlyphButton(batteryIcon(it), spokenIcon(it), active = (battery.icon ?: battery.kind) == it) { set { put("icon", it) } } }
+        Titled("Name") { SavedText(battery.title, device) { name -> set { put("label", if (name.trim() == device) "" else name.trim()) } } }
+        Titled("Icon", modifier = Modifier.padding(vertical = 8.dp)) {
+            listOf("headphones", "mouse", "keyboard", "controller", "phone", "laptop", "other").chunked(4).forEach { row ->
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                    row.forEach { GlyphButton(batteryIcon(it), spokenIcon(it), active = (battery.icon ?: battery.kind) == it) { set { put("icon", it) } } }
+                }
             }
         }
         val levels = listOf(0, 10, 20, 30, 50)
-        Titled("Warn at", if (battery.warn == null || battery.warn == 0) "Default" else "${battery.warn}%", Modifier.padding(top = 12.dp)) {
-            Steps("Warn at", levels.map { "$it" to if (it == 0) "Default" else "$it%" }, levels.indexOf(battery.warn ?: 0)) { set { put("warn", it.toInt()) } }
-        }
+        Stepped("Warn at", levels.map { "$it" to if (it == 0) "Default" else "$it%" }, "${battery.warn ?: 0}", words = "${battery.warn}%".takeIf { battery.warn != null && battery.warn !in levels }) { set { put("warn", it.toInt()) } }
     }
 }

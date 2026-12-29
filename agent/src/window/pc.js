@@ -183,11 +183,11 @@ export function tabletSettings() {
       const chips = mine.filter((setting) => setting.way === "chip");
       return group(
         tr(name),
-        name === "Picture behind the page" ? row(words(tr("Your own picture")), picture("wallpaper", desk.wallpaper)) : null,
+        name === "Wallpaper" ? row(words(tr("Your own picture")), picture("wallpaper", desk.wallpaper)) : null,
         mine.map((setting) => (setting.way !== "chip" ? line(setting) : setting === chips[0] ? several(chips) : null)),
       );
     });
-    const aside = place ? h("div", { class: "large" }, control(place, value, (chosen) => set(place.key, chosen)), h("p", { class: "hint" }, tr(place.title))) : { "When nobody touches it": () => atRest(value), Look: () => mini(value, {}), "Dock and pages": () => mini(value, {}) }[area]?.();
+    const aside = place ? h("div", { class: "large" }, control(place, value, (chosen) => set(place.key, chosen)), h("p", { class: "hint" }, tr(place.title))) : { "Screen and idle": () => atRest(value), Look: () => mini(value, {}), Dock: () => mini(value, {}) }[area]?.();
     return [
       chooser,
       tablet.live ? null : h("div", { class: "notice" }, tr("{name} offline. Changes save on this PC and sync when it reconnects.", { name: tablet.name })),

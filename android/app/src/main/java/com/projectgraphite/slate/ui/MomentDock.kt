@@ -77,7 +77,7 @@ private val LIFT = 6.dp
 
 fun Slate.keepAway(moment: Moment) {
     val quiet = { on: Boolean -> store.change { it.copy(preferences = it.preferences.run { copy(quietMoments = if (on) quietMoments - moment.name + moment.name else quietMoments - moment.name) }) } }
-    if (quiet(true)) cards.say(NoticeCard("${moment.title} will no longer appear automatically", "Restore it in Settings under “Dock and pages”.", tag = "moment:${moment.name}", buttons = listOf(CardButton("Undo")))) { event ->
+    if (quiet(true)) cards.say(NoticeCard("${moment.title} will no longer appear automatically", "Restore it in Settings under “Dock”.", tag = "moment:${moment.name}", buttons = listOf(CardButton("Undo")))) { event ->
         if (event is CardEvent.Pressed) quiet(false)
         true
     }

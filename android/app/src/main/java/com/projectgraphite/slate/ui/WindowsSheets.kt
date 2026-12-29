@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.board.Kind
+import com.projectgraphite.slate.board.Section
 import com.projectgraphite.slate.board.offers
 import com.projectgraphite.slate.widgets.WindowRow
 import kotlinx.serialization.json.JsonObjectBuilder
@@ -25,7 +26,7 @@ class WindowsSheet : Sheet("Open windows") {
         val open by LocalSlate.current.link.topics.openWindows.value.collectAsStateWithLifecycle()
         val state = open ?: return Text("Waiting for the PC", color = LocalPalette.current.muted)
         if (state.windows.isEmpty()) Text("No windows are open", color = LocalPalette.current.muted)
-        TextButton("Layouts", Modifier.fillMaxWidth(), "windows") { sheets.open(ProfilesSheet()) }
+        TextButton("Window layouts", Modifier.fillMaxWidth(), "windows") { sheets.open(SettingsSheet(Section.PC)) }
         state.byApp.forEach { (app, windows) ->
             Heading(if (windows.size > 1) "$app (${windows.size})" else app)
             windows.forEach { window ->

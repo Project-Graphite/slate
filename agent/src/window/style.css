@@ -419,6 +419,8 @@ button.tile.moving.bad { border-color: var(--danger); }
 .inspector > header { display: flex; align-items: flex-start; gap: 12px; }
 .inspector > header .words { flex: 1; min-width: 0; }
 .inspector fieldset.all { display: flex; flex-direction: column; gap: 18px; }
+.inspector details > summary { min-height: 40px; align-content: center; color: var(--muted); cursor: pointer; }
+.inspector details > div { display: flex; flex-direction: column; gap: 18px; padding-top: 10px; }
 .kinds { display: flex; flex-direction: column; gap: 4px; }
 .kinds button { justify-content: flex-start; gap: 12px; padding: 8px 12px; min-height: 52px; background: transparent; text-align: start; white-space: normal; }
 .kinds button small { display: block; font-weight: 400; font-size: 12px; color: var(--muted); }

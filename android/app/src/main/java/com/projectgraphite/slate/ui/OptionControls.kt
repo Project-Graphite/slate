@@ -49,6 +49,7 @@ import com.projectgraphite.slate.board.PAGE_ONLY
 import com.projectgraphite.slate.board.PHOTO_FIT
 import com.projectgraphite.slate.board.Preferences
 import com.projectgraphite.slate.board.Reading
+import com.projectgraphite.slate.board.STACK_ORDER
 import com.projectgraphite.slate.board.STAT_LOOK
 import com.projectgraphite.slate.board.STAT_MORE
 import com.projectgraphite.slate.board.Tile
@@ -81,6 +82,7 @@ fun OwnOptions(tile: Tile, look: Preferences) {
     val what = options.firstOrNull { it.title == SHOWS }
     if (what != null || chips.size > 1) Titled(SHOWS) {
         if (what != null) Picks(what.choices.toList(), tile[what]) { slate.choose(tile, what, it) }
+        if (what == STACK_ORDER && tile[STACK_ORDER] == "important") Text("Priority turns to calls, music, timers, events and low batteries", color = LocalPalette.current.muted, style = Type.small)
         if (chips.size > 1) Chips { chips.forEach { option -> Choice(option.title, tile.shows(option)) { slate.choose(tile, option, option.turned(!tile.shows(option))) } } }
     }
     options.filter { it != what && (it !in chips || chips.size == 1) && it !in STAT_MORE }.forEach { option ->
@@ -112,14 +114,13 @@ fun Fold(title: String, open: Boolean, onClick: () -> Unit) = Row(
 private fun OptionView(option: Option, tile: Tile, look: Preferences, choose: (String) -> Unit) {
     val value = tile[option]
     val choices = option.choices.toList()
-    val steps = if (option.way == Way.STEPS) choices.sortedBy { it.first.toInt() } else choices
-    val words = if (option.way == Way.STEPS || option.way == Way.ACCENT || option.way == Way.FONT) choices.first { it.first == value }.second else ""
+    val words = if (option.way == Way.ACCENT || option.way == Way.FONT) choices.first { it.first == value }.second else ""
     if (option.way == Way.SWITCH || option.way == Way.CHIP) Switched(option.title, tile.shows(option)) { choose(option.turned(it)) }
+    else if (option.way == Way.STEPS) Stepped(option.title, choices.sortedBy { it.first.toInt() }, value, choose = choose)
     else Titled(option.title, words) {
         when {
             option == PAGE_ADDRESS -> SavedText(value, option.typed.orEmpty(), keyboard = KeyboardType.Uri, save = choose)
             option.typed != null -> TextBox(value, option.typed, draft = false, onChange = choose)
-            option.way == Way.STEPS -> Steps(option.title, steps, steps.indexOfFirst { it.first == value }, choose = choose)
             option.way == Way.FONT -> Fonts(choices, value, choose)
             option.way == Way.ACCENT -> Swatches(choices, value, Accent.OWN.name, { id -> if (id.isEmpty() || Accent.entries.any { it.name == id }) paletteFor(look.over(mapOf(option.key to id))).accent else ownColour("#$id") ?: LocalPalette.current.raised }, choose)
             option.way == Way.STYLE -> Tiles(choices, 64.dp) { (id, name), modifier -> Pictured(name, id == value, 50.dp, modifier, onClick = { choose(id) }) { Drawn(option, id, look) } }

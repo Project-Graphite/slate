@@ -414,7 +414,12 @@ suspend fun AwaitPointerEventScope.claim(first: PointerInputChange, upright: Boo
     }
 }
 
-fun Modifier.picks(key: Any, pick: PointerInputScope.(Float) -> Unit) = pointerInput(key) { detectTapGestures { pick(it.x) } }.pointerInput(key) {
+fun Modifier.picks(key: Any, done: () -> Unit, pick: PointerInputScope.(Float) -> Unit) = pointerInput(key) {
+    detectTapGestures {
+        pick(it.x)
+        done()
+    }
+}.pointerInput(key) {
     awaitEachGesture {
         val taken = claim(awaitFirstDown(requireUnconsumed = false), upright = false, onHandle = false, scrolls = false) ?: return@awaitEachGesture
         pick(taken.position.x)
@@ -422,6 +427,7 @@ fun Modifier.picks(key: Any, pick: PointerInputScope.(Float) -> Unit) = pointerI
             it.consume()
             pick(it.position.x)
         }
+        done()
     }
 }
 

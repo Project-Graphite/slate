@@ -62,9 +62,9 @@ import com.projectgraphite.slate.ui.Line
 import com.projectgraphite.slate.ui.LocalPalette
 import com.projectgraphite.slate.ui.LocalSheets
 import com.projectgraphite.slate.ui.OwnSoundSheet
-import com.projectgraphite.slate.ui.TileSheet
 import com.projectgraphite.slate.ui.Text
 import com.projectgraphite.slate.ui.TextButton
+import com.projectgraphite.slate.ui.TileSheet
 import com.projectgraphite.slate.ui.Type
 import com.projectgraphite.slate.ui.expecting
 import com.projectgraphite.slate.ui.ownsHold

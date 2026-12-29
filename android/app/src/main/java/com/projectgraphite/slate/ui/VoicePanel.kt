@@ -34,6 +34,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
+import com.projectgraphite.slate.board.Section
 import com.projectgraphite.slate.library.Hearing
 import com.projectgraphite.slate.library.SaidWord
 import com.projectgraphite.slate.library.commanded
@@ -86,7 +87,7 @@ private fun TypingCard(now: Hearing, words: String, typed: List<VoicePiece>) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Choice("Undo", null) { slate.act("input.press") { put("keys", "ctrl+z") } }
             Choice("Enter", null) { slate.act("input.press") { put("keys", "enter") } }
-            Choice("Your words", null) { slate.sheets.open(VoiceTypingSheet()) }
+            Choice("Your words", null) { slate.sheets.open(SettingsSheet(Section.VOICE, typing = true)) }
         }
     }
     BoxWithConstraints(

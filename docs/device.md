@@ -2,7 +2,7 @@
 
 ## Lock the device
 
-Enable **Lock to Slate** under **This device** to make Slate the Home app and block Recents and notifications. If you set a PIN, you’ll need it to unlock Slate. An offline unlock lasts only until the PC reconnects.
+Enable **Lock to Slate** under **Device** to make Slate the Home app and block Recents and notifications. If you set a PIN, you’ll need it to unlock Slate. An offline unlock lasts only until the PC reconnects.
 
 Allow both Android prompts to set Slate as Home and pin it. Unlocking restores your previous Home app.
 
@@ -25,9 +25,9 @@ Profile management applies only to the current user. End it under **Lock to Slat
 
 On battery, Slate requests updates less often and turns off live meters. The visible page and open control centre request the data they need. The small dock and game page also check for games and other activity when enabled.
 
-Tap the moon to show the always-on display. Touch the screen to return. Under **When nobody touches it**, choose the clock or a dimmed page and adjust the delay and brightness.
+Tap the moon to show the always-on display. Touch the screen to return. Under **Screen and idle**, choose the clock or a dimmed page and adjust the delay and brightness. Touch the music, weather, next event, batteries or clock in the preview to show or hide them.
 
-**Screen off after** turns the display off automatically after 5 to 60 minutes of inactivity. PC activity, an active extra screen, a time-lapse or the couch remote during a film can keep it awake. Timers and alarms can wake it.
+**Screen off** turns the display off automatically after 5 to 60 minutes of inactivity. PC activity, an active extra screen, a time-lapse or the couch remote during a film can keep it awake. Timers and alarms can wake it.
 
 Android asks for permission to lock the screen. Revoke that permission in Android settings before uninstalling Slate.
 
@@ -35,8 +35,8 @@ Choose **Behind the clock** for a photo or rotating folder, **Album wall** for c
 
 On OLED screens, bright images use more battery and static images can cause burn-in even with slight movement. Lower **Brightness** and rotate pictures to reduce the risk.
 
-The **night clock** shows the time in dim red. Set a schedule or enable it when the room is dark or the PC is unavailable. All three options start off. Slate may also offer to start automatically when the device starts.
+The **night clock** shows the time in dim red. Drag the ends of the bar to set a schedule, or enable it when the room is dark or the PC is unavailable. All three options start off. Slate may also offer to start automatically when the device starts.
 
-Time zone, clock format, first day of the week, country and units follow your PC. Change them under **This device** in **Weather units** and **Clock**.
+Time zone, clock format, first day of the week, country and units follow your PC. Change them under **Device** in **Weather units** and **Clock**.
 
 For error details, check `slate.log` in the settings folder.
