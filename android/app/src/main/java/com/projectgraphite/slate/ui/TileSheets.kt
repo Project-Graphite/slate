@@ -54,9 +54,6 @@ import com.projectgraphite.slate.link.FoundPlace
 import com.projectgraphite.slate.link.PcApp
 import com.projectgraphite.slate.link.Weather
 import com.projectgraphite.slate.link.wire
-import com.projectgraphite.slate.tools.CardButton
-import com.projectgraphite.slate.tools.CardEvent
-import com.projectgraphite.slate.tools.NoticeCard
 import com.projectgraphite.slate.tools.words
 import com.projectgraphite.slate.widgets.Ready
 import com.projectgraphite.slate.widgets.held
@@ -103,7 +100,7 @@ class TileSheet(private val id: String, kind: Kind, private val around: Tile? = 
     override fun ColumnScope.Content() {
         val slate = LocalSlate.current
         val board by slate.store.board.collectAsStateWithLifecycle()
-        val tile = board.tileOf(id) ?: return
+        val tile = board.tileOf(id) ?: return Gone()
         val page = board.pages.first { page -> page.tiles.any { it.withStacked.contains(tile) } }
         val look = remember(board.preferences, page.look) { board.preferences.over(page.look) }
         val kindTitle = tile.title()
@@ -174,10 +171,7 @@ private fun TileActions(tile: Tile, around: Tile?) {
 }
 
 fun Slate.delete(tile: String, name: String) {
-    if (store.changeUndoably { it.without(tile) }) cards.say(NoticeCard("$name was deleted", tag = "tile:$tile", icon = "trash", buttons = listOf(CardButton("Undo")))) { event ->
-        if (event is CardEvent.Pressed) store.undo()
-        true
-    }
+    changeAndTell("$name was deleted", "tile:$tile", "trash") { it.without(tile) }
 }
 
 @Composable

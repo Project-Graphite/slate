@@ -203,7 +203,7 @@ fun MixerApps(tile: Tile) {
     val slate = LocalSlate.current
     val sound by slate.link.topics.sound.value.collectAsStateWithLifecycle()
     val hidden = tile.hiddenApps
-    val apps = (sound?.apps.orEmpty().map { it.name } + hidden).distinct().filter { it != "System sounds" }
+    val apps = (sound?.apps.orEmpty().map { it.name } + hidden).distinct().filter { it != "System sounds" || it in hidden }
     if (apps.isNotEmpty() && tile[ONE_APP].isBlank()) Titled("Apps") {
         Chips { apps.forEach { app -> Choice(app, app !in hidden) { slate.store.changeTile(tile.id) { it.hiding(if (app in hidden) hidden - app else hidden + app) } } } }
     }

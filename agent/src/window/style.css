@@ -419,6 +419,7 @@ button.tile.moving.bad { border-color: var(--danger); }
 .inspector > header { display: flex; align-items: flex-start; gap: 12px; }
 .inspector > header .words { flex: 1; min-width: 0; }
 .inspector fieldset.all { display: flex; flex-direction: column; gap: 18px; }
+.inspector legend { margin-bottom: 6px; }
 .inspector details > summary { min-height: 40px; align-content: center; color: var(--muted); cursor: pointer; }
 .inspector details > div { display: flex; flex-direction: column; gap: 18px; padding-top: 10px; }
 .kinds { display: flex; flex-direction: column; gap: 4px; }

@@ -117,6 +117,13 @@ class Sheets private constructor(private val held: Held, private val from: Strin
         held.stack = emptyList()
     }
 }
+
+@Composable
+fun Sheet.Gone() {
+    val sheets = LocalSheets.current
+    LaunchedEffect(Unit) { if (sheets.stack.lastOrNull() === this@Gone) sheets.back() }
+}
+
 val LocalSheets = staticCompositionLocalOf<Sheets> { error("Sheets are not provided") }
 val LocalGoTo = staticCompositionLocalOf<(String) -> Unit> { {} }
 val LocalPage = compositionLocalOf { "" }

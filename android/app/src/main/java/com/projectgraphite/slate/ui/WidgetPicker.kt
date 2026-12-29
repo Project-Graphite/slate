@@ -39,6 +39,7 @@ import com.projectgraphite.slate.board.Footprint
 import com.projectgraphite.slate.board.Group
 import com.projectgraphite.slate.board.Kind
 import com.projectgraphite.slate.board.Preferences
+import com.projectgraphite.slate.board.STACK_LIMIT
 import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.board.newId
 import com.projectgraphite.slate.board.offers
@@ -69,7 +70,7 @@ class AddTileSheet(private val page: String, private val stack: String? = null) 
         val board by slate.store.board.collectAsStateWithLifecycle()
         val off by topics.off.value.collectAsStateWithLifecycle()
         val mods by topics.mods.value.collectAsStateWithLifecycle()
-        val here = board.pages.firstOrNull { it.id == page } ?: return
+        val here = board.pages.firstOrNull { it.id == page && (stack == null || it.tiles.any { tile -> tile.id == stack }) } ?: return Gone()
         val look = remember(board.preferences, here.look) { board.preferences.over(here.look) }
         val print = here.footprint(LocalRoom.current(), look)
         var query by rememberSaveable { mutableStateOf("") }
@@ -83,9 +84,9 @@ class AddTileSheet(private val page: String, private val stack: String? = null) 
         val add = { one: Offered ->
             val fresh = one.made.renewed().run { copy(keys = keys.map { it.copy(id = newId()) }) }
             if (stack != null) {
-                val changed = slate.store.changeUndoably { known -> known.changeTile(stack) { it.copy(stack = it.stack + fresh) } }
+                slate.store.changeUndoably { known -> known.changeTile(stack) { if (it.stack.size < STACK_LIMIT) it.copy(stack = it.stack + fresh) else it } }
                 sheets.back()
-                if (changed) sheets.open(TileSheet(fresh.id, fresh.kind))
+                if (slate.store.board.value.tileOf(fresh.id) != null) sheets.open(TileSheet(fresh.id, fresh.kind))
             } else if (one.made.kind == Kind.WINDOW_PART && one != copied) sheets.open(WindowPartSheet(PartPlace.New(page)))
             else slate.place(page, fresh.kind, fresh.w, fresh.h, one.title, goTo) { fresh.copy(x = it.x, y = it.y, w = it.w, h = it.h) }.let { placed ->
                 sheets.close()

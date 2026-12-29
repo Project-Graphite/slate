@@ -71,9 +71,6 @@ import com.projectgraphite.slate.board.looking
 import com.projectgraphite.slate.board.over
 import com.projectgraphite.slate.board.placed
 import com.projectgraphite.slate.board.templates
-import com.projectgraphite.slate.tools.CardButton
-import com.projectgraphite.slate.tools.CardEvent
-import com.projectgraphite.slate.tools.NoticeCard
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
@@ -255,12 +252,7 @@ private fun OriginalPages() {
 
 private fun BoardStore.edit(page: String, change: (Page) -> Page) = change { known -> known.update(change(known.pages.first { it.id == page })) }
 
-private fun Slate.addPage(page: Page, after: String): Boolean = store.changeUndoably { it.insert(page, after) }.also { added ->
-    if (added) cards.say(NoticeCard("${page.name} was added", tag = "page:${page.id}", icon = "dashboard", buttons = listOf(CardButton("Undo")))) { event ->
-        if (event is CardEvent.Pressed) store.undo()
-        true
-    }
-}
+private fun Slate.addPage(page: Page, after: String): Boolean = changeAndTell("${page.name} was added", "page:${page.id}", "dashboard") { it.insert(page, after) }
 
 @Composable
 private fun PagePane(page: Page, board: Board, paging: Paging, alone: Boolean, modifier: Modifier) {

@@ -323,6 +323,7 @@ private fun BoardScreen(whole: Board, state: LinkState, power: Power, dimmed: Bo
         }
     }
     LaunchedEffect(preferences.locked, whole.dropped == null) { if (preferences.locked || panels.shown == Panel.PAGE && whole.dropped == null) editing = false }
+    LaunchedEffect(preferences.locked) { if (preferences.locked && sheets.stack.any { it is TileSheet || it is AddTileSheet }) sheets.close() }
     LaunchedEffect(night || aod) {
         if (night || aod) return@LaunchedEffect panels.close()
         delay(WARM_UP)

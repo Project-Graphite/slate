@@ -69,6 +69,7 @@ import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.Power
+import com.projectgraphite.slate.Slate
 import com.projectgraphite.slate.board.Board
 import com.projectgraphite.slate.board.Page
 import com.projectgraphite.slate.board.Preferences
@@ -76,6 +77,9 @@ import com.projectgraphite.slate.board.Section
 import com.projectgraphite.slate.board.Tile
 import com.projectgraphite.slate.board.placed
 import com.projectgraphite.slate.board.with
+import com.projectgraphite.slate.tools.CardButton
+import com.projectgraphite.slate.tools.CardEvent
+import com.projectgraphite.slate.tools.NoticeCard
 import com.projectgraphite.slate.tools.at
 import com.projectgraphite.slate.widgets.Widget
 import com.projectgraphite.slate.widgets.icon
@@ -98,11 +102,24 @@ fun BoardStore.changeUndoably(edit: (Board) -> Board): Boolean {
     return changed
 }
 
-fun Board.undoable() = taken.lastOrNull()?.let { (before, after) -> before.takeIf { pages == after.pages && saved == after.saved } }
+fun Board.undoable() = taken.lastOrNull()?.let { (before, after) -> before.takeIf { !preferences.locked && pages == after.pages && saved == after.saved } }
 
 fun BoardStore.undo() {
     val before = board.value.undoable() ?: return
     if (change { it.copy(pages = before.pages, saved = before.saved) }) taken = taken.dropLast(1)
+}
+
+fun Slate.changeAndTell(text: String, tag: String, icon: String, edit: (Board) -> Board): Boolean {
+    if (!store.changeUndoably(edit)) return false
+    val made = taken.lastOrNull()
+    cards.say(NoticeCard(text, tag = tag, icon = icon, buttons = listOf(CardButton("Undo")))) { event ->
+        if (event is CardEvent.Pressed) {
+            if (taken.lastOrNull() === made && store.board.value.undoable() != null) store.undo()
+            else notify("Can’t undo this. The pages have changed since", false)
+        }
+        true
+    }
+    return true
 }
 
 fun Board.glyph(page: Page) = page.icon.ifEmpty { if (page.id == pages[homeIndex()].id) "home" else page.tiles.maxByOrNull { it.w * it.h }?.let { it.kind.icon } ?: "dashboard" }

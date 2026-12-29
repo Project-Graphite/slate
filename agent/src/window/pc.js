@@ -183,7 +183,7 @@ export function tabletSettings() {
       const chips = mine.filter((setting) => setting.way === "chip");
       return group(
         tr(name),
-        name === "Wallpaper" ? row(words(tr("Your own picture")), picture("wallpaper", desk.wallpaper)) : null,
+        mine.some((setting) => setting.key === "wallpaperPhotos") ? row(words(tr("Your own picture")), picture("wallpaper", desk.wallpaper)) : null,
         mine.map((setting) => (setting.way !== "chip" ? line(setting) : setting === chips[0] ? several(chips) : null)),
       );
     });
