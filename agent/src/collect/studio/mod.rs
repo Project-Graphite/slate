@@ -1,4 +1,4 @@
-mod call;
+pub mod call;
 pub mod devices;
 mod folder;
 mod loudness;
@@ -85,7 +85,10 @@ pub fn register(registry: &mut Registry) {
     let store = Arc::new(store::Store::open(config.folder()));
     crate::collect::audio::remembers_in(store.clone());
     let devices = Arc::new(devices::Devices::new(store, obs.clone()));
-    let sounds = Arc::new(sounds::Sounds::new(config.clone()));
+    let sounds = Arc::new(sounds::Sounds::new(
+        config.clone(),
+        registry.discord.clone(),
+    ));
 
     registry.service(&obs::SERVICE);
 

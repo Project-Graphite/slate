@@ -65,6 +65,7 @@ enum class Kind(
     KEYS(Group.CONTROL, "keyboard", "Keys", "Apps, hotkeys, links and actions", 6, 4, 1, 1, listOf(KEY_NAMES, KEY_COLUMNS)),
     BATTERIES(Group.PC, "battery", "Batteries", "Wireless device battery levels, lowest first", 3, 4, 2, 2, listOf(batteryOrder)),
     DISCORD(Group.WORK, "message", "Discord", "Call controls and voice channels", 4, 5, 2, 2, listOf(DISCORD_IDLE, DISCORD_WORDS, DISCORD_FACES, DISCORD_TALK)),
+    CHAT(Group.WORK, "message", "Discord chat", "Messages in the channel of your call", 4, 5, 2, 2, listOf(DISCORD_FACES)),
     TRACKPAD(Group.CONTROL, "cursor", "Trackpad", "Move, click and scroll on the PC", 6, 5, 3, 3, listOf(PAD_SPEED, PAD_SCROLL, PAD_TAPS)),
     COUCH(Group.CONTROL, "couch", "Couch remote", "Control playback, volume and the PC pointer", 5, 6, 3, 2),
     TYPING(Group.CONTROL, "keyboard", "Typing", "Type on the PC, with numbers and media keys", 4, 3, 2, 2),

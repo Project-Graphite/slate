@@ -1,3 +1,4 @@
+use crate::collect::discord::Discord;
 use crate::config::Config;
 use crate::hub::Hub;
 use crate::mods::{Mod, Switched};
@@ -30,6 +31,7 @@ pub struct Family {
 pub struct Registry {
     pub hub: Arc<Hub>,
     pub config: Arc<Config>,
+    pub discord: Arc<Discord>,
     pub watched: Vec<(&'static str, Run)>,
     pub always: Vec<(&'static str, Run)>,
     pub families: HashMap<&'static str, Family>,
@@ -42,6 +44,7 @@ pub struct Registry {
 impl Registry {
     pub fn new(hub: Arc<Hub>, config: Arc<Config>) -> Self {
         Self {
+            discord: Arc::new(Discord::new(hub.clone(), config.clone())),
             hub,
             config,
             watched: Vec::new(),

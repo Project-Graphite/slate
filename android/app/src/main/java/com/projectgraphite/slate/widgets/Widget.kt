@@ -90,6 +90,7 @@ private fun Content(tile: Tile, preferences: Preferences, tablet: Power) = when 
     Kind.GAMES -> GamesWidget(tile)
     Kind.DOWNLOADS -> DownloadsWidget()
     Kind.DISCORD -> DiscordWidget(tile, preferences.colour)
+    Kind.CHAT -> ChatWidget(tile, preferences.colour)
     Kind.TRACKPAD -> TrackpadWidget(tile)
     Kind.COUCH -> CouchWidget()
     Kind.TYPING -> TypingWidget()

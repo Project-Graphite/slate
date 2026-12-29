@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.projectgraphite.slate.LocalSlate
 import com.projectgraphite.slate.board.DISCORD_FACES
 import com.projectgraphite.slate.board.DISCORD_IDLE
@@ -44,7 +45,10 @@ import com.projectgraphite.slate.board.shows
 import com.projectgraphite.slate.link.Discord
 import com.projectgraphite.slate.link.DiscordKeys
 import com.projectgraphite.slate.link.DiscordNotice
+import com.projectgraphite.slate.ui.CHAT_BARRED
 import com.projectgraphite.slate.ui.Card
+import com.projectgraphite.slate.ui.ChatMessages
+import com.projectgraphite.slate.ui.ChatSheet
 import com.projectgraphite.slate.ui.Choice
 import com.projectgraphite.slate.ui.DiscordFace
 import com.projectgraphite.slate.ui.DiscordSheet
@@ -58,6 +62,7 @@ import com.projectgraphite.slate.ui.ShareSheet
 import com.projectgraphite.slate.ui.Sheet
 import com.projectgraphite.slate.ui.TalkButton
 import com.projectgraphite.slate.ui.Type
+import com.projectgraphite.slate.ui.chatAccess
 import com.projectgraphite.slate.ui.discordState
 import com.projectgraphite.slate.ui.openChat
 import com.projectgraphite.slate.ui.shareScreen
@@ -217,6 +222,23 @@ private fun Ticker(notices: List<DiscordNotice>, words: Boolean, modifier: Modif
         Choice(notice.title, null, Modifier.weight(1f), if (words) notice.body.ifEmpty { null } else "${at + 1} of ${notices.size}") { slate.openChat(notice.channel) }
         if (notices.size > 1) GlyphButton("next", "Next notification") { index = at + 1 }
         GlyphButton("close", "Clear the notifications", onClick = onClear)
+    }
+}
+
+@Composable
+fun ChatWidget(tile: Tile, colour: Boolean) {
+    val state = discordState()
+    val call = state?.takeIf(Discord::ready)?.call
+    val chat by LocalSlate.current.link.topics.discordChat.value.collectAsStateWithLifecycle()
+    val pictured = tile.shows(DISCORD_FACES)
+    Card(title = call?.name ?: "Discord chat", detail = call?.let { ChatSheet(it.id, it.name, pictured, colour, ofCall = true) }) {
+        when {
+            state == null -> Hint("Waiting for the PC")
+            !state.ready -> Mend(state.why ?: "Connecting to Discord", state.fix)
+            call == null -> Hint("Not in a call")
+            !state.canChat -> Mend(CHAT_BARRED, chatAccess)
+            else -> ChatMessages(chat?.takeIf { it.channel == call.id }, pictured, colour, Modifier.fillMaxSize())
+        }
     }
 }
 

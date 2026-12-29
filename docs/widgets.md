@@ -8,6 +8,7 @@
 | Sonar mixer, Sonar routing | Drag apps between channels, centre the chat mix and adjust the equaliser. Changes update the selected preset |
 | Keys | Create shortcuts for apps, links, hotkeys and PC actions. Use labels or icons only |
 | Discord | Join channels, see who’s speaking, mute, deafen, share your screen or leave a call |
+| Discord chat | Follow the messages in the channel of your call |
 | Batteries | Check battery levels and history, pin devices and set low battery alerts |
 | Reading, Graph, Disks, Processes | Track CPU, GPU, memory, network and disk activity, check disk health and manage processes |
 | Power | Check uptime and pending restarts. Schedule sleep, restart, shutdown or sign-out, or run them now |
@@ -36,8 +37,8 @@
 | Clock | The time and date |
 | Focus | Pause routine notifications for 25, 50 or 90 minutes or until you end the session |
 | Timer, Note, Prayer times | Use the same timers, notes and prayer times across devices. See **Time and notes** |
-| In use | Show relevant controls automatically, such as call controls during a Discord call |
-| Title, Stack, Page buttons | Add headings, rotate widgets in one space or link to other pages |
+| In use | Show relevant controls automatically, such as call controls and chat during a Discord call |
+| Title, Stack, Page buttons | Add headings, rotate widgets in one space or link to other pages. A stack set to **Priority** turns to calls, music, timers, events and low batteries. It then returns to its first widget, unless you turned it by hand |
 | OBS Studio | Scenes, sources, sound, recording, streaming, replay and the virtual camera |
 | Sound devices, Microphone | Choose default devices, adjust levels, mute or hold to talk |
 | Soundboard | Tap a key to play a sound on your PC. See [Soundboard](#soundboard) |
@@ -125,7 +126,7 @@ To connect the Discord desktop app, open **Mods** > **Discord** or choose **Conn
 
 Select **Authorize** in Discord. If you decline, select **Try again** when you’re ready. Slate stores the application credentials and sign-in in Windows Credential Manager and never sends them to your device.
 
-Channel chat is read-only. If Slate prompts you after an upgrade, disconnect and reconnect Discord to read it.
+Channel chat is read-only. **Discord chat** shows new, edited and deleted messages as they happen. Slate sends them only to devices that show them. If Slate can’t read messages yet, tap **Ask for permission** and select **Authorize** in Discord.
 
 Hold **Push to talk** to unmute temporarily. Release to restore your previous mute and input settings.
 
@@ -150,6 +151,10 @@ Tap a key to play a sound. Tap again to stop it or set it to restart. Tap the cr
 Hold a key to edit or delete a sound. On the PC, use **Mods** > **Soundboard** to import, reorder and route sounds. Deleted files go to the Recycle Bin. Select **Undo** within 30 seconds to restore one.
 
 Only you hear sounds by default. For **Everyone**, select a virtual microphone from SteelSeries Sonar, VoiceMeeter or VB-Cable in your call app. Slate doesn’t install a virtual microphone.
+
+With Discord connected, the soundboard settings tell you when Discord uses another microphone. Select **Use it in Discord** to switch. Discord goes back to its own choice when Slate closes.
+
+While a sound plays into a Discord call, Slate turns off Discord’s noise suppression, then turns it on again. If you’re muted or on push to talk, Slate tells you that only you can hear the sound. It never unmutes you for a sound.
 
 ## Recording
 

@@ -173,6 +173,8 @@ export function soundsPanel(draw) {
     );
   }
 
+  const unheard = () => state.call?.on && state.call.another;
+
   const audience = () =>
     h(
       "div",
@@ -184,11 +186,14 @@ export function soundsPanel(draw) {
         h(
           "p",
           null,
-          state.call
-            ? tr("Others in the call can hear the sounds if you select “{microphone}” as the call microphone.", { microphone: state.call.microphone })
-            : tr("Only you can hear the sounds. To share them in a call, use a virtual microphone such as SteelSeries Sonar, VoiceMeeter or VB-Cable."),
+          unheard()
+            ? tr("Discord uses another microphone, so the call hears no sounds. Select “{microphone}”.", { microphone: state.call.microphone })
+            : state.call
+              ? tr("Others in the call can hear the sounds if you select “{microphone}” as the call microphone.", { microphone: state.call.microphone })
+              : tr("Only you can hear the sounds. To share them in a call, use a virtual microphone such as SteelSeries Sonar, VoiceMeeter or VB-Cable."),
         ),
       ),
+      unheard() ? button("microphone", tr("Use it in Discord"), () => run("sound.microphone")) : null,
       state.call
         ? h(
             "div",

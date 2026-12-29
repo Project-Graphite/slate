@@ -26,7 +26,7 @@ fun Topics.signals(kind: Kind): List<Signal<*>> = when (kind) {
     Kind.TIMER, Kind.FOCUS -> pad.timers.tells { if (it.ringing.isNotEmpty()) Sign.CALLS else Sign.WORKS.takeIf { _ -> it.timing } }
     Kind.GRAPH, Kind.PROCESSES -> stats.tells { Sign.CALLS.takeIf { _ -> (it.cpuTemp ?: 0) >= HOT_CPU || (it.gpu?.temp ?: 0) >= HOT_GPU } }
     Kind.MEDIA, Kind.LYRICS -> media.tells { on(it.playing) }
-    Kind.DISCORD -> discord.tells { on(it.call != null) }
+    Kind.DISCORD, Kind.CHAT -> discord.tells { on(it.call != null) }
     Kind.OBS -> studio.obs.tells { on(it.record.on || it.stream.on) }
     Kind.PRIVACY -> privacy.tells { on(it.mic.isNotEmpty() || !it.camera.isNullOrEmpty()) }
     Kind.DOWNLOADS -> downloads.tells { Sign.WORKS.takeIf { _ -> it.moving.isNotEmpty() } }

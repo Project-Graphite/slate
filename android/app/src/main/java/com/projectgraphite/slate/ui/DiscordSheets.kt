@@ -6,19 +6,14 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
@@ -53,9 +48,6 @@ import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import java.time.OffsetDateTime
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.util.concurrent.ConcurrentHashMap
 
 private val pictures = ConcurrentHashMap<String, ImageBitmap>()
@@ -188,7 +180,7 @@ class DiscordSheet(private val pictured: Boolean, private val colour: Boolean) :
         TalkButton(state.talking, Modifier.fillMaxWidth())
         if (state.noKey) Text("Set a push-to-talk key in Discord’s voice settings so others can hear you when you hold to talk.", color = LocalPalette.current.danger, style = Type.small)
         if (call != null) {
-            TextButton("Channel chat", Modifier.fillMaxWidth(), "message") { sheets.open(ChatSheet(call.id, call.name)) }
+            TextButton("Channel chat", Modifier.fillMaxWidth(), "message") { sheets.open(ChatSheet(call.id, call.name, pictured, colour, ofCall = true)) }
             TextButton("Leave the call", Modifier.fillMaxWidth(), "callEnd") { slate.act("discord.leave") }
             if (state.canShare) TextButton(if (state.sharing) "Stop sharing" else "Share a screen", Modifier.fillMaxWidth(), "screen", strong = state.sharing) {
                 slate.shareScreen(state)
@@ -247,11 +239,11 @@ class ServersSheet(private val colour: Boolean) : Sheet("Servers") {
         val lists by slate.link.topics.discordLists.value.collectAsStateWithLifecycle()
         val servers = lists?.servers.orEmpty()
         if (servers.isEmpty()) Text("No servers yet", style = Type.body)
-        servers.forEach { server -> ServerRow(server, colour) { sheets.open(ServerSheet(server.id, server.name)) } }
+        servers.forEach { server -> ServerRow(server, colour) { sheets.open(ServerSheet(server.id, server.name, colour)) } }
     }
 }
 
-class ServerSheet(private val id: String, name: String) : Sheet(name) {
+class ServerSheet(private val id: String, name: String, private val colour: Boolean) : Sheet(name) {
     @Composable
     override fun ColumnScope.Content() {
         val slate = LocalSlate.current
@@ -264,41 +256,32 @@ class ServerSheet(private val id: String, name: String) : Sheet(name) {
         }
         if (found.text.isNotEmpty()) Heading(if (state?.canChat == true) "Text channels" else "Open on the PC")
         val sheets = LocalSheets.current
-        found.text.forEach { room -> Choice("# ${room.name}", null, Modifier.fillMaxWidth()) { if (state?.canChat == true) sheets.open(ChatSheet(room.id, room.name)) else slate.openChat(room.id) } }
+        found.text.forEach { room -> Choice("# ${room.name}", null, Modifier.fillMaxWidth()) { if (state?.canChat == true) sheets.open(ChatSheet(room.id, room.name, true, colour)) else slate.openChat(room.id) } }
     }
 }
 
-class ChatSheet(private val channel: String, name: String) : Sheet(name, wide = true, scrolls = false) {
+class ChatSheet(private val channel: String, name: String, private val pictured: Boolean, private val colour: Boolean, private val ofCall: Boolean = false) : Sheet(name, wide = true, scrolls = false) {
+    override val topics = if (ofCall) listOf("discord", "discordchat") else emptyList()
+
     @Composable
     override fun ColumnScope.Content() {
         val slate = LocalSlate.current
-        val palette = LocalPalette.current
         val state = discordState() ?: return
-        val chat by produceState<Pair<DiscordChat?, String?>>(null to null, channel, state.canChat) {
-            while (state.canChat) {
+        val followed by slate.link.topics.discordChat.value.collectAsStateWithLifecycle()
+        val live = ofCall && state.call?.id == channel
+        val asked by produceState<DiscordChat?>(null, channel, state.canChat, live) {
+            while (state.canChat && !live) {
                 value = try {
-                    wire.decodeFromJsonElement<DiscordChat>(slate.link.act("browse.chat") { put("channel", channel) }) to null
+                    wire.decodeFromJsonElement<DiscordChat>(slate.link.act("browse.chat") { put("channel", channel) })
                 } catch (error: ActionFailed) {
-                    value.first to error.message
+                    (value ?: DiscordChat()).copy(problem = error.message)
                 }
                 delay(5_000)
             }
         }
-        if (!state.canChat) Text("To read chat, disconnect Discord on the PC and connect it again.", color = palette.muted, style = Type.body)
-        chat.second?.let { Text(it, color = palette.danger) }
-        val messages = chat.first?.messages
-        if (messages?.isEmpty() == true) Text("Nothing here yet.", color = palette.muted)
-        val list = rememberLazyListState()
-        LaunchedEffect(messages?.lastOrNull()) { list.scrollToItem(maxOf(messages.orEmpty().lastIndex, 0)) }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), list, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(messages.orEmpty()) { message ->
-                Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp)) {
-                    Heading(listOfNotNull(if (message.mine) "You" else message.author, message.at?.let { OffsetDateTime.parse(it).atZoneSameInstant(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("d MMM HH:mm")) }).joinToString(", "))
-                    if (message.text.isNotEmpty()) Text(message.text, style = Type.body)
-                    if (message.files > 0) Text(if (message.files == 1) "One file" else "${message.files} files", color = palette.muted, style = Type.small)
-                }
-            }
-        }
+        if (!state.ready) return Mending(state.why ?: "Connecting to Discord", state.fix)
+        if (!state.canChat) Mending(CHAT_BARRED, chatAccess)
+        else ChatMessages(if (live) followed?.takeIf { it.channel == channel } else asked, pictured, colour, Modifier.weight(1f).fillMaxWidth())
         TextButton("Open on the PC", Modifier.fillMaxWidth(), "monitor") { slate.openChat(channel) }
     }
 }
