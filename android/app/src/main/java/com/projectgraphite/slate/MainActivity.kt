@@ -61,11 +61,13 @@ import kotlin.math.roundToInt
 
 private const val WOKEN_FOR = 30_000L
 private const val MOUSE_STAYS = 150L
+private const val MOUSE_GONE = 1_000L
 private const val HAND_LEFT = 1_000L
 
 class MainActivity : ComponentActivity() {
     private val slate by lazy { (application as App).slate }
     private var touched by mutableLongStateOf(0L)
+    private var openedByMouse = false
     private var dimmed by mutableStateOf(false)
     private var resting by mutableStateOf(false)
     private var watched by mutableStateOf(false)
@@ -117,11 +119,19 @@ class MainActivity : ComponentActivity() {
                 }
             }
             LaunchedEffect(Unit) {
+                slate.extraScreen.full.collect { if (!it) openedByMouse = false }
+            }
+            LaunchedEffect(Unit) {
                 slate.extraScreen.mouse.collectLatest { here ->
-                    if (!here) return@collectLatest
-                    delay(MOUSE_STAYS)
-                    val byHand = slate.couch.value.open || SystemClock.uptimeMillis() - slate.pressedAt < HAND_LEFT
-                    if (!byHand && !slate.extraScreen.inSight.value) showExtraScreen()
+                    delay(if (here) MOUSE_STAYS else MOUSE_GONE)
+                    if (here) {
+                        if (slate.couch.value.open || touching() || slate.extraScreen.inSight.value) return@collectLatest
+                        openedByMouse = openedByMouse || !slate.extraScreen.full.value
+                        showExtraScreen()
+                    } else {
+                        while (touching()) delay(HAND_LEFT)
+                        if (openedByMouse && slate.store.board.value.preferences.extraFollows) slate.extraScreen.full(false)
+                    }
                 }
             }
             val darkening = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { slate.kiosk.darken() }
@@ -344,6 +354,8 @@ class MainActivity : ComponentActivity() {
         resting = true
         watched = false
     }
+
+    private fun touching() = SystemClock.uptimeMillis() - slate.pressedAt < HAND_LEFT
 
     private fun showExtraScreen() {
         if (slate.extraScreen.full.value && slate.extraScreen.inSight.value && !slate.couch.value.open) return slate.extraScreen.full(false)

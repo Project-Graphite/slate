@@ -371,6 +371,7 @@ data class Preferences @OptIn(ExperimentalSerializationApi::class) constructor(
     val quietApps: List<String> = emptyList(),
     val offered: List<String> = emptyList(),
     val extraAlways: Boolean = false,
+    val extraFollows: Boolean = false,
     val couchOpens: Boolean = false,
     val couchLeft: Boolean = false,
     val couchSpeed: Int = 100,

@@ -231,6 +231,7 @@ val settings: List<Setting> = listOf(
     ),
     toggle(STARTING, "startOnBoot", "Open Slate on startup", { it.startOnBoot }) { copy(startOnBoot = it) },
     toggle(STARTING, "extraAlways", "Keep extra screen running", { it.extraAlways }) { copy(extraAlways = it) },
+    toggle(STARTING, "extraFollows", "Follow the mouse", { it.extraFollows }) { copy(extraFollows = it) },
     mixed(
         UNITS, "measures", "Weather units", Way.PICK,
         measures("region", "Your region", Degrees.AUTO, Wind.AUTO, Rain.AUTO, Pressure.AUTO),

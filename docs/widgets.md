@@ -250,7 +250,7 @@ After 15 seconds without the device, Windows removes the display and moves its w
 
 **Moving windows.** Slate returns newly opened windows to your other screens. Windows you move manually or restore with a window layout stay on the extra screen. Slate can’t move windows running as administrator.
 
-**Mouse access.** By default, the pointer can enter the extra screen only while you view it. To allow access at any time, open **Mods** > **Extra screen**. The device then shows the extra screen in full screen when the mouse moves there, even when it’s idle, and keeps it open when the mouse leaves. It doesn’t while you’re touching the device or using the couch remote.
+**Mouse access.** By default, the pointer can enter the extra screen only while you view it. To allow access at any time, open **Mods** > **Extra screen**. The device then shows the extra screen in full screen when the mouse moves there, even when it’s idle, and keeps it open when the mouse leaves. It doesn’t while you’re touching the device or using the couch remote. Turn on **Follow the mouse** in the widget’s settings or under **Device** to go back to the page about a second after the mouse leaves. An extra screen that you opened yourself stays open.
 
 Only one device can act as an extra screen at a time. Select **Remove** under **Mods** > **Extra screen** to uninstall the driver.
 

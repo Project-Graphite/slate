@@ -341,6 +341,7 @@ private fun DeviceArea(preferences: Preferences) = Halves(
             One("startOnBoot")
             StartOnBoot()
             One("extraAlways")
+            One("extraFollows")
         }
         One("measures")
         One("hours")
