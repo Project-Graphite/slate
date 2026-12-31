@@ -110,8 +110,11 @@ private fun ExtraPicture(modifier: Modifier) {
 
 @Composable
 fun FullExtraScreen() {
-    val extra = LocalSlate.current.extraScreen
+    val slate = LocalSlate.current
+    val extra = slate.extraScreen
     val state by extra.state.collectAsStateWithLifecycle()
+    val pinned by extra.pinned.collectAsStateWithLifecycle()
+    val board by slate.store.board.collectAsStateWithLifecycle()
     BackHandler { extra.full(false) }
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) {}, Alignment.Center) {
         val now = state
@@ -121,13 +124,14 @@ fun FullExtraScreen() {
         } else Text("Waiting for the PC", color = Color.White, style = Type.body)
         Column(Modifier.align(Alignment.CenterStart), Arrangement.spacedBy(8.dp)) {
             EdgeTab("back", "Leave full screen") { extra.full(false) }
-            EdgeTab("close", "Stop the extra screen", extra::stop)
+            if (board.preferences.extraFollows) EdgeTab("pin", if (pinned) "Unpin the extra screen" else "Pin the extra screen", pinned) { extra.pin(!pinned) }
+            EdgeTab("close", "Stop the extra screen", onClick = extra::stop)
         }
     }
 }
 
 @Composable
-private fun EdgeTab(icon: String, name: String, onClick: () -> Unit) = Box(
-    Modifier.size(24.dp, 72.dp).clip(RoundedCornerShape(topEnd = 12.dp, bottomEnd = 12.dp)).background(Color.Black.copy(alpha = 0.45f)).clickable(onClickLabel = tr(name), onClick = onClick),
+private fun EdgeTab(icon: String, name: String, active: Boolean = false, onClick: () -> Unit) = Box(
+    Modifier.size(24.dp, 72.dp).clip(RoundedCornerShape(topEnd = 12.dp, bottomEnd = 12.dp)).background(if (active) LocalPalette.current.accent else Color.Black.copy(alpha = 0.45f)).clickable(onClickLabel = tr(name), onClick = onClick),
     Alignment.Center,
-) { Glyph(icon, tint = Color.White, size = 16.dp, description = tr(name)) }
+) { Glyph(icon, tint = if (active) LocalPalette.current.onInk else Color.White, size = 16.dp, description = tr(name)) }

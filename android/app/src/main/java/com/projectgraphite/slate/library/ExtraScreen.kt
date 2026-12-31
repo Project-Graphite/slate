@@ -106,6 +106,8 @@ class ExtraScreen(private val context: Context, private val scope: CoroutineScop
     val state: StateFlow<Extra> = now
     private val whole = MutableStateFlow(false)
     val full: StateFlow<Boolean> = whole
+    private val staying = MutableStateFlow(true)
+    val pinned: StateFlow<Boolean> = staying
     private val sight = MutableStateFlow(false)
     val inSight: StateFlow<Boolean> = sight
     private val pointed = MutableStateFlow(false)
@@ -170,6 +172,10 @@ class ExtraScreen(private val context: Context, private val scope: CoroutineScop
 
     fun full(on: Boolean) {
         whole.value = on
+    }
+
+    fun pin(on: Boolean) {
+        staying.value = on
     }
 
     fun touch(event: MotionEvent, width: Int, height: Int) {

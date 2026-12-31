@@ -49,6 +49,8 @@ import com.projectgraphite.slate.ui.SlateTheme
 import com.projectgraphite.slate.widgets.run
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -67,7 +69,6 @@ private const val HAND_LEFT = 1_000L
 class MainActivity : ComponentActivity() {
     private val slate by lazy { (application as App).slate }
     private var touched by mutableLongStateOf(0L)
-    private var openedByMouse = false
     private var dimmed by mutableStateOf(false)
     private var resting by mutableStateOf(false)
     private var watched by mutableStateOf(false)
@@ -119,19 +120,23 @@ class MainActivity : ComponentActivity() {
                 }
             }
             LaunchedEffect(Unit) {
-                slate.extraScreen.full.collect { if (!it) openedByMouse = false }
+                slate.extraScreen.full.collect { if (!it) slate.extraScreen.pin(true) }
             }
             LaunchedEffect(Unit) {
                 slate.extraScreen.mouse.collectLatest { here ->
-                    delay(if (here) MOUSE_STAYS else MOUSE_GONE)
-                    if (here) {
-                        if (slate.couch.value.open || touching() || slate.extraScreen.inSight.value) return@collectLatest
-                        openedByMouse = openedByMouse || !slate.extraScreen.full.value
-                        showExtraScreen()
-                    } else {
-                        while (touching()) delay(HAND_LEFT)
-                        if (openedByMouse && slate.store.board.value.preferences.extraFollows) slate.extraScreen.full(false)
-                    }
+                    if (!here) return@collectLatest
+                    delay(MOUSE_STAYS)
+                    if (slate.couch.value.open || touching() || slate.extraScreen.inSight.value) return@collectLatest
+                    if (!slate.extraScreen.full.value) slate.extraScreen.pin(false)
+                    showExtraScreen()
+                }
+            }
+            LaunchedEffect(Unit) {
+                combine(slate.extraScreen.mouse, slate.extraScreen.pinned) { here, pinned -> here || pinned }.distinctUntilChanged().collectLatest { stays ->
+                    if (stays) return@collectLatest
+                    delay(MOUSE_GONE)
+                    while (touching()) delay(HAND_LEFT)
+                    if (slate.store.board.value.preferences.extraFollows) slate.extraScreen.full(false)
                 }
             }
             val darkening = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { slate.kiosk.darken() }
